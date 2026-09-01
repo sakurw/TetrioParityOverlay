@@ -27,6 +27,7 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
     private readonly TetrioVisionSessionState _state;
     private TemporalBoardTracker _tracker = new();
     private long _trackerSessionId;
+    private long _trackerLayoutRevision = -1;
 
 
     public TetrioBoardRecognizer(
@@ -47,8 +48,10 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
             return;
         }
 
-        var layout = _state.GetLayout();
-        if (layout is null || !layout.MatchesFrame(frame.Width, frame.Height))
+        var layoutState = _state.GetLayoutState();
+        var layout = layoutState.Layout;
+        if (layoutState.SessionId != sessionId || layout is null ||
+            !layout.MatchesFrame(frame.Width, frame.Height))
         {
             return;
         }
@@ -62,7 +65,8 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
                 frame.CaptureCompletedAtTicks > 0
                     ? frame.CaptureCompletedAtTicks
                     : frame.TimestampTicks,
-                sessionId))
+                sessionId,
+                layoutState.Revision))
         {
             return;
         }
@@ -89,13 +93,18 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
             return ValueTask.FromResult<BoardObservation?>(null);
         }
 
-        var layout = _state.GetLayout();
-        if (layout is null || !layout.MatchesFrame(frame.Width, frame.Height))
+        var layoutState = _state.GetLayoutState();
+        var layout = layoutState.Layout;
+        if (layoutState.SessionId != sessionId || layout is null ||
+            !layout.MatchesFrame(frame.Width, frame.Height))
         {
             return ValueTask.FromResult<BoardObservation?>(null);
         }
 
-        var evidence = _state.TakeBoardFrameEvidence(frame.TimestampTicks, sessionId);
+        var evidence = _state.TakeBoardFrameEvidence(
+            frame.TimestampTicks,
+            sessionId,
+            layoutState.Revision);
         var currentEvidence = evidence.LastOrDefault(sample =>
             sample.CaptureStartedAtTicks == frame.TimestampTicks);
         CellKind[] raw;
@@ -115,10 +124,33 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
             (raw, colorConfidence) = ReadCells(pixels, layout);
         }
 
-        if (_trackerSessionId != sessionId)
+        var sessionChanged = _trackerSessionId != sessionId;
+        var layoutChanged = !sessionChanged &&
+            _trackerLayoutRevision != layoutState.Revision;
+        if (sessionChanged || layoutChanged)
         {
             _tracker = new TemporalBoardTracker(bootstrap.KnownEmptyBoard);
             _trackerSessionId = sessionId;
+            _trackerLayoutRevision = layoutState.Revision;
+        }
+
+        if (layoutChanged)
+        {
+            // The selected visual player changed without a game-session change.
+            // Explicitly break the old visual revision chain before the new
+            // tracker starts again at V1; otherwise the desktop commit gate would
+            // reject the new board as stale forever.
+            return ValueTask.FromResult<BoardObservation?>(new BoardObservation(
+                new BoardSnapshot(),
+                0,
+                frame.TimestampTicks,
+                "tetrio-grid-lineage-v6:layout-changed-history-lost",
+                Evidence: BoardEvidenceKind.HistoryLost,
+                QueueEpoch: 0,
+                ParentBoardRevision: 0,
+                BoardRevision: 0,
+                SessionId: sessionId,
+                PlacementCount: 0));
         }
 
         if (!bootstrap.RestartPending &&
@@ -220,7 +252,7 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
                 return ValueTask.FromResult<BoardObservation?>(null);
             }
 
-            if (tracked.Mode == "history-lost")
+            if (tracked.Mode is "history-lost" or "history-lost-hidden-rows")
             {
                 if (!_state.TryExitRestartBootstrapForHistoryRecovery(sessionId))
                 {
@@ -235,8 +267,11 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
         }
         else
         {
-            var (queue, revision, queueSessionId) = _state.GetQueueState();
-            if (queueSessionId != sessionId)
+            if (!_state.TryGetQueueState(
+                    sessionId,
+                    layoutState.Revision,
+                    out var queue,
+                    out var revision))
             {
                 return ValueTask.FromResult<BoardObservation?>(null);
             }
@@ -257,7 +292,9 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
             }
         }
 
-        if (_state.GetSessionId() != sessionId)
+        var finalLayoutState = _state.GetLayoutState();
+        if (finalLayoutState.SessionId != sessionId ||
+            finalLayoutState.Revision != layoutState.Revision)
         {
             return ValueTask.FromResult<BoardObservation?>(null);
         }
@@ -281,9 +318,13 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
             {
                 "initial-consensus" => BoardEvidenceKind.InitialConsensus,
                 "history-resync-consensus" => BoardEvidenceKind.StableConsensus,
-                "history-lost" => BoardEvidenceKind.HistoryLost,
-                "placement-reconciled" or "placement-sequence-reconciled" =>
+                "history-lost" or "history-lost-hidden-rows" =>
+                    BoardEvidenceKind.HistoryLost,
+                "placement-reconciled" or
+                "placement-sequence-reconciled" or
+                "placement-garbage-reconciled" =>
                     BoardEvidenceKind.LegalPlacement,
+                "garbage-rise-reconciled" => BoardEvidenceKind.GarbageRise,
                 _ => BoardEvidenceKind.Unspecified,
             },
             queueRevision,

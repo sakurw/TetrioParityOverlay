@@ -46,6 +46,7 @@ internal static class Program
             AssertMainWindowReferenceRow(window);
             AssertLayout(window, 900);
             AssertLivePublicationTransitions();
+            AssertHiddenRowLossRequiresRetry();
             AssertPendingOverlaySeparatesAxisFromParity();
             AssertOverlayCaptureContract();
         }
@@ -53,6 +54,52 @@ internal static class Program
         {
             window.Close();
             app.Shutdown();
+        }
+    }
+    private static void AssertHiddenRowLossRequiresRetry()
+    {
+        var window = new MainWindow
+        {
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -20000,
+            Top = -20000,
+        };
+
+        try
+        {
+            SetPrivateField(window, "_boardCommitGate", new AuthoritativeBoardCommitGate());
+            SetPrivateField(window, "_parityAnalyzer", new CheckerboardParityAnalyzer());
+            SetPrivateField(window, "_boardTracker", new DeterministicBoardTracker());
+
+            var observation = new BoardObservation(
+                BoardSnapshot.FromBottomRows("####.#####"),
+                1,
+                40,
+                "tetrio-grid-lineage-v6:history-lost-hidden-rows",
+                Evidence: BoardEvidenceKind.HistoryLost,
+                ParentBoardRevision: 2,
+                BoardRevision: 2,
+                PlacementCount: 0);
+            InvokePrivate(window, "EnterHistoryRecovery", observation);
+
+            var snapshot = GetPrivateField<AnalysisSnapshot>(window, "_snapshot");
+            Assert(snapshot.SyncState == SyncState.Recovering,
+                "Hidden-row loss did not keep parity in fail-closed recovery.");
+            Assert(snapshot.Parity is null && snapshot.AxisColumn is null,
+                "Hidden-row loss exposed stale parity or axis.");
+            Assert(
+                RequireElement<TextBlock>(window, "BoardPipelineText").Text ==
+                    "上端へ押し出し / Retry必要",
+                "Hidden-row loss did not state that Retry is required.");
+            Assert(
+                RequireElement<TextBlock>(window, "StatusText").Text == "Retry待ち",
+                "Hidden-row loss looks like an automatic rebootstrap.");
+            Console.WriteLine("PASS hidden-row loss explicitly requires Retry");
+        }
+        finally
+        {
+            window.Close();
         }
     }
 

@@ -22,6 +22,8 @@ internal sealed class TemporalBoardTracker
     private const int MaxUnresolvedFramesBeforeRebootstrap = 8;
     private const int RebootstrapConsensusFrames = 3;
     private const int MaxRebootstrapPendingLocks = 16;
+    private const int MaxGarbageRiseRows = Rows - 1;
+    private const int TransientSinglePieceTopBandRows = 6;
 
     private static readonly IReadOnlyDictionary<TetrominoKind, (int X, int Y)[][]> Orientations =
         CreateOrientations();
@@ -62,6 +64,8 @@ internal sealed class TemporalBoardTracker
     private int _unresolvedFrames;
     private long _firstUnresolvedAtTicks = long.MinValue;
     private CellKind[]? _persistentUnresolvedAdditions;
+    private bool _hiddenRowsUnrecoverable;
+    private long _acceptedAtTicks = long.MinValue;
 
     internal TemporalBoardTracker(
         bool startsFromKnownEmpty = false,
@@ -147,6 +151,14 @@ internal sealed class TemporalBoardTracker
         if (rawScreenCells.Length != CellCount)
         {
             throw new ArgumentException($"Expected {CellCount} cells.", nameof(rawScreenCells));
+        }
+
+        // A visible-only capture cannot reconstruct cells that were proven to have
+        // risen above row 20. The owning vision session creates a new tracker at
+        // Retry/reset; until then, never re-seed a silently cropped board.
+        if (_hiddenRowsUnrecoverable)
+        {
+            return null;
         }
 
         ArgumentNullException.ThrowIfNull(boundaryEvents);
@@ -342,6 +354,7 @@ internal sealed class TemporalBoardTracker
             }
 
             _accepted = initial;
+            _acceptedAtTicks = frameTimestampTicks;
             _transitionFrames = _pendingLocks.Count > 0 ? 1 : 0;
             var parentRevision = _boardRevision;
             _boardRevision++;
@@ -386,7 +399,9 @@ internal sealed class TemporalBoardTracker
                     out var concreteOnly,
                     out var concreteQuality,
                     out var concreteClears,
-                    out var concreteCount) &&
+                    out var concreteCount,
+                    out var concreteGarbageRows,
+                    out var concreteHiddenRowsLost) &&
                 concreteCount == concreteOnlyCount &&
                 concreteOnly.AsSpan().SequenceEqual(raw))
             {
@@ -396,7 +411,13 @@ internal sealed class TemporalBoardTracker
                     concreteQuality,
                     concreteClears,
                     concreteCount,
-                    frameTimestampTicks);
+                    frameTimestampTicks,
+                    concreteGarbageRows);
+            }
+
+            if (concreteHiddenRowsLost)
+            {
+                return EnterHiddenRowsLost(frameTimestampTicks);
             }
         }
 
@@ -442,6 +463,34 @@ internal sealed class TemporalBoardTracker
 
         if (_pendingLocks.Count == 0)
         {
+            if (definiteDivergence &&
+                CountObservedGarbageRiseRows(raw) > 0)
+            {
+                var garbageDeadlineTicks =
+                    Stopwatch.GetTimestamp() + MaxRecoverySearchDurationTicks;
+                if (TryReconcileGarbageRiseOnly(
+                        _accepted,
+                        raw,
+                        garbageDeadlineTicks,
+                        out var risen,
+                        out var riseQuality,
+                        out var pureRiseRowsAdded,
+                        out var pureRiseHiddenRowsLost))
+                {
+                    return AcceptGarbageRise(
+                        risen,
+                        raw,
+                        riseQuality,
+                        pureRiseRowsAdded,
+                        frameTimestampTicks);
+                }
+
+                if (pureRiseHiddenRowsLost)
+                {
+                    return EnterHiddenRowsLost(frameTimestampTicks);
+                }
+            }
+
             _previousRaw = raw;
             _transitionFrames = 0;
             if (!definiteDivergence)
@@ -472,10 +521,56 @@ internal sealed class TemporalBoardTracker
             return null;
         }
 
+        // All recovery branches for one observation share one wall-clock budget.
+        // A history scan, a delayed pure rise, and the pending placement must not
+        // each consume a separate 35 ms slice on the capture thread.
+        var recoveryDeadlineTicks =
+            Stopwatch.GetTimestamp() + MaxRecoverySearchDurationTicks;
+        var historicalGarbage =
+            TryRecoverGarbageRiseBeforeOldestPendingFromHistory(
+                recoveryDeadlineTicks);
+        if (historicalGarbage is not null)
+        {
+            return historicalGarbage;
+        }
+
+        // A later Hard Drop can already be pending while the capture still shows
+        // only the structural rise caused by the preceding lock. Prove that rise
+        // before testing the pending placement, otherwise its supported ghost can
+        // be mistaken for the locked piece. Four-cell extras stay disallowed here:
+        // away from a causal pre-boundary history sample they are indistinguishable
+        // from one newly locked tetromino.
+        if (definiteDivergence &&
+            CountObservedGarbageRiseRows(raw) > 0)
+        {
+            if (TryReconcileGarbageRiseOnly(
+                    _accepted,
+                    raw,
+                    recoveryDeadlineTicks,
+                    out var pendingRisen,
+                    out var pendingRiseQuality,
+                    out var pendingRiseRowsAdded,
+                    out var pendingRiseHiddenRowsLost,
+                    allowSingleSpawnPieceExtras: false))
+            {
+                return AcceptGarbageRise(
+                    pendingRisen,
+                    raw,
+                    pendingRiseQuality,
+                    pendingRiseRowsAdded,
+                    frameTimestampTicks);
+            }
+
+            if (pendingRiseHiddenRowsLost)
+            {
+                return EnterHiddenRowsLost(frameTimestampTicks);
+            }
+        }
+
         _transitionFrames++;
-        var recoveryDeadlineTicks = Stopwatch.GetTimestamp() + MaxRecoverySearchDurationTicks;
         var pendingKinds = PendingKinds();
-        if (_allowedAmbiguousPlacementCounts.Length == 0)
+        if (_allowedAmbiguousPlacementCounts.Length == 0 &&
+            CountObservedGarbageRiseRows(raw) == 0)
         {
             var exactDepthLimit = Math.Min(MaxRecoveryDepth, pendingKinds.Length);
             for (var exactDepth = 1; exactDepth <= exactDepthLimit; exactDepth++)
@@ -527,6 +622,8 @@ internal sealed class TemporalBoardTracker
                 out var quality,
                 out var clearedRows,
                 out var placementCount,
+                out var garbageRowsAdded,
+                out var hiddenRowsLost,
                 _allowedAmbiguousPlacementCounts))
         {
             return AcceptReconciled(
@@ -535,7 +632,13 @@ internal sealed class TemporalBoardTracker
                 quality,
                 clearedRows,
                 placementCount,
-                frameTimestampTicks);
+                frameTimestampTicks,
+                garbageRowsAdded);
+        }
+
+        if (hiddenRowsLost)
+        {
+            return EnterHiddenRowsLost(frameTimestampTicks);
         }
 
         if (_previousRaw is null)
@@ -569,6 +672,8 @@ internal sealed class TemporalBoardTracker
                 out var stableQuality,
                 out var stableClearedRows,
                 out var stablePlacementCount,
+                out var stableGarbageRowsAdded,
+                out var stableHiddenRowsLost,
                 _allowedAmbiguousPlacementCounts))
         {
             return AcceptReconciled(
@@ -577,7 +682,13 @@ internal sealed class TemporalBoardTracker
                 stableQuality,
                 stableClearedRows,
                 stablePlacementCount,
-                frameTimestampTicks);
+                frameTimestampTicks,
+                stableGarbageRowsAdded);
+        }
+
+        if (stableHiddenRowsLost)
+        {
+            return EnterHiddenRowsLost(frameTimestampTicks);
         }
 
         // Keep unresolved boundaries armed while new causal evidence can still
@@ -654,6 +765,37 @@ internal sealed class TemporalBoardTracker
             [],
             previousRevision,
             previousRevision,
+            PlacementCount: 0,
+            ObservedAtTicks: frameTimestampTicks);
+    }
+
+    private TemporalBoardResult EnterHiddenRowsLost(long frameTimestampTicks)
+    {
+        if (_accepted is null)
+        {
+            throw new InvalidOperationException(
+                "Hidden-row loss requires an accepted parent board.");
+        }
+
+        _hiddenRowsUnrecoverable = true;
+        _pendingLocks.Clear();
+        _inferredQueueJournal.Clear();
+        _rawHistory.Clear();
+        _unacknowledgedLockInputs = 0;
+        _activeKind = TetrominoKind.Unknown;
+        ClearAmbiguousQueueHypotheses();
+        _allowedAmbiguousPlacementCounts = [];
+        _ambiguousSyntheticLockCount = 0;
+        _ambiguousSyntheticLockStartIndex = 0;
+        ClearPendingFirstHold();
+        ResetUnresolvedFailureTracking();
+        return new TemporalBoardResult(
+            (CellKind[])_accepted.Clone(),
+            0,
+            "history-lost-hidden-rows",
+            [],
+            _boardRevision,
+            _boardRevision,
             PlacementCount: 0,
             ObservedAtTicks: frameTimestampTicks);
     }
@@ -1368,8 +1510,15 @@ internal sealed class TemporalBoardTracker
                     recoveryDeadlineTicks,
                     out var reconciled,
                     out var quality,
-                    out var clearedRows))
+                    out var clearedRows,
+                    out var garbageRowsAdded,
+                    out var hiddenRowsLost))
             {
+                if (hiddenRowsLost)
+                {
+                    return EnterHiddenRowsLost(sample.TimestampTicks);
+                }
+
                 continue;
             }
 
@@ -1379,7 +1528,64 @@ internal sealed class TemporalBoardTracker
                 quality,
                 clearedRows,
                 placementCount: 1,
-                sample.TimestampTicks);
+                sample.TimestampTicks,
+                garbageRowsAdded);
+        }
+
+        return null;
+    }
+
+    private TemporalBoardResult? TryRecoverGarbageRiseBeforeOldestPendingFromHistory(
+        long recoveryDeadlineTicks)
+    {
+        if (_accepted is null || _pendingLocks.Count == 0)
+        {
+            return null;
+        }
+
+        var firstBoundaryAtTicks = _pendingLocks[0].BoundaryTimestampTicks;
+        if (firstBoundaryAtTicks <= 0)
+        {
+            return null;
+        }
+
+        foreach (var sample in _rawHistory)
+        {
+            if (Stopwatch.GetTimestamp() >= recoveryDeadlineTicks)
+            {
+                return null;
+            }
+
+            if (sample.TimestampTicks <= _acceptedAtTicks ||
+                sample.TimestampTicks >= firstBoundaryAtTicks ||
+                !HasDefiniteBoardDivergence(_accepted, sample.Cells) ||
+                CountObservedGarbageRiseRows(sample.Cells) == 0)
+            {
+                continue;
+            }
+
+            if (TryReconcileGarbageRiseOnly(
+                    _accepted,
+                    sample.Cells,
+                    recoveryDeadlineTicks,
+                    out var risen,
+                    out var quality,
+                    out var garbageRowsAdded,
+                    out var hiddenRowsLost,
+                    allowSingleSpawnPieceExtras: true))
+            {
+                return AcceptGarbageRise(
+                    risen,
+                    sample.Cells,
+                    quality,
+                    garbageRowsAdded,
+                    sample.TimestampTicks);
+            }
+
+            if (hiddenRowsLost)
+            {
+                return EnterHiddenRowsLost(sample.TimestampTicks);
+            }
         }
 
         return null;
@@ -1404,7 +1610,8 @@ internal sealed class TemporalBoardTracker
         double quality,
         int[] clearedRows,
         int placementCount,
-        long observedAtTicks)
+        long observedAtTicks,
+        int garbageRowsAdded = 0)
     {
         if (placementCount <= 0 || placementCount > _pendingLocks.Count)
         {
@@ -1450,6 +1657,7 @@ internal sealed class TemporalBoardTracker
         ResetUnresolvedFailureTracking();
         ClearAmbiguousQueueHypotheses();
         _accepted = reconciled;
+        _acceptedAtTicks = observedAtTicks;
         _previousRaw = raw;
         var pendingLocksToRemove = placementCount;
         if (_ambiguousSyntheticLockCount > 0)
@@ -1489,14 +1697,49 @@ internal sealed class TemporalBoardTracker
         return new TemporalBoardResult(
             (CellKind[])reconciled.Clone(),
             quality,
-            placementCount == 1
+            garbageRowsAdded > 0
+                ? "placement-garbage-reconciled"
+                : placementCount == 1
                 ? "placement-reconciled"
                 : "placement-sequence-reconciled",
             clearedRows,
             parentRevision,
             _boardRevision,
             placementCount,
-            observedAtTicks);
+            observedAtTicks,
+            garbageRowsAdded);
+    }
+
+    private TemporalBoardResult AcceptGarbageRise(
+        CellKind[] reconciled,
+        CellKind[] raw,
+        double quality,
+        int garbageRowsAdded,
+        long observedAtTicks)
+    {
+        if (garbageRowsAdded <= 0)
+        {
+            throw new InvalidOperationException(
+                "A garbage-only transition must add at least one row.");
+        }
+
+        var parentRevision = _boardRevision;
+        ResetUnresolvedFailureTracking();
+        _accepted = reconciled;
+        _acceptedAtTicks = observedAtTicks;
+        _previousRaw = raw;
+        _transitionFrames = _pendingLocks.Count > 0 ? 1 : 0;
+        _boardRevision++;
+        return new TemporalBoardResult(
+            (CellKind[])reconciled.Clone(),
+            quality,
+            "garbage-rise-reconciled",
+            [],
+            parentRevision,
+            _boardRevision,
+            PlacementCount: 0,
+            observedAtTicks,
+            garbageRowsAdded);
     }
 
     private static bool TryReconcileLockedSequence(
@@ -1509,19 +1752,24 @@ internal sealed class TemporalBoardTracker
         out double quality,
         out int[] clearedRows,
         out int placementCount,
+        out int garbageRowsAdded,
+        out bool hiddenRowsLost,
         IReadOnlyList<int>? allowedPlacementCounts = null)
     {
         reconciledScreen = [];
         quality = 0;
         clearedRows = [];
         placementCount = 0;
+        garbageRowsAdded = 0;
+        hiddenRowsLost = false;
         if (lockedKinds.Count == 0)
         {
             return false;
         }
 
         var restrictPlacementCount = allowedPlacementCounts is { Count: > 0 };
-        if (restrictPlacementCount)
+        var observedGarbageRows = CountObservedGarbageRiseRows(rawScreen);
+        if (restrictPlacementCount && observedGarbageRows == 0)
         {
             foreach (var exactDepth in allowedPlacementCounts!
                          .Where(depth => depth > 0 && depth <= MaxRecoveryDepth)
@@ -1557,17 +1805,45 @@ internal sealed class TemporalBoardTracker
         }
 
         SequenceSelection? selection = null;
-        if ((!restrictPlacementCount || allowedPlacementCounts!.Contains(1)) &&
-            TryReconcileLockedPiece(
+        var allowOnePlacement =
+            !restrictPlacementCount || allowedPlacementCounts!.Contains(1);
+        CellKind[] oneCells = [];
+        var oneQuality = 0d;
+        int[] oneClearedRows = [];
+        var oneGarbageRowsAdded = 0;
+        var oneHiddenRowsLost = false;
+        var onePlacementMatched = false;
+        if (allowOnePlacement)
+        {
+            onePlacementMatched = TryReconcileLockedPiece(
                 acceptedScreen,
                 rawScreen,
                 lockedKinds[0],
                 currentActiveKind,
                 recoveryDeadlineTicks,
-                out var oneCells,
-                out var oneQuality,
-                out var oneClearedRows))
+                out oneCells,
+                out oneQuality,
+                out oneClearedRows,
+                out oneGarbageRowsAdded,
+                out oneHiddenRowsLost);
+        }
+
+        if (oneHiddenRowsLost)
         {
+            hiddenRowsLost = true;
+            return false;
+        }
+
+        if (onePlacementMatched)
+        {
+            if (oneGarbageRowsAdded > 0 && lockedKinds.Count > 1)
+            {
+                // Without an intermediate frame, later locked pieces can look like
+                // active/ghost extras around a one-lock garbage hypothesis. History
+                // recovery must prove this transition one boundary at a time.
+                return false;
+            }
+
             if (!restrictPlacementCount)
             {
                 if (HasUnsearchedOccupancyEquivalentDepth(
@@ -1582,6 +1858,7 @@ internal sealed class TemporalBoardTracker
                 quality = oneQuality;
                 clearedRows = oneClearedRows;
                 placementCount = 1;
+                garbageRowsAdded = oneGarbageRowsAdded;
                 return true;
             }
 
@@ -1589,7 +1866,8 @@ internal sealed class TemporalBoardTracker
                 oneCells,
                 oneQuality,
                 oneClearedRows,
-                PlacementCount: 1);
+                PlacementCount: 1,
+                oneGarbageRowsAdded);
         }
 
         var maximumDepth = Math.Min(MaxRecoveryDepth, lockedKinds.Count);
@@ -1731,7 +2009,8 @@ internal sealed class TemporalBoardTracker
                 selectedCells,
                 selectedQuality,
                 selectedClears,
-                depth);
+                depth,
+                GarbageRowsAdded: 0);
         }
 
         if (selection is null)
@@ -1756,6 +2035,7 @@ internal sealed class TemporalBoardTracker
         quality = selection.Value.Quality;
         clearedRows = selection.Value.ClearedRows;
         placementCount = selection.Value.PlacementCount;
+        garbageRowsAdded = selection.Value.GarbageRowsAdded;
         return true;
     }
 
@@ -2022,15 +2302,20 @@ internal sealed class TemporalBoardTracker
         long recoveryDeadlineTicks,
         out CellKind[] reconciledScreen,
         out double quality,
-        out int[] clearedRows)
+        out int[] clearedRows,
+        out int garbageRowsAdded,
+        out bool hiddenRowsLost)
     {
         reconciledScreen = [];
         quality = 0;
         clearedRows = [];
+        garbageRowsAdded = 0;
+        hiddenRowsLost = false;
         var acceptedBottom = FlipToBottomOrigin(acceptedScreen);
         CandidateMatch? best = null;
         CandidateMatch? runnerUp = null;
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<(string BoardKey, int GarbageRowsAdded)>();
+        var maximumObservedGarbageRise = CountObservedGarbageRiseRows(rawScreen);
 
         Span<TetrominoKind> candidateKinds = stackalloc TetrominoKind[7];
         var candidateKindCount = 0;
@@ -2070,23 +2355,73 @@ internal sealed class TemporalBoardTracker
                         }
 
                         var placement = PlaceAndClear(acceptedBottom, orientation, x, y, candidateKind);
-                        var candidateBottom = placement.Cells;
-                        var candidateScreen = FlipToScreenOrigin(candidateBottom);
-                        var key = CreateBoardKey(candidateScreen, placement.ClearedRows);
-                        if (!seen.Add(key))
+                        var placedScreen = FlipToScreenOrigin(placement.Cells);
+                        for (var rise = 0;
+                             rise <= maximumObservedGarbageRise;
+                             rise++)
                         {
-                            continue;
-                        }
+                            if (Stopwatch.GetTimestamp() >= recoveryDeadlineTicks)
+                            {
+                                return false;
+                            }
 
-                        var match = ScoreCandidate(candidateScreen, rawScreen, currentActiveKind);
-                        if (best is null || match.Score < best.Value.Score)
-                        {
-                            runnerUp = best;
-                            best = match with { Cells = candidateScreen, ClearedRows = placement.ClearedRows };
-                        }
-                        else if (runnerUp is null || match.Score < runnerUp.Value.Score)
-                        {
-                            runnerUp = match with { Cells = candidateScreen, ClearedRows = placement.ClearedRows };
+                            var key = (
+                                CreateObservedGarbageRiseBoardKey(
+                                    placedScreen,
+                                    rawScreen,
+                                    rise,
+                                    placement.ClearedRows),
+                                rise);
+                            if (!seen.Add(key))
+                            {
+                                continue;
+                            }
+
+                            var match = ScoreObservedGarbageRiseCandidate(
+                                placedScreen,
+                                rawScreen,
+                                rise,
+                                currentActiveKind,
+                                out var discardsVisibleTop);
+                            var becomesBest = best is null ||
+                                match.Score < best.Value.Score;
+                            var becomesRunnerUp = !becomesBest &&
+                                (runnerUp is null ||
+                                 match.Score < runnerUp.Value.Score);
+                            if (!becomesBest && !becomesRunnerUp)
+                            {
+                                continue;
+                            }
+
+                            // Materialize only the at-most-two candidates retained for
+                            // selection. Scoring and de-duplication above address the
+                            // shifted cells directly and allocate no 200-cell boards.
+                            if (!TryApplyObservedGarbageRise(
+                                    placedScreen,
+                                    rawScreen,
+                                    rise,
+                                    out var candidateScreen,
+                                    out _))
+                            {
+                                return false;
+                            }
+
+                            match = match with
+                            {
+                                Cells = candidateScreen,
+                                ClearedRows = placement.ClearedRows,
+                                GarbageRowsAdded = rise,
+                                DiscardsVisibleTop = discardsVisibleTop,
+                            };
+                            if (becomesBest)
+                            {
+                                runnerUp = best;
+                                best = match;
+                            }
+                            else
+                            {
+                                runnerUp = match;
+                            }
                         }
                     }
                 }
@@ -2098,17 +2433,501 @@ internal sealed class TemporalBoardTracker
             return false;
         }
 
+        if (best.Value.DiscardsVisibleTop)
+        {
+            hiddenRowsLost = true;
+            return false;
+        }
+
         var separation = runnerUp is null ? 20 : runnerUp.Value.Score - best.Value.Score;
         if (separation < 4)
         {
+            hiddenRowsLost = runnerUp is { DiscardsVisibleTop: true };
             return false;
         }
 
         reconciledScreen = best.Value.Cells;
         clearedRows = best.Value.ClearedRows;
+        garbageRowsAdded = best.Value.GarbageRowsAdded;
         quality = Math.Clamp(0.96 - (best.Value.Score / 40.0), 0.72, 0.96);
         return true;
     }
+
+    private static bool TryReconcileGarbageRiseOnly(
+        CellKind[] acceptedScreen,
+        CellKind[] rawScreen,
+        long recoveryDeadlineTicks,
+        out CellKind[] reconciledScreen,
+        out double quality,
+        out int garbageRowsAdded,
+        out bool hiddenRowsLost,
+        bool allowSingleSpawnPieceExtras = true)
+    {
+        reconciledScreen = [];
+        quality = 0;
+        garbageRowsAdded = 0;
+        hiddenRowsLost = false;
+        CandidateMatch? best = null;
+        CandidateMatch? runnerUp = null;
+        var maximumObservedGarbageRise =
+            CountObservedGarbageRiseRows(rawScreen);
+        for (var rise = 1; rise <= maximumObservedGarbageRise; rise++)
+        {
+            if (Stopwatch.GetTimestamp() >= recoveryDeadlineTicks)
+            {
+                return false;
+            }
+
+            if (!TryApplyObservedGarbageRise(
+                    acceptedScreen,
+                    rawScreen,
+                    rise,
+                    out var candidateScreen,
+                    out var discardsVisibleTop))
+            {
+                continue;
+            }
+
+            var match = ScoreCandidate(
+                candidateScreen,
+                rawScreen,
+                TetrominoKind.Unknown) with
+            {
+                Cells = candidateScreen,
+                GarbageRowsAdded = rise,
+                DiscardsVisibleTop = discardsVisibleTop,
+            };
+            if (match.Missing != 0 ||
+                match.WrongColor != 0 ||
+                !HasOnlyTransientRenderedExtras(
+                    candidateScreen,
+                    rawScreen,
+                    allowSingleSpawnPieceExtras))
+            {
+                continue;
+            }
+
+            if (best is null || match.Score < best.Value.Score)
+            {
+                runnerUp = best;
+                best = match;
+            }
+            else if (runnerUp is null || match.Score < runnerUp.Value.Score)
+            {
+                runnerUp = match;
+            }
+        }
+
+        if (best is null)
+        {
+            return false;
+        }
+
+        if (best.Value.DiscardsVisibleTop)
+        {
+            hiddenRowsLost = true;
+            return false;
+        }
+
+        var separation = runnerUp is null
+            ? 20
+            : runnerUp.Value.Score - best.Value.Score;
+        if (separation < 4)
+        {
+            hiddenRowsLost = runnerUp is { DiscardsVisibleTop: true };
+            return false;
+        }
+
+        reconciledScreen = best.Value.Cells;
+        garbageRowsAdded = best.Value.GarbageRowsAdded;
+        quality = Math.Clamp(0.97 - (best.Value.Score / 40.0), 0.78, 0.97);
+        return true;
+    }
+
+    private static bool HasOnlyTransientRenderedExtras(
+        ReadOnlySpan<CellKind> candidate,
+        ReadOnlySpan<CellKind> raw,
+        bool allowSingleSpawnPieceExtras)
+    {
+        var extras = new CellKind[CellCount];
+        var extraCount = 0;
+        var onlyKind = CellKind.Empty;
+        for (var index = 0; index < CellCount; index++)
+        {
+            if (candidate[index] == CellKind.Empty &&
+                raw[index] != CellKind.Empty)
+            {
+                extras[index] = raw[index];
+                extraCount++;
+                if (raw[index] == CellKind.Garbage)
+                {
+                    return false;
+                }
+
+                if (onlyKind == CellKind.Empty)
+                {
+                    onlyKind = raw[index];
+                }
+                else if (onlyKind != raw[index])
+                {
+                    return false;
+                }
+            }
+        }
+
+        if (extraCount == 0)
+        {
+            return true;
+        }
+
+        if (extraCount is not (4 or 8))
+        {
+            return false;
+        }
+
+        var kind = TetrominoKind.Unknown;
+        foreach (var candidateKind in TetrominoKindExtensions.All)
+        {
+            if (ToCellKind(candidateKind) == onlyKind)
+            {
+                kind = candidateKind;
+                break;
+            }
+        }
+
+        if (kind == TetrominoKind.Unknown || !Orientations.ContainsKey(kind))
+        {
+            return false;
+        }
+
+        var placements = FindRenderedExtraPlacements(extras, kind);
+        if (extraCount == 4)
+        {
+            // A lone floor ghost and a locked piece are visually identical. It is
+            // transient only when it is both in the normal spawn band and still
+            // able to fall against the reconciled structural board. A grounded
+            // four-cell shape can already be a lock whose input/NEXT boundary is
+            // late; discarding it here would commit a permanently incomplete board.
+            // Pending-rise recovery can disable even this exception when a lock is
+            // already outstanding.
+            if (!allowSingleSpawnPieceExtras)
+            {
+                return false;
+            }
+
+            foreach (var placement in placements)
+            {
+                if (placement.Indices.Any(static index =>
+                        index / Columns < TransientSinglePieceTopBandRows) &&
+                    CanRenderedPlacementFall(candidate, placement))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        foreach (var active in placements)
+        {
+            foreach (var ghost in placements)
+            {
+                if (active.OrientationIndex != ghost.OrientationIndex ||
+                    active.OriginX != ghost.OriginX ||
+                    active.OriginY >= ghost.OriginY ||
+                    active.Indices.Any(ghost.Indices.Contains))
+                {
+                    continue;
+                }
+
+                // Each candidate contains four of the eight same-colour extras;
+                // disjoint matching placements therefore cover the set exactly.
+                // Unlike restart bootstrap, the falling active may already have
+                // left the spawn band before a delayed garbage render is captured.
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool CanRenderedPlacementFall(
+        ReadOnlySpan<CellKind> structuralBoard,
+        RenderedPiecePixels placement)
+    {
+        foreach (var index in placement.Indices)
+        {
+            var screenY = index / Columns;
+            if (screenY >= Rows - 1)
+            {
+                return false;
+            }
+
+            var below = index + Columns;
+            if (placement.Indices.Contains(below))
+            {
+                continue;
+            }
+
+            if (structuralBoard[below] != CellKind.Empty)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static List<RenderedPiecePixels> FindRenderedExtraPlacements(
+        ReadOnlySpan<CellKind> extras,
+        TetrominoKind kind)
+    {
+        var placements = new List<RenderedPiecePixels>();
+        var cellKind = ToCellKind(kind);
+        var orientations = Orientations[kind];
+        for (var orientationIndex = 0;
+             orientationIndex < orientations.Length;
+             orientationIndex++)
+        {
+            var bottomOrientation = orientations[orientationIndex];
+            var width = bottomOrientation.Max(static point => point.X) + 1;
+            var height = bottomOrientation.Max(static point => point.Y) + 1;
+            var screenOrientation = bottomOrientation
+                .Select(point => (point.X, (height - 1) - point.Y))
+                .ToArray();
+            for (var originY = 0; originY <= Rows - height; originY++)
+            {
+                for (var originX = 0; originX <= Columns - width; originX++)
+                {
+                    var indices = screenOrientation
+                        .Select(point =>
+                            ((originY + point.Item2) * Columns) +
+                            originX + point.Item1)
+                        .ToArray();
+                    var allMatch = true;
+                    foreach (var index in indices)
+                    {
+                        if (extras[index] == cellKind)
+                        {
+                            continue;
+                        }
+
+                        allMatch = false;
+                        break;
+                    }
+
+                    if (allMatch)
+                    {
+                        placements.Add(new RenderedPiecePixels(
+                            orientationIndex,
+                            originX,
+                            originY,
+                            height,
+                            indices));
+                    }
+                }
+            }
+        }
+
+        return placements;
+    }
+
+    private static int CountObservedGarbageRiseRows(ReadOnlySpan<CellKind> rawScreen)
+    {
+        var rows = 0;
+        for (var screenY = Rows - 1;
+             screenY >= 0 && rows < MaxGarbageRiseRows;
+             screenY--)
+        {
+            var garbageCells = 0;
+            for (var x = 0; x < Columns; x++)
+            {
+                garbageCells += rawScreen[(screenY * Columns) + x] ==
+                    CellKind.Garbage
+                        ? 1
+                        : 0;
+            }
+
+            // A TETR.IO garbage row has one hole. The hole may temporarily contain
+            // an active/ghost pixel, so only the nine grey cells are structural.
+            if (garbageCells != Columns - 1)
+            {
+                break;
+            }
+
+            rows++;
+        }
+
+        return rows;
+    }
+
+    private static bool TryApplyObservedGarbageRise(
+        CellKind[] placedScreen,
+        CellKind[] rawScreen,
+        int garbageRowsAdded,
+        out CellKind[] risenScreen,
+        out bool discardsVisibleTop)
+    {
+        discardsVisibleTop = false;
+        if (garbageRowsAdded == 0)
+        {
+            risenScreen = placedScreen;
+            return true;
+        }
+
+        if (garbageRowsAdded < 0 ||
+            garbageRowsAdded > MaxGarbageRiseRows)
+        {
+            risenScreen = [];
+            return false;
+        }
+
+        var placedBottom = FlipToBottomOrigin(placedScreen);
+        for (var y = Rows - garbageRowsAdded; y < Rows; y++)
+        {
+            for (var x = 0; x < Columns; x++)
+            {
+                if (placedBottom[(y * Columns) + x] != CellKind.Empty)
+                {
+                    discardsVisibleTop = true;
+                }
+            }
+        }
+
+        var risenBottom = new CellKind[CellCount];
+        for (var sourceY = 0;
+             sourceY < Rows - garbageRowsAdded;
+             sourceY++)
+        {
+            Array.Copy(
+                placedBottom,
+                sourceY * Columns,
+                risenBottom,
+                (sourceY + garbageRowsAdded) * Columns,
+                Columns);
+        }
+
+        for (var bottomY = 0; bottomY < garbageRowsAdded; bottomY++)
+        {
+            var rawScreenY = Rows - 1 - bottomY;
+            var garbageCells = 0;
+            for (var x = 0; x < Columns; x++)
+            {
+                var observed = rawScreen[(rawScreenY * Columns) + x];
+                if (observed == CellKind.Garbage)
+                {
+                    risenBottom[(bottomY * Columns) + x] = CellKind.Garbage;
+                    garbageCells++;
+                }
+            }
+
+            if (garbageCells != Columns - 1)
+            {
+                risenScreen = [];
+                return false;
+            }
+        }
+
+        risenScreen = FlipToScreenOrigin(risenBottom);
+        return true;
+    }
+
+    private static CandidateMatch ScoreObservedGarbageRiseCandidate(
+        CellKind[] placedScreen,
+        CellKind[] rawScreen,
+        int garbageRowsAdded,
+        TetrominoKind currentActiveKind,
+        out bool discardsVisibleTop)
+    {
+        var activeCellKind = ToCellKind(currentActiveKind);
+        var activeKindIsKnown = activeCellKind != CellKind.Empty;
+        var missing = 0;
+        var wrongColor = 0;
+        var extra = 0;
+        var unexpectedExtra = 0;
+        discardsVisibleTop = false;
+
+        var retainedScreenRows = Rows - garbageRowsAdded;
+        for (var index = 0; index < CellCount; index++)
+        {
+            var screenY = index / Columns;
+            if (screenY < garbageRowsAdded &&
+                placedScreen[index] != CellKind.Empty)
+            {
+                discardsVisibleTop = true;
+            }
+
+            var expected = screenY < retainedScreenRows
+                ? placedScreen[index + (garbageRowsAdded * Columns)]
+                : rawScreen[index] == CellKind.Garbage
+                    ? CellKind.Garbage
+                    : CellKind.Empty;
+            var observed = rawScreen[index];
+            if (expected != CellKind.Empty && observed == CellKind.Empty)
+            {
+                missing++;
+            }
+            else if (expected != CellKind.Empty && observed != expected)
+            {
+                wrongColor++;
+            }
+            else if (expected == CellKind.Empty && observed != CellKind.Empty)
+            {
+                extra++;
+                if (activeKindIsKnown && observed != activeCellKind)
+                {
+                    unexpectedExtra++;
+                }
+            }
+        }
+
+        var score = (missing * 24) + (wrongColor * 12) +
+            (unexpectedExtra * 5) + (extra * 0.5);
+        return new CandidateMatch(
+            [],
+            [],
+            missing,
+            wrongColor,
+            extra,
+            unexpectedExtra,
+            score,
+            GarbageRowsAdded: garbageRowsAdded,
+            DiscardsVisibleTop: discardsVisibleTop);
+    }
+
+    private static string CreateObservedGarbageRiseBoardKey(
+        CellKind[] placedScreen,
+        CellKind[] rawScreen,
+        int garbageRowsAdded,
+        int[] clearedRows) =>
+        string.Create(
+            CellCount + 1 + clearedRows.Length,
+            (
+                Placed: placedScreen,
+                Raw: rawScreen,
+                Rise: garbageRowsAdded,
+                ClearedRows: clearedRows),
+            static (characters, state) =>
+            {
+                var retainedScreenRows = Rows - state.Rise;
+                for (var index = 0; index < CellCount; index++)
+                {
+                    var screenY = index / Columns;
+                    var expected = screenY < retainedScreenRows
+                        ? state.Placed[index + (state.Rise * Columns)]
+                        : state.Raw[index] == CellKind.Garbage
+                            ? CellKind.Garbage
+                            : CellKind.Empty;
+                    characters[index] = (char)expected;
+                }
+
+                characters[CellCount] = char.MaxValue;
+                for (var index = 0; index < state.ClearedRows.Length; index++)
+                {
+                    characters[CellCount + 1 + index] =
+                        (char)(state.ClearedRows[index] + 1);
+                }
+            });
 
     private static bool HasDefiniteBoardDivergence(
         ReadOnlySpan<CellKind> accepted,
@@ -2318,7 +3137,20 @@ internal sealed class TemporalBoardTracker
                                 ((originY + point.Item2) * Columns) +
                                 originX + point.Item1)
                             .ToArray();
-                        if (indices.All(index => cells[index] == cellKind))
+                        var allMatch = true;
+                        foreach (var index in indices)
+                        {
+                            if ((uint)index < (uint)cells.Length &&
+                                cells[index] == cellKind)
+                            {
+                                continue;
+                            }
+
+                            allMatch = false;
+                            break;
+                        }
+
+                        if (allMatch)
                         {
                             placements.Add(new RenderedPiecePixels(
                                 orientationIndex,
@@ -2579,7 +3411,8 @@ internal sealed class TemporalBoardTracker
         CellKind[] Cells,
         double Quality,
         int[] ClearedRows,
-        int PlacementCount);
+        int PlacementCount,
+        int GarbageRowsAdded);
     private readonly record struct SequenceCandidate(
         CellKind[] Cells,
         int[] LatestClearedRows);
@@ -2591,7 +3424,9 @@ internal sealed class TemporalBoardTracker
         int WrongColor,
         int Extra,
         int UnexpectedExtra,
-        double Score);
+        double Score,
+        int GarbageRowsAdded = 0,
+        bool DiscardsVisibleTop = false);
 
     private enum HoldSlotState
     {
@@ -2728,4 +3563,5 @@ internal sealed record TemporalBoardResult(
     long ParentBoardRevision,
     long BoardRevision,
     int PlacementCount,
-    long ObservedAtTicks = 0);
+    long ObservedAtTicks = 0,
+    int GarbageRowsAdded = 0);

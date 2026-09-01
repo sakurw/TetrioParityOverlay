@@ -202,6 +202,12 @@ public sealed class AuthoritativeBoardCommitGate
         }
 
         if (lineage == VisualLineageStatus.Next &&
+            observation.Evidence == BoardEvidenceKind.GarbageRise)
+        {
+            return CommitGarbageRise(observation);
+        }
+
+        if (lineage == VisualLineageStatus.Next &&
             observation.Evidence == BoardEvidenceKind.LegalPlacement)
         {
             return CommitVisualWithoutIntent(observation);
@@ -300,6 +306,12 @@ public sealed class AuthoritativeBoardCommitGate
                 pending.Generation);
         }
 
+        if (lineage == VisualLineageStatus.Next &&
+            observation.Evidence == BoardEvidenceKind.GarbageRise)
+        {
+            return CommitGarbageRise(observation);
+        }
+
         if (observation.PlacementCount == 1 &&
             pending.ExpectedBoardAfterLock is not null &&
             HasSameOccupancy(observation.Board, pending.ExpectedBoardAfterLock))
@@ -392,6 +404,15 @@ public sealed class AuthoritativeBoardCommitGate
         return result;
     }
 
+    private BoardCommitResult CommitGarbageRise(BoardObservation observation) =>
+        Commit(
+            observation,
+            Array.Empty<int>(),
+            BoardCommitOutcome.AcceptedLegalRecovery,
+            generation: 0,
+            $"Structural garbage rise V{observation.ParentBoardRevision}->" +
+            $"V{observation.BoardRevision} committed without consuming a lock intent.");
+
     private long ConsumePendingForVisualSpan(BoardObservation observation)
     {
         var remaining = observation.PlacementCount;
@@ -483,8 +504,11 @@ public sealed class AuthoritativeBoardCommitGate
             return VisualLineageStatus.Unspecified;
         }
 
-        if (observation.PlacementCount <= 0 ||
-            observation.BoardRevision - observation.ParentBoardRevision != observation.PlacementCount)
+        var visualRevisionSpan = observation.Evidence == BoardEvidenceKind.GarbageRise
+            ? observation.PlacementCount == 0 ? 1 : 0
+            : observation.PlacementCount;
+        if (visualRevisionSpan <= 0 ||
+            observation.BoardRevision - observation.ParentBoardRevision != visualRevisionSpan)
         {
             return VisualLineageStatus.Invalid;
         }
@@ -496,7 +520,7 @@ public sealed class AuthoritativeBoardCommitGate
         }
 
         if (observation.ParentBoardRevision > _committedVisualRevision ||
-            observation.BoardRevision != _committedVisualRevision + observation.PlacementCount)
+            observation.BoardRevision != _committedVisualRevision + visualRevisionSpan)
         {
             return VisualLineageStatus.Gap;
         }

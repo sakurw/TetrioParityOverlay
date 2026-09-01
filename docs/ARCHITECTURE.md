@@ -1,4 +1,4 @@
-# Architecture v3
+# Architecture v4
 
 ## Design goals
 
@@ -63,7 +63,9 @@ GDI BitBlt BGRA32 producer @ target 60 Hz
            │
            └─► capacity 1 Channel<CapturedFrame>, DropOldest
                               │
-                              └─► automatic layout + latest NEXT/current board
+                              └─► full-width layout search
+                                      │
+                                      └─► leftmost valid board + optional latest NEXT
                                       │
 configured input ─► exact foreground HWND ─► SRS prediction
                                       │
@@ -94,11 +96,14 @@ not an end-to-end latency guarantee. A high-confidence NEXT shift may be emitted
 from its first frame. Ambiguous evidence uses the following captured frame,
 rather than a 100 ms timer.
 
+There is no replay-file parser or replay-control subsystem. Replay analysis uses the
+same capture path against the board and any NEXT currently rendered by the TETR.IO client.
+
 ## Observation authority and reconciliation
 
 | Observation | Role | Commit policy |
 |---|---|---|
-| Settled-board image | Authoritative state and drift recovery | Seeds/resynchronizes the locked 10 x 40 board |
+| Settled-board image | Authoritative state and drift recovery | Seeds/resynchronizes the visible locked field into the 10 x 40 domain |
 | NEXT image | Piece identity and spawn/lock transition | Accept high confidence immediately; validate ambiguous or unexpected shifts |
 | Configured key action | Placement hypothesis and lock boundary | Never publish its predicted board or parity before visual commit |
 
@@ -141,6 +146,37 @@ competitors and claiming false uniqueness. Exact shallow matches also fail close
 an unsearched depth differing by a multiple of five could have the same occupied-cell
 count after the corresponding line clears.
 
+### Garbage-rise reconciliation
+
+The board recognizer classifies low-chroma grey cells on the visible 10 x 20 field as
+`CellKind.Garbage`; sparse grey detections are rejected before temporal matching. A
+structural TETR.IO garbage row is proven by exactly nine `Garbage` cells and one hole.
+Only consecutive structural rows beginning at the observed bottom edge can represent a
+rise.
+
+For every one-lock candidate, `TemporalBoardTracker` first performs the legal placement
+and line collapse. It then evaluates `n = 0..k`, where `k` is the number of consecutive
+observed structural bottom rows: shift the post-clear candidate up by `n`, insert the
+observed garbage rows at the bottom, and score the whole visible result against the same
+raw image. Hole columns are therefore read from pixels rather than predicted, and may
+differ between rows. A coloured active/ghost pixel may temporarily occupy the hole; the
+nine grey cells remain the structural proof. Normal and risen outcomes compete in one
+candidate set, and only a unique match passes.
+
+A rise is not another placement. When it is present in the first complete post-lock
+frame, it shares that placement's visual transition. If one or more rise batches render
+later, each uniquely proven `accepted -> shift(n) + observed rows` update advances
+`BoardRevision` once with `PlacementCount = 0` and does not consume a pending lock.
+This preserves immediate lock publication while supporting split rendering. The result
+reports the observed count as `GarbageRowsAdded`. Chronological raw history applies the
+combined operation one legal edge at a time when several locks are pending.
+
+The temporal recognizer currently observes only the visible 20 rows. If a unique shift
+would move any previously confirmed occupied cell above that window, it emits
+`history-lost-hidden-rows` once and latches recovery until Retry/reset; it never
+re-seeds the cropped visible rows. Non-standard grey rows, non-bottom insertion, and
+ambiguous rise counts likewise fail closed.
+
 Fail-closed does not mean waiting forever. With at most three pending placements,
 rebootstrap requires eight processed failure frames and at least 50 ms for new causal
 evidence. If more than the three-placement search depth is pending, the frame
@@ -155,15 +191,17 @@ board is authoritative, axis and reference are derived from that board immediate
 Parity resumes when the axis is interior and its two adjacent columns have an occupied
 cell on the same row.
 
-The commit gate validates `BoardRevision - ParentBoardRevision == PlacementCount`,
-consumes the same number of pending lock intents, and drains connected revisions in
-order. A clear-bearing multi-placement span is accepted only when chronological raw
-history proves and commits each edge; the fallback sequence search fails closed instead
-of publishing a board whose visual lineage is not proven. A legal visual successor can
-commit without a Hard Drop callback, while a later source-timestamped callback is paired
-as metadata. Board and clear lineage therefore advance atomically. Parity is then
-derived from the resulting confirmed board; there is no debounce timer or
-`pending.Count > 1` stop.
+For placement evidence, the commit gate validates
+`BoardRevision - ParentBoardRevision == PlacementCount` and consumes the same number
+of pending lock intents. A structural garbage-only transition instead requires
+`PlacementCount == 0` and a visual revision span of exactly one; it never consumes a
+lock intent. Connected revisions are drained in order. A clear-bearing multi-placement
+span is accepted only when chronological raw history proves and commits each edge; the
+fallback sequence search fails closed instead of publishing a board whose visual
+lineage is not proven. A legal visual successor can commit without a Hard Drop callback,
+while a later source-timestamped callback is paired as metadata. Board and clear
+lineage therefore advance atomically. Parity is then derived from the resulting
+confirmed board; there is no debounce timer or `pending.Count > 1` stop.
 
 A missing parent revision is also bounded. The gate buffers legal gap observations to
 allow ordinary reversed delivery, but the fourth observation that still cannot connect
@@ -239,10 +277,30 @@ margin, and can return Unknown. Runtime pixel lookup uses a prebuilt 15-bit RGB5
 table with 32,768 entries; ROI voting reduces sensitivity to glow, scale, and
 cell-edge contamination.
 
-`TetrioLayoutLocator` discovers the board and NEXT geometry from the client image,
-so ROI coordinates and colour thresholds are not user settings. The fixed-atlas
-choice and its comparison with the referenced HSV/Random-Forest article are
-documented in [REALTIME_VISION.md](REALTIME_VISION.md).
+`TetrioLayoutLocator` searches the client-image width using two candidate sources. A
+vertical five-NEXT sequence derives its corresponding playfield. Independently, a
+continuous lower edge can seed a grid-only candidate, which must prove the complete
+1:2 frame, both outer boundaries, 10-column/20-row periodic support, and stronger
+on-grid than half-cell control edges. It deduplicates overlapping candidates, preferring
+observed NEXT geometry for the same board, then chooses the valid layout with the
+smallest `Board.X`. Thus a NEXT-less left board can win, while a coloured five-item
+column without a board and a border-only panel cannot. ROI coordinates and colour
+thresholds are not user settings. Details are in
+[REALTIME_VISION.md](REALTIME_VISION.md).
+
+The recognizer re-runs this selection at a bounded 20 Hz cadence so same-resolution
+scene changes can reveal a new left board without scanning the full image on every
+capture. Large component buffers use `ArrayPool`, 4K input uses adaptive source-pixel
+sampling, component/sequence counts are capped, and exact independent-grid checks are
+limited to the strongest 64 lower-edge seeds with bounded line sampling. A geometry
+change increments an atomic `LayoutRevision`; queued NEXT state, compact board evidence and
+`TemporalBoardTracker` are revision-scoped. Switching boards clears old evidence and
+emits one explicit `HistoryLost` before the new V1 lineage is seeded. Retry invalidates
+the cached layout as well. A grid-only layout intentionally has zero NEXT slots, so queue
+recognition fails closed while board sampling continues. It can establish/re-seed a
+stable visible field and prove a unique garbage-only rise. Without a known piece or
+input boundary, it cannot prove a placement-bearing transition; unresolved lineage
+enters the existing bounded `HistoryLost` and stable-consensus recovery path.
 
 ## Input boundary
 
@@ -298,6 +356,8 @@ The complete formula is in [PARITY_SPEC.md](PARITY_SPEC.md).
   authoritative visual resynchronization.
 - A board frame containing an unresolved moving/animation state is not promoted
   from a single ambiguous observation.
+- A garbage-rise candidate that would discard an occupied cell above the visible
+  20-row ceiling is rejected; hidden state is never fabricated from a cropped image.
 - If the bounded legal search and retained raw evidence remain insufficient, the tracker
   emits `HistoryLost` after a finite failure window rather than waiting permanently.
   Three chronological frames must establish stable visual consensus before lineage is
@@ -314,10 +374,13 @@ The complete formula is in [PARITY_SPEC.md](PARITY_SPEC.md).
 
 ### Garbage holes and rises
 
-`BoardSnapshot` already retains 40 rows and `CellKind.Garbage`. Add visible/full
-board cell classification and temporal garbage-rise detection, then introduce a
-`GarbageHoleAxisSelector` (or equivalent policy) through `IAxisSelector`. The UI,
-side-counting formula, and NEXT recognizer do not need to change.
+Visible standard garbage rows, their hole columns, and multi-row rises are already
+classified and reconciled. `BoardSnapshot` retains 40 rows and `CellKind.Garbage`, but
+the live image supplies only the lower visible 20; observing or otherwise proving cells
+above that window remains an extension point. A future `GarbageHoleAxisSelector` (or
+equivalent policy) can be introduced through `IAxisSelector`. Until then, garbage changes
+the confirmed board but axis selection remains the existing deepest-surface,
+leftmost-on-tie policy.
 
 ### Additional skins
 
@@ -338,8 +401,8 @@ boundary; Core and Tracking remain unchanged.
 
 Only action-to-key bindings are intended as normal settings. Capture target
 selection, layout, colour prototypes, confidence policy, and reconciliation are
-automatic or profile-owned. Adding lower-hole and skin support should preserve
-that property.
+automatic or profile-owned. Extending hidden-row, lower-hole-axis, or skin support
+should preserve that property.
 
 ## Sources
 

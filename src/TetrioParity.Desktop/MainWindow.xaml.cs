@@ -684,11 +684,34 @@ public partial class MainWindow : Window
             SyncState.Recovering,
             _boardTracker.Snapshot.LastInput,
             observation.TimestampTicks));
-        BoardPipelineText.Text = "履歴欠落 / 盤面再取得中";
-        ScenarioDescriptionText.Text = "配置履歴を再取得中（判定保留）";
-        StatusText.Text = "再同期中";
-        AddEvent($"HISTORY lost at V{observation.BoardRevision}; visual rebootstrap started");
+        var hiddenRowsWereLost = observation.SourceId.EndsWith(
+            ":history-lost-hidden-rows",
+            StringComparison.Ordinal);
+        if (hiddenRowsWereLost)
+        {
+            BoardPipelineText.Text = "上端へ押し出し / Retry必要";
+            ScenarioDescriptionText.Text =
+                "可視20段外の盤面を証明できません（Retryで再開）";
+            StatusText.Text = "Retry待ち";
+            AddEvent(
+                $"HISTORY hidden rows lost at V{observation.BoardRevision}; Retry required");
+        }
+        else
+        {
+            BoardPipelineText.Text = "履歴欠落 / 盤面再取得中";
+            ScenarioDescriptionText.Text = "配置履歴を再取得中（判定保留）";
+            StatusText.Text = "再同期中";
+            AddEvent(
+                $"HISTORY lost at V{observation.BoardRevision}; visual rebootstrap started");
+        }
         RenderAll();
+        if (hiddenRowsWereLost)
+        {
+            // RenderAnalysis maps every Recovering snapshot to the ordinary
+            // automatic-recovery label. Hidden rows are intentionally latched,
+            // so restore the actionable terminal status after that generic render.
+            StatusText.Text = "Retry待ち";
+        }
     }
     private void RefreshNextDisplay(TrackingUpdate update)
     {

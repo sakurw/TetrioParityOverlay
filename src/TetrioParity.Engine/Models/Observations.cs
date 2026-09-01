@@ -9,6 +9,7 @@ public enum BoardEvidenceKind
     LegalPlacement,
     StableConsensus,
     HistoryLost,
+    GarbageRise,
 }
 
 public sealed record BoardObservation(

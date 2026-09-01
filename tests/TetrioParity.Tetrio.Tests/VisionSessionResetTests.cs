@@ -3,6 +3,7 @@ using TetrioParity.Core.Domain;
 using TetrioParity.Engine.Models;
 using TetrioParity.Tetrio.Vision;
 using TetrioParity.Vision;
+using TetrioParity.Vision.Pixels;
 
 namespace TetrioParity.Tetrio.Tests;
 
@@ -288,10 +289,82 @@ internal static class VisionSessionResetTests
         Assert(evidenceState.TakeBoardFrameEvidence(500, evidenceSession).Length == 0 &&
                evidenceState.TakeBoardFrameEvidence(500, resetEvidenceSession).Length == 0,
             "Board evidence crossed a Retry session boundary.");
+        LayoutRevisionRejectsOldEvidence();
         IgnoredRetryInputOldAnimation();
         MovingGhostTerminates();
         FastFirstLock();
         Console.WriteLine("PASS vision session reset, causal boundaries, and strict bootstrap");
+    }
+
+    private static void LayoutRevisionRejectsOldEvidence()
+    {
+        var state = new TetrioVisionSessionState();
+        var sessionId = state.GetSessionId();
+        state.SetLayout(CreateLayout(900));
+        var oldLayout = state.GetLayoutState();
+        var oldCells = new CellKind[200];
+        SetScreen(oldCells, 2, 19, CellKind.T);
+        Assert(state.TryRecordBoardFrameEvidence(
+                oldCells,
+                0.95,
+                100,
+                105,
+                sessionId,
+                oldLayout.Revision),
+            "Old-layout evidence could not be staged for the revision test.");
+
+        Assert(state.TrySetLayout(
+                CreateLayout(120),
+                sessionId,
+                out var effective,
+                out var newRevision,
+                out var changed) &&
+            changed && effective.Board.X == 120 && newRevision > oldLayout.Revision,
+            "Selecting a different board did not create a new layout revision.");
+        Assert(!state.TryRecordBoardFrameEvidence(
+                oldCells,
+                0.95,
+                110,
+                115,
+                sessionId,
+                oldLayout.Revision),
+            "An observer racing with layout replacement inserted stale evidence.");
+        Assert(state.TakeBoardFrameEvidence(1_000, sessionId, oldLayout.Revision).Length == 0,
+            "Old-layout evidence remained consumable after layout replacement.");
+
+        var newCells = new CellKind[200];
+        SetScreen(newCells, 7, 19, CellKind.I);
+        Assert(state.TryRecordBoardFrameEvidence(
+                newCells,
+                0.96,
+                120,
+                125,
+                sessionId,
+                newRevision),
+            "Current-layout evidence was rejected.");
+        var current = state.TakeBoardFrameEvidence(1_000, sessionId, newRevision);
+        Assert(current.Length == 1 &&
+            current[0].LayoutRevision == newRevision &&
+            current[0].Cells.AsSpan().SequenceEqual(newCells),
+            "Current-layout evidence was not isolated from the old revision.");
+
+        _ = state.ResetForRetry(2_000);
+        Assert(state.GetLayoutState().Layout is null,
+            "Retry retained a cached layout instead of forcing a fresh leftmost search.");
+
+        static TetrioScreenLayout CreateLayout(int boardLeft)
+        {
+            var slots = Enumerable.Range(0, 5)
+                .Select(index => new PixelRect(boardLeft + 180, 220 + (index * 42), 70, 36))
+                .ToArray();
+            return new TetrioScreenLayout(
+                1600,
+                720,
+                14,
+                new PixelRect(boardLeft, 212, 140, 280),
+                slots,
+                0.95f);
+        }
     }
 
     private static void IgnoredRetryInputOldAnimation()

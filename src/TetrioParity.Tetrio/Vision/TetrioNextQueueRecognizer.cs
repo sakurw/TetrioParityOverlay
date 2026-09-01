@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using TetrioParity.Core.Domain;
 using TetrioParity.Engine.Models;
 using TetrioParity.Engine.Ports;
@@ -17,6 +18,15 @@ public sealed class TetrioNextQueueRecognizer : IPieceClassifier
     private int _challengerFrames;
     private int _failedFrames;
     private long _sessionId;
+    private long _layoutRevision = -1;
+    private long _lastLayoutSearchAtTicks = long.MinValue;
+    internal int LayoutSearchCount { get; private set; }
+
+    // Scene geometry changes much less often than NEXT. Re-scan at 20 Hz so a
+    // newly visible left board wins within 50 ms without doing a full-frame
+    // connected-component search on every captured frame.
+    internal static readonly long LayoutRefreshIntervalTicks =
+        Math.Max(1, Stopwatch.Frequency / 20);
 
     public TetrioNextQueueRecognizer(
         ColorPieceClassifier classifier,
@@ -45,38 +55,66 @@ public sealed class TetrioNextQueueRecognizer : IPieceClassifier
         }
 
         var pixels = new BgraFrame(frame.Bgra32.Span, frame.Width, frame.Height, frame.Stride);
-        var layout = _state.GetLayout();
-        if (layout is null || !layout.MatchesFrame(frame.Width, frame.Height) || _failedFrames >= 12)
+        var layoutState = _state.GetLayoutState();
+        if (layoutState.SessionId != sessionId)
         {
-            if (!_locator.TryLocate(pixels, out layout) || layout is null)
-            {
-                _failedFrames++;
-                return ValueTask.FromResult<NextObservation?>(null);
-            }
+            return ValueTask.FromResult<NextObservation?>(null);
+        }
 
-            if (!_state.TrySetLayout(layout, sessionId))
+        SynchronizeLayoutRevision(layoutState.Revision);
+        var layout = layoutState.Layout;
+        var searchedThisFrame = false;
+        var mustLocate = layout is null || !layout.MatchesFrame(frame.Width, frame.Height);
+        var refreshDue = IsPeriodicRefreshDue(frame.TimestampTicks);
+        if (refreshDue || (mustLocate && _failedFrames == 0))
+        {
+            searchedThisFrame = true;
+            if (!TryRefreshLayout(pixels, frame.TimestampTicks, sessionId, out var refreshed))
             {
-                return ValueTask.FromResult<NextObservation?>(null);
+                if (mustLocate)
+                {
+                    _failedFrames++;
+                    return ValueTask.FromResult<NextObservation?>(null);
+                }
             }
+            else
+            {
+                layout = refreshed;
+            }
+        }
 
-            _failedFrames = 0;
+        if (layout is null)
+        {
+            _failedFrames++;
+            return ValueTask.FromResult<NextObservation?>(null);
         }
 
         Span<TetrominoKind> queue = stackalloc TetrominoKind[5];
-        var confidence = 1f;
-        for (var index = 0; index < layout.NextSlots.Count; index++)
+        if (!TryClassifyQueue(pixels, layout, queue, out var confidence))
         {
-            var result = _classifier.ClassifyRoi(pixels, layout.NextSlots[index]);
-            if (!result.IsAccepted)
+            // A moved or replaced scene should recover on its first failed queue
+            // frame. During a prolonged menu/animation, subsequent heavy searches
+            // remain bounded by the periodic 50 ms cadence.
+            if (!searchedThisFrame && _failedFrames == 0)
             {
-                _failedFrames++;
-                return ValueTask.FromResult<NextObservation?>(null);
+                searchedThisFrame = true;
+                if (TryRefreshLayout(
+                        pixels,
+                        frame.TimestampTicks,
+                        sessionId,
+                        out var refreshed) &&
+                    TryClassifyQueue(pixels, refreshed, queue, out confidence))
+                {
+                    layout = refreshed;
+                    goto QueueRecognized;
+                }
             }
 
-            queue[index] = result.Kind;
-            confidence = MathF.Min(confidence, result.Confidence);
+            _failedFrames++;
+            return ValueTask.FromResult<NextObservation?>(null);
         }
 
+QueueRecognized:
         _failedFrames = 0;
         if (bootstrap.RestartPending)
         {
@@ -88,7 +126,11 @@ public sealed class TetrioNextQueueRecognizer : IPieceClassifier
             return ValueTask.FromResult<NextObservation?>(null);
         }
 
-        if (!_state.TryAcceptQueue(queue, sessionId, out var queueRevision))
+        if (!_state.TryAcceptQueue(
+                queue,
+                sessionId,
+                _layoutRevision,
+                out var queueRevision))
         {
             return ValueTask.FromResult<NextObservation?>(null);
         }
@@ -110,10 +152,91 @@ public sealed class TetrioNextQueueRecognizer : IPieceClassifier
     private void ResetForSession(long sessionId)
     {
         _sessionId = sessionId;
+        _layoutRevision = -1;
+        _lastLayoutSearchAtTicks = long.MinValue;
+        LayoutSearchCount = 0;
         _accepted = [];
         _challenger = [];
         _challengerFrames = 0;
         _failedFrames = 0;
+    }
+
+    private void SynchronizeLayoutRevision(long layoutRevision)
+    {
+        if (_layoutRevision == layoutRevision)
+        {
+            return;
+        }
+
+        _layoutRevision = layoutRevision;
+        _accepted = [];
+        _challenger = [];
+        _challengerFrames = 0;
+        _failedFrames = 0;
+    }
+
+    private bool IsPeriodicRefreshDue(long frameTimestampTicks)
+    {
+        if (_lastLayoutSearchAtTicks == long.MinValue ||
+            frameTimestampTicks < _lastLayoutSearchAtTicks)
+        {
+            return true;
+        }
+
+        return frameTimestampTicks - _lastLayoutSearchAtTicks >=
+            LayoutRefreshIntervalTicks;
+    }
+
+    private bool TryRefreshLayout(
+        BgraFrame pixels,
+        long frameTimestampTicks,
+        long sessionId,
+        out TetrioScreenLayout layout)
+    {
+        _lastLayoutSearchAtTicks = frameTimestampTicks;
+        LayoutSearchCount++;
+        if (!_locator.TryLocate(pixels, out var candidate) || candidate is null ||
+            !_state.TrySetLayout(
+                candidate,
+                sessionId,
+                out var effectiveLayout,
+                out var layoutRevision,
+                out _))
+        {
+            layout = null!;
+            return false;
+        }
+
+        SynchronizeLayoutRevision(layoutRevision);
+        layout = effectiveLayout;
+        return true;
+    }
+
+    private bool TryClassifyQueue(
+        BgraFrame pixels,
+        TetrioScreenLayout layout,
+        Span<TetrominoKind> queue,
+        out float confidence)
+    {
+        confidence = 1f;
+        if (layout.NextSlots.Count != queue.Length)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < layout.NextSlots.Count; index++)
+        {
+            var result = _classifier.ClassifyRoi(pixels, layout.NextSlots[index]);
+            if (!result.IsAccepted)
+            {
+                return false;
+            }
+
+            queue[index] = result.Kind;
+            confidence = MathF.Min(confidence, result.Confidence);
+        }
+
+        return true;
     }
 
     private bool ShouldAccept(ReadOnlySpan<TetrominoKind> queue, float confidence)

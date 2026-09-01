@@ -7,7 +7,8 @@ visible TETR.IO client area
   -> BitBlt BGRA32 capture at 60 Hz
        |-> synchronous 10 x 20 sample -> 360-entry board-evidence ring
        `-> capacity-one latest-frame channel (DropOldest)
-  -> automatic board/NEXT layout location + RGB555 colour classification
+  -> full-width NEXT-linked or independent-grid board candidates
+  -> leftmost valid 10 x 20 board + RGB555 colour classification
   -> latest NEXT validation + causal board-evidence reconciliation
   -> deepest-column/leftmost-tie axis and left/right parity display
 ```
@@ -28,6 +29,10 @@ the latest-only channel and, once layout is known, retains sequence, start/compl
 timestamps, 200 cells and confidence, not the full pixel buffer. Both the capture-side ring and temporal raw
 history retain at most 360 samples (about six seconds at the production 60 Hz cadence).
 
+This is screen analysis, including when TETR.IO is displaying a replay. There is no
+replay-file parser, replay loader, or playback controller; only the board and NEXT
+currently visible in the captured client are consumed.
+
 The Windows fallback captures the pixels currently visible in the target client
 rectangle. Keep the TETR.IO window restored and do not cover its board/NEXT area.
 The capture adapter is isolated so Windows Graphics Capture can replace it
@@ -39,6 +44,49 @@ window so OBS can select it as a separate Window Capture source. A GDI regressio
 verifies that the HUD pixels remain visible in display-style capture. Because this
 fallback also sees occluding desktop windows, the HUD must not cover the board or NEXT
 regions used by recognition.
+
+Layout location scans the usable client height across the full image width and merges
+two fail-closed candidate sources. The first forms five-component vertical NEXT
+sequences with compatible scale/spacing, then validates the corresponding board. The
+second starts from a continuous board-bottom edge and independently requires a fully
+in-frame 1:2 rectangle, both outer edges, at least 8 of 11 vertical grid boundaries,
+at least 14 of 21 horizontal grid boundaries, and stronger periodic edges than the
+half-cell control samples. It therefore admits a real 10 x 20 field whose NEXT is
+absent, occluded, or Unknown, while rejecting a border-only panel. After overlapping
+layouts are deduplicated, an observed board+NEXT layout is preferred for the same
+field, but the candidate with the smallest screen-space `Board.X` wins across fields.
+An isolated NEXT-like colour column without a board frame is still rejected.
+
+The cached layout is revalidated at no more than 20 Hz (about every 50 ms), rather
+than by repeating the heavy full-width search on every 60 Hz capture. The first
+failed cached NEXT also requests an immediate search. At 4K and above component
+discovery samples source pixels adaptively, rents its large work arrays from
+`ArrayPool`, and bounds both retained components and sequence-search nodes. Independent
+grid validation is likewise limited to the strongest 64 continuous lower-edge seeds
+and samples each candidate's grid boundaries at a bounded density. Thus unrelated UI
+separators cannot stall the sequential NEXT-before-board path, while a left valid board
+that appears later in a same-resolution scene replaces a still-valid right board without
+a 12-frame failure wait.
+
+Every materially different geometry advances `LayoutRevision`. Queue acceptance,
+capture-side board evidence, and the temporal board tracker all require the same
+revision. Evidence sampled concurrently from the prior rectangle is rejected, and a
+player switch emits one explicit `HistoryLost` before the new tracker starts at V1,
+so the desktop commit gate can reset rather than treating the new board as stale.
+Retry clears the cached layout and forces a fresh leftmost decision. Here, "valid
+board" means either a board paired with a visible five-slot NEXT column, or a complete
+grid-only board that passes the stricter independent lattice proof. A grid-only layout
+stores no synthetic NEXT slots: unrelated coloured UI can never be accepted as its
+queue.
+
+With no readable NEXT, the board path remains useful but deliberately narrower. Two
+stable images can establish an initial locked field, and an explicit `HistoryLost` can
+later re-seed only after the existing multi-frame stable consensus. From an already
+accepted board, a unique `PlacementCount = 0` structural garbage rise can also commit
+without a queue. A placement-bearing difference still needs a known piece/boundary;
+the recognizer does not guess one of seven tetrominoes from an arbitrary image delta.
+If that lineage cannot be proven it enters finite `HistoryLost` recovery rather than
+publishing parity from an unverified placement or clear history.
 
 ## Why the classifier differs from the Zenn Random Forest
 
@@ -98,6 +146,46 @@ authoritative identity is the parent/child visual `BoardRevision`, independent f
 NEXT `QueueEpoch`. A Hard Drop boundary also keeps legal placement search running
 when a NEXT frame is missed. Ambiguous frames show a pending state, while the visible
 settings remain limited to key bindings.
+
+## Visible garbage-rise evidence
+
+Garbage is not predicted from input or attack timing. The board sampler identifies
+low-chroma grey cells on the visible 10 x 20 field and suppresses isolated grey noise.
+Starting at the bottom edge, a standard structural garbage row is one with exactly nine
+`CellKind.Garbage` cells; the remaining cell is its observed hole. Consecutive rows may
+have different holes, so neither the hole column nor the number of rows is configured.
+
+For every one-lock hypothesis, reconciliation evaluates this order:
+
+```text
+legal placement -> line collapse -> observed garbage rise -> full visible-image score
+```
+
+If the raw image has `k` consecutive structural garbage rows at the bottom, the legal
+placement competes at every rise count `n = 0..k`. For `n > 0`, its post-clear settled
+field is shifted upward, the bottom `n` rows are populated from the observed grey cells,
+and the resulting 200 cells are scored against the same frame. A piece-coloured
+active/ghost pixel is permitted in the one hole because the other nine grey cells prove
+the row structure. The normal and risen candidates share uniqueness and mismatch
+thresholds; a garbage-like row alone cannot commit unless the rest of the prior board
+shows the corresponding upward shift.
+
+`GarbageRowsAdded` records the proven rise, but it is not another lock. A rise in the
+first complete post-lock frame shares the placement transition. A later or split batch is
+committed immediately as a structural visual transition with `PlacementCount = 0`; it
+advances `BoardRevision` once without consuming the next pending lock. The raw-history
+path performs the combined match one lock at a time, so distinct rise counts and hole
+positions can be recovered when compact intermediate evidence is available.
+
+The proof boundary is deliberately the visible 20 rows. If a unique candidate would push
+any confirmed occupied cell above row 20, the tracker emits
+`history-lost-hidden-rows` once and remains latched until Retry/reset; it never resumes
+from a stable but cropped 20-row image. Non-standard garbage rows, non-bottom insertions,
+and non-unique matches also fail closed. No hidden cell is inferred from grey pixels.
+
+Garbage updates the confirmed board used by parity, but it does not change axis policy.
+There is no garbage-hole-specific selector yet: the axis remains the deepest surface
+column, choosing the leftmost on equal depth.
 
 ## Confirmed-board parity derivation
 

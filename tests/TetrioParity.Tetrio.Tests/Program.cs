@@ -47,6 +47,10 @@ internal static class Program
 
             var synthetic = BuildSynthetic(atlasFrame);
             AssertLocate(locator, synthetic.AsFrame(), 19f, 21f, "synthetic");
+            AssertLeftmostLayoutSelection(locator, atlasFrame);
+            AssertDynamicLeftmostRecognition(classifier, atlasFrame);
+            AssertMissingLayoutSearchBackoff(classifier, atlasFrame);
+            AssertGarbagePixelRecognition(classifier);
             BenchmarkBoardCaptureObserver(classifier, locator, synthetic);
             AssertQueue(classifier, synthetic, [CellKind.S, CellKind.O, CellKind.Z, CellKind.I, CellKind.T], "synthetic");
 
@@ -91,6 +95,275 @@ internal static class Program
             $"{name}: cell={layout.CellSize:F2} board={layout.Board.X},{layout.Board.Y},{layout.Board.Width}x{layout.Board.Height} confidence={layout.Confidence:P1}");
     }
 
+    private static void AssertLeftmostLayoutSelection(
+        TetrioLayoutLocator locator,
+        BgraFrame atlas)
+    {
+        var twoBoards = BuildLayoutScene(
+            atlas,
+            new SyntheticLayout(130, 310, DegradedQueue: true),
+            new SyntheticLayout(1030, 1210));
+        AssertSelectedBoardLeft(locator, twoBoards, 130, "two boards, right higher score");
+
+        var threeBoards = BuildLayoutScene(
+            atlas,
+            new SyntheticLayout(60, 240),
+            new SyntheticLayout(600, 780),
+            new SyntheticLayout(1120, 1300));
+        AssertSelectedBoardLeft(locator, threeBoards, 60, "three boards");
+
+        var leftBoardWithoutNext = BuildLayoutScene(
+            atlas,
+            new SyntheticLayout(70, 250, DrawQueue: false),
+            new SyntheticLayout(1050, 1230));
+        AssertSelectedBoardLeft(
+            locator,
+            leftBoardWithoutNext,
+            70,
+            "left board without NEXT",
+            expectedNextSlotCount: 0);
+
+        var edgeBoardWithoutNext = BuildLayoutScene(
+            atlas,
+            new SyntheticLayout(0, 180, DrawQueue: false),
+            new SyntheticLayout(1050, 1230));
+        AssertSelectedBoardLeft(
+            locator,
+            edgeBoardWithoutNext,
+            0,
+            "frame-edge left board without NEXT",
+            expectedNextSlotCount: 0);
+
+        var smallLeftWithoutNext = BuildLayoutScene(
+            atlas,
+            new SyntheticLayout(80, 209, CellSize: 10, DrawQueue: false),
+            new SyntheticLayout(900, 1131, CellSize: 18));
+        AssertSelectedBoardLeft(
+            locator,
+            smallLeftWithoutNext,
+            80,
+            "mixed scale, small left without NEXT",
+            expectedNextSlotCount: 0);
+
+        var borderOnlyPanel = BuildLayoutScene(
+            atlas,
+            new SyntheticLayout(
+                70,
+                250,
+                DrawQueue: false,
+                DrawInternalGrid: false),
+            new SyntheticLayout(1050, 1230));
+        AssertSelectedBoardLeft(
+            locator,
+            borderOnlyPanel,
+            1050,
+            "left border-only panel");
+
+        var fakeLeftQueue = BuildLayoutScene(
+            atlas,
+            new SyntheticLayout(320, 500, DrawBoard: false),
+            new SyntheticLayout(1050, 1230));
+        AssertSelectedBoardLeft(locator, fakeLeftQueue, 1050, "left fake NEXT column");
+
+        var invalidColumns = Enumerable.Range(0, 13)
+            .Select(index => new SyntheticLayout(
+                BoardLeft: 0,
+                QueueCenterX: 70 + (index * 70),
+                DegradedQueue: index % 2 == 0,
+                DrawBoard: false))
+            .Append(new SyntheticLayout(1100, 1280))
+            .ToArray();
+        var noisyInvalidColumns = BuildLayoutScene(atlas, invalidColumns);
+        AssertSelectedBoardLeft(
+            locator,
+            noisyInvalidColumns,
+            1100,
+            "many invalid NEXT columns before real board");
+
+        var smallLeftLargeRight = BuildLayoutScene(
+            atlas,
+            new SyntheticLayout(80, 209, DegradedQueue: true, CellSize: 10),
+            new SyntheticLayout(900, 1131, CellSize: 18));
+        AssertSelectedBoardLeft(locator, smallLeftLargeRight, 80, "mixed scale, small left");
+
+        var largeLeftSmallRight = BuildLayoutScene(
+            atlas,
+            new SyntheticLayout(80, 311, DegradedQueue: true, CellSize: 18),
+            new SyntheticLayout(900, 1029, CellSize: 10));
+        AssertSelectedBoardLeft(locator, largeLeftSmallRight, 80, "mixed scale, large left");
+    }
+
+    private static void AssertDynamicLeftmostRecognition(
+        ColorPieceClassifier classifier,
+        BgraFrame atlas)
+    {
+        var rightOnly = BuildLayoutScene(atlas, new SyntheticLayout(1050, 1230));
+        var leftAndRight = BuildLayoutScene(
+            atlas,
+            new SyntheticLayout(130, 310, DrawQueue: false),
+            new SyntheticLayout(1050, 1230));
+        var state = new TetrioVisionSessionState();
+        var recognizer = new TetrioNextQueueRecognizer(classifier, state);
+        var boardRecognizer = new TetrioBoardRecognizer(classifier, state);
+        var startedAt = Stopwatch.GetTimestamp();
+
+        _ = recognizer.ClassifyNextAsync(
+            new CapturedFrame(
+                rightOnly.Pixels,
+                rightOnly.Width,
+                rightOnly.Height,
+                rightOnly.Stride,
+                startedAt),
+            CancellationToken.None).Result;
+        _ = boardRecognizer.RecognizeAsync(
+            new CapturedFrame(
+                rightOnly.Pixels,
+                rightOnly.Width,
+                rightOnly.Height,
+                rightOnly.Stride,
+                startedAt),
+            CancellationToken.None).Result;
+        var initial = state.GetLayoutState();
+        Assert(initial.Layout is not null &&
+            Math.Abs(initial.Layout.Board.X - 1050) <= initial.Layout.CellSize,
+            "Dynamic scene did not initially select the only right board.");
+
+        var switchedAt = startedAt + TetrioNextQueueRecognizer.LayoutRefreshIntervalTicks;
+        var switchedNext = recognizer.ClassifyNextAsync(
+            new CapturedFrame(
+                leftAndRight.Pixels,
+                leftAndRight.Width,
+                leftAndRight.Height,
+                leftAndRight.Stride,
+                switchedAt),
+            CancellationToken.None).Result;
+        Assert(switchedNext is null && state.GetQueueState().Queue.Length == 0,
+            "A grid-only left board fabricated or retained a NEXT queue.");
+        var switched = state.GetLayoutState();
+        Assert(switched.Layout is not null &&
+            Math.Abs(switched.Layout.Board.X - 130) <= switched.Layout.CellSize,
+            "A left board appearing at the same resolution did not replace the cached right board.");
+        Assert(switched.Revision > initial.Revision,
+            "Switching the selected board did not advance LayoutRevision.");
+        var lineageBreak = boardRecognizer.RecognizeAsync(
+            new CapturedFrame(
+                leftAndRight.Pixels,
+                leftAndRight.Width,
+                leftAndRight.Height,
+                leftAndRight.Stride,
+                switchedAt),
+            CancellationToken.None).Result;
+        Assert(lineageBreak?.Evidence == BoardEvidenceKind.HistoryLost &&
+            lineageBreak.SourceId.EndsWith("layout-changed-history-lost", StringComparison.Ordinal),
+            "Changing the selected board did not explicitly break the old visual lineage.");
+        var afterLineageBreak = boardRecognizer.RecognizeAsync(
+            new CapturedFrame(
+                leftAndRight.Pixels,
+                leftAndRight.Width,
+                leftAndRight.Height,
+                leftAndRight.Stride,
+                switchedAt + 1),
+            CancellationToken.None).Result;
+        Assert(afterLineageBreak?.Evidence != BoardEvidenceKind.HistoryLost,
+            "A single layout replacement emitted HistoryLost more than once.");
+
+        var searchesBeforeCadenceCheck = recognizer.LayoutSearchCount;
+        var frameStep = Stopwatch.Frequency / 60;
+        var cadenceStarted = Stopwatch.GetTimestamp();
+        for (var index = 1; index <= 60; index++)
+        {
+            _ = recognizer.ClassifyNextAsync(
+                new CapturedFrame(
+                    leftAndRight.Pixels,
+                    leftAndRight.Width,
+                    leftAndRight.Height,
+                    leftAndRight.Stride,
+                    switchedAt + (index * frameStep)),
+                CancellationToken.None).Result;
+        }
+
+        var cadenceElapsed = Stopwatch.GetElapsedTime(cadenceStarted);
+        var cadenceSearches = recognizer.LayoutSearchCount - searchesBeforeCadenceCheck;
+        Assert(cadenceSearches is >= 14 and <= 21,
+            $"60 Hz cadence performed {cadenceSearches} heavy searches instead of a bounded ~20 Hz refresh.");
+        Assert(state.GetLayoutState().Revision == switched.Revision,
+            "Equivalent periodic detections churned LayoutRevision and reset recognition lineage.");
+        var retryAt = switchedAt + Stopwatch.Frequency + 1;
+        var retrySession = state.ResetForRetry(retryAt);
+        _ = recognizer.ClassifyNextAsync(
+            new CapturedFrame(
+                rightOnly.Pixels,
+                rightOnly.Width,
+                rightOnly.Height,
+                rightOnly.Stride,
+                retryAt + 1),
+            CancellationToken.None).Result;
+        var afterRetry = state.GetLayoutState();
+        Assert(afterRetry.SessionId == retrySession && afterRetry.Layout is not null &&
+            Math.Abs(afterRetry.Layout.Board.X - 1050) <= afterRetry.Layout.CellSize,
+            "Retry/session reset reused the previous layout instead of locating the current scene.");
+        Console.WriteLine(
+            $"dynamic leftmost: revision {initial.Revision}->{switched.Revision}, " +
+            $"heavySearches={cadenceSearches}/60 elapsed={cadenceElapsed.TotalMilliseconds:F1} ms");
+    }
+
+    private static void AssertMissingLayoutSearchBackoff(
+        ColorPieceClassifier classifier,
+        BgraFrame atlas)
+    {
+        var blankScene = BuildLayoutScene(atlas);
+        var state = new TetrioVisionSessionState();
+        var recognizer = new TetrioNextQueueRecognizer(classifier, state);
+        var startedAt = Stopwatch.GetTimestamp();
+        var frameStep = Stopwatch.Frequency / 60;
+        for (var index = 0; index < 60; index++)
+        {
+            _ = recognizer.ClassifyNextAsync(
+                new CapturedFrame(
+                    blankScene.Pixels,
+                    blankScene.Width,
+                    blankScene.Height,
+                    blankScene.Stride,
+                    startedAt + (index * frameStep)),
+                CancellationToken.None).Result;
+        }
+
+        Assert(state.GetLayout() is null,
+            "A blank scene unexpectedly produced a layout.");
+        Assert(recognizer.LayoutSearchCount is >= 14 and <= 21,
+            $"Missing-layout backoff performed {recognizer.LayoutSearchCount} searches for 60 frames.");
+        Console.WriteLine(
+            $"missing layout backoff: heavySearches={recognizer.LayoutSearchCount}/60");
+    }
+
+    private static void AssertSelectedBoardLeft(
+        TetrioLayoutLocator locator,
+        DecodedBgra image,
+        int expectedLeft,
+        string name,
+        int? expectedNextSlotCount = null)
+    {
+        if (!locator.TryLocate(image.AsFrame(), out var layout) || layout is null)
+        {
+            throw new InvalidOperationException($"{name}: no valid layout was located.");
+        }
+
+        Assert(Math.Abs(layout.Board.X - expectedLeft) <= layout.CellSize,
+            $"{name}: expected left board near x={expectedLeft}, got x={layout.Board.X}.");
+        Assert(layout.Board.X >= 0 && layout.Board.Y >= 0 &&
+            layout.Board.X + layout.Board.Width <= image.Width &&
+            layout.Board.Y + layout.Board.Height <= image.Height,
+            $"{name}: selected board is outside the frame.");
+        if (expectedNextSlotCount is { } slotCount)
+        {
+            Assert(layout.NextSlots.Count == slotCount,
+                $"{name}: expected {slotCount} NEXT slots, got {layout.NextSlots.Count}.");
+        }
+
+        Console.WriteLine(
+            $"{name}: selected board x={layout.Board.X} cell={layout.CellSize:F2} confidence={layout.Confidence:P1}");
+    }
+
     private static void BenchmarkBoardCaptureObserver(
         ColorPieceClassifier classifier,
         TetrioLayoutLocator locator,
@@ -130,6 +403,64 @@ internal static class Program
         Console.WriteLine(
             $"capture-side board sampling mean={meanMicroseconds:F1} us ({iterations} iterations)");
     }
+
+    private static void AssertGarbagePixelRecognition(
+        ColorPieceClassifier classifier)
+    {
+        const int cell = 20;
+        const int width = 10 * cell;
+        const int height = 20 * cell;
+        const int stride = width * 4;
+        var pixels = new byte[stride * height];
+        Fill(pixels, width, height, stride, 0, 0, width, height,
+            new Bgra32(10, 10, 12));
+
+        for (var x = 0; x < 10; x++)
+        {
+            if (x != 4)
+            {
+                Fill(pixels, width, height, stride,
+                    x * cell, height - cell, cell, cell,
+                    new Bgra32(128, 128, 128));
+            }
+        }
+
+        // A single grey UI-like cell must be rejected by the structural row
+        // filter rather than entering the locked board as garbage.
+        Fill(pixels, width, height, stride,
+            0, height - (2 * cell), cell, cell,
+            new Bgra32(128, 128, 128));
+
+        var state = new TetrioVisionSessionState();
+        state.SetLayout(new TetrioScreenLayout(
+            width,
+            height,
+            cell,
+            new PixelRect(0, 0, width, height),
+            Array.Empty<PixelRect>(),
+            1f));
+        var recognizer = new TetrioBoardRecognizer(classifier, state);
+        var frame = new CapturedFrame(pixels, width, height, stride, 1);
+        Assert(recognizer.RecognizeAsync(frame, CancellationToken.None).Result is null,
+            "Pixel garbage fixture committed before initial consensus.");
+        var observation = recognizer.RecognizeAsync(
+            frame with { TimestampTicks = 2 },
+            CancellationToken.None).Result;
+        Assert(observation?.Evidence == BoardEvidenceKind.InitialConsensus,
+            "Grey pixel garbage row did not reach the board recognizer.");
+
+        for (var x = 0; x < 10; x++)
+        {
+            var expected = x == 4 ? CellKind.Empty : CellKind.Garbage;
+            Assert(observation!.Board[x, 0] == expected,
+                $"Pixel garbage row produced {observation.Board[x, 0]} at column {x + 1}.");
+        }
+
+        Assert(observation!.Board[0, 1] == CellKind.Empty,
+            "A sparse grey pixel was accepted as structural garbage.");
+        Console.WriteLine("PASS grey pixels -> structural garbage row -> board snapshot");
+    }
+
     private static void AssertBoard(ColorPieceClassifier classifier, DecodedBgra image, string name)
     {
         var state = new TetrioVisionSessionState();
@@ -270,6 +601,146 @@ internal static class Program
         return new DecodedBgra(pixels, width, height, stride);
     }
 
+    private static DecodedBgra BuildLayoutScene(
+        BgraFrame atlas,
+        params SyntheticLayout[] layouts)
+    {
+        const int width = 1600;
+        const int height = 720;
+        const int stride = width * 4;
+        var pixels = new byte[stride * height];
+        Fill(pixels, width, height, stride, 0, 0, width, height, new Bgra32(29, 23, 17));
+
+        var queue = new[]
+        {
+            TetrominoKind.S,
+            TetrominoKind.O,
+            TetrominoKind.Z,
+            TetrominoKind.I,
+            TetrominoKind.T,
+        };
+        int[] degradedX = [-4, 3, -2, 4, -3];
+        int[] degradedY = [0, 3, -2, 2, -1];
+
+        foreach (var layout in layouts)
+        {
+            var cell = layout.CellSize;
+            var boardBottom = (int)MathF.Round((height * 0.5f) + (9.45f * cell));
+            var boardTop = boardBottom - (20 * cell);
+            if (layout.DrawBoard)
+            {
+                DrawSyntheticBoard(
+                    pixels,
+                    width,
+                    height,
+                    stride,
+                    layout.BoardLeft,
+                    boardTop,
+                    cell,
+                    layout.DrawInternalGrid);
+            }
+
+            if (!layout.DrawQueue)
+            {
+                continue;
+            }
+
+            for (var index = 0; index < queue.Length; index++)
+            {
+                var kind = queue[index];
+                var shape = Shapes[kind];
+                var columns = shape.Max(point => point.X) + 1;
+                var rows = shape.Max(point => point.Y) + 1;
+                var centerX = layout.QueueCenterX + (layout.DegradedQueue ? degradedX[index] : 0);
+                var centerY = boardTop + (3 * cell) +
+                    (index * (int)MathF.Round(cell * 2.93f)) +
+                    (layout.DegradedQueue ? degradedY[index] : 0);
+                var left = centerX - ((columns * cell) / 2);
+                var top = centerY - ((rows * cell) / 2);
+                var color = AtlasColor(atlas, kind);
+                foreach (var point in shape)
+                {
+                    Fill(
+                        pixels,
+                        width,
+                        height,
+                        stride,
+                        left + (point.X * cell),
+                        top + (point.Y * cell),
+                        cell,
+                        cell,
+                        color);
+                }
+            }
+        }
+
+        return new DecodedBgra(pixels, width, height, stride);
+    }
+
+    private static void DrawSyntheticBoard(
+        byte[] pixels,
+        int frameWidth,
+        int frameHeight,
+        int stride,
+        int left,
+        int top,
+        int cell,
+        bool drawInternalGrid)
+    {
+        Fill(
+            pixels,
+            frameWidth,
+            frameHeight,
+            stride,
+            left,
+            top,
+            10 * cell,
+            20 * cell,
+            new Bgra32(10, 10, 12));
+
+        if (drawInternalGrid)
+        {
+            for (var column = 0; column <= 10; column++)
+            {
+                Fill(
+                    pixels,
+                    frameWidth,
+                    frameHeight,
+                    stride,
+                    left + (column * cell),
+                    top,
+                    1,
+                    20 * cell,
+                    new Bgra32(24, 24, 27));
+            }
+
+            for (var row = 0; row <= 20; row++)
+            {
+                Fill(
+                    pixels,
+                    frameWidth,
+                    frameHeight,
+                    stride,
+                    left,
+                    top + (row * cell),
+                    10 * cell,
+                    1,
+                    new Bgra32(24, 24, 27));
+            }
+        }
+
+        Fill(
+            pixels,
+            frameWidth,
+            frameHeight,
+            stride,
+            left - 2,
+            top + (20 * cell) - 1,
+            (10 * cell) + 4,
+            2,
+            new Bgra32(220, 220, 220));
+    }
+
     private static Bgra32 AtlasColor(BgraFrame atlas, TetrominoKind kind)
     {
         var (tileX, tileY) = kind switch
@@ -341,4 +812,13 @@ internal static class Program
     {
         internal BgraFrame AsFrame() => new(Pixels, Width, Height, Stride);
     }
+
+    private sealed record SyntheticLayout(
+        int BoardLeft,
+        int QueueCenterX,
+        bool DegradedQueue = false,
+        bool DrawBoard = true,
+        int CellSize = 14,
+        bool DrawQueue = true,
+        bool DrawInternalGrid = true);
 }

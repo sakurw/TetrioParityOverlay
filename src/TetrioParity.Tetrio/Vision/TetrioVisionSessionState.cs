@@ -2,6 +2,7 @@ using System.Diagnostics;
 using TetrioParity.Core.Domain;
 using TetrioParity.Engine.Models;
 using TetrioParity.Vision;
+using TetrioParity.Vision.Pixels;
 
 namespace TetrioParity.Tetrio.Vision;
 
@@ -12,6 +13,7 @@ public sealed class TetrioVisionSessionState
     private readonly Queue<InputBoundary> _tentativeRestartBoundaries = new();
     private readonly Queue<BoardFrameEvidence> _boardFrameEvidence = new();
     private TetrioScreenLayout? _layout;
+    private long _layoutRevision;
     private TetrominoKind[] _nextQueue = [];
     private long _queueRevision;
     private long _sessionId = 1;
@@ -47,28 +49,107 @@ public sealed class TetrioVisionSessionState
         }
     }
 
+    internal VisionLayoutState GetLayoutState()
+    {
+        lock (_gate)
+        {
+            return new VisionLayoutState(_layout, _layoutRevision, _sessionId);
+        }
+    }
+
     public void SetLayout(TetrioScreenLayout layout)
     {
         ArgumentNullException.ThrowIfNull(layout);
         lock (_gate)
         {
-            _layout = layout;
+            SetLayoutCore(layout);
         }
     }
 
-    internal bool TrySetLayout(TetrioScreenLayout layout, long expectedSessionId)
+    internal bool TrySetLayout(
+        TetrioScreenLayout layout,
+        long expectedSessionId,
+        out TetrioScreenLayout effectiveLayout,
+        out long layoutRevision,
+        out bool changed)
     {
         ArgumentNullException.ThrowIfNull(layout);
         lock (_gate)
         {
             if (_sessionId != expectedSessionId)
             {
+                effectiveLayout = layout;
+                layoutRevision = _layoutRevision;
+                changed = false;
                 return false;
             }
 
-            _layout = layout;
+            changed = SetLayoutCore(layout);
+            effectiveLayout = _layout!;
+            layoutRevision = _layoutRevision;
             return true;
         }
+    }
+
+    private bool SetLayoutCore(TetrioScreenLayout layout)
+    {
+        var previous = _layout;
+        if (previous is not null && IsEquivalentLayout(previous, layout))
+        {
+            return false;
+        }
+
+        _layout = layout;
+        _layoutRevision++;
+        _boardFrameEvidence.Clear();
+        _latestVisibleCells = null;
+
+        if (previous is not null)
+        {
+            // A geometry change can also mean that the selected player changed.
+            // Never carry queue or input lineage from the old board into the new one.
+            _nextQueue = [];
+            _queueRevision++;
+            _inputBoundaries.Clear();
+            _tentativeRestartBoundaries.Clear();
+        }
+
+        return true;
+    }
+
+    private static bool IsEquivalentLayout(
+        TetrioScreenLayout left,
+        TetrioScreenLayout right)
+    {
+        if (!left.MatchesFrame(right.FrameWidth, right.FrameHeight) ||
+            left.NextSlots.Count != right.NextSlots.Count)
+        {
+            return false;
+        }
+
+        var pixelTolerance = MathF.Max(2f, MathF.Max(left.CellSize, right.CellSize) * 0.18f);
+        var cellTolerance = MathF.Max(0.75f, MathF.Max(left.CellSize, right.CellSize) * 0.08f);
+        if (MathF.Abs(left.CellSize - right.CellSize) > cellTolerance ||
+            !Near(left.Board, right.Board, pixelTolerance))
+        {
+            return false;
+        }
+
+        for (var index = 0; index < left.NextSlots.Count; index++)
+        {
+            if (!Near(left.NextSlots[index], right.NextSlots[index], pixelTolerance))
+            {
+                return false;
+            }
+        }
+
+        return true;
+
+        static bool Near(PixelRect a, PixelRect b, float tolerance) =>
+            Math.Abs(a.X - b.X) <= tolerance &&
+            Math.Abs(a.Y - b.Y) <= tolerance &&
+            Math.Abs(a.Width - b.Width) <= tolerance &&
+            Math.Abs(a.Height - b.Height) <= tolerance;
     }
 
     public (TetrominoKind[] Queue, long Revision, long SessionId) GetQueueState()
@@ -76,6 +157,28 @@ public sealed class TetrioVisionSessionState
         lock (_gate)
         {
             return ((TetrominoKind[])_nextQueue.Clone(), _queueRevision, _sessionId);
+        }
+    }
+
+    internal bool TryGetQueueState(
+        long expectedSessionId,
+        long expectedLayoutRevision,
+        out TetrominoKind[] queue,
+        out long queueRevision)
+    {
+        lock (_gate)
+        {
+            if (_sessionId != expectedSessionId ||
+                _layoutRevision != expectedLayoutRevision)
+            {
+                queue = [];
+                queueRevision = _queueRevision;
+                return false;
+            }
+
+            queue = (TetrominoKind[])_nextQueue.Clone();
+            queueRevision = _queueRevision;
+            return true;
         }
     }
 
@@ -95,16 +198,47 @@ public sealed class TetrioVisionSessionState
     {
         lock (_gate)
         {
-            if (_sessionId != expectedSessionId || _restartBootstrapPending)
-            {
-                queueRevision = _queueRevision;
-                return false;
-            }
-
-            _nextQueue = queue.ToArray();
-            queueRevision = ++_queueRevision;
-            return true;
+            return TryAcceptQueueCore(
+                queue,
+                expectedSessionId,
+                _layoutRevision,
+                out queueRevision);
         }
+    }
+
+    internal bool TryAcceptQueue(
+        ReadOnlySpan<TetrominoKind> queue,
+        long expectedSessionId,
+        long expectedLayoutRevision,
+        out long queueRevision)
+    {
+        lock (_gate)
+        {
+            return TryAcceptQueueCore(
+                queue,
+                expectedSessionId,
+                expectedLayoutRevision,
+                out queueRevision);
+        }
+    }
+
+    private bool TryAcceptQueueCore(
+        ReadOnlySpan<TetrominoKind> queue,
+        long expectedSessionId,
+        long expectedLayoutRevision,
+        out long queueRevision)
+    {
+        if (_sessionId != expectedSessionId ||
+            _layoutRevision != expectedLayoutRevision ||
+            _restartBootstrapPending)
+        {
+            queueRevision = _queueRevision;
+            return false;
+        }
+
+        _nextQueue = queue.ToArray();
+        queueRevision = ++_queueRevision;
+        return true;
     }
 
     public bool ObserveInput(InputSignal signal)
@@ -409,7 +543,22 @@ public sealed class TetrioVisionSessionState
         double confidence,
         long captureStartedAtTicks,
         long captureCompletedAtTicks,
-        long expectedSessionId)
+        long expectedSessionId) =>
+        TryRecordBoardFrameEvidence(
+            cells,
+            confidence,
+            captureStartedAtTicks,
+            captureCompletedAtTicks,
+            expectedSessionId,
+            GetLayoutState().Revision);
+
+    internal bool TryRecordBoardFrameEvidence(
+        ReadOnlySpan<CellKind> cells,
+        double confidence,
+        long captureStartedAtTicks,
+        long captureCompletedAtTicks,
+        long expectedSessionId,
+        long expectedLayoutRevision)
     {
         if (cells.Length != 200)
         {
@@ -419,6 +568,7 @@ public sealed class TetrioVisionSessionState
         lock (_gate)
         {
             if (_sessionId != expectedSessionId ||
+                _layoutRevision != expectedLayoutRevision ||
                 captureStartedAtTicks < _restartAtTicks)
             {
                 return false;
@@ -430,6 +580,7 @@ public sealed class TetrioVisionSessionState
                 ++_nextCaptureSequence,
                 captureStartedAtTicks,
                 captureCompletedAtTicks,
+                _layoutRevision,
                 snapshot,
                 confidence));
             while (_boardFrameEvidence.Count > 360)
@@ -443,11 +594,21 @@ public sealed class TetrioVisionSessionState
 
     internal BoardFrameEvidence[] TakeBoardFrameEvidence(
         long upToCaptureStartedAtTicks,
-        long expectedSessionId)
+        long expectedSessionId) =>
+        TakeBoardFrameEvidence(
+            upToCaptureStartedAtTicks,
+            expectedSessionId,
+            GetLayoutState().Revision);
+
+    internal BoardFrameEvidence[] TakeBoardFrameEvidence(
+        long upToCaptureStartedAtTicks,
+        long expectedSessionId,
+        long expectedLayoutRevision)
     {
         lock (_gate)
         {
-            if (_sessionId != expectedSessionId)
+            if (_sessionId != expectedSessionId ||
+                _layoutRevision != expectedLayoutRevision)
             {
                 return [];
             }
@@ -457,7 +618,11 @@ public sealed class TetrioVisionSessionState
                    _boardFrameEvidence.Peek().CaptureStartedAtTicks <=
                    upToCaptureStartedAtTicks)
             {
-                result.Add(_boardFrameEvidence.Dequeue());
+                var evidence = _boardFrameEvidence.Dequeue();
+                if (evidence.LayoutRevision == expectedLayoutRevision)
+                {
+                    result.Add(evidence);
+                }
             }
 
             return result.ToArray();
@@ -506,6 +671,7 @@ public sealed class TetrioVisionSessionState
         lock (_gate)
         {
             _layout = null;
+            _layoutRevision++;
             _nextQueue = [];
             _queueRevision = 0;
             _inputBoundaries.Clear();
@@ -530,8 +696,10 @@ public sealed class TetrioVisionSessionState
     {
         lock (_gate)
         {
-            // The client geometry remains valid across an in-game Retry. Queue and
-            // frame lineage do not: they belong to the previous game session.
+            // Force a fresh leftmost-board decision at every Retry. A replay can
+            // change from a single-board to a multi-board scene without resizing.
+            _layout = null;
+            _layoutRevision++;
             _nextQueue = [];
             _queueRevision = 0;
             _inputBoundaries.Clear();
@@ -705,8 +873,13 @@ internal sealed record BoardFrameEvidence(
     long CaptureSequence,
     long CaptureStartedAtTicks,
     long CaptureCompletedAtTicks,
+    long LayoutRevision,
     CellKind[] Cells,
     double Confidence);
+internal readonly record struct VisionLayoutState(
+    TetrioScreenLayout? Layout,
+    long Revision,
+    long SessionId);
 internal readonly record struct VisualBoundaryEvent(
     long Id,
     VisualBoundaryHint Hint,

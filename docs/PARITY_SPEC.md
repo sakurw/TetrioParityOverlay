@@ -32,8 +32,8 @@ same surface height, choose the leftmost one. The UI displays `axis + 1`.
 
 This policy is named `deepest-surface-leftmost-v1`. An internal cavity below a
 column's skyline does not lower `height[x]`, so this is not yet a garbage-hole
-selector. `IAxisSelector` is intentionally replaceable for future lower-hole and
-garbage-rise support.
+selector. Standard garbage rises already update the confirmed board; `IAxisSelector`
+remains replaceable for a future lower-hole-specific axis policy.
 
 The axis is recalculated from the current confirmed board after every observation.
 It is not historical state.

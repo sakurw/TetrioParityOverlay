@@ -11,6 +11,10 @@ internal static class AuthoritativeBoardCommitGateTests
         {
             HardDropKeepsLastCommittedBoardUntilPixelsCatchUp,
             BoardEvidenceBeforeHardDropCallbackIsBuffered,
+            GarbageRiseCommitsWithoutPendingLock,
+            GarbageRiseCommitsWithoutConsumingPendingLock,
+            StaleAndInvalidGarbageRiseCannotAdvanceLineage,
+            LegalPlacementAfterGarbageRiseConsumesPendingLock,
             LegalVisualEvidenceCanCorrectWrongInputPrediction,
             LineClearCommitsBoardAndRowsAtomically,
             LegalVisualLineClearOverridesConflictingPrediction,
@@ -42,7 +46,7 @@ internal static class AuthoritativeBoardCommitGateTests
             throw new AggregateException(failures);
         }
 
-        Console.WriteLine("PASS authoritative board commit gate (14 scenarios)");
+        Console.WriteLine("PASS authoritative board commit gate (18 scenarios)");
     }
 
     private static void HardDropKeepsLastCommittedBoardUntilPixelsCatchUp()
@@ -94,6 +98,161 @@ internal static class AuthoritativeBoardCommitGateTests
         True(committed.IsCommitted);
         Same(visual, NotNull(gate.CommittedBoard));
     }
+
+    private static void GarbageRiseCommitsWithoutPendingLock()
+    {
+        var gate = SeedGate(out _, out _);
+        var garbage = GarbageRow(holeColumn: 4);
+
+        var result = gate.Observe(
+            Observed(
+                garbage,
+                20,
+                evidence: BoardEvidenceKind.GarbageRise,
+                queueEpoch: 1,
+                parentBoardRevision: 1,
+                boardRevision: 2,
+                placementCount: 0),
+            allowRecovery: false);
+
+        True(result.IsCommitted);
+        Equal(BoardCommitOutcome.AcceptedLegalRecovery, result.Outcome);
+        Equal(0L, result.Generation);
+        Equal(0, gate.PendingCount);
+        Equal(2L, gate.CommittedVisualRevision);
+        Same(garbage, NotNull(gate.CommittedBoard));
+        SequenceEqual(Array.Empty<int>(), result.ClearedRowsBeforeCollapse);
+    }
+
+    private static void GarbageRiseCommitsWithoutConsumingPendingLock()
+    {
+        var gate = SeedGate(out _, out _);
+        var pending = NotNull(gate.BeginLock(Down(GameAction.HardDrop, 100)));
+        var garbage = GarbageRow(holeColumn: 5);
+
+        var result = gate.Observe(
+            Observed(
+                garbage,
+                101,
+                evidence: BoardEvidenceKind.GarbageRise,
+                queueEpoch: 1,
+                parentBoardRevision: 1,
+                boardRevision: 2,
+                placementCount: 0),
+            allowRecovery: false);
+
+        True(result.IsCommitted);
+        Equal(BoardCommitOutcome.AcceptedLegalRecovery, result.Outcome);
+        Equal(0L, result.Generation);
+        Equal(1L, pending.Generation);
+        Equal(1, gate.PendingCount);
+        Equal(2L, gate.CommittedVisualRevision);
+        Same(garbage, NotNull(gate.CommittedBoard));
+    }
+
+    private static void StaleAndInvalidGarbageRiseCannotAdvanceLineage()
+    {
+        var gate = SeedGate(out _, out _);
+        var garbage = GarbageRow(holeColumn: 4);
+        var valid = gate.Observe(
+            Observed(
+                garbage,
+                100,
+                evidence: BoardEvidenceKind.GarbageRise,
+                queueEpoch: 1,
+                parentBoardRevision: 1,
+                boardRevision: 2,
+                placementCount: 0),
+            allowRecovery: false);
+        True(valid.IsCommitted);
+        NotNull(gate.BeginLock(Down(GameAction.HardDrop, 200)));
+
+        var changed = AddO(garbage, 0, startY: 1);
+        var stale = gate.Observe(
+            Observed(
+                changed,
+                201,
+                evidence: BoardEvidenceKind.GarbageRise,
+                queueEpoch: 1,
+                parentBoardRevision: 1,
+                boardRevision: 2,
+                placementCount: 0),
+            allowRecovery: false);
+        Equal(BoardCommitOutcome.RejectedOutOfOrder, stale.Outcome);
+        False(stale.IsCommitted);
+        Equal(1, gate.PendingCount);
+        Equal(2L, gate.CommittedVisualRevision);
+        Same(garbage, NotNull(gate.CommittedBoard));
+
+        var invalidSpan = gate.Observe(
+            Observed(
+                changed,
+                202,
+                evidence: BoardEvidenceKind.GarbageRise,
+                queueEpoch: 1,
+                parentBoardRevision: 2,
+                boardRevision: 4,
+                placementCount: 0),
+            allowRecovery: false);
+        Equal(BoardCommitOutcome.RejectedUncorroborated, invalidSpan.Outcome);
+        False(invalidSpan.IsCommitted);
+        Equal(1, gate.PendingCount);
+
+        var invalidPlacementCount = gate.Observe(
+            Observed(
+                changed,
+                203,
+                evidence: BoardEvidenceKind.GarbageRise,
+                queueEpoch: 1,
+                parentBoardRevision: 2,
+                boardRevision: 3,
+                placementCount: 1),
+            allowRecovery: false);
+        Equal(BoardCommitOutcome.RejectedUncorroborated, invalidPlacementCount.Outcome);
+        False(invalidPlacementCount.IsCommitted);
+        Equal(1, gate.PendingCount);
+        Equal(2L, gate.CommittedVisualRevision);
+        Same(garbage, NotNull(gate.CommittedBoard));
+    }
+
+    private static void LegalPlacementAfterGarbageRiseConsumesPendingLock()
+    {
+        var gate = SeedGate(out _, out _);
+        var pending = NotNull(gate.BeginLock(Down(GameAction.HardDrop, 100)));
+        var garbage = GarbageRow(holeColumn: 4);
+        var rise = gate.Observe(
+            Observed(
+                garbage,
+                101,
+                evidence: BoardEvidenceKind.GarbageRise,
+                queueEpoch: 1,
+                parentBoardRevision: 1,
+                boardRevision: 2,
+                placementCount: 0),
+            allowRecovery: false);
+        True(rise.IsCommitted);
+        Equal(1, gate.PendingCount);
+
+        var placed = AddO(garbage, 0, startY: 1);
+        var result = gate.Observe(
+            Observed(
+                placed,
+                102,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                queueEpoch: 2,
+                parentBoardRevision: 2,
+                boardRevision: 3,
+                placementCount: 1),
+            allowRecovery: false);
+
+        True(result.IsCommitted);
+        Equal(BoardCommitOutcome.AcceptedLegalRecovery, result.Outcome);
+        Equal(pending.Generation, result.Generation);
+        Equal(0, gate.PendingCount);
+        Equal(3L, gate.CommittedVisualRevision);
+        Same(placed, NotNull(gate.CommittedBoard));
+    }
+
     private static void LegalVisualEvidenceCanCorrectWrongInputPrediction()
     {
         var gate = SeedGate(out var tracker, out _);
@@ -600,6 +759,20 @@ internal static class AuthoritativeBoardCommitGateTests
         for (var x = startX; x < startX + 4; x++)
         {
             board = board.WithCell(x, 0, CellKind.I);
+        }
+
+        return board;
+    }
+
+    private static BoardSnapshot GarbageRow(int holeColumn)
+    {
+        var board = new BoardSnapshot();
+        for (var x = 0; x < BoardSnapshot.StandardWidth; x++)
+        {
+            if (x != holeColumn)
+            {
+                board = board.WithCell(x, 0, CellKind.Garbage);
+            }
         }
 
         return board;
