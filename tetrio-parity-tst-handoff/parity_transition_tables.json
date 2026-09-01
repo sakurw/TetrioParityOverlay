@@ -1,0 +1,264 @@
+{
+  "schemaVersion": 1,
+  "theoryStatus": {
+    "tsd16StateFlow": "verified-from-published-intro-formulas",
+    "ptGroupModel": "published-theory",
+    "qProjection": "derived-and-exhaustively-checked",
+    "tstPXEO": "algebraic classes for projected transforms with rowFlip r=1; mapping from concrete TST roofs to classes is not yet calibrated"
+  },
+  "symbolMap": {
+    "0": "α",
+    "1": "β",
+    "2": "γ",
+    "3": "δ"
+  },
+  "qualityRule": {
+    "evenSideAcceptedResidues": [
+      0,
+      1,
+      3
+    ],
+    "oddSideAcceptedResidues": [
+      0,
+      1
+    ],
+    "balanced": "both sides accepted",
+    "one-side-disturbed": "exactly one side rejected",
+    "both-disturbed": "both sides rejected"
+  },
+  "states": [
+    {
+      "name": "αα",
+      "evenResidue": 0,
+      "oddResidue": 0,
+      "q": 0,
+      "pttGroup": "A",
+      "phase": 0,
+      "quality": "balanced",
+      "tsdEvenNext": "βδ",
+      "tsdOddNext": "βα"
+    },
+    {
+      "name": "αβ",
+      "evenResidue": 0,
+      "oddResidue": 1,
+      "q": 1,
+      "pttGroup": "A",
+      "phase": 1,
+      "quality": "balanced",
+      "tsdEvenNext": "βα",
+      "tsdOddNext": "βδ"
+    },
+    {
+      "name": "αγ",
+      "evenResidue": 0,
+      "oddResidue": 2,
+      "q": 2,
+      "pttGroup": "B",
+      "phase": 0,
+      "quality": "one-side-disturbed",
+      "tsdEvenNext": "ββ",
+      "tsdOddNext": "βγ"
+    },
+    {
+      "name": "αδ",
+      "evenResidue": 0,
+      "oddResidue": 3,
+      "q": 3,
+      "pttGroup": "B",
+      "phase": 1,
+      "quality": "one-side-disturbed",
+      "tsdEvenNext": "βγ",
+      "tsdOddNext": "ββ"
+    },
+    {
+      "name": "βα",
+      "evenResidue": 1,
+      "oddResidue": 0,
+      "q": 1,
+      "pttGroup": "A",
+      "phase": 1,
+      "quality": "balanced",
+      "tsdEvenNext": "γδ",
+      "tsdOddNext": "αα"
+    },
+    {
+      "name": "ββ",
+      "evenResidue": 1,
+      "oddResidue": 1,
+      "q": 2,
+      "pttGroup": "B",
+      "phase": 0,
+      "quality": "balanced",
+      "tsdEvenNext": "γα",
+      "tsdOddNext": "αδ"
+    },
+    {
+      "name": "βγ",
+      "evenResidue": 1,
+      "oddResidue": 2,
+      "q": 3,
+      "pttGroup": "B",
+      "phase": 1,
+      "quality": "one-side-disturbed",
+      "tsdEvenNext": "γβ",
+      "tsdOddNext": "αγ"
+    },
+    {
+      "name": "βδ",
+      "evenResidue": 1,
+      "oddResidue": 3,
+      "q": 0,
+      "pttGroup": "A",
+      "phase": 0,
+      "quality": "one-side-disturbed",
+      "tsdEvenNext": "γγ",
+      "tsdOddNext": "αβ"
+    },
+    {
+      "name": "γα",
+      "evenResidue": 2,
+      "oddResidue": 0,
+      "q": 2,
+      "pttGroup": "B",
+      "phase": 0,
+      "quality": "one-side-disturbed",
+      "tsdEvenNext": "δδ",
+      "tsdOddNext": "δα"
+    },
+    {
+      "name": "γβ",
+      "evenResidue": 2,
+      "oddResidue": 1,
+      "q": 3,
+      "pttGroup": "B",
+      "phase": 1,
+      "quality": "one-side-disturbed",
+      "tsdEvenNext": "δα",
+      "tsdOddNext": "δδ"
+    },
+    {
+      "name": "γγ",
+      "evenResidue": 2,
+      "oddResidue": 2,
+      "q": 0,
+      "pttGroup": "A",
+      "phase": 0,
+      "quality": "both-disturbed",
+      "tsdEvenNext": "δβ",
+      "tsdOddNext": "δγ"
+    },
+    {
+      "name": "γδ",
+      "evenResidue": 2,
+      "oddResidue": 3,
+      "q": 1,
+      "pttGroup": "A",
+      "phase": 1,
+      "quality": "both-disturbed",
+      "tsdEvenNext": "δγ",
+      "tsdOddNext": "δβ"
+    },
+    {
+      "name": "δα",
+      "evenResidue": 3,
+      "oddResidue": 0,
+      "q": 3,
+      "pttGroup": "B",
+      "phase": 1,
+      "quality": "balanced",
+      "tsdEvenNext": "αδ",
+      "tsdOddNext": "γα"
+    },
+    {
+      "name": "δβ",
+      "evenResidue": 3,
+      "oddResidue": 1,
+      "q": 0,
+      "pttGroup": "A",
+      "phase": 0,
+      "quality": "balanced",
+      "tsdEvenNext": "αα",
+      "tsdOddNext": "γδ"
+    },
+    {
+      "name": "δγ",
+      "evenResidue": 3,
+      "oddResidue": 2,
+      "q": 1,
+      "pttGroup": "A",
+      "phase": 1,
+      "quality": "one-side-disturbed",
+      "tsdEvenNext": "αβ",
+      "tsdOddNext": "γγ"
+    },
+    {
+      "name": "δδ",
+      "evenResidue": 3,
+      "oddResidue": 3,
+      "q": 2,
+      "pttGroup": "B",
+      "phase": 0,
+      "quality": "one-side-disturbed",
+      "tsdEvenNext": "αγ",
+      "tsdOddNext": "γβ"
+    }
+  ],
+  "projectedStateNames": {
+    "0": "A0",
+    "1": "A1",
+    "2": "B0",
+    "3": "B1"
+  },
+  "tstOddFrameClasses": {
+    "P": {
+      "requiresRowFlip": 1,
+      "sigma": 1,
+      "formula": "q' = 1 - q (mod 4)",
+      "meaning": "PTTグループを常に維持し、グループ内位相を交換する",
+      "map": {
+        "0": 1,
+        "1": 0,
+        "2": 3,
+        "3": 2
+      }
+    },
+    "X": {
+      "requiresRowFlip": 1,
+      "sigma": 3,
+      "formula": "q' = 3 - q (mod 4)",
+      "meaning": "PTTグループを常に交換する",
+      "map": {
+        "0": 3,
+        "1": 2,
+        "2": 1,
+        "3": 0
+      }
+    },
+    "E": {
+      "requiresRowFlip": 1,
+      "sigma": 0,
+      "formula": "q' = -q (mod 4)",
+      "meaning": "qが偶数なら維持、qが奇数なら交換する",
+      "map": {
+        "0": 0,
+        "1": 3,
+        "2": 2,
+        "3": 1
+      }
+    },
+    "O": {
+      "requiresRowFlip": 1,
+      "sigma": 2,
+      "formula": "q' = 2 - q (mod 4)",
+      "meaning": "qが奇数なら維持、qが偶数なら交換する",
+      "map": {
+        "0": 2,
+        "1": 1,
+        "2": 0,
+        "3": 3
+      }
+    }
+  },
+  "criticalCaveat": "Do not infer rowFlip r from the number of cleared lines alone. Derive r from the selected pre/post parity frames. Use P/X/E/O aliases only when r=1."
+}

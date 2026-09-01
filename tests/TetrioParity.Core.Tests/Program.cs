@@ -138,6 +138,8 @@ suite.Run("reducer keeps confirmed axis when no reference row exists", () =>
     Assert.Equal(SyncState.Mock, snapshot.SyncState);
 });
 
+PtAlgebraTests.Register(suite);
+
 suite.Complete();
 
 internal sealed class FixedAxisSelector(int column) : IAxisSelector

@@ -10,4 +10,9 @@
     <ProjectReference Include="..\..\src\TetrioParity.Core\TetrioParity.Core.csproj" />
     <ProjectReference Include="..\..\src\TetrioParity.Engine\TetrioParity.Engine.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\tetrio-parity-tst-handoff\parity_transition_tables.json"
+          Link="TestData\parity_transition_tables.json"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

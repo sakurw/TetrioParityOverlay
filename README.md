@@ -205,6 +205,8 @@ active/ghostセルは確定盤面から除外されるため、現行の隣接oc
 
 数式、edge/no-match時の扱い、物理左右と標準状態順の違いは
 [PARITY_SPEC.md](docs/PARITY_SPEC.md) を参照してください。
+将来のTST候補評価に向けたPT群、q射影、P/X/E/Oの代数コアと現在の実装境界は
+[PARITY_GROUP_EXTENSION.md](docs/PARITY_GROUP_EXTENSION.md) を参照してください。
 
 ## 拡張ポイント
 
