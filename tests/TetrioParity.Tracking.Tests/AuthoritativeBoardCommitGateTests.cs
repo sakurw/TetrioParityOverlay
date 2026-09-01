@@ -1,0 +1,678 @@
+using System.Diagnostics;
+using TetrioParity.Core.Domain;
+using TetrioParity.Engine.Models;
+using TetrioParity.Tracking;
+
+internal static class AuthoritativeBoardCommitGateTests
+{
+    internal static void RunAll()
+    {
+        var tests = new Action[]
+        {
+            HardDropKeepsLastCommittedBoardUntilPixelsCatchUp,
+            BoardEvidenceBeforeHardDropCallbackIsBuffered,
+            LegalVisualEvidenceCanCorrectWrongInputPrediction,
+            LineClearCommitsBoardAndRowsAtomically,
+            LegalVisualLineClearOverridesConflictingPrediction,
+            FourRapidLocksCommitInGenerationOrder,
+            LegalLineageCommitsOldestOfMultiplePendingLocks,
+            MultiPlacementSpanConsumesAllPendingLocks,
+            MultiPlacementSpanLeavesFuturePendingLock,
+            VisualTransitionsCommitBeforeLateInputCallbacks,
+            NaturalVisualLockDoesNotStealLaterHardDrop,
+            MissingParentWaitsAndThenDrainsInOrder,
+            MissingParentHasFiniteObservationBudget,
+            StaleVisualTransitionCannotConsumePendingLock,
+        };
+        var failures = new List<Exception>();
+        foreach (var test in tests)
+        {
+            try
+            {
+                test();
+            }
+            catch (Exception exception)
+            {
+                failures.Add(new InvalidOperationException($"{test.Method.Name}: {exception.Message}"));
+            }
+        }
+
+        if (failures.Count > 0)
+        {
+            throw new AggregateException(failures);
+        }
+
+        Console.WriteLine("PASS authoritative board commit gate (14 scenarios)");
+    }
+
+    private static void HardDropKeepsLastCommittedBoardUntilPixelsCatchUp()
+    {
+        var gate = SeedGate(out var tracker, out var initial);
+        var prediction = tracker.ApplyInput(Down(GameAction.HardDrop, 100));
+        var pending = Begin(gate, prediction);
+        Equal(1L, pending.Generation);
+
+        var stale = gate.Observe(Observed(initial, 99), allowRecovery: false);
+        Equal(BoardCommitOutcome.RejectedOutOfOrder, stale.Outcome);
+        False(stale.IsCommitted);
+        Same(initial, NotNull(gate.CommittedBoard));
+
+        var mixed = gate.Observe(Observed(initial, 101), allowRecovery: false);
+        Equal(BoardCommitOutcome.AwaitingPostLockPixels, mixed.Outcome);
+        False(mixed.IsCommitted);
+        Same(initial, NotNull(gate.CommittedBoard));
+
+        var complete = gate.Observe(Observed(prediction.Snapshot.Board, 102), allowRecovery: false);
+        Equal(BoardCommitOutcome.ConfirmedPrediction, complete.Outcome);
+        True(complete.IsCommitted);
+        Equal(1L, complete.Generation);
+        Same(prediction.Snapshot.Board, NotNull(gate.CommittedBoard));
+        Equal(0, gate.PendingCount);
+    }
+
+    private static void BoardEvidenceBeforeHardDropCallbackIsBuffered()
+    {
+        var gate = SeedGate(out var tracker, out var initial);
+        var visual = new BoardSnapshot();
+        for (var x = 6; x <= 9; x++)
+        {
+            visual = visual.WithCell(x, 0, CellKind.I);
+        }
+
+        var early = gate.Observe(
+            Observed(visual, 101, evidence: BoardEvidenceKind.LegalPlacement),
+            allowRecovery: false);
+        Equal(BoardCommitOutcome.BufferedForOrdering, early.Outcome);
+        False(early.IsCommitted);
+        Same(initial, NotNull(gate.CommittedBoard));
+
+        var prediction = tracker.ApplyInput(Down(GameAction.HardDrop, 100));
+        Begin(gate, prediction);
+        var committed = NotNull(gate.TryCommitBuffered());
+
+        Equal(BoardCommitOutcome.AcceptedLegalRecovery, committed.Outcome);
+        True(committed.IsCommitted);
+        Same(visual, NotNull(gate.CommittedBoard));
+    }
+    private static void LegalVisualEvidenceCanCorrectWrongInputPrediction()
+    {
+        var gate = SeedGate(out var tracker, out _);
+        var prediction = tracker.ApplyInput(Down(GameAction.MoveLeft, 90));
+        prediction = tracker.ApplyInput(Down(GameAction.HardDrop, 100));
+        Begin(gate, prediction);
+
+        // Simulates an ARR/gravity mismatch: input prediction says column 2,
+        // while vision proves a unique legal I placement on the right.
+        var visual = new BoardSnapshot();
+        for (var x = 6; x <= 9; x++)
+        {
+            visual = visual.WithCell(x, 0, CellKind.I);
+        }
+
+        var result = gate.Observe(
+            Observed(visual, 101, evidence: BoardEvidenceKind.LegalPlacement),
+            allowRecovery: true);
+
+        Equal(BoardCommitOutcome.AcceptedLegalRecovery, result.Outcome);
+        True(result.IsCommitted);
+        Same(visual, NotNull(gate.CommittedBoard));
+        Equal(0, gate.PendingCount);
+    }
+
+    private static void LineClearCommitsBoardAndRowsAtomically()
+    {
+        var almostFull = BoardSnapshot.FromBottomRows("###....###");
+        var gate = new AuthoritativeBoardCommitGate();
+        var seeded = gate.Observe(Observed(almostFull, 10), allowRecovery: false);
+        Equal(BoardCommitOutcome.InitialSeed, seeded.Outcome);
+
+        var tracker = Synchronized(CellKind.I);
+        tracker.SeedBoard(almostFull, 11);
+        var prediction = tracker.ApplyInput(Down(GameAction.HardDrop, 100));
+        Equal(TrackingEventKind.LinesCleared, prediction.Kind);
+        Begin(gate, prediction);
+
+        var result = gate.Observe(
+            Observed(
+                prediction.Snapshot.Board,
+                101,
+                clearedRows: [0],
+                evidence: BoardEvidenceKind.LegalPlacement),
+            allowRecovery: false);
+
+        Equal(BoardCommitOutcome.ConfirmedPrediction, result.Outcome);
+        True(result.IsCommitted);
+        SequenceEqual(new[] { 0 }, result.ClearedRowsBeforeCollapse);
+        Same(prediction.Snapshot.Board, NotNull(result.Board));
+        Equal(0, OccupiedCount(NotNull(gate.CommittedBoard)));
+    }
+
+    private static void LegalVisualLineClearOverridesConflictingPrediction()
+    {
+        var almostFull = BoardSnapshot.FromBottomRows("###....###");
+        var gate = new AuthoritativeBoardCommitGate();
+        var seeded = gate.Observe(
+            Observed(
+                almostFull,
+                10,
+                evidence: BoardEvidenceKind.InitialConsensus,
+                queueEpoch: 1,
+                parentBoardRevision: 0,
+                boardRevision: 1),
+            allowRecovery: false);
+        Equal(BoardCommitOutcome.InitialSeed, seeded.Outcome);
+
+        var tracker = Synchronized(CellKind.I);
+        tracker.SeedBoard(almostFull, 11);
+        var prediction = tracker.ApplyInput(Down(GameAction.HardDrop, 100));
+        Begin(gate, prediction);
+
+        var result = gate.Observe(
+            Observed(
+                prediction.Snapshot.Board,
+                101,
+                clearedRows: [1],
+                evidence: BoardEvidenceKind.LegalPlacement,
+                queueEpoch: 2,
+                parentBoardRevision: 1,
+                boardRevision: 2),
+            allowRecovery: false);
+
+        True(result.IsCommitted);
+        Equal(BoardCommitOutcome.ConfirmedPrediction, result.Outcome);
+        SequenceEqual(new[] { 1 }, result.ClearedRowsBeforeCollapse);
+        Equal(0, gate.PendingCount);
+    }
+    private static void FourRapidLocksCommitInGenerationOrder()
+    {
+        var gate = SeedGate(out var tracker, out _);
+        var predictions = new List<TrackingUpdate>(4);
+        var hardDropTicks = new long[] { 100, 350, 600, 850 }; // 4 pieces/s.
+        var refreshes = new[]
+        {
+            new[] { CellKind.L, CellKind.O, CellKind.S, CellKind.Z, CellKind.T },
+            new[] { CellKind.O, CellKind.S, CellKind.Z, CellKind.T, CellKind.I },
+            new[] { CellKind.S, CellKind.Z, CellKind.T, CellKind.I, CellKind.J },
+        };
+
+        for (var index = 0; index < hardDropTicks.Length; index++)
+        {
+            var prediction = tracker.ApplyInput(Down(GameAction.HardDrop, hardDropTicks[index]));
+            predictions.Add(prediction);
+            var pending = Begin(gate, prediction);
+            Equal(index + 1L, pending.Generation);
+            if (index < refreshes.Length)
+            {
+                tracker.ApplyNext(Next(refreshes[index], hardDropTicks[index] + 1));
+            }
+        }
+
+        Equal(4, gate.PendingCount);
+        for (var index = 0; index < predictions.Count; index++)
+        {
+            var result = gate.Observe(
+                Observed(predictions[index].Snapshot.Board, hardDropTicks[index] + 2),
+                allowRecovery: false);
+            Equal(BoardCommitOutcome.ConfirmedPrediction, result.Outcome);
+            True(result.IsCommitted);
+            Equal(index + 1L, result.Generation);
+            Same(predictions[index].Snapshot.Board, NotNull(gate.CommittedBoard));
+            Equal(predictions.Count - index - 1, gate.PendingCount);
+        }
+    }
+
+    private static void LegalLineageCommitsOldestOfMultiplePendingLocks()
+    {
+        var gate = SeedGate(out var tracker, out _);
+        var first = tracker.ApplyInput(Down(GameAction.HardDrop, 100));
+        Begin(gate, first);
+        tracker.ApplyNext(Next([CellKind.L, CellKind.O, CellKind.S, CellKind.Z, CellKind.T], 101));
+        var second = tracker.ApplyInput(Down(GameAction.HardDrop, 350));
+        Begin(gate, second);
+
+        var visualOne = HorizontalI(6);
+        var firstCommit = gate.Observe(
+            Observed(
+                visualOne,
+                351,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                queueEpoch: 2,
+                parentBoardRevision: 1,
+                boardRevision: 2),
+            allowRecovery: false);
+
+        True(firstCommit.IsCommitted);
+        Equal(BoardCommitOutcome.AcceptedLegalRecovery, firstCommit.Outcome);
+        Equal(1L, firstCommit.Generation);
+        Equal(1, gate.PendingCount);
+        Equal(2L, gate.CommittedVisualRevision);
+        Same(visualOne, NotNull(gate.CommittedBoard));
+
+        var visualTwo = AddO(visualOne, 0);
+        var secondCommit = gate.Observe(
+            Observed(
+                visualTwo,
+                352,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                queueEpoch: 3,
+                parentBoardRevision: 2,
+                boardRevision: 3),
+            allowRecovery: false);
+
+        True(secondCommit.IsCommitted);
+        Equal(2L, secondCommit.Generation);
+        Equal(0, gate.PendingCount);
+        Equal(3L, gate.CommittedVisualRevision);
+        Same(visualTwo, NotNull(gate.CommittedBoard));
+    }
+
+    private static void MultiPlacementSpanConsumesAllPendingLocks()
+    {
+        var gate = SeedGate(out _, out _);
+        NotNull(gate.BeginLock(Down(GameAction.HardDrop, 100)));
+        NotNull(gate.BeginLock(Down(GameAction.HardDrop, 200)));
+        var final = AddO(HorizontalI(6), 0);
+
+        var result = gate.Observe(
+            Observed(
+                final,
+                201,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                queueEpoch: 3,
+                parentBoardRevision: 1,
+                boardRevision: 3,
+                placementCount: 2),
+            allowRecovery: false);
+
+        True(result.IsCommitted);
+        Equal(BoardCommitOutcome.AcceptedLegalRecovery, result.Outcome);
+        Equal(2L, result.Generation);
+        Equal(0, gate.PendingCount);
+        Equal(3L, gate.CommittedVisualRevision);
+        Same(final, NotNull(gate.CommittedBoard));
+    }
+    private static void MultiPlacementSpanLeavesFuturePendingLock()
+    {
+        var gate = SeedGate(out _, out _);
+        NotNull(gate.BeginLock(Down(GameAction.HardDrop, 100)));
+        NotNull(gate.BeginLock(Down(GameAction.HardDrop, 300)));
+        var spanBoard = AddO(HorizontalI(6), 0);
+
+        var span = gate.Observe(
+            Observed(
+                spanBoard,
+                200,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                queueEpoch: 3,
+                parentBoardRevision: 1,
+                boardRevision: 3,
+                placementCount: 2),
+            allowRecovery: false);
+
+        True(span.IsCommitted);
+        Equal(1L, span.Generation);
+        Equal(1, gate.PendingCount);
+
+        var successor = AddO(spanBoard, 3);
+        var later = gate.Observe(
+            Observed(
+                successor,
+                301,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                queueEpoch: 4,
+                parentBoardRevision: 3,
+                boardRevision: 4),
+            allowRecovery: false);
+        True(later.IsCommitted);
+        Equal(2L, later.Generation);
+        Equal(0, gate.PendingCount);
+        Same(successor, NotNull(gate.CommittedBoard));
+    }
+    private static void VisualTransitionsCommitBeforeLateInputCallbacks()
+    {
+        var gate = SeedGate(out _, out _);
+        var visualOne = HorizontalI(6);
+        var visualTwo = AddO(visualOne, 0);
+
+        var earlyOne = gate.Observe(
+            Observed(
+                visualOne,
+                101,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                queueEpoch: 2,
+                parentBoardRevision: 1,
+                boardRevision: 2),
+            allowRecovery: false);
+        var earlyTwo = gate.Observe(
+            Observed(
+                visualTwo,
+                351,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                queueEpoch: 3,
+                parentBoardRevision: 2,
+                boardRevision: 3),
+            allowRecovery: false);
+
+        True(earlyOne.IsCommitted);
+        True(earlyTwo.IsCommitted);
+        Equal(0L, earlyOne.Generation);
+        Equal(0L, earlyTwo.Generation);
+        Equal(0, gate.BufferedObservationCount);
+        Same(visualTwo, NotNull(gate.CommittedBoard));
+
+        True(gate.BeginLock(Down(GameAction.HardDrop, 100)) is null);
+        True(gate.BeginLock(Down(GameAction.HardDrop, 350)) is null);
+        Equal(0, gate.PendingCount);
+    }
+
+    private static void NaturalVisualLockDoesNotStealLaterHardDrop()
+    {
+        var gate = SeedGate(out _, out _);
+        var visualTicks = Stopwatch.Frequency;
+        var visual = HorizontalI(6);
+        var committed = gate.Observe(
+            Observed(
+                visual,
+                visualTicks,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                queueEpoch: 2,
+                parentBoardRevision: 1,
+                boardRevision: 2),
+            allowRecovery: false);
+        True(committed.IsCommitted);
+
+        var laterInputTicks = visualTicks + (Stopwatch.Frequency / 4);
+        var pending = NotNull(gate.BeginLock(Down(GameAction.HardDrop, laterInputTicks)));
+        Equal(1L, pending.Generation);
+        Equal(1, gate.PendingCount);
+    }
+
+    private static void MissingParentWaitsAndThenDrainsInOrder()
+    {
+        var gate = SeedGate(out _, out _);
+        NotNull(gate.BeginLock(Down(GameAction.HardDrop, 100)));
+        NotNull(gate.BeginLock(Down(GameAction.HardDrop, 350)));
+        var visualOne = HorizontalI(6);
+        var visualTwo = AddO(visualOne, 0);
+
+        var future = gate.Observe(
+            Observed(
+                visualTwo,
+                351,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                queueEpoch: 3,
+                parentBoardRevision: 2,
+                boardRevision: 3),
+            allowRecovery: false);
+        Equal(BoardCommitOutcome.BufferedForOrdering, future.Outcome);
+        False(future.IsCommitted);
+        Equal(2, gate.PendingCount);
+        Equal(1, gate.BufferedObservationCount);
+
+        var parent = gate.Observe(
+            Observed(
+                visualOne,
+                352,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                queueEpoch: 2,
+                parentBoardRevision: 1,
+                boardRevision: 2),
+            allowRecovery: false);
+        True(parent.IsCommitted);
+        Equal(1L, parent.Generation);
+
+        var drained = NotNull(gate.TryCommitBuffered());
+        True(drained.IsCommitted);
+        Equal(2L, drained.Generation);
+        Equal(0, gate.PendingCount);
+        Equal(0, gate.BufferedObservationCount);
+        Same(visualTwo, NotNull(gate.CommittedBoard));
+    }
+
+    private static void MissingParentHasFiniteObservationBudget()
+    {
+        var gate = SeedGate(out _, out _);
+        for (var index = 0; index < 4; index++)
+        {
+            NotNull(gate.BeginLock(Down(GameAction.HardDrop, 100 + index * 100)));
+        }
+
+        var visualThree = AddO(HorizontalI(6), 0);
+        var visualFour = AddO(visualThree, 2);
+        var visualFive = AddO(visualFour, 4);
+        var visualSix = AddO(visualFive, 0, 2);
+        var gapBoards = new[] { visualThree, visualFour, visualFive, visualSix };
+
+        for (var index = 0; index < gapBoards.Length - 1; index++)
+        {
+            var revision = index + 3;
+            var waiting = gate.Observe(
+                Observed(
+                    gapBoards[index],
+                    500 + index,
+                    evidence: BoardEvidenceKind.LegalPlacement,
+                    queueEpoch: revision,
+                    parentBoardRevision: revision - 1,
+                    boardRevision: revision),
+                allowRecovery: false);
+            Equal(BoardCommitOutcome.BufferedForOrdering, waiting.Outcome);
+            False(waiting.IsCommitted);
+            False(gate.RequiresHistoryRecovery);
+        }
+
+        var historyLost = gate.Observe(
+            Observed(
+                visualSix,
+                503,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                queueEpoch: 6,
+                parentBoardRevision: 5,
+                boardRevision: 6),
+            allowRecovery: false);
+
+        Equal(BoardCommitOutcome.HistoryLost, historyLost.Outcome);
+        False(historyLost.IsCommitted);
+        True(gate.RequiresHistoryRecovery);
+        Equal(0, gate.PendingCount);
+        Equal(0, gate.BufferedObservationCount);
+        True(gate.BeginLock(Down(GameAction.HardDrop, 600)) is null);
+
+        var latched = gate.Observe(
+            Observed(
+                HorizontalI(6),
+                601,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                queueEpoch: 2,
+                parentBoardRevision: 1,
+                boardRevision: 2),
+            allowRecovery: false);
+        Equal(BoardCommitOutcome.HistoryLost, latched.Outcome);
+
+        gate.Reset();
+        False(gate.RequiresHistoryRecovery);
+        var reseeded = gate.Observe(
+            Observed(
+                visualSix,
+                602,
+                evidence: BoardEvidenceKind.InitialConsensus,
+                queueEpoch: 6,
+                parentBoardRevision: 0,
+                boardRevision: 6,
+                placementCount: 0),
+            allowRecovery: false);
+        Equal(BoardCommitOutcome.InitialSeed, reseeded.Outcome);
+        True(reseeded.IsCommitted);
+    }
+
+    private static void StaleVisualTransitionCannotConsumePendingLock()
+    {
+        var gate = SeedGate(out _, out _);
+        NotNull(gate.BeginLock(Down(GameAction.HardDrop, 100)));
+        var visualOne = HorizontalI(6);
+        var first = gate.Observe(
+            Observed(
+                visualOne,
+                101,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                queueEpoch: 2,
+                parentBoardRevision: 1,
+                boardRevision: 2),
+            allowRecovery: false);
+        True(first.IsCommitted);
+
+        NotNull(gate.BeginLock(Down(GameAction.HardDrop, 200)));
+        var staleBoard = AddO(visualOne, 0);
+        var stale = gate.Observe(
+            Observed(
+                staleBoard,
+                201,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                queueEpoch: 2,
+                parentBoardRevision: 1,
+                boardRevision: 2),
+            allowRecovery: false);
+
+        Equal(BoardCommitOutcome.RejectedOutOfOrder, stale.Outcome);
+        False(stale.IsCommitted);
+        Equal(1, gate.PendingCount);
+        Same(visualOne, NotNull(gate.CommittedBoard));
+    }
+
+    private static AuthoritativeBoardCommitGate SeedGate(
+        out DeterministicBoardTracker tracker,
+        out BoardSnapshot initial)
+    {
+        initial = new BoardSnapshot();
+        var gate = new AuthoritativeBoardCommitGate();
+        var seeded = gate.Observe(
+            Observed(
+                initial,
+                10,
+                evidence: BoardEvidenceKind.InitialConsensus,
+                queueEpoch: 1,
+                parentBoardRevision: 0,
+                boardRevision: 1),
+            allowRecovery: false);
+        Equal(BoardCommitOutcome.InitialSeed, seeded.Outcome);
+        tracker = Synchronized(CellKind.I);
+        tracker.SeedBoard(initial, 11);
+        return gate;
+    }
+
+    private static PendingBoardCommit Begin(
+        AuthoritativeBoardCommitGate gate,
+        TrackingUpdate prediction) =>
+        NotNull(gate.BeginLock(NotNull(prediction.Snapshot.LastInput), prediction));
+    private static DeterministicBoardTracker Synchronized(CellKind active)
+    {
+        var tracker = new DeterministicBoardTracker();
+        tracker.ApplyNext(Next([active, CellKind.J, CellKind.L, CellKind.O, CellKind.S], 1));
+        tracker.ApplyNext(Next([CellKind.J, CellKind.L, CellKind.O, CellKind.S, CellKind.Z], 2));
+        tracker.SeedBoard(new BoardSnapshot(), 3);
+        return tracker;
+    }
+
+    private static BoardObservation Observed(
+        BoardSnapshot board,
+        long ticks,
+        IReadOnlyList<int>? clearedRows = null,
+        BoardEvidenceKind evidence = BoardEvidenceKind.Unspecified,
+        long queueEpoch = 0,
+        long parentBoardRevision = 0,
+        long boardRevision = 0,
+        int placementCount = 1) =>
+        new(
+            board,
+            1.0,
+            ticks,
+            "commit-gate-test",
+            clearedRows,
+            evidence,
+            queueEpoch,
+            parentBoardRevision,
+            boardRevision,
+            SessionId: 0,
+            PlacementCount: placementCount);
+
+    private static BoardSnapshot HorizontalI(int startX)
+    {
+        var board = new BoardSnapshot();
+        for (var x = startX; x < startX + 4; x++)
+        {
+            board = board.WithCell(x, 0, CellKind.I);
+        }
+
+        return board;
+    }
+
+    private static BoardSnapshot AddO(BoardSnapshot board, int startX) =>
+        AddO(board, startX, startY: 0);
+
+    private static BoardSnapshot AddO(BoardSnapshot board, int startX, int startY) =>
+        board
+            .WithCell(startX, startY, CellKind.O)
+            .WithCell(startX + 1, startY, CellKind.O)
+            .WithCell(startX, startY + 1, CellKind.O)
+            .WithCell(startX + 1, startY + 1, CellKind.O);
+
+    private static NextObservation Next(IReadOnlyList<CellKind> queue, long ticks) =>
+        new(queue, 1.0, ticks, "commit-gate-test");
+
+    private static InputSignal Down(GameAction action, long ticks) =>
+        new(action, KeyTransition.Down, ticks);
+
+    private static int OccupiedCount(BoardSnapshot board)
+    {
+        var count = 0;
+        for (var y = 0; y < board.Height; y++)
+        {
+            for (var x = 0; x < board.Width; x++)
+            {
+                count += board.IsOccupied(x, y) ? 1 : 0;
+            }
+        }
+
+        return count;
+    }
+
+    private static void Same(BoardSnapshot expected, BoardSnapshot actual)
+    {
+        for (var y = 0; y < expected.Height; y++)
+        {
+            for (var x = 0; x < expected.Width; x++)
+            {
+                Equal(expected[x, y], actual[x, y]);
+            }
+        }
+    }
+
+    private static T NotNull<T>(T? value)
+        where T : class => value ?? throw new InvalidOperationException("Expected non-null value.");
+
+    private static void True(bool condition)
+    {
+        if (!condition)
+        {
+            throw new InvalidOperationException("Expected true.");
+        }
+    }
+
+    private static void False(bool condition) => True(!condition);
+
+    private static void Equal<T>(T expected, T actual)
+    {
+        if (!EqualityComparer<T>.Default.Equals(expected, actual))
+        {
+            throw new InvalidOperationException($"Expected {expected}; actual {actual}.");
+        }
+    }
+
+    private static void SequenceEqual<T>(IEnumerable<T> expected, IEnumerable<T> actual)
+    {
+        if (!expected.SequenceEqual(actual))
+        {
+            throw new InvalidOperationException(
+                $"Expected [{string.Join(',', expected)}]; actual [{string.Join(',', actual)}].");
+        }
+    }
+}

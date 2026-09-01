@@ -1,0 +1,713 @@
+using System.Diagnostics;
+using TetrioParity.Core.Domain;
+using TetrioParity.Engine.Models;
+using TetrioParity.Vision;
+
+namespace TetrioParity.Tetrio.Vision;
+
+public sealed class TetrioVisionSessionState
+{
+    private readonly object _gate = new();
+    private readonly Queue<InputBoundary> _inputBoundaries = new();
+    private readonly Queue<InputBoundary> _tentativeRestartBoundaries = new();
+    private readonly Queue<BoardFrameEvidence> _boardFrameEvidence = new();
+    private TetrioScreenLayout? _layout;
+    private TetrominoKind[] _nextQueue = [];
+    private long _queueRevision;
+    private long _sessionId = 1;
+    private bool _restartBootstrapPending;
+    private bool _restartFirstLockPending;
+    private bool _restartInputReady;
+    private int _restartReadyFrameCount;
+    private long _restartLastReadinessTimestamp = long.MinValue;
+    private long _restartRejectedInputAtTicks = long.MinValue;
+    private long _restartLastRecoveryFrameTimestamp = long.MinValue;
+    private int _restartRejectedInputFrames;
+    private bool _postRestartVisualQuarantine;
+    private bool _knownEmptyBoard;
+    private long _restartAtTicks = long.MinValue;
+    private long _nextBoundaryId;
+    private long _nextCaptureSequence;
+    private CellKind[]? _latestVisibleCells;
+    private CellKind[]? _preRestartVisibleCells;
+
+    public long GetSessionId()
+    {
+        lock (_gate)
+        {
+            return _sessionId;
+        }
+    }
+
+    public TetrioScreenLayout? GetLayout()
+    {
+        lock (_gate)
+        {
+            return _layout;
+        }
+    }
+
+    public void SetLayout(TetrioScreenLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        lock (_gate)
+        {
+            _layout = layout;
+        }
+    }
+
+    internal bool TrySetLayout(TetrioScreenLayout layout, long expectedSessionId)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        lock (_gate)
+        {
+            if (_sessionId != expectedSessionId)
+            {
+                return false;
+            }
+
+            _layout = layout;
+            return true;
+        }
+    }
+
+    public (TetrominoKind[] Queue, long Revision, long SessionId) GetQueueState()
+    {
+        lock (_gate)
+        {
+            return ((TetrominoKind[])_nextQueue.Clone(), _queueRevision, _sessionId);
+        }
+    }
+
+    internal long AcceptQueue(ReadOnlySpan<TetrominoKind> queue)
+    {
+        lock (_gate)
+        {
+            _nextQueue = queue.ToArray();
+            return ++_queueRevision;
+        }
+    }
+
+    internal bool TryAcceptQueue(
+        ReadOnlySpan<TetrominoKind> queue,
+        long expectedSessionId,
+        out long queueRevision)
+    {
+        lock (_gate)
+        {
+            if (_sessionId != expectedSessionId || _restartBootstrapPending)
+            {
+                queueRevision = _queueRevision;
+                return false;
+            }
+
+            _nextQueue = queue.ToArray();
+            queueRevision = ++_queueRevision;
+            return true;
+        }
+    }
+
+    public bool ObserveInput(InputSignal signal)
+    {
+        ArgumentNullException.ThrowIfNull(signal);
+        if (signal.Transition != KeyTransition.Down ||
+            signal.Action is not (GameAction.HardDrop or GameAction.Hold))
+        {
+            return true;
+        }
+
+        lock (_gate)
+        {
+            if (_restartBootstrapPending && !_restartInputReady)
+            {
+                // Retry animations can still receive keyboard callbacks while the
+                // game ignores them. Keep each callback tentative: it becomes a real
+                // visual boundary only after fresh pixels prove a legal lock from the
+                // authoritative empty V1.
+                _tentativeRestartBoundaries.Enqueue(new InputBoundary(
+                    ++_nextBoundaryId,
+                    signal.Action,
+                    signal.TimestampTicks));
+                if (_restartRejectedInputAtTicks == long.MinValue)
+                {
+                    _restartRejectedInputAtTicks = signal.TimestampTicks;
+                    _restartLastRecoveryFrameTimestamp = long.MinValue;
+                    _restartRejectedInputFrames = 0;
+                }
+
+                while (_tentativeRestartBoundaries.Count > 256)
+                {
+                    _tentativeRestartBoundaries.Dequeue();
+                }
+
+                return false;
+            }
+
+            _inputBoundaries.Enqueue(new InputBoundary(
+                ++_nextBoundaryId,
+                signal.Action,
+                signal.TimestampTicks));
+            if (_restartBootstrapPending && signal.Action == GameAction.HardDrop)
+            {
+                // Retry is already the authoritative empty-board boundary. If the
+                // player locks before an empty render is captured, retain the input
+                // and recover that first placement directly from empty V1.
+                _restartFirstLockPending = true;
+            }
+
+            while (_inputBoundaries.Count > 256)
+            {
+                _inputBoundaries.Dequeue();
+            }
+
+            return true;
+        }
+    }
+
+    internal bool TryUpdateRestartInputReadiness(
+        bool isReadyFrame,
+        long frameTimestampTicks,
+        long expectedSessionId)
+    {
+        lock (_gate)
+        {
+            return UpdateRestartInputReadinessCore(
+                isReadyFrame,
+                frameTimestampTicks,
+                expectedSessionId);
+        }
+    }
+
+    internal bool TryUpdateRestartInputReadiness(
+        ReadOnlySpan<CellKind> cells,
+        double confidence,
+        long frameTimestampTicks,
+        long expectedSessionId)
+    {
+        if (cells.Length != 200)
+        {
+            throw new ArgumentException("Expected 200 visible board cells.", nameof(cells));
+        }
+
+        var isReadyFrame = confidence >= 0.70 &&
+            TetrioBoardRecognizer.IsKnownEmptyRestartFrame(cells);
+        var isUnambiguouslyEmpty = true;
+        foreach (var cell in cells)
+        {
+            if (cell != CellKind.Empty)
+            {
+                isUnambiguouslyEmpty = false;
+                break;
+            }
+        }
+
+        lock (_gate)
+        {
+            var differsFromPreRestart = _preRestartVisibleCells is null ||
+                !_preRestartVisibleCells.AsSpan().SequenceEqual(cells);
+            return UpdateRestartInputReadinessCore(
+                isReadyFrame && (isUnambiguouslyEmpty || differsFromPreRestart),
+                frameTimestampTicks,
+                expectedSessionId);
+        }
+    }
+
+    private bool UpdateRestartInputReadinessCore(
+        bool isReadyFrame,
+        long frameTimestampTicks,
+        long expectedSessionId)
+    {
+        if (_sessionId != expectedSessionId ||
+            !_restartBootstrapPending ||
+            _restartFirstLockPending ||
+            frameTimestampTicks < _restartAtTicks)
+        {
+            return false;
+        }
+
+        if (frameTimestampTicks <= _restartLastReadinessTimestamp)
+        {
+            return _restartInputReady;
+        }
+
+        _restartLastReadinessTimestamp = frameTimestampTicks;
+        _restartReadyFrameCount = isReadyFrame
+            ? _restartReadyFrameCount + 1
+            : 0;
+        _restartInputReady = _restartReadyFrameCount >= 2;
+        if (_restartInputReady)
+        {
+            ResetTentativeRestartInputTracking();
+        }
+
+        return _restartInputReady;
+    }
+
+    internal bool TryPromoteTentativeRestartBoundaries(
+        ReadOnlySpan<CellKind> cells,
+        double confidence,
+        long frameTimestampTicks,
+        long expectedSessionId)
+    {
+        if (cells.Length != 200)
+        {
+            throw new ArgumentException("Expected 200 visible board cells.", nameof(cells));
+        }
+
+        lock (_gate)
+        {
+            if (_sessionId != expectedSessionId ||
+                !_restartBootstrapPending ||
+                _restartFirstLockPending ||
+                _restartInputReady ||
+                confidence < 0.70 ||
+                frameTimestampTicks < _restartAtTicks ||
+                TetrioBoardRecognizer.IsKnownEmptyRestartFrame(cells))
+            {
+                return false;
+            }
+
+            InputBoundary? provenLock = null;
+            foreach (var boundary in _tentativeRestartBoundaries)
+            {
+                if (boundary.TimestampTicks > frameTimestampTicks)
+                {
+                    break;
+                }
+
+                if (boundary.Action == GameAction.HardDrop)
+                {
+                    // Only the newest eligible Hard Drop can have produced this
+                    // first visible placement. Older Retry-animation callbacks remain
+                    // unproven and must never become extra lock boundaries.
+                    provenLock = boundary;
+                }
+            }
+
+            if (provenLock is null || !LooksLikeFreshFirstPlacement(cells))
+            {
+                return false;
+            }
+
+            while (_tentativeRestartBoundaries.Count > 0)
+            {
+                var boundary = _tentativeRestartBoundaries.Dequeue();
+                if (boundary.Id == provenLock.Value.Id ||
+                    boundary.TimestampTicks > frameTimestampTicks)
+                {
+                    _inputBoundaries.Enqueue(boundary);
+                }
+            }
+
+            while (_inputBoundaries.Count > 256)
+            {
+                _inputBoundaries.Dequeue();
+            }
+
+            _restartFirstLockPending = true;
+            ResetTentativeRestartInputTracking();
+            return true;
+        }
+    }
+
+    internal bool ShouldQuarantinePostRestartBoard(
+        ReadOnlySpan<CellKind> cells,
+        long expectedSessionId)
+    {
+        if (cells.Length != 200)
+        {
+            throw new ArgumentException("Expected 200 visible board cells.", nameof(cells));
+        }
+
+        lock (_gate)
+        {
+            if (_sessionId != expectedSessionId || !_postRestartVisualQuarantine)
+            {
+                return false;
+            }
+
+            var isEmpty = true;
+            foreach (var cell in cells)
+            {
+                if (cell == CellKind.Empty)
+                {
+                    continue;
+                }
+
+                isEmpty = false;
+                break;
+            }
+
+            if (isEmpty)
+            {
+                _postRestartVisualQuarantine = false;
+                _preRestartVisibleCells = null;
+                return false;
+            }
+
+            if (IsSubsetOfPreRestartFrame(cells))
+            {
+                return true;
+            }
+
+            _postRestartVisualQuarantine = false;
+            _preRestartVisibleCells = null;
+            return false;
+        }
+    }
+
+    private bool LooksLikeFreshFirstPlacement(ReadOnlySpan<CellKind> cells)
+    {
+        var occupied = 0;
+        var novel = 0;
+        for (var index = 0; index < cells.Length; index++)
+        {
+            var cell = cells[index];
+            if (cell == CellKind.Empty)
+            {
+                continue;
+            }
+
+            if (cell == CellKind.Garbage)
+            {
+                return false;
+            }
+
+            occupied++;
+            if (_preRestartVisibleCells is null ||
+                _preRestartVisibleCells[index] != cell)
+            {
+                novel++;
+            }
+        }
+
+        return occupied is >= 4 and <= 12 &&
+               (_preRestartVisibleCells is null || novel >= 4);
+    }
+
+    private bool IsSubsetOfPreRestartFrame(ReadOnlySpan<CellKind> cells)
+    {
+        if (_preRestartVisibleCells is null)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < cells.Length; index++)
+        {
+            if (cells[index] != CellKind.Empty &&
+                _preRestartVisibleCells[index] != cells[index])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    internal bool TryRecordBoardFrameEvidence(
+        ReadOnlySpan<CellKind> cells,
+        double confidence,
+        long captureStartedAtTicks,
+        long captureCompletedAtTicks,
+        long expectedSessionId)
+    {
+        if (cells.Length != 200)
+        {
+            throw new ArgumentException("Expected 200 visible board cells.", nameof(cells));
+        }
+
+        lock (_gate)
+        {
+            if (_sessionId != expectedSessionId ||
+                captureStartedAtTicks < _restartAtTicks)
+            {
+                return false;
+            }
+
+            var snapshot = cells.ToArray();
+            _latestVisibleCells = snapshot;
+            _boardFrameEvidence.Enqueue(new BoardFrameEvidence(
+                ++_nextCaptureSequence,
+                captureStartedAtTicks,
+                captureCompletedAtTicks,
+                snapshot,
+                confidence));
+            while (_boardFrameEvidence.Count > 360)
+            {
+                _boardFrameEvidence.Dequeue();
+            }
+
+            return true;
+        }
+    }
+
+    internal BoardFrameEvidence[] TakeBoardFrameEvidence(
+        long upToCaptureStartedAtTicks,
+        long expectedSessionId)
+    {
+        lock (_gate)
+        {
+            if (_sessionId != expectedSessionId)
+            {
+                return [];
+            }
+
+            var result = new List<BoardFrameEvidence>();
+            while (_boardFrameEvidence.Count > 0 &&
+                   _boardFrameEvidence.Peek().CaptureStartedAtTicks <=
+                   upToCaptureStartedAtTicks)
+            {
+                result.Add(_boardFrameEvidence.Dequeue());
+            }
+
+            return result.ToArray();
+        }
+    }
+    internal VisualBoundaryEvent[] TakeBoundaryEvents(
+        long frameTimestampTicks,
+        long expectedSessionId)
+    {
+        lock (_gate)
+        {
+            if (_sessionId != expectedSessionId)
+            {
+                return [];
+            }
+
+            var events = new List<VisualBoundaryEvent>();
+            // Never attach an input that happened after capture started to this
+            // already-frozen image. The former +50 ms look-ahead consumed future
+            // Hard Drops and made later visual transitions lose their boundary.
+            while (_inputBoundaries.Count > 0 &&
+                   _inputBoundaries.Peek().TimestampTicks <= frameTimestampTicks)
+            {
+                var boundary = _inputBoundaries.Dequeue();
+                var hint = boundary.Action switch
+                {
+                    GameAction.HardDrop => VisualBoundaryHint.Lock,
+                    GameAction.Hold => VisualBoundaryHint.Hold,
+                    _ => VisualBoundaryHint.Unknown,
+                };
+                if (hint != VisualBoundaryHint.Unknown)
+                {
+                    events.Add(new VisualBoundaryEvent(
+                        boundary.Id,
+                        hint,
+                        boundary.TimestampTicks));
+                }
+            }
+
+            return events.ToArray();
+        }
+    }
+
+    public long Reset()
+    {
+        lock (_gate)
+        {
+            _layout = null;
+            _nextQueue = [];
+            _queueRevision = 0;
+            _inputBoundaries.Clear();
+            _boardFrameEvidence.Clear();
+            _nextCaptureSequence = 0;
+            _latestVisibleCells = null;
+            _preRestartVisibleCells = null;
+            _postRestartVisualQuarantine = false;
+            _restartBootstrapPending = false;
+            _restartFirstLockPending = false;
+            _restartInputReady = false;
+            _restartReadyFrameCount = 0;
+            _restartLastReadinessTimestamp = long.MinValue;
+            ResetTentativeRestartInputTracking();
+            _knownEmptyBoard = false;
+            _restartAtTicks = long.MinValue;
+            return ++_sessionId;
+        }
+    }
+
+    public long ResetForRetry(long retryTimestampTicks)
+    {
+        lock (_gate)
+        {
+            // The client geometry remains valid across an in-game Retry. Queue and
+            // frame lineage do not: they belong to the previous game session.
+            _nextQueue = [];
+            _queueRevision = 0;
+            _inputBoundaries.Clear();
+            _boardFrameEvidence.Clear();
+            _nextCaptureSequence = 0;
+            _preRestartVisibleCells = _latestVisibleCells is null
+                ? null
+                : (CellKind[])_latestVisibleCells.Clone();
+            _latestVisibleCells = null;
+            _postRestartVisualQuarantine = false;
+            _restartBootstrapPending = true;
+            _restartFirstLockPending = false;
+            _restartInputReady = false;
+            _restartReadyFrameCount = 0;
+            _restartLastReadinessTimestamp = long.MinValue;
+            ResetTentativeRestartInputTracking();
+            _knownEmptyBoard = true;
+            _restartAtTicks = retryTimestampTicks;
+            return ++_sessionId;
+        }
+    }
+
+    internal VisionBootstrapState GetBootstrapState(long expectedSessionId)
+    {
+        lock (_gate)
+        {
+            return new VisionBootstrapState(
+                _sessionId == expectedSessionId,
+                _restartBootstrapPending,
+                _restartFirstLockPending,
+                _knownEmptyBoard,
+                _restartAtTicks);
+        }
+    }
+
+    public bool IsRestartBootstrapPending(long expectedSessionId)
+    {
+        lock (_gate)
+        {
+            return _sessionId == expectedSessionId && _restartBootstrapPending;
+        }
+    }
+    internal bool TryCompleteRestartBootstrap(long expectedSessionId)
+    {
+        lock (_gate)
+        {
+            if (_sessionId != expectedSessionId ||
+                !_restartBootstrapPending ||
+                _restartFirstLockPending ||
+                !_restartInputReady)
+            {
+                return false;
+            }
+
+            _restartBootstrapPending = false;
+            _restartInputReady = false;
+            _restartReadyFrameCount = 0;
+            _restartLastReadinessTimestamp = long.MinValue;
+            ResetTentativeRestartInputTracking();
+            _postRestartVisualQuarantine = false;
+            _preRestartVisibleCells = null;
+            return true;
+        }
+    }
+
+    internal bool ShouldExitRestartBootstrapForHistoryRecovery(
+        long frameTimestampTicks,
+        long expectedSessionId)
+    {
+        lock (_gate)
+        {
+            if (_sessionId != expectedSessionId ||
+                !_restartBootstrapPending ||
+                _restartFirstLockPending ||
+                _restartInputReady ||
+                _restartRejectedInputAtTicks == long.MinValue ||
+                frameTimestampTicks < _restartRejectedInputAtTicks)
+            {
+                return false;
+            }
+
+            if (frameTimestampTicks <= _restartLastRecoveryFrameTimestamp)
+            {
+                return false;
+            }
+
+            _restartLastRecoveryFrameTimestamp = frameTimestampTicks;
+            _restartRejectedInputFrames++;
+            return _restartRejectedInputFrames >= 4 &&
+                   frameTimestampTicks - _restartRejectedInputAtTicks >=
+                   MinimumRejectedInputRecoveryTicks;
+        }
+    }
+    internal bool TryExitRestartBootstrapForHistoryRecovery(long expectedSessionId)
+    {
+        lock (_gate)
+        {
+            if (_sessionId != expectedSessionId || !_restartBootstrapPending)
+            {
+                return false;
+            }
+
+            _restartBootstrapPending = false;
+            _restartFirstLockPending = false;
+            _restartInputReady = false;
+            _restartReadyFrameCount = 0;
+            _restartLastReadinessTimestamp = long.MinValue;
+            _postRestartVisualQuarantine = _preRestartVisibleCells is not null;
+            ResetTentativeRestartInputTracking();
+            if (!_postRestartVisualQuarantine)
+            {
+                _preRestartVisibleCells = null;
+            }
+            return true;
+        }
+    }
+    internal bool TryCompleteRestartBootstrapAfterPlacement(long expectedSessionId)
+    {
+        lock (_gate)
+        {
+            if (_sessionId != expectedSessionId ||
+                !_restartBootstrapPending ||
+                !_restartFirstLockPending)
+            {
+                return false;
+            }
+
+            _restartBootstrapPending = false;
+            _restartFirstLockPending = false;
+            _restartInputReady = false;
+            _restartReadyFrameCount = 0;
+            _restartLastReadinessTimestamp = long.MinValue;
+            ResetTentativeRestartInputTracking();
+            _postRestartVisualQuarantine = false;
+            _preRestartVisibleCells = null;
+            return true;
+        }
+    }
+
+    private void ResetTentativeRestartInputTracking()
+    {
+        _restartRejectedInputAtTicks = long.MinValue;
+        _restartLastRecoveryFrameTimestamp = long.MinValue;
+        _restartRejectedInputFrames = 0;
+        _tentativeRestartBoundaries.Clear();
+    }
+
+    private static readonly long MinimumRejectedInputRecoveryTicks =
+        (long)(Stopwatch.Frequency * 0.05);
+    private readonly record struct InputBoundary(
+        long Id,
+        GameAction Action,
+        long TimestampTicks);
+}
+
+internal readonly record struct VisionBootstrapState(
+    bool IsCurrentSession,
+    bool RestartPending,
+    bool FirstLockPending,
+    bool KnownEmptyBoard,
+    long RestartAtTicks);
+
+internal enum VisualBoundaryHint
+{
+    Unknown,
+    Lock,
+    Hold,
+}
+
+internal sealed record BoardFrameEvidence(
+    long CaptureSequence,
+    long CaptureStartedAtTicks,
+    long CaptureCompletedAtTicks,
+    CellKind[] Cells,
+    double Confidence);
+internal readonly record struct VisualBoundaryEvent(
+    long Id,
+    VisualBoundaryHint Hint,
+    long TimestampTicks);

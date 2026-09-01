@@ -1,0 +1,2731 @@
+using System.Diagnostics;
+using TetrioParity.Core.Domain;
+using TetrioParity.Vision;
+
+namespace TetrioParity.Tetrio.Vision;
+
+/// <summary>
+/// Reconciles screen samples with the previous locked field. A normal NEXT shift
+/// identifies the tetromino that has just locked, so every legal final placement
+/// can be tested against the new pixels while treating the newly spawned active
+/// piece as extra evidence rather than part of the field.
+/// </summary>
+internal sealed class TemporalBoardTracker
+{
+    private const int Columns = 10;
+    private const int Rows = 20;
+    private const int CellCount = Columns * Rows;
+    private const int MaxRecoveryDepth = 3;
+    private const int MaxRecoveryStates = 8192;
+    private const int MaxRawHistoryFrames = 360;
+    private const int MaxInferenceJournalEntries = 64;
+    private const int MaxUnresolvedFramesBeforeRebootstrap = 8;
+    private const int RebootstrapConsensusFrames = 3;
+    private const int MaxRebootstrapPendingLocks = 16;
+
+    private static readonly IReadOnlyDictionary<TetrominoKind, (int X, int Y)[][]> Orientations =
+        CreateOrientations();
+
+    private CellKind[]? _accepted;
+    private CellKind[]? _previousRaw;
+    private TetrominoKind[] _lastQueue = [];
+    private readonly List<PendingLockBoundary> _pendingLocks = [];
+    private readonly List<InferredQueueBoundary> _inferredQueueJournal = [];
+    private readonly List<RawFrameSample> _rawHistory = [];
+    private readonly HashSet<long> _seenBoundaryIds = [];
+    private TetrominoKind _activeKind = TetrominoKind.Unknown;
+    private long _observedRevision = -1;
+    private long _boardRevision;
+    private long _nextInferenceTokenId;
+    private int _transitionFrames;
+    private int _unacknowledgedLockInputs;
+    private bool _queueInferenceArmed;
+    private HoldSlotState _holdSlotState;
+    private long _pendingFirstHoldTimestampTicks = long.MinValue;
+    private bool _pendingFirstHoldWasKnownEmpty;
+    private bool _activeKindOverriddenByHold;
+    private bool _ambiguousQueueEvidence;
+    private int[] _ambiguousQueueShiftCandidates = [];
+    private TetrominoKind[] _ambiguousQueueLockedKinds = [];
+    private long[] _ambiguousQueueLockedAtTicks = [];
+    private readonly List<AmbiguousQueueHypothesis> _ambiguousQueueHypotheses = [];
+    private long _ambiguousQueueEvidenceAtTicks = long.MinValue;
+    private int _ambiguousConcretePrefixCount;
+    private bool _ambiguousQueueWasMaterialized;
+    private int[] _allowedAmbiguousPlacementCounts = [];
+    private int _ambiguousSyntheticLockCount;
+    private int _ambiguousSyntheticLockStartIndex;
+    private bool _historyRebootstrap;
+    private CellKind[]? _rebootstrapCandidate;
+    private int _rebootstrapCandidateFrames;
+    private bool _resetRebootstrapCandidateForCausalChange;
+    private int _unresolvedFrames;
+    private long _firstUnresolvedAtTicks = long.MinValue;
+    private CellKind[]? _persistentUnresolvedAdditions;
+
+    internal TemporalBoardTracker(
+        bool startsFromKnownEmpty = false,
+        bool startsInHistoryRebootstrap = false,
+        CellKind[]? historyRebootstrapSeed = null)
+    {
+        if (startsFromKnownEmpty && startsInHistoryRebootstrap)
+        {
+            throw new ArgumentException(
+                "A tracker cannot start both known-empty and in history recovery.");
+        }
+
+        if (historyRebootstrapSeed is not null &&
+            (!startsInHistoryRebootstrap || historyRebootstrapSeed.Length != CellCount))
+        {
+            throw new ArgumentException(
+                "A history recovery seed requires exactly 200 cells and history mode.",
+                nameof(historyRebootstrapSeed));
+        }
+
+        _queueInferenceArmed = !startsFromKnownEmpty;
+        _holdSlotState = startsFromKnownEmpty
+            ? HoldSlotState.Empty
+            : HoldSlotState.Unknown;
+        _historyRebootstrap = startsInHistoryRebootstrap;
+        if (startsFromKnownEmpty)
+        {
+            _accepted = new CellKind[CellCount];
+            _observedRevision = 0;
+            _boardRevision = 1;
+        }
+        else if (historyRebootstrapSeed is not null)
+        {
+            _previousRaw = (CellKind[])historyRebootstrapSeed.Clone();
+            _rebootstrapCandidate = NormalizeHistoryCandidate(historyRebootstrapSeed);
+            _rebootstrapCandidateFrames = 1;
+        }
+    }
+
+    internal TemporalBoardResult? Observe(
+        ReadOnlySpan<CellKind> rawScreenCells,
+        ReadOnlySpan<TetrominoKind> queue,
+        long queueRevision,
+        VisualBoundaryHint boundaryHint = VisualBoundaryHint.Unknown)
+    {
+        IReadOnlyList<VisualBoundaryHint> hints = boundaryHint == VisualBoundaryHint.Unknown
+            ? Array.Empty<VisualBoundaryHint>()
+            : new[] { boundaryHint };
+        return Observe(rawScreenCells, queue, queueRevision, hints);
+    }
+
+    internal TemporalBoardResult? Observe(
+        ReadOnlySpan<CellKind> rawScreenCells,
+        ReadOnlySpan<TetrominoKind> queue,
+        long queueRevision,
+        IReadOnlyList<VisualBoundaryHint> boundaryHints)
+    {
+        ArgumentNullException.ThrowIfNull(boundaryHints);
+        var events = new VisualBoundaryEvent[boundaryHints.Count];
+        for (var index = 0; index < boundaryHints.Count; index++)
+        {
+            events[index] = new VisualBoundaryEvent(
+                Id: 0,
+                boundaryHints[index],
+                TimestampTicks: 0);
+        }
+
+        return Observe(
+            rawScreenCells,
+            queue,
+            queueRevision,
+            events,
+            frameTimestampTicks: 0);
+    }
+
+    internal TemporalBoardResult? Observe(
+        ReadOnlySpan<CellKind> rawScreenCells,
+        ReadOnlySpan<TetrominoKind> queue,
+        long queueRevision,
+        IReadOnlyList<VisualBoundaryEvent> boundaryEvents,
+        long frameTimestampTicks)
+    {
+        if (rawScreenCells.Length != CellCount)
+        {
+            throw new ArgumentException($"Expected {CellCount} cells.", nameof(rawScreenCells));
+        }
+
+        ArgumentNullException.ThrowIfNull(boundaryEvents);
+        var raw = rawScreenCells.ToArray();
+        AddRawHistory(raw, frameTimestampTicks);
+
+        var revisionChanged = queueRevision != _observedRevision;
+        if (_ambiguousSyntheticLockCount > 0 &&
+            (revisionChanged || boundaryEvents.Count > 0))
+        {
+            RollbackAmbiguousSyntheticLocks();
+        }
+
+        foreach (var boundary in boundaryEvents)
+        {
+            ProcessBoundary(boundary);
+        }
+
+        if (revisionChanged)
+        {
+            var establishesQueueBaseline = _lastQueue.Length == 0 && queue.Length > 0;
+            var shiftCandidates = FindQueueShiftDistances(_lastQueue, queue);
+            var shiftDistance = shiftCandidates.Length == 1 ? shiftCandidates[0] : 0;
+            if (establishesQueueBaseline)
+            {
+                // The first visible queue may already be post-lock (notably when a
+                // Retry first lock was recovered with NEXT quarantined). Its older
+                // lock intents are represented by this baseline and must not remain
+                // as permanent acknowledgement debt.
+                _unacknowledgedLockInputs = 0;
+                ClearPendingFirstHold();
+                _activeKind = TetrominoKind.Unknown;
+                ClearAmbiguousQueueHypotheses();
+            }
+            else
+            {
+                var queueHypotheses = BuildQueueRemainderHypotheses(
+                    shiftCandidates,
+                    frameTimestampTicks,
+                    out var consumedAcknowledgements,
+                    out var clearPendingHold,
+                    out var holdExplainedShift,
+                    out var holdOffsetIsAmbiguous);
+                if (queueHypotheses.Count > 0)
+                {
+                    if (_ambiguousQueueHypotheses.Count > 0 &&
+                        consumedAcknowledgements > 0)
+                    {
+                        FoldAcknowledgedFutureLocksIntoAmbiguity(
+                            consumedAcknowledgements);
+                    }
+
+                    _unacknowledgedLockInputs -= consumedAcknowledgements;
+                    if (clearPendingHold)
+                    {
+                        ClearPendingFirstHold();
+                    }
+
+                    if (_queueInferenceArmed)
+                    {
+                        if (_ambiguousQueueHypotheses.Count > 0)
+                        {
+                            AccumulateAmbiguousQueueHypotheses(
+                                queueHypotheses,
+                                frameTimestampTicks);
+                        }
+                        else if (queueHypotheses.Count == 1)
+                        {
+                            var hypothesis = queueHypotheses.Single();
+                            for (var index = 0; index < hypothesis.Kinds.Length; index++)
+                            {
+                                AddInferredQueueBoundary(
+                                    frameTimestampTicks,
+                                    hypothesis.Kinds[index]);
+                            }
+                        }
+                        else
+                        {
+                            _ambiguousConcretePrefixCount = _pendingLocks.Count;
+                            _ambiguousQueueWasMaterialized = false;
+                            ReplaceAmbiguousQueueHypotheses(
+                                queueHypotheses,
+                                frameTimestampTicks);
+                        }
+                    }
+                }
+
+                if (shiftCandidates.Length == 1 &&
+                    shiftDistance > 0 &&
+                    _queueInferenceArmed &&
+                    (!_activeKindOverriddenByHold || holdExplainedShift) &&
+                    !holdOffsetIsAmbiguous)
+                {
+                    _activeKind = PromotedPiece(_lastQueue, shiftDistance);
+                }
+                else if (_lastQueue.Length > 0 &&
+                         !_lastQueue.AsSpan().SequenceEqual(queue))
+                {
+                    _activeKind = TetrominoKind.Unknown;
+                }
+            }
+            if (_historyRebootstrap &&
+                !establishesQueueBaseline &&
+                !_lastQueue.AsSpan().SequenceEqual(queue))
+            {
+                _resetRebootstrapCandidateForCausalChange = true;
+            }
+
+            _observedRevision = queueRevision;
+            _activeKindOverriddenByHold = false;
+            if (!_historyRebootstrap)
+            {
+                _previousRaw = null;
+            }
+
+            _transitionFrames = 0;
+        }
+
+        _lastQueue = queue.ToArray();
+
+        if (_accepted is null)
+        {
+            var wasHistoryRebootstrap = _historyRebootstrap;
+            CellKind[] initial;
+            if (wasHistoryRebootstrap)
+            {
+                if (_resetRebootstrapCandidateForCausalChange)
+                {
+                    _rebootstrapCandidate = null;
+                    _rebootstrapCandidateFrames = 0;
+                    _resetRebootstrapCandidateForCausalChange = false;
+                }
+
+                // Compare locked-field candidates, not complete rendered frames.
+                // The active piece and its aligned ghost can move every capture even
+                // while the locked field is unchanged. Geometry normalization removes
+                // that pair before the three-frame causal consensus is counted.
+                initial = NormalizeHistoryCandidate(raw);
+                _previousRaw = raw;
+                if (_rebootstrapCandidate is not null &&
+                    _rebootstrapCandidate.AsSpan().SequenceEqual(initial))
+                {
+                    _rebootstrapCandidateFrames++;
+                }
+                else
+                {
+                    _rebootstrapCandidate = initial;
+                    _rebootstrapCandidateFrames = 1;
+                }
+
+                if (_pendingLocks.Count > MaxRebootstrapPendingLocks)
+                {
+                    _pendingLocks.RemoveRange(
+                        0,
+                        _pendingLocks.Count - MaxRebootstrapPendingLocks);
+                }
+
+                if (_rebootstrapCandidateFrames < RebootstrapConsensusFrames)
+                {
+                    return null;
+                }
+
+                initial = (CellKind[])_rebootstrapCandidate.Clone();
+                _pendingLocks.Clear();
+                _inferredQueueJournal.Clear();
+                _rawHistory.Clear();
+                _unacknowledgedLockInputs = 0;
+                ClearAmbiguousQueueHypotheses();
+                _allowedAmbiguousPlacementCounts = [];
+                _ambiguousSyntheticLockCount = 0;
+                _ambiguousSyntheticLockStartIndex = 0;
+                _activeKind = TetrominoKind.Unknown;
+                _holdSlotState = HoldSlotState.Unknown;
+                _queueInferenceArmed = true;
+                ClearPendingFirstHold();
+                _historyRebootstrap = false;
+                _rebootstrapCandidate = null;
+                _rebootstrapCandidateFrames = 0;
+                _resetRebootstrapCandidateForCausalChange = false;
+                ResetUnresolvedFailureTracking();
+            }
+            else
+            {
+                if (_previousRaw is null)
+                {
+                    _previousRaw = raw;
+                    return null;
+                }
+
+                initial = IntersectStableCells(_previousRaw, raw);
+                StripObviousFloatingTetromino(initial);
+                _previousRaw = raw;
+            }
+
+            _accepted = initial;
+            _transitionFrames = _pendingLocks.Count > 0 ? 1 : 0;
+            var parentRevision = _boardRevision;
+            _boardRevision++;
+            return new TemporalBoardResult(
+                (CellKind[])initial.Clone(),
+                wasHistoryRebootstrap ? 0.72 : 0.82,
+                wasHistoryRebootstrap
+                    ? "history-resync-consensus"
+                    : "initial-consensus",
+                [],
+                parentRevision,
+                _boardRevision,
+                PlacementCount: 0,
+                ObservedAtTicks: frameTimestampTicks);
+        }
+        var definiteDivergence = HasDefiniteBoardDivergence(_accepted, raw);
+        var rawDiffersFromAccepted = !_accepted.AsSpan().SequenceEqual(raw);
+        var concreteOnlyCount =
+            _ambiguousQueueWasMaterialized ||
+            _ambiguousQueueHypotheses.Any(static hypothesis =>
+                hypothesis.Kinds.Length == 0)
+                ? Math.Min(_ambiguousConcretePrefixCount, _pendingLocks.Count)
+                : _pendingLocks.Count;
+        if (_ambiguousQueueEvidence &&
+            _ambiguousSyntheticLockCount == 0 &&
+            concreteOnlyCount > 0 &&
+            _pendingLocks.Take(concreteOnlyCount).All(static pending =>
+                pending.InferenceTokenId == 0))
+        {
+            var concreteDeadline =
+                Stopwatch.GetTimestamp() + MaxRecoverySearchDurationTicks;
+            var concreteKinds = _pendingLocks
+                .Take(concreteOnlyCount)
+                .Select(static pending => pending.Kind)
+                .ToArray();
+            if (TryReconcileLockedSequence(
+                    _accepted,
+                    raw,
+                    concreteKinds,
+                    _activeKind,
+                    concreteDeadline,
+                    out var concreteOnly,
+                    out var concreteQuality,
+                    out var concreteClears,
+                    out var concreteCount) &&
+                concreteCount == concreteOnlyCount &&
+                concreteOnly.AsSpan().SequenceEqual(raw))
+            {
+                return AcceptReconciled(
+                    concreteOnly,
+                    raw,
+                    concreteQuality,
+                    concreteClears,
+                    concreteCount,
+                    frameTimestampTicks);
+            }
+        }
+
+        if (_ambiguousQueueEvidence &&
+            _ambiguousSyntheticLockCount == 0 &&
+            (definiteDivergence ||
+             (rawDiffersFromAccepted &&
+              (_pendingLocks.Count > 0 ||
+               _ambiguousQueueShiftCandidates.Min() > 0))))
+        {
+            var existingPendingCount = Math.Min(
+                _ambiguousConcretePrefixCount,
+                _pendingLocks.Count);
+            _allowedAmbiguousPlacementCounts =
+                _ambiguousQueueShiftCandidates
+                    .Select(count => existingPendingCount + count)
+                    .Where(static count => count > 0)
+                    .Distinct()
+                    .Order()
+                    .ToArray();
+            if (_allowedAmbiguousPlacementCounts.Length == 0)
+            {
+                ClearAmbiguousQueueHypotheses();
+            }
+            else
+            {
+                _ambiguousSyntheticLockStartIndex = existingPendingCount;
+                _ambiguousSyntheticLockCount =
+                    _ambiguousQueueShiftCandidates.Max();
+                _ambiguousQueueWasMaterialized = true;
+                for (var index = 0;
+                     index < _ambiguousSyntheticLockCount;
+                     index++)
+                {
+                    AddInferredQueueBoundaryAt(
+                        _ambiguousSyntheticLockStartIndex + index,
+                        _ambiguousQueueLockedAtTicks[index],
+                        _ambiguousQueueLockedKinds[index]);
+                }
+
+            }
+        }
+
+        if (_pendingLocks.Count == 0)
+        {
+            _previousRaw = raw;
+            _transitionFrames = 0;
+            if (!definiteDivergence)
+            {
+                if (_unresolvedFrames > 0 &&
+                    TrackPersistentUnresolvedAdditions(_accepted, raw) >= 4)
+                {
+                    return ShouldEnterHistoryRebootstrap(frameTimestampTicks)
+                        ? EnterHistoryRebootstrap(raw, frameTimestampTicks)
+                        : null;
+                }
+
+                ResetUnresolvedFailureTracking();
+                return null;
+            }
+
+            _ = TrackPersistentUnresolvedAdditions(_accepted, raw);
+            return ShouldEnterHistoryRebootstrap(frameTimestampTicks)
+                ? EnterHistoryRebootstrap(raw, frameTimestampTicks)
+                : null;
+        }
+        // Queue-only inference waits one capture frame for a causally earlier
+        // HardDrop/HOLD callback. Input-driven boundaries still use the first
+        // complete frame with no artificial delay.
+        if (IsFirstPendingInferenceImmature(frameTimestampTicks))
+        {
+            _previousRaw = raw;
+            return null;
+        }
+
+        _transitionFrames++;
+        var recoveryDeadlineTicks = Stopwatch.GetTimestamp() + MaxRecoverySearchDurationTicks;
+        var pendingKinds = PendingKinds();
+        if (_allowedAmbiguousPlacementCounts.Length == 0)
+        {
+            var exactDepthLimit = Math.Min(MaxRecoveryDepth, pendingKinds.Length);
+            for (var exactDepth = 1; exactDepth <= exactDepthLimit; exactDepth++)
+            {
+                if (!TryReconcileExactNoClearSequence(
+                        _accepted,
+                        raw,
+                        pendingKinds,
+                        exactDepth,
+                        recoveryDeadlineTicks,
+                        out var exactCurrent))
+                {
+                    continue;
+                }
+
+                if (HasUnsearchedOccupancyEquivalentDepth(
+                        exactDepth,
+                        pendingKinds.Length,
+                        allowedPlacementCounts: null))
+                {
+                    break;
+                }
+
+                return AcceptReconciled(
+                    exactCurrent,
+                    raw,
+                    quality: 0.96,
+                    clearedRows: [],
+                    exactDepth,
+                    frameTimestampTicks);
+            }
+        }
+
+        var historical = _allowedAmbiguousPlacementCounts.Length == 0
+            ? TryRecoverOldestPendingFromHistory(recoveryDeadlineTicks)
+            : null;
+        if (historical is not null)
+        {
+            return historical;
+        }
+
+        if (TryReconcileLockedSequence(
+                _accepted,
+                raw,
+                pendingKinds,
+                _activeKind,
+                recoveryDeadlineTicks,
+                out var reconciled,
+                out var quality,
+                out var clearedRows,
+                out var placementCount,
+                _allowedAmbiguousPlacementCounts))
+        {
+            return AcceptReconciled(
+                reconciled,
+                raw,
+                quality,
+                clearedRows,
+                placementCount,
+                frameTimestampTicks);
+        }
+
+        if (_previousRaw is null)
+        {
+            _previousRaw = raw;
+            return ShouldEnterHistoryRebootstrap(frameTimestampTicks)
+                ? EnterHistoryRebootstrap(raw, frameTimestampTicks)
+                : null;
+        }
+
+        // Intersect two frames to remove animation and active-piece pixels, then
+        // run the same legal-placement proof again. Stable pixels alone never
+        // advance the accepted parent; otherwise vision and parity can fork.
+        var stable = IntersectStableCells(_previousRaw, raw);
+        RemoveNewActiveColor(stable, _accepted, _activeKind);
+        _previousRaw = raw;
+
+        if (_transitionFrames < 2)
+        {
+            return null;
+        }
+
+        pendingKinds = PendingKinds();
+        if (TryReconcileLockedSequence(
+                _accepted,
+                stable,
+                pendingKinds,
+                _activeKind,
+                recoveryDeadlineTicks,
+                out var stableReconciled,
+                out var stableQuality,
+                out var stableClearedRows,
+                out var stablePlacementCount,
+                _allowedAmbiguousPlacementCounts))
+        {
+            return AcceptReconciled(
+                stableReconciled,
+                raw,
+                stableQuality,
+                stableClearedRows,
+                stablePlacementCount,
+                frameTimestampTicks);
+        }
+
+        // Keep unresolved boundaries armed while new causal evidence can still
+        // arrive. If the evidence is information-theoretically insufficient, stop
+        // repeating the same search and explicitly rebootstrap from visual consensus.
+        _transitionFrames = 1;
+        return ShouldEnterHistoryRebootstrap(frameTimestampTicks)
+            ? EnterHistoryRebootstrap(raw, frameTimestampTicks)
+            : null;
+    }
+
+    private bool ShouldEnterHistoryRebootstrap(long frameTimestampTicks)
+    {
+        if (_unresolvedFrames == 0)
+        {
+            _firstUnresolvedAtTicks = frameTimestampTicks;
+        }
+
+        _unresolvedFrames++;
+        var requiredFrames = _pendingLocks.Count > MaxRecoveryDepth
+            ? 2
+            : MaxUnresolvedFramesBeforeRebootstrap;
+        if (_unresolvedFrames < requiredFrames)
+        {
+            return false;
+        }
+
+        if (frameTimestampTicks <= 0 || _firstUnresolvedAtTicks <= 0)
+        {
+            return true;
+        }
+
+        return frameTimestampTicks - _firstUnresolvedAtTicks >=
+               MinimumUnresolvedDurationTicks;
+    }
+
+    private TemporalBoardResult EnterHistoryRebootstrap(
+        CellKind[] raw,
+        long frameTimestampTicks)
+    {
+        if (_accepted is null)
+        {
+            throw new InvalidOperationException(
+                "History rebootstrap requires an accepted parent board.");
+        }
+
+        var previousBoard = (CellKind[])_accepted.Clone();
+        var previousRevision = _boardRevision;
+        _accepted = null;
+        _previousRaw = raw;
+        _boardRevision = 0;
+        _historyRebootstrap = true;
+        _rebootstrapCandidate = NormalizeHistoryCandidate(raw);
+        _rebootstrapCandidateFrames = 1;
+        _resetRebootstrapCandidateForCausalChange = false;
+        // These boundaries belong to the lost lineage and are already reflected in
+        // the visual state used for reseeding. Clear them now so only later inputs
+        // can participate in the new lineage.
+        _pendingLocks.Clear();
+        _inferredQueueJournal.Clear();
+        _rawHistory.Clear();
+        _unacknowledgedLockInputs = 0;
+        _activeKind = TetrominoKind.Unknown;
+        ClearAmbiguousQueueHypotheses();
+        _allowedAmbiguousPlacementCounts = [];
+        _ambiguousSyntheticLockCount = 0;
+        _ambiguousSyntheticLockStartIndex = 0;
+        ClearPendingFirstHold();
+        ResetUnresolvedFailureTracking();
+        return new TemporalBoardResult(
+            previousBoard,
+            0,
+            "history-lost",
+            [],
+            previousRevision,
+            previousRevision,
+            PlacementCount: 0,
+            ObservedAtTicks: frameTimestampTicks);
+    }
+
+    private void ResetUnresolvedFailureTracking()
+    {
+        _unresolvedFrames = 0;
+        _firstUnresolvedAtTicks = long.MinValue;
+        _persistentUnresolvedAdditions = null;
+    }
+
+    private int TrackPersistentUnresolvedAdditions(
+        ReadOnlySpan<CellKind> accepted,
+        ReadOnlySpan<CellKind> raw)
+    {
+        if (_persistentUnresolvedAdditions is null)
+        {
+            _persistentUnresolvedAdditions = new CellKind[CellCount];
+            for (var index = 0; index < CellCount; index++)
+            {
+                if (accepted[index] == CellKind.Empty && raw[index] != CellKind.Empty)
+                {
+                    _persistentUnresolvedAdditions[index] = raw[index];
+                }
+            }
+        }
+        else
+        {
+            for (var index = 0; index < CellCount; index++)
+            {
+                if (_persistentUnresolvedAdditions[index] != raw[index] ||
+                    accepted[index] != CellKind.Empty)
+                {
+                    _persistentUnresolvedAdditions[index] = CellKind.Empty;
+                }
+            }
+        }
+
+        return _persistentUnresolvedAdditions.Count(static cell =>
+            cell != CellKind.Empty);
+    }
+    private List<AmbiguousQueueHypothesis> BuildQueueRemainderHypotheses(
+        IReadOnlyList<int> shiftCandidates,
+        long frameTimestampTicks,
+        out int consumedAcknowledgements,
+        out bool clearPendingHold,
+        out bool holdExplainedShift,
+        out bool holdOffsetIsAmbiguous)
+    {
+        var result = new List<AmbiguousQueueHypothesis>();
+        var acknowledgedLocks = _unacknowledgedLockInputs;
+        var pendingHoldCanExplain = PendingFirstHoldCanExplain(frameTimestampTicks);
+        var pendingHoldWasKnownEmpty =
+            pendingHoldCanExplain && _pendingFirstHoldWasKnownEmpty;
+        var addedEmptyHoldHypothesis = false;
+        var addedOccupiedHoldHypothesis = false;
+
+        foreach (var distance in shiftCandidates)
+        {
+            if (distance < acknowledgedLocks)
+            {
+                continue;
+            }
+
+            var remaining = distance - acknowledgedLocks;
+            if (!pendingHoldCanExplain)
+            {
+                AddOrMergeQueueHypothesis(
+                    result,
+                    CreateQueueRemainderHypothesis(
+                        remaining,
+                        acknowledgedLocks,
+                        frameTimestampTicks));
+                continue;
+            }
+
+            if (!pendingHoldWasKnownEmpty && shiftCandidates.Count > 1)
+            {
+                AddOrMergeQueueHypothesis(
+                    result,
+                    CreateQueueRemainderHypothesis(
+                        remaining,
+                        acknowledgedLocks,
+                        frameTimestampTicks));
+                addedOccupiedHoldHypothesis = true;
+            }
+
+            if (remaining > 0)
+            {
+                AddOrMergeQueueHypothesis(
+                    result,
+                    CreateQueueRemainderHypothesis(
+                        remaining - 1,
+                        acknowledgedLocks + 1,
+                        frameTimestampTicks));
+                addedEmptyHoldHypothesis = true;
+            }
+        }
+
+        consumedAcknowledgements = result.Count > 0 ? acknowledgedLocks : 0;
+        clearPendingHold = result.Count > 0 && pendingHoldCanExplain;
+        holdExplainedShift = addedEmptyHoldHypothesis;
+        holdOffsetIsAmbiguous =
+            addedEmptyHoldHypothesis && addedOccupiedHoldHypothesis;
+        return result;
+    }
+
+    private AmbiguousQueueHypothesis CreateQueueRemainderHypothesis(
+        int count,
+        int consumedQueueShiftOffset,
+        long frameTimestampTicks)
+    {
+        var kinds = new TetrominoKind[count];
+        for (var index = 0; index < count; index++)
+        {
+            kinds[index] = InferredQueueRemainderKind(
+                index,
+                consumedQueueShiftOffset,
+                forceUnknown: false);
+        }
+
+        return new AmbiguousQueueHypothesis(
+            kinds,
+            Enumerable.Repeat(frameTimestampTicks, count).ToArray(),
+            new bool[count]);
+    }
+
+    private static void AddOrMergeQueueHypothesis(
+        ICollection<AmbiguousQueueHypothesis> target,
+        AmbiguousQueueHypothesis hypothesis)
+    {
+        var existing = target.FirstOrDefault(candidate =>
+            candidate.Kinds.Length == hypothesis.Kinds.Length &&
+            candidate.SegmentObservedAtTicks.AsSpan().SequenceEqual(
+                hypothesis.SegmentObservedAtTicks) &&
+            candidate.ExplicitLocks.AsSpan().SequenceEqual(
+                hypothesis.ExplicitLocks));
+        if (existing is null)
+        {
+            target.Add(hypothesis.Clone());
+            return;
+        }
+
+        for (var index = 0; index < existing.Kinds.Length; index++)
+        {
+            if (existing.Kinds[index] != hypothesis.Kinds[index])
+            {
+                existing.Kinds[index] = TetrominoKind.Unknown;
+            }
+        }
+    }
+
+    private void ReplaceAmbiguousQueueHypotheses(
+        IReadOnlyCollection<AmbiguousQueueHypothesis> hypotheses,
+        long frameTimestampTicks)
+    {
+        _ambiguousQueueHypotheses.Clear();
+        foreach (var hypothesis in hypotheses)
+        {
+            AddOrMergeQueueHypothesis(
+                _ambiguousQueueHypotheses,
+                hypothesis);
+        }
+
+        _ambiguousQueueEvidenceAtTicks = frameTimestampTicks;
+        RefreshAmbiguousQueueProjection();
+    }
+
+    private void AccumulateAmbiguousQueueHypotheses(
+        IReadOnlyCollection<AmbiguousQueueHypothesis> next,
+        long frameTimestampTicks)
+    {
+        var accumulated = new List<AmbiguousQueueHypothesis>();
+        foreach (var previous in _ambiguousQueueHypotheses)
+        {
+            foreach (var current in next)
+            {
+                AddOrMergeQueueHypothesis(
+                    accumulated,
+                    AmbiguousQueueHypothesis.Concat(previous, current));
+            }
+        }
+
+        ReplaceAmbiguousQueueHypotheses(accumulated, frameTimestampTicks);
+    }
+
+    private void FoldAcknowledgedFutureLocksIntoAmbiguity(int acknowledgedLocks)
+    {
+        var suffixStart = Math.Clamp(
+            _ambiguousConcretePrefixCount,
+            0,
+            _pendingLocks.Count);
+        var foldCount = Math.Min(
+            acknowledgedLocks,
+            _pendingLocks.Count - suffixStart);
+        if (foldCount <= 0)
+        {
+            return;
+        }
+
+        var future = _pendingLocks
+            .Skip(suffixStart)
+            .Take(foldCount)
+            .ToArray();
+        var folded = new List<AmbiguousQueueHypothesis>();
+        foreach (var hypothesis in _ambiguousQueueHypotheses)
+        {
+            var futureHypothesis = new AmbiguousQueueHypothesis(
+                future.Select(static pending => pending.Kind).ToArray(),
+                future.Select(static pending => pending.BoundaryTimestampTicks).ToArray(),
+                Enumerable.Repeat(true, future.Length).ToArray());
+            AddOrMergeQueueHypothesis(
+                folded,
+                AmbiguousQueueHypothesis.Concat(hypothesis, futureHypothesis));
+        }
+
+        for (var index = suffixStart; index < suffixStart + foldCount; index++)
+        {
+            var tokenId = _pendingLocks[index].InferenceTokenId;
+            if (tokenId > 0)
+            {
+                _inferredQueueJournal.RemoveAll(candidate =>
+                    candidate.TokenId == tokenId);
+            }
+        }
+
+        _pendingLocks.RemoveRange(suffixStart, foldCount);
+        ReplaceAmbiguousQueueHypotheses(
+            folded,
+            _ambiguousQueueEvidenceAtTicks);
+    }
+
+    private void RefreshAmbiguousQueueProjection()
+    {
+        _ambiguousQueueEvidence = _ambiguousQueueHypotheses.Count > 0;
+        _ambiguousQueueShiftCandidates = _ambiguousQueueHypotheses
+            .Select(static hypothesis => hypothesis.NextCommitCount)
+            .Distinct()
+            .Order()
+            .ToArray();
+        if (_ambiguousQueueHypotheses.Count == 0)
+        {
+            _ambiguousQueueLockedKinds = [];
+            _ambiguousQueueLockedAtTicks = [];
+            return;
+        }
+
+        var maximumCount = _ambiguousQueueShiftCandidates.Max();
+        var commonKinds = new TetrominoKind[maximumCount];
+        var latestObservedAtTicks = new long[maximumCount];
+        for (var index = 0; index < maximumCount; index++)
+        {
+            var first = true;
+            var common = TetrominoKind.Unknown;
+            foreach (var hypothesis in _ambiguousQueueHypotheses)
+            {
+                if (index >= hypothesis.NextCommitCount)
+                {
+                    continue;
+                }
+
+                latestObservedAtTicks[index] = Math.Max(
+                    latestObservedAtTicks[index],
+                    hypothesis.SegmentObservedAtTicks[index]);
+                if (first)
+                {
+                    common = hypothesis.Kinds[index];
+                    first = false;
+                }
+                else if (common != hypothesis.Kinds[index])
+                {
+                    common = TetrominoKind.Unknown;
+                }
+            }
+
+            commonKinds[index] = common;
+        }
+
+        _ambiguousQueueLockedKinds = commonKinds;
+        _ambiguousQueueLockedAtTicks = latestObservedAtTicks;
+    }
+
+    private void ClearAmbiguousQueueHypotheses()
+    {
+        _ambiguousQueueHypotheses.Clear();
+        _ambiguousQueueEvidenceAtTicks = long.MinValue;
+        _ambiguousConcretePrefixCount = 0;
+        _ambiguousQueueWasMaterialized = false;
+        _ambiguousQueueEvidence = false;
+        _ambiguousQueueShiftCandidates = [];
+        _ambiguousQueueLockedKinds = [];
+        _ambiguousQueueLockedAtTicks = [];
+    }
+
+    private void RollbackAmbiguousSyntheticLocks()
+    {
+        if (_ambiguousSyntheticLockCount <= 0)
+        {
+            return;
+        }
+
+        var start = Math.Clamp(
+            _ambiguousSyntheticLockStartIndex,
+            0,
+            _pendingLocks.Count);
+        var count = Math.Min(
+            _ambiguousSyntheticLockCount,
+            _pendingLocks.Count - start);
+        for (var index = start; index < start + count; index++)
+        {
+            var tokenId = _pendingLocks[index].InferenceTokenId;
+            if (tokenId > 0)
+            {
+                _inferredQueueJournal.RemoveAll(candidate =>
+                    candidate.TokenId == tokenId);
+            }
+        }
+
+        if (count > 0)
+        {
+            _pendingLocks.RemoveRange(start, count);
+        }
+
+        _allowedAmbiguousPlacementCounts = [];
+        _ambiguousSyntheticLockCount = 0;
+        _ambiguousSyntheticLockStartIndex = 0;
+        _transitionFrames = _pendingLocks.Count > 0 ? 1 : 0;
+        RefreshAmbiguousQueueProjection();
+    }
+
+    private bool TryApplyDelayedBoundaryToAmbiguousHypotheses(
+        VisualBoundaryEvent boundary)
+    {
+        if (_ambiguousQueueHypotheses.Count == 0 ||
+            boundary.TimestampTicks <= 0 ||
+            _ambiguousQueueEvidenceAtTicks <= 0 ||
+            boundary.TimestampTicks > _ambiguousQueueEvidenceAtTicks)
+        {
+            return false;
+        }
+
+        if (boundary.Hint == VisualBoundaryHint.Lock)
+        {
+            var claimed = new List<AmbiguousQueueHypothesis>();
+            foreach (var hypothesis in _ambiguousQueueHypotheses)
+            {
+                var targetIndex = hypothesis.FindDelayedBoundaryIndex(
+                    boundary.TimestampTicks);
+                if (targetIndex < 0)
+                {
+                    continue;
+                }
+
+                var updated = hypothesis.Clone();
+                updated.ExplicitLocks[targetIndex] = true;
+                AddOrMergeQueueHypothesis(claimed, updated);
+            }
+
+            if (claimed.Count == 0)
+            {
+                return false;
+            }
+
+            ReplaceAmbiguousQueueHypotheses(
+                claimed,
+                _ambiguousQueueEvidenceAtTicks);
+            _activeKind = TetrominoKind.Unknown;
+            _activeKindOverriddenByHold = false;
+            _previousRaw = null;
+            _transitionFrames = 0;
+            if (_historyRebootstrap)
+            {
+                _resetRebootstrapCandidateForCausalChange = true;
+            }
+
+            return true;
+        }
+
+        if (boundary.Hint != VisualBoundaryHint.Hold ||
+            _holdSlotState == HoldSlotState.Occupied)
+        {
+            return false;
+        }
+
+        var holdResidual = new List<AmbiguousQueueHypothesis>();
+        foreach (var hypothesis in _ambiguousQueueHypotheses)
+        {
+            if (_holdSlotState == HoldSlotState.Unknown)
+            {
+                AddOrMergeQueueHypothesis(holdResidual, hypothesis);
+            }
+
+            var targetIndex = hypothesis.FindDelayedBoundaryIndex(
+                boundary.TimestampTicks);
+            if (targetIndex >= 0)
+            {
+                AddOrMergeQueueHypothesis(
+                    holdResidual,
+                    hypothesis.RemoveAt(targetIndex));
+            }
+        }
+
+        if (holdResidual.Count == 0)
+        {
+            return false;
+        }
+
+        ReplaceAmbiguousQueueHypotheses(
+            holdResidual,
+            _ambiguousQueueEvidenceAtTicks);
+        _holdSlotState = HoldSlotState.Occupied;
+        ClearPendingFirstHold();
+        _activeKind = TetrominoKind.Unknown;
+        _activeKindOverriddenByHold = true;
+        _previousRaw = null;
+        _transitionFrames = 0;
+        return true;
+    }
+    private TetrominoKind InferredQueueRemainderKind(
+        int remainderIndex,
+        int consumedQueueShiftOffset,
+        bool forceUnknown)
+    {
+        if (forceUnknown)
+        {
+            return TetrominoKind.Unknown;
+        }
+
+        var previousQueueIndex = consumedQueueShiftOffset + remainderIndex - 1;
+        if ((uint)previousQueueIndex < _lastQueue.Length)
+        {
+            return _lastQueue[previousQueueIndex];
+        }
+
+        return remainderIndex == 0
+            ? _activeKind
+            : TetrominoKind.Unknown;
+    }
+    private void ProcessBoundary(VisualBoundaryEvent boundary)
+    {
+        if (boundary.Id > 0 && !_seenBoundaryIds.Add(boundary.Id))
+        {
+            return;
+        }
+
+        if (boundary.Hint == VisualBoundaryHint.Lock)
+        {
+            _queueInferenceArmed = true;
+        }
+
+        if (TryMergeDelayedInputIntoInference(boundary))
+        {
+            return;
+        }
+
+        if (TryApplyDelayedBoundaryToAmbiguousHypotheses(boundary))
+        {
+            return;
+        }
+
+        switch (boundary.Hint)
+        {
+            case VisualBoundaryHint.Lock:
+                _activeKindOverriddenByHold = false;
+                _pendingLocks.Add(new PendingLockBoundary(
+                    _activeKind,
+                    boundary.Id,
+                    boundary.TimestampTicks,
+                    InferenceTokenId: 0));
+                _unacknowledgedLockInputs++;
+                _activeKind = PromotedPiece(
+                    _lastQueue,
+                    _unacknowledgedLockInputs);
+                if (_historyRebootstrap)
+                {
+                    _resetRebootstrapCandidateForCausalChange = true;
+                }
+                else
+                {
+                    _previousRaw = null;
+                }
+
+                _transitionFrames = 0;
+                break;
+            case VisualBoundaryHint.Hold:
+                if (_holdSlotState != HoldSlotState.Occupied)
+                {
+                    _pendingFirstHoldTimestampTicks = boundary.TimestampTicks;
+                    _pendingFirstHoldWasKnownEmpty =
+                        _holdSlotState == HoldSlotState.Empty;
+                }
+
+                // After any successful HOLD input the slot is occupied, whether or
+                // not this first use consumed NEXT.
+                _holdSlotState = HoldSlotState.Occupied;
+                _activeKind = TetrominoKind.Unknown;
+                _activeKindOverriddenByHold = true;
+                _previousRaw = null;
+                _transitionFrames = 0;
+                break;
+        }
+    }
+
+    private bool TryMergeDelayedInputIntoInference(VisualBoundaryEvent boundary)
+    {
+        if (boundary.TimestampTicks <= 0 ||
+            boundary.Hint is not (VisualBoundaryHint.Lock or VisualBoundaryHint.Hold))
+        {
+            return false;
+        }
+
+        // An occupied HOLD consumes no NEXT entry. It must not steal the queue
+        // inference token belonging to a later lock whose callback arrived late.
+        if (boundary.Hint == VisualBoundaryHint.Hold &&
+            _holdSlotState == HoldSlotState.Occupied)
+        {
+            return false;
+        }
+
+        var inference = _inferredQueueJournal.FirstOrDefault(candidate =>
+            !candidate.IsMatched &&
+            candidate.FrameTimestampTicks > 0 &&
+            boundary.TimestampTicks <= candidate.FrameTimestampTicks);
+        if (inference is null)
+        {
+            return false;
+        }
+
+        if (boundary.Hint == VisualBoundaryHint.Hold &&
+            _holdSlotState == HoldSlotState.Unknown &&
+            inference.FrameTimestampTicks - boundary.TimestampTicks >
+            UnknownHoldQueueWindowTicks)
+        {
+            // After live attach/history recovery, an arbitrarily old HOLD callback
+            // must not cancel a later queue-derived lock.
+            return false;
+        }
+
+        inference.IsMatched = true;
+        var pendingIndex = _pendingLocks.FindIndex(
+            pending => pending.InferenceTokenId == inference.TokenId);
+        if (boundary.Hint == VisualBoundaryHint.Hold)
+        {
+            if (pendingIndex >= 0)
+            {
+                _pendingLocks.RemoveAt(pendingIndex);
+                _transitionFrames = _pendingLocks.Count > 0 ? 1 : 0;
+            }
+
+            _holdSlotState = HoldSlotState.Occupied;
+            ClearPendingFirstHold();
+            _activeKind = TetrominoKind.Unknown;
+            _activeKindOverriddenByHold = true;
+            return true;
+        }
+
+        if (pendingIndex >= 0)
+        {
+            var pending = _pendingLocks[pendingIndex];
+            _pendingLocks[pendingIndex] = pending with
+            {
+                InputBoundaryId = boundary.Id,
+                BoundaryTimestampTicks = boundary.TimestampTicks,
+            };
+        }
+
+        // The queue token may already have been visually committed. Keeping its
+        // tombstone in this journal prevents the delayed callback from appending a
+        // phantom second placement.
+        return true;
+    }
+
+    private bool PendingFirstHoldCanExplain(long frameTimestampTicks)
+    {
+        if (_pendingFirstHoldTimestampTicks == long.MinValue)
+        {
+            return false;
+        }
+
+        if (_pendingFirstHoldWasKnownEmpty ||
+            frameTimestampTicks <= 0 ||
+            _pendingFirstHoldTimestampTicks <= 0)
+        {
+            return true;
+        }
+
+        return frameTimestampTicks >= _pendingFirstHoldTimestampTicks &&
+               frameTimestampTicks - _pendingFirstHoldTimestampTicks <=
+               UnknownHoldQueueWindowTicks;
+    }
+
+    private void ClearPendingFirstHold()
+    {
+        _pendingFirstHoldTimestampTicks = long.MinValue;
+        _pendingFirstHoldWasKnownEmpty = false;
+    }
+    private void AddInferredQueueBoundary(
+        long frameTimestampTicks,
+        TetrominoKind kind = TetrominoKind.Unknown) =>
+        AddInferredQueueBoundaryAt(
+            _pendingLocks.Count,
+            frameTimestampTicks,
+            kind);
+
+    private void AddInferredQueueBoundaryAt(
+        int pendingIndex,
+        long frameTimestampTicks,
+        TetrominoKind kind)
+    {
+        var token = new InferredQueueBoundary(
+            ++_nextInferenceTokenId,
+            frameTimestampTicks);
+        _inferredQueueJournal.Add(token);
+        _pendingLocks.Insert(
+            Math.Clamp(pendingIndex, 0, _pendingLocks.Count),
+            new PendingLockBoundary(
+                kind,
+                InputBoundaryId: 0,
+                BoundaryTimestampTicks: frameTimestampTicks,
+                token.TokenId));
+
+        while (_inferredQueueJournal.Count > MaxInferenceJournalEntries)
+        {
+            _inferredQueueJournal.RemoveAt(0);
+        }
+    }
+
+    internal void RecordRawHistory(
+        ReadOnlySpan<CellKind> rawScreenCells,
+        long frameTimestampTicks)
+    {
+        if (rawScreenCells.Length != CellCount)
+        {
+            throw new ArgumentException(
+                $"Expected {CellCount} cells.",
+                nameof(rawScreenCells));
+        }
+
+        AddRawHistory(rawScreenCells.ToArray(), frameTimestampTicks);
+    }
+    private void AddRawHistory(CellKind[] raw, long frameTimestampTicks)
+    {
+        if (frameTimestampTicks <= 0)
+        {
+            return;
+        }
+
+        _rawHistory.Add(new RawFrameSample(
+            frameTimestampTicks,
+            (CellKind[])raw.Clone()));
+        while (_rawHistory.Count > MaxRawHistoryFrames)
+        {
+            _rawHistory.RemoveAt(0);
+        }
+    }
+
+    private bool IsFirstPendingInferenceImmature(long frameTimestampTicks)
+    {
+        var first = _pendingLocks[0];
+        if (first.InferenceTokenId <= 0)
+        {
+            return false;
+        }
+
+        var inference = _inferredQueueJournal.FirstOrDefault(
+            candidate => candidate.TokenId == first.InferenceTokenId);
+        return inference is { IsMatched: false } &&
+               frameTimestampTicks > 0 &&
+               inference.FrameTimestampTicks == frameTimestampTicks;
+    }
+
+    private TemporalBoardResult? TryRecoverOldestPendingFromHistory(long recoveryDeadlineTicks)
+    {
+        if (_accepted is null || _pendingLocks.Count == 0)
+        {
+            return null;
+        }
+
+        var pending = _pendingLocks[0];
+        if (pending.BoundaryTimestampTicks <= 0)
+        {
+            return null;
+        }
+
+        foreach (var sample in _rawHistory)
+        {
+            if (Stopwatch.GetTimestamp() >= recoveryDeadlineTicks)
+            {
+                return null;
+            }
+
+            if (sample.TimestampTicks < pending.BoundaryTimestampTicks)
+            {
+                continue;
+            }
+
+            // A sample at or after the next boundary is no longer evidence for
+            // the oldest placement alone. In particular, depths separated by
+            // five can have the same occupied-cell count after line clears.
+            if (_pendingLocks.Count > 1 &&
+                _pendingLocks[1].BoundaryTimestampTicks > 0 &&
+                sample.TimestampTicks >= _pendingLocks[1].BoundaryTimestampTicks)
+            {
+                continue;
+            }
+
+            if (!TryReconcileLockedPiece(
+                    _accepted,
+                    sample.Cells,
+                    pending.Kind,
+                    TetrominoKind.Unknown,
+                    recoveryDeadlineTicks,
+                    out var reconciled,
+                    out var quality,
+                    out var clearedRows))
+            {
+                continue;
+            }
+
+            return AcceptReconciled(
+                reconciled,
+                sample.Cells,
+                quality,
+                clearedRows,
+                placementCount: 1,
+                sample.TimestampTicks);
+        }
+
+        return null;
+    }
+
+    private TetrominoKind[] PendingKinds()
+    {
+        var count = _ambiguousSyntheticLockCount > 0
+            ? Math.Min(
+                _ambiguousSyntheticLockStartIndex + _ambiguousSyntheticLockCount,
+                _pendingLocks.Count)
+            : _pendingLocks.Count;
+        return _pendingLocks
+            .Take(count)
+            .Select(static pending => pending.Kind)
+            .ToArray();
+    }
+
+    private TemporalBoardResult AcceptReconciled(
+        CellKind[] reconciled,
+        CellKind[] raw,
+        double quality,
+        int[] clearedRows,
+        int placementCount,
+        long observedAtTicks)
+    {
+        if (placementCount <= 0 || placementCount > _pendingLocks.Count)
+        {
+            throw new InvalidOperationException("The reconciled placement span is invalid.");
+        }
+
+        var parentRevision = _boardRevision;
+        var residualHypotheses = new List<AmbiguousQueueHypothesis>();
+        var residualEvidenceAtTicks = _ambiguousQueueEvidenceAtTicks;
+        var residualConcretePrefixCount = 0;
+        var concretePrefixCount = Math.Min(
+            _ambiguousConcretePrefixCount,
+            _pendingLocks.Count);
+        if (_ambiguousQueueWasMaterialized &&
+            _ambiguousSyntheticLockCount > 0)
+        {
+            var consumedHypothesisCount = placementCount - concretePrefixCount;
+            foreach (var hypothesis in _ambiguousQueueHypotheses)
+            {
+                if (consumedHypothesisCount >= 0 &&
+                    hypothesis.NextCommitCount == consumedHypothesisCount)
+                {
+                    AddOrMergeQueueHypothesis(
+                        residualHypotheses,
+                        hypothesis.RemovePrefix(consumedHypothesisCount));
+                }
+            }
+        }
+        else if (_ambiguousQueueEvidence &&
+                 _ambiguousSyntheticLockCount == 0 &&
+                 placementCount <= concretePrefixCount)
+        {
+            foreach (var hypothesis in _ambiguousQueueHypotheses)
+            {
+                AddOrMergeQueueHypothesis(
+                    residualHypotheses,
+                    hypothesis);
+            }
+
+            residualConcretePrefixCount = concretePrefixCount - placementCount;
+        }
+
+        ResetUnresolvedFailureTracking();
+        ClearAmbiguousQueueHypotheses();
+        _accepted = reconciled;
+        _previousRaw = raw;
+        var pendingLocksToRemove = placementCount;
+        if (_ambiguousSyntheticLockCount > 0)
+        {
+            var ambiguousGroupEnd = Math.Min(
+                _ambiguousSyntheticLockStartIndex + _ambiguousSyntheticLockCount,
+                _pendingLocks.Count);
+            for (var index = placementCount;
+                 index < ambiguousGroupEnd;
+                 index++)
+            {
+                var unusedTokenId = _pendingLocks[index].InferenceTokenId;
+                if (unusedTokenId > 0)
+                {
+                    _inferredQueueJournal.RemoveAll(candidate =>
+                        candidate.TokenId == unusedTokenId);
+                }
+            }
+
+            pendingLocksToRemove = ambiguousGroupEnd;
+        }
+
+        _pendingLocks.RemoveRange(0, pendingLocksToRemove);
+        _allowedAmbiguousPlacementCounts = [];
+        _ambiguousSyntheticLockCount = 0;
+        _ambiguousSyntheticLockStartIndex = 0;
+        if (residualHypotheses.Any(static hypothesis => hypothesis.Kinds.Length > 0))
+        {
+            _ambiguousConcretePrefixCount = residualConcretePrefixCount;
+            ReplaceAmbiguousQueueHypotheses(
+                residualHypotheses,
+                residualEvidenceAtTicks);
+        }
+
+        _transitionFrames = _pendingLocks.Count > 0 ? 1 : 0;
+        _boardRevision += placementCount;
+        return new TemporalBoardResult(
+            (CellKind[])reconciled.Clone(),
+            quality,
+            placementCount == 1
+                ? "placement-reconciled"
+                : "placement-sequence-reconciled",
+            clearedRows,
+            parentRevision,
+            _boardRevision,
+            placementCount,
+            observedAtTicks);
+    }
+
+    private static bool TryReconcileLockedSequence(
+        CellKind[] acceptedScreen,
+        CellKind[] rawScreen,
+        IReadOnlyList<TetrominoKind> lockedKinds,
+        TetrominoKind currentActiveKind,
+        long recoveryDeadlineTicks,
+        out CellKind[] reconciledScreen,
+        out double quality,
+        out int[] clearedRows,
+        out int placementCount,
+        IReadOnlyList<int>? allowedPlacementCounts = null)
+    {
+        reconciledScreen = [];
+        quality = 0;
+        clearedRows = [];
+        placementCount = 0;
+        if (lockedKinds.Count == 0)
+        {
+            return false;
+        }
+
+        var restrictPlacementCount = allowedPlacementCounts is { Count: > 0 };
+        if (restrictPlacementCount)
+        {
+            foreach (var exactDepth in allowedPlacementCounts!
+                         .Where(depth => depth > 0 && depth <= MaxRecoveryDepth)
+                         .Distinct()
+                         .Order())
+            {
+                if (exactDepth > lockedKinds.Count ||
+                    !TryReconcileExactNoClearSequence(
+                        acceptedScreen,
+                        rawScreen,
+                        lockedKinds,
+                        exactDepth,
+                        recoveryDeadlineTicks,
+                        out var exactCells))
+                {
+                    continue;
+                }
+
+                if (HasUnsearchedOccupancyEquivalentDepth(
+                        exactDepth,
+                        lockedKinds.Count,
+                        allowedPlacementCounts))
+                {
+                    return false;
+                }
+
+                reconciledScreen = exactCells;
+                quality = 0.96;
+                clearedRows = [];
+                placementCount = exactDepth;
+                return true;
+            }
+        }
+
+        SequenceSelection? selection = null;
+        if ((!restrictPlacementCount || allowedPlacementCounts!.Contains(1)) &&
+            TryReconcileLockedPiece(
+                acceptedScreen,
+                rawScreen,
+                lockedKinds[0],
+                currentActiveKind,
+                recoveryDeadlineTicks,
+                out var oneCells,
+                out var oneQuality,
+                out var oneClearedRows))
+        {
+            if (!restrictPlacementCount)
+            {
+                if (HasUnsearchedOccupancyEquivalentDepth(
+                        selectedDepth: 1,
+                        lockedKinds.Count,
+                        allowedPlacementCounts: null))
+                {
+                    return false;
+                }
+
+                reconciledScreen = oneCells;
+                quality = oneQuality;
+                clearedRows = oneClearedRows;
+                placementCount = 1;
+                return true;
+            }
+
+            selection = new SequenceSelection(
+                oneCells,
+                oneQuality,
+                oneClearedRows,
+                PlacementCount: 1);
+        }
+
+        var maximumDepth = Math.Min(MaxRecoveryDepth, lockedKinds.Count);
+        if (restrictPlacementCount)
+        {
+            maximumDepth = Math.Min(
+                maximumDepth,
+                allowedPlacementCounts!.Max());
+        }
+        var layers = new List<List<SequenceCandidate>>(maximumDepth);
+        var states = new List<SequenceCandidate>
+        {
+            new((CellKind[])acceptedScreen.Clone(), []),
+        };
+        var remainingExpansionBudget = MaxRecoveryStates;
+
+        for (var step = 0; step < maximumDepth; step++)
+        {
+            var nextByKey = new Dictionary<string, SequenceCandidate>(StringComparer.Ordinal);
+            foreach (var state in states)
+            {
+                if (!TryEnumeratePlacementOutcomes(
+                        state.Cells,
+                        lockedKinds[step],
+                        recoveryDeadlineTicks,
+                        ref remainingExpansionBudget,
+                        out var outcomes))
+                {
+                    // A truncated candidate set cannot prove uniqueness. Fail closed
+                    // instead of discarding competitors and committing a false path.
+                    return false;
+                }
+
+                foreach (var outcome in outcomes)
+                {
+                    var latestClear = outcome.ClearedRows.Length > 0
+                        ? outcome.ClearedRows
+                        : state.LatestClearedRows;
+                    var candidate = new SequenceCandidate(outcome.Cells, latestClear);
+                    nextByKey.TryAdd(SequenceKey(candidate), candidate);
+                }
+            }
+
+            states = nextByKey.Values.ToList();
+            if (states.Count == 0)
+            {
+                return false;
+            }
+
+            layers.Add(states);
+            var completedDepth = step + 1;
+            if (restrictPlacementCount &&
+                allowedPlacementCounts!.Contains(completedDepth))
+            {
+                SequenceCandidate? exactSelection = null;
+                foreach (var exact in states)
+                {
+                    if (!exact.Cells.AsSpan().SequenceEqual(rawScreen))
+                    {
+                        continue;
+                    }
+
+                    if (exactSelection is not null)
+                    {
+                        // SequenceKey intentionally keeps equal final boards separate
+                        // when their clear histories differ. Pixels alone cannot select
+                        // one of those histories, so parity must remain uncommitted.
+                        return false;
+                    }
+
+                    exactSelection = exact;
+                }
+
+                if (exactSelection is not null)
+                {
+                    var selectedExact = exactSelection.Value;
+                    if (completedDepth > 1 &&
+                        selectedExact.LatestClearedRows.Length > 0)
+                    {
+                        // The current result contract cannot preserve ordered clear
+                        // events from several placements. Committing only the latest
+                        // event would corrupt the parity reference row.
+                        return false;
+                    }
+
+                    if (HasUnsearchedOccupancyEquivalentDepth(
+                            completedDepth,
+                            lockedKinds.Count,
+                            allowedPlacementCounts))
+                    {
+                        return false;
+                    }
+
+                    reconciledScreen = selectedExact.Cells;
+                    quality = 0.96;
+                    clearedRows = selectedExact.LatestClearedRows;
+                    placementCount = completedDepth;
+                    return true;
+                }
+            }
+        }
+
+        if (restrictPlacementCount &&
+            allowedPlacementCounts!.Any(count => count > maximumDepth))
+        {
+            // An unsearched deeper hypothesis could be the rendered four-cell
+            // "extra" accepted by a shallower score. Only an exact proof above may
+            // commit while such a hypothesis remains.
+            return false;
+        }
+        for (var depth = 2; depth <= maximumDepth; depth++)
+        {
+            if (restrictPlacementCount && !allowedPlacementCounts!.Contains(depth))
+            {
+                continue;
+            }
+
+            if (!TrySelectSequenceCandidate(
+                    layers[depth - 1],
+                    rawScreen,
+                    currentActiveKind,
+                    recoveryDeadlineTicks,
+                    out var selectedCells,
+                    out var selectedQuality,
+                    out var selectedClears,
+                    requireWholeRenderedPieces: restrictPlacementCount))
+            {
+                continue;
+            }
+
+            if (selection is not null)
+            {
+                // The pixels do not prove how many queued boundaries have rendered.
+                // Advancing the deepest match would consume a possibly future edge.
+                return false;
+            }
+
+            selection = new SequenceSelection(
+                selectedCells,
+                selectedQuality,
+                selectedClears,
+                depth);
+        }
+
+        if (selection is null)
+        {
+            return false;
+        }
+
+        if (selection.Value.PlacementCount > 1 &&
+            selection.Value.ClearedRows.Length > 0)
+        {
+            return false;
+        }
+        if (HasUnsearchedOccupancyEquivalentDepth(
+                selection.Value.PlacementCount,
+                lockedKinds.Count,
+                allowedPlacementCounts))
+        {
+            return false;
+        }
+
+        reconciledScreen = selection.Value.Cells;
+        quality = selection.Value.Quality;
+        clearedRows = selection.Value.ClearedRows;
+        placementCount = selection.Value.PlacementCount;
+        return true;
+    }
+
+    private static bool HasUnsearchedOccupancyEquivalentDepth(
+        int selectedDepth,
+        int lockedKindCount,
+        IReadOnlyList<int>? allowedPlacementCounts)
+    {
+        var firstEquivalentDepth = selectedDepth + 5;
+        if (firstEquivalentDepth > lockedKindCount)
+        {
+            return false;
+        }
+
+        if (allowedPlacementCounts is not { Count: > 0 })
+        {
+            return true;
+        }
+
+        return allowedPlacementCounts.Any(candidateDepth =>
+            candidateDepth >= firstEquivalentDepth &&
+            candidateDepth <= lockedKindCount &&
+            candidateDepth > MaxRecoveryDepth &&
+            (candidateDepth - selectedDepth) % 5 == 0);
+    }
+    private static bool TryReconcileExactNoClearSequence(
+        CellKind[] acceptedScreen,
+        CellKind[] rawScreen,
+        IReadOnlyList<TetrominoKind> lockedKinds,
+        int placementCount,
+        long recoveryDeadlineTicks,
+        out CellKind[] reconciledScreen)
+    {
+        reconciledScreen = [];
+        var acceptedOccupied = acceptedScreen.Count(static cell =>
+            cell != CellKind.Empty);
+        var rawOccupied = rawScreen.Count(static cell =>
+            cell != CellKind.Empty);
+        if (rawOccupied - acceptedOccupied != placementCount * 4)
+        {
+            return false;
+        }
+
+        var states = new List<CellKind[]>
+        {
+            (CellKind[])acceptedScreen.Clone(),
+        };
+        var remainingExpansionBudget = MaxRecoveryStates;
+        for (var step = 0; step < placementCount; step++)
+        {
+            var nextByKey = new Dictionary<string, CellKind[]>(StringComparer.Ordinal);
+            foreach (var state in states)
+            {
+                if (!TryEnumeratePlacementOutcomes(
+                        state,
+                        lockedKinds[step],
+                        recoveryDeadlineTicks,
+                        ref remainingExpansionBudget,
+                        out var outcomes))
+                {
+                    return false;
+                }
+
+                foreach (var outcome in outcomes)
+                {
+                    if (outcome.ClearedRows.Length > 0 ||
+                        !IsBoardSubsetOfRaw(outcome.Cells, rawScreen))
+                    {
+                        continue;
+                    }
+
+                    nextByKey.TryAdd(SequenceKey(
+                        new SequenceCandidate(outcome.Cells, [])), outcome.Cells);
+                }
+            }
+
+            states = nextByKey.Values.ToList();
+            if (states.Count == 0)
+            {
+                return false;
+            }
+        }
+
+        var exact = states.FirstOrDefault(candidate =>
+            candidate.AsSpan().SequenceEqual(rawScreen));
+        if (exact is null)
+        {
+            return false;
+        }
+
+        reconciledScreen = exact;
+        return true;
+    }
+
+    private static bool IsBoardSubsetOfRaw(
+        ReadOnlySpan<CellKind> candidate,
+        ReadOnlySpan<CellKind> raw)
+    {
+        for (var index = 0; index < CellCount; index++)
+        {
+            if (candidate[index] != CellKind.Empty &&
+                candidate[index] != raw[index])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+    private static bool TrySelectSequenceCandidate(
+        IReadOnlyList<SequenceCandidate> candidates,
+        CellKind[] rawScreen,
+        TetrominoKind currentActiveKind,
+        long recoveryDeadlineTicks,
+        out CellKind[] reconciledScreen,
+        out double quality,
+        out int[] clearedRows,
+        bool requireWholeRenderedPieces = false)
+    {
+        reconciledScreen = [];
+        quality = 0;
+        clearedRows = [];
+        CandidateMatch? best = null;
+        CandidateMatch? runnerUp = null;
+        foreach (var candidate in candidates)
+        {
+            if (Stopwatch.GetTimestamp() >= recoveryDeadlineTicks)
+            {
+                return false;
+            }
+
+            var match = ScoreCandidate(candidate.Cells, rawScreen, currentActiveKind) with
+            {
+                Cells = candidate.Cells,
+                ClearedRows = candidate.LatestClearedRows,
+            };
+            if (requireWholeRenderedPieces && match.Extra is not (0 or 4 or 8))
+            {
+                continue;
+            }
+
+            if (best is null || match.Score < best.Value.Score)
+            {
+                runnerUp = best;
+                best = match;
+            }
+            else if (runnerUp is null || match.Score < runnerUp.Value.Score)
+            {
+                runnerUp = match;
+            }
+        }
+
+        if (best is null || best.Value.Missing != 0 || best.Value.WrongColor != 0 ||
+            best.Value.UnexpectedExtra > 2 || best.Value.Extra > 8)
+        {
+            return false;
+        }
+
+        var separation = runnerUp is null ? 20 : runnerUp.Value.Score - best.Value.Score;
+        if (separation < 4)
+        {
+            return false;
+        }
+
+        reconciledScreen = best.Value.Cells;
+        clearedRows = best.Value.ClearedRows;
+        quality = Math.Clamp(0.95 - (best.Value.Score / 40.0), 0.70, 0.95);
+        return true;
+    }
+
+    private static bool TryEnumeratePlacementOutcomes(
+        CellKind[] acceptedScreen,
+        TetrominoKind lockedKind,
+        long recoveryDeadlineTicks,
+        ref int remainingExpansionBudget,
+        out IReadOnlyList<PlacementOutcome> outcomes)
+    {
+        var acceptedBottom = FlipToBottomOrigin(acceptedScreen);
+        var collected = new List<PlacementOutcome>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var kinds = lockedKind != TetrominoKind.Unknown && Orientations.ContainsKey(lockedKind)
+            ? new[] { lockedKind }
+            : TetrominoKindExtensions.All.ToArray();
+
+        foreach (var candidateKind in kinds)
+        {
+            foreach (var orientation in Orientations[candidateKind])
+            {
+                var width = orientation.Max(point => point.X) + 1;
+                var height = orientation.Max(point => point.Y) + 1;
+                for (var y = 0; y <= Rows - height; y++)
+                {
+                    for (var x = 0; x <= Columns - width; x++)
+                    {
+                        if (Stopwatch.GetTimestamp() >= recoveryDeadlineTicks)
+                        {
+                            outcomes = Array.Empty<PlacementOutcome>();
+                            return false;
+                        }
+
+                        if (!CanLockAt(acceptedBottom, orientation, x, y))
+                        {
+                            continue;
+                        }
+
+                        var placement = PlaceAndClear(
+                            acceptedBottom,
+                            orientation,
+                            x,
+                            y,
+                            candidateKind);
+                        var candidateScreen = FlipToScreenOrigin(placement.Cells);
+                        var key = CreateBoardKey(candidateScreen, placement.ClearedRows);
+                        if (!seen.Add(key))
+                        {
+                            continue;
+                        }
+
+                        if (remainingExpansionBudget <= 0)
+                        {
+                            outcomes = Array.Empty<PlacementOutcome>();
+                            return false;
+                        }
+
+                        remainingExpansionBudget--;
+                        collected.Add(new PlacementOutcome(
+                            candidateScreen,
+                            placement.ClearedRows));
+                    }
+                }
+            }
+        }
+
+        outcomes = collected;
+        return true;
+    }
+
+    private static string SequenceKey(SequenceCandidate candidate) =>
+        CreateBoardKey(candidate.Cells, candidate.LatestClearedRows);
+
+    private static string CreateBoardKey(CellKind[] cells, int[] clearedRows) =>
+        string.Create(
+            cells.Length + 1 + clearedRows.Length,
+            (Cells: cells, ClearedRows: clearedRows),
+            static (characters, state) =>
+            {
+                for (var index = 0; index < state.Cells.Length; index++)
+                {
+                    characters[index] = (char)state.Cells[index];
+                }
+
+                characters[state.Cells.Length] = char.MaxValue;
+                for (var index = 0; index < state.ClearedRows.Length; index++)
+                {
+                    characters[state.Cells.Length + 1 + index] =
+                        (char)(state.ClearedRows[index] + 1);
+                }
+            });
+    private static bool TryReconcileLockedPiece(
+        CellKind[] acceptedScreen,
+        CellKind[] rawScreen,
+        TetrominoKind lockedKind,
+        TetrominoKind currentActiveKind,
+        long recoveryDeadlineTicks,
+        out CellKind[] reconciledScreen,
+        out double quality,
+        out int[] clearedRows)
+    {
+        reconciledScreen = [];
+        quality = 0;
+        clearedRows = [];
+        var acceptedBottom = FlipToBottomOrigin(acceptedScreen);
+        CandidateMatch? best = null;
+        CandidateMatch? runnerUp = null;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        Span<TetrominoKind> candidateKinds = stackalloc TetrominoKind[7];
+        var candidateKindCount = 0;
+        if (lockedKind != TetrominoKind.Unknown && Orientations.ContainsKey(lockedKind))
+        {
+            candidateKinds[candidateKindCount++] = lockedKind;
+        }
+
+        foreach (var kind in TetrominoKindExtensions.All)
+        {
+            if (kind != lockedKind)
+            {
+                candidateKinds[candidateKindCount++] = kind;
+            }
+        }
+
+        for (var kindIndex = 0; kindIndex < candidateKindCount; kindIndex++)
+        {
+            var candidateKind = candidateKinds[kindIndex];
+            var orientations = Orientations[candidateKind];
+            foreach (var orientation in orientations)
+            {
+                var width = orientation.Max(point => point.X) + 1;
+                var height = orientation.Max(point => point.Y) + 1;
+                for (var y = 0; y <= Rows - height; y++)
+                {
+                    for (var x = 0; x <= Columns - width; x++)
+                    {
+                        if (Stopwatch.GetTimestamp() >= recoveryDeadlineTicks)
+                        {
+                            return false;
+                        }
+
+                        if (!CanLockAt(acceptedBottom, orientation, x, y))
+                        {
+                            continue;
+                        }
+
+                        var placement = PlaceAndClear(acceptedBottom, orientation, x, y, candidateKind);
+                        var candidateBottom = placement.Cells;
+                        var candidateScreen = FlipToScreenOrigin(candidateBottom);
+                        var key = CreateBoardKey(candidateScreen, placement.ClearedRows);
+                        if (!seen.Add(key))
+                        {
+                            continue;
+                        }
+
+                        var match = ScoreCandidate(candidateScreen, rawScreen, currentActiveKind);
+                        if (best is null || match.Score < best.Value.Score)
+                        {
+                            runnerUp = best;
+                            best = match with { Cells = candidateScreen, ClearedRows = placement.ClearedRows };
+                        }
+                        else if (runnerUp is null || match.Score < runnerUp.Value.Score)
+                        {
+                            runnerUp = match with { Cells = candidateScreen, ClearedRows = placement.ClearedRows };
+                        }
+                    }
+                }
+            }
+        }
+        if (best is null || best.Value.Missing != 0 || best.Value.WrongColor != 0 ||
+            best.Value.UnexpectedExtra > 2 || best.Value.Extra > 8)
+        {
+            return false;
+        }
+
+        var separation = runnerUp is null ? 20 : runnerUp.Value.Score - best.Value.Score;
+        if (separation < 4)
+        {
+            return false;
+        }
+
+        reconciledScreen = best.Value.Cells;
+        clearedRows = best.Value.ClearedRows;
+        quality = Math.Clamp(0.96 - (best.Value.Score / 40.0), 0.72, 0.96);
+        return true;
+    }
+
+    private static bool HasDefiniteBoardDivergence(
+        ReadOnlySpan<CellKind> accepted,
+        ReadOnlySpan<CellKind> raw)
+    {
+        var extraCells = new CellKind[CellCount];
+        var extras = 0;
+        for (var index = 0; index < CellCount; index++)
+        {
+            if (accepted[index] != CellKind.Empty && raw[index] != accepted[index])
+            {
+                return true;
+            }
+
+            if (accepted[index] == CellKind.Empty && raw[index] != CellKind.Empty)
+            {
+                extraCells[index] = raw[index];
+                extras++;
+                if (extras > 8)
+                {
+                    return true;
+                }
+            }
+        }
+
+        if (extras <= 4)
+        {
+            return false;
+        }
+
+        // Up to eight extras are plausible only when they form one aligned spawned
+        // tetromino and its same-colour ghost. A locked piece plus the next ghost is
+        // normally eight mixed-colour/misaligned cells and therefore a real missed
+        // boundary, not harmless active-piece rendering.
+        return !TetrioBoardRecognizer.IsKnownEmptyRestartFrame(extraCells);
+    }
+    private static CandidateMatch ScoreCandidate(
+        CellKind[] candidate,
+        CellKind[] raw,
+        TetrominoKind currentActiveKind)
+    {
+        var activeCellKind = ToCellKind(currentActiveKind);
+        var activeKindIsKnown = activeCellKind != CellKind.Empty;
+        var missing = 0;
+        var wrongColor = 0;
+        var extra = 0;
+        var unexpectedExtra = 0;
+
+        for (var index = 0; index < CellCount; index++)
+        {
+            var expected = candidate[index];
+            var observed = raw[index];
+            if (expected != CellKind.Empty && observed == CellKind.Empty)
+            {
+                missing++;
+            }
+            else if (expected != CellKind.Empty && observed != expected)
+            {
+                wrongColor++;
+            }
+            else if (expected == CellKind.Empty && observed != CellKind.Empty)
+            {
+                extra++;
+                if (activeKindIsKnown && observed != activeCellKind)
+                {
+                    unexpectedExtra++;
+                }
+            }
+        }
+
+        var score = (missing * 24) + (wrongColor * 12) +
+            (unexpectedExtra * 5) + (extra * 0.5);
+        return new CandidateMatch([], [], missing, wrongColor, extra, unexpectedExtra, score);
+    }
+
+    private static bool CanLockAt(
+        CellKind[] board,
+        (int X, int Y)[] orientation,
+        int originX,
+        int originY)
+    {
+        var supported = false;
+        foreach (var point in orientation)
+        {
+            var x = originX + point.X;
+            var y = originY + point.Y;
+            if (board[(y * Columns) + x] != CellKind.Empty)
+            {
+                return false;
+            }
+
+            supported |= y == 0 || board[((y - 1) * Columns) + x] != CellKind.Empty;
+        }
+
+        return supported;
+    }
+
+    private static (CellKind[] Cells, int[] ClearedRows) PlaceAndClear(
+        CellKind[] board,
+        (int X, int Y)[] orientation,
+        int originX,
+        int originY,
+        TetrominoKind kind)
+    {
+        var placed = (CellKind[])board.Clone();
+        var cellKind = ToCellKind(kind);
+        foreach (var point in orientation)
+        {
+            placed[((originY + point.Y) * Columns) + originX + point.X] = cellKind;
+        }
+
+        var cleared = new CellKind[CellCount];
+        var clearedRows = new List<int>(4);
+        var destinationY = 0;
+        for (var sourceY = 0; sourceY < Rows; sourceY++)
+        {
+            var full = true;
+            for (var x = 0; x < Columns; x++)
+            {
+                full &= placed[(sourceY * Columns) + x] != CellKind.Empty;
+            }
+
+            if (full)
+            {
+                clearedRows.Add(sourceY);
+                continue;
+            }
+
+            Array.Copy(placed, sourceY * Columns, cleared, destinationY * Columns, Columns);
+            destinationY++;
+        }
+
+        return (cleared, clearedRows.ToArray());
+    }
+
+    private static CellKind[] IntersectStableCells(CellKind[] first, CellKind[] second)
+    {
+        var stable = new CellKind[CellCount];
+        for (var index = 0; index < CellCount; index++)
+        {
+            stable[index] = first[index] == second[index] ? first[index] : CellKind.Empty;
+        }
+
+        return stable;
+    }
+
+    private static void RemoveNewActiveColor(
+        CellKind[] stable,
+        CellKind[] accepted,
+        TetrominoKind activeKind)
+    {
+        var kind = ToCellKind(activeKind);
+        if (kind == CellKind.Empty)
+        {
+            return;
+        }
+
+        var additions = new List<int>(4);
+        for (var index = 0; index < CellCount; index++)
+        {
+            if (accepted[index] == CellKind.Empty && stable[index] == kind)
+            {
+                additions.Add(index);
+            }
+        }
+
+        if (additions.Count <= 4)
+        {
+            foreach (var index in additions)
+            {
+                stable[index] = CellKind.Empty;
+            }
+        }
+    }
+
+    private static CellKind[] NormalizeHistoryCandidate(ReadOnlySpan<CellKind> raw)
+    {
+        var normalized = raw.ToArray();
+        StripAlignedActiveAndGhost(normalized);
+        return normalized;
+    }
+
+    private static void StripAlignedActiveAndGhost(CellKind[] cells)
+    {
+        RenderedActiveGhostPair? best = null;
+        foreach (var kind in TetrominoKindExtensions.All)
+        {
+            var cellKind = ToCellKind(kind);
+            var placements = new List<RenderedPiecePixels>();
+            var orientations = Orientations[kind];
+            for (var orientationIndex = 0;
+                 orientationIndex < orientations.Length;
+                 orientationIndex++)
+            {
+                var bottomOrientation = orientations[orientationIndex];
+                var width = bottomOrientation.Max(static point => point.X) + 1;
+                var height = bottomOrientation.Max(static point => point.Y) + 1;
+                var screenOrientation = bottomOrientation
+                    .Select(point => (point.X, (height - 1) - point.Y))
+                    .ToArray();
+                for (var originY = 0; originY <= Rows - height; originY++)
+                {
+                    for (var originX = 0; originX <= Columns - width; originX++)
+                    {
+                        var indices = screenOrientation
+                            .Select(point =>
+                                ((originY + point.Item2) * Columns) +
+                                originX + point.Item1)
+                            .ToArray();
+                        if (indices.All(index => cells[index] == cellKind))
+                        {
+                            placements.Add(new RenderedPiecePixels(
+                                orientationIndex,
+                                originX,
+                                originY,
+                                height,
+                                indices));
+                        }
+                    }
+                }
+            }
+
+            foreach (var active in placements)
+            {
+                foreach (var ghost in placements)
+                {
+                    if (active.OrientationIndex != ghost.OrientationIndex ||
+                        active.OriginX != ghost.OriginX ||
+                        ghost.OriginY - active.OriginY <= active.Height ||
+                        active.Indices.Any(ghost.Indices.Contains) ||
+                        HasExternalVerticalSupport(cells, active.Indices, ghost.Indices) ||
+                        !HasExternalVerticalSupport(cells, ghost.Indices, active.Indices))
+                    {
+                        continue;
+                    }
+
+                    var separation = ghost.OriginY - active.OriginY;
+                    if (best is null || separation < best.Value.VerticalSeparation)
+                    {
+                        best = new RenderedActiveGhostPair(
+                            active,
+                            ghost,
+                            separation);
+                    }
+                }
+            }
+        }
+
+        if (best is null)
+        {
+            return;
+        }
+
+        foreach (var index in best.Value.Active.Indices)
+        {
+            cells[index] = CellKind.Empty;
+        }
+
+        foreach (var index in best.Value.Ghost.Indices)
+        {
+            cells[index] = CellKind.Empty;
+        }
+    }
+
+    private static bool HasExternalVerticalSupport(
+        CellKind[] cells,
+        int[] candidate,
+        int[] pairedCandidate)
+    {
+        foreach (var index in candidate)
+        {
+            var screenY = index / Columns;
+            if (screenY == Rows - 1)
+            {
+                return true;
+            }
+
+            var below = index + Columns;
+            if (cells[below] != CellKind.Empty &&
+                !candidate.Contains(below) &&
+                !pairedCandidate.Contains(below))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+    private static void StripObviousFloatingTetromino(CellKind[] cells)
+    {
+        var visited = new bool[CellCount];
+        var work = new int[CellCount];
+        for (var start = 0; start < CellCount; start++)
+        {
+            if (visited[start] || cells[start] == CellKind.Empty)
+            {
+                continue;
+            }
+
+            var head = 0;
+            var tail = 0;
+            var component = new List<int>(4);
+            var kind = cells[start];
+            var sameKind = true;
+            var touchesFloor = false;
+            work[tail++] = start;
+            visited[start] = true;
+
+            while (head < tail)
+            {
+                var index = work[head++];
+                component.Add(index);
+                sameKind &= cells[index] == kind;
+                var screenY = index / Columns;
+                var x = index % Columns;
+                touchesFloor |= screenY == Rows - 1;
+                Visit(x - 1, screenY);
+                Visit(x + 1, screenY);
+                Visit(x, screenY - 1);
+                Visit(x, screenY + 1);
+
+                void Visit(int nextX, int nextY)
+                {
+                    if ((uint)nextX >= Columns || (uint)nextY >= Rows)
+                    {
+                        return;
+                    }
+
+                    var next = (nextY * Columns) + nextX;
+                    if (!visited[next] && cells[next] != CellKind.Empty)
+                    {
+                        visited[next] = true;
+                        work[tail++] = next;
+                    }
+                }
+            }
+
+            if (component.Count <= 4 && sameKind && kind != CellKind.Garbage && !touchesFloor)
+            {
+                foreach (var index in component)
+                {
+                    cells[index] = CellKind.Empty;
+                }
+            }
+        }
+    }
+
+    private static int[] FindQueueShiftDistances(
+        ReadOnlySpan<TetrominoKind> previous,
+        ReadOnlySpan<TetrominoKind> current)
+    {
+        var comparableLength = Math.Min(previous.Length, current.Length);
+        var distances = new List<int>();
+        for (var distance = 1; distance < comparableLength; distance++)
+        {
+            var overlapLength = comparableLength - distance;
+            if (previous.Slice(distance, overlapLength)
+                .SequenceEqual(current[..overlapLength]))
+            {
+                distances.Add(distance);
+            }
+        }
+
+        return distances.ToArray();
+    }
+
+    private static TetrominoKind PromotedPiece(
+        ReadOnlySpan<TetrominoKind> previousQueue,
+        int shiftDistance)
+    {
+        var index = shiftDistance - 1;
+        return (uint)index < previousQueue.Length
+            ? previousQueue[index]
+            : TetrominoKind.Unknown;
+    }
+
+    private static CellKind[] FlipToBottomOrigin(CellKind[] screen)
+    {
+        var bottom = new CellKind[CellCount];
+        for (var screenY = 0; screenY < Rows; screenY++)
+        {
+            Array.Copy(screen, screenY * Columns, bottom, (Rows - 1 - screenY) * Columns, Columns);
+        }
+
+        return bottom;
+    }
+
+    private static CellKind[] FlipToScreenOrigin(CellKind[] bottom)
+    {
+        var screen = new CellKind[CellCount];
+        for (var y = 0; y < Rows; y++)
+        {
+            Array.Copy(bottom, y * Columns, screen, (Rows - 1 - y) * Columns, Columns);
+        }
+
+        return screen;
+    }
+
+    private static IReadOnlyDictionary<TetrominoKind, (int X, int Y)[][]> CreateOrientations()
+    {
+        var seeds = new Dictionary<TetrominoKind, (int X, int Y)[]>
+        {
+            [TetrominoKind.I] = [(0, 0), (1, 0), (2, 0), (3, 0)],
+            [TetrominoKind.J] = [(0, 1), (0, 0), (1, 0), (2, 0)],
+            [TetrominoKind.L] = [(2, 1), (0, 0), (1, 0), (2, 0)],
+            [TetrominoKind.O] = [(0, 0), (1, 0), (0, 1), (1, 1)],
+            [TetrominoKind.S] = [(1, 1), (2, 1), (0, 0), (1, 0)],
+            [TetrominoKind.T] = [(1, 1), (0, 0), (1, 0), (2, 0)],
+            [TetrominoKind.Z] = [(0, 1), (1, 1), (1, 0), (2, 0)],
+        };
+
+        var result = new Dictionary<TetrominoKind, (int X, int Y)[][]>();
+        foreach (var (kind, seed) in seeds)
+        {
+            var orientations = new List<(int X, int Y)[]>();
+            var current = seed;
+            for (var turn = 0; turn < 4; turn++)
+            {
+                var minimumX = current.Min(point => point.X);
+                var minimumY = current.Min(point => point.Y);
+                var normalized = current
+                    .Select(point => (point.X - minimumX, point.Y - minimumY))
+                    .OrderBy(point => point.Item2)
+                    .ThenBy(point => point.Item1)
+                    .ToArray();
+                if (!orientations.Any(existing => existing.SequenceEqual(normalized)))
+                {
+                    orientations.Add(normalized);
+                }
+
+                current = normalized.Select(point => (-point.Item2, point.Item1)).ToArray();
+            }
+
+            result[kind] = orientations.ToArray();
+        }
+
+        return result;
+    }
+
+    private static CellKind ToCellKind(TetrominoKind kind) => kind switch
+    {
+        TetrominoKind.I => CellKind.I,
+        TetrominoKind.J => CellKind.J,
+        TetrominoKind.L => CellKind.L,
+        TetrominoKind.O => CellKind.O,
+        TetrominoKind.S => CellKind.S,
+        TetrominoKind.T => CellKind.T,
+        TetrominoKind.Z => CellKind.Z,
+        _ => CellKind.Empty,
+    };
+
+    private readonly record struct RenderedPiecePixels(
+        int OrientationIndex,
+        int OriginX,
+        int OriginY,
+        int Height,
+        int[] Indices);
+
+    private readonly record struct RenderedActiveGhostPair(
+        RenderedPiecePixels Active,
+        RenderedPiecePixels Ghost,
+        int VerticalSeparation);
+    private readonly record struct PlacementOutcome(
+        CellKind[] Cells,
+        int[] ClearedRows);
+
+    private readonly record struct SequenceSelection(
+        CellKind[] Cells,
+        double Quality,
+        int[] ClearedRows,
+        int PlacementCount);
+    private readonly record struct SequenceCandidate(
+        CellKind[] Cells,
+        int[] LatestClearedRows);
+
+    private readonly record struct CandidateMatch(
+        CellKind[] Cells,
+        int[] ClearedRows,
+        int Missing,
+        int WrongColor,
+        int Extra,
+        int UnexpectedExtra,
+        double Score);
+
+    private enum HoldSlotState
+    {
+        Unknown,
+        Empty,
+        Occupied,
+    }
+
+    private static readonly long UnknownHoldQueueWindowTicks =
+        (long)(Stopwatch.Frequency * 0.075);
+    private static readonly long MinimumUnresolvedDurationTicks =
+        (long)(Stopwatch.Frequency * 0.05);
+    private static readonly long MaxRecoverySearchDurationTicks =
+        (long)(Stopwatch.Frequency * 0.035);
+    private readonly record struct PendingLockBoundary(
+        TetrominoKind Kind,
+        long InputBoundaryId,
+        long BoundaryTimestampTicks,
+        long InferenceTokenId);
+
+    private readonly record struct RawFrameSample(
+        long TimestampTicks,
+        CellKind[] Cells);
+
+    private sealed class AmbiguousQueueHypothesis
+    {
+        internal AmbiguousQueueHypothesis(
+            TetrominoKind[] kinds,
+            long[] segmentObservedAtTicks,
+            bool[] explicitLocks)
+        {
+            if (kinds.Length != segmentObservedAtTicks.Length ||
+                kinds.Length != explicitLocks.Length)
+            {
+                throw new ArgumentException("Ambiguous queue hypothesis arrays must have equal lengths.");
+            }
+
+            Kinds = kinds;
+            SegmentObservedAtTicks = segmentObservedAtTicks;
+            ExplicitLocks = explicitLocks;
+        }
+
+        internal TetrominoKind[] Kinds { get; }
+
+        internal long[] SegmentObservedAtTicks { get; }
+
+        internal bool[] ExplicitLocks { get; }
+
+        internal int NextCommitCount
+        {
+            get
+            {
+                var explicitIndex = Array.IndexOf(ExplicitLocks, true);
+                return explicitIndex > 0
+                    ? explicitIndex
+                    : Kinds.Length;
+            }
+        }
+
+        internal AmbiguousQueueHypothesis Clone() => new(
+            (TetrominoKind[])Kinds.Clone(),
+            (long[])SegmentObservedAtTicks.Clone(),
+            (bool[])ExplicitLocks.Clone());
+
+        internal int FindDelayedBoundaryIndex(long boundaryTimestampTicks)
+        {
+            for (var index = 0; index < Kinds.Length; index++)
+            {
+                if (!ExplicitLocks[index] &&
+                    SegmentObservedAtTicks[index] >= boundaryTimestampTicks)
+                {
+                    return index;
+                }
+            }
+
+            return -1;
+        }
+
+        internal AmbiguousQueueHypothesis RemoveAt(int index)
+        {
+            var kinds = RemoveAt(Kinds, index);
+            var timestamps = RemoveAt(SegmentObservedAtTicks, index);
+            var explicitLocks = RemoveAt(ExplicitLocks, index);
+            return new AmbiguousQueueHypothesis(kinds, timestamps, explicitLocks);
+        }
+
+        internal AmbiguousQueueHypothesis RemovePrefix(int count)
+        {
+            if ((uint)count > Kinds.Length)
+            {
+                throw new ArgumentOutOfRangeException(nameof(count));
+            }
+
+            return new AmbiguousQueueHypothesis(
+                Kinds[count..],
+                SegmentObservedAtTicks[count..],
+                ExplicitLocks[count..]);
+        }
+
+        internal static AmbiguousQueueHypothesis Concat(
+            AmbiguousQueueHypothesis left,
+            AmbiguousQueueHypothesis right) => new(
+                [.. left.Kinds, .. right.Kinds],
+                [.. left.SegmentObservedAtTicks, .. right.SegmentObservedAtTicks],
+                [.. left.ExplicitLocks, .. right.ExplicitLocks]);
+
+        private static T[] RemoveAt<T>(T[] source, int index)
+        {
+            if ((uint)index >= source.Length)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index));
+            }
+
+            var result = new T[source.Length - 1];
+            source.AsSpan(0, index).CopyTo(result);
+            source.AsSpan(index + 1).CopyTo(result.AsSpan(index));
+            return result;
+        }
+    }
+
+    private sealed record InferredQueueBoundary(
+        long TokenId,
+        long FrameTimestampTicks)
+    {
+        internal bool IsMatched { get; set; }
+    }
+}
+
+internal sealed record TemporalBoardResult(
+    CellKind[] Cells,
+    double Confidence,
+    string Mode,
+    IReadOnlyList<int> ClearedRowsBeforeCollapse,
+    long ParentBoardRevision,
+    long BoardRevision,
+    int PlacementCount,
+    long ObservedAtTicks = 0);

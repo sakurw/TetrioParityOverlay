@@ -1,0 +1,1166 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using TetrioParity.Capture.Windows;
+using TetrioParity.Core.Analysis;
+using TetrioParity.Core.Domain;
+using TetrioParity.Core.Mock;
+using TetrioParity.Engine;
+using TetrioParity.Engine.Models;
+using TetrioParity.Engine.Realtime;
+using TetrioParity.Input.Windows;
+using TetrioParity.Tetrio.Vision;
+using TetrioParity.Tracking;
+using TetrioParity.Vision.Recognition;
+
+namespace TetrioParity.Desktop;
+
+public partial class MainWindow : Window
+{
+    private const int VisibleRows = BoardSnapshot.StandardHeight;
+
+    private static readonly IReadOnlyDictionary<CellKind, Color> PieceColors =
+        new Dictionary<CellKind, Color>
+        {
+            [CellKind.Empty] = Color.FromRgb(10, 13, 20),
+            [CellKind.Garbage] = Color.FromRgb(112, 124, 143),
+            [CellKind.I] = Color.FromRgb(43, 207, 235),
+            [CellKind.J] = Color.FromRgb(86, 102, 239),
+            [CellKind.L] = Color.FromRgb(255, 159, 28),
+            [CellKind.O] = Color.FromRgb(255, 216, 61),
+            [CellKind.S] = Color.FromRgb(82, 211, 105),
+            [CellKind.T] = Color.FromRgb(181, 92, 255),
+            [CellKind.Z] = Color.FromRgb(255, 77, 109),
+        };
+
+    private readonly IReadOnlyList<MockScenario> _scenarios = MockScenarioFactory.CreateDefaultSet();
+    private readonly AnalysisReducer _reducer = new();
+    private readonly DispatcherTimer _demoTimer;
+    private readonly Dictionary<GameAction, Key> _bindings = new();
+    private readonly Queue<string> _eventLines = new();
+
+    private BoardSnapshot _board = new();
+    private AnalysisSnapshot? _snapshot;
+    private OverlayWindow? _overlay;
+    private int _scenarioIndex;
+    private bool _isAutoDemoRunning;
+    private CancellationTokenSource? _liveCancellation;
+    private RealtimeAnalysisHost? _liveHost;
+    private ForegroundWindowKeyboardInputSource? _liveInputSource;
+    private Task? _liveTask;
+    private Task? _liveInputTask;
+    private DeterministicBoardTracker? _boardTracker;
+    private CheckerboardParityAnalyzer? _parityAnalyzer;
+    private AuthoritativeBoardCommitGate? _boardCommitGate;
+    private TetrioVisionSessionState? _visionSessionState;
+    private long _liveVisionSessionId;
+    private long _liveResetAtTicks = long.MinValue;
+    private double _liveBoardConfidence;
+    private double _liveNextConfidence;
+    private IReadOnlyList<CellKind> _liveNextQueue = Array.Empty<CellKind>();
+    private bool _liveUseConfirmed;
+    private bool _historyReseedPending;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+
+        _demoTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.2) };
+        _demoTimer.Tick += (_, _) => SelectScenario((_scenarioIndex + 1) % _scenarios.Count);
+
+        ScenarioCombo.ItemsSource = _scenarios.Select(scenario => scenario.Name);
+        PaintPieceCombo.ItemsSource = Enum.GetValues<CellKind>().Where(kind => kind != CellKind.Empty);
+        PaintPieceCombo.SelectedItem = CellKind.Garbage;
+
+        SeedBindings();
+        BuildColumnHeaders();
+        BuildBoardCells();
+        ScenarioCombo.SelectedIndex = 0;
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _demoTimer.Stop();
+        _liveCancellation?.Cancel();
+        _overlay?.Close();
+        base.OnClosed(e);
+    }
+
+    private void SeedBindings()
+    {
+        _bindings[GameAction.MoveLeft] = Key.Left;
+        _bindings[GameAction.MoveRight] = Key.Right;
+        _bindings[GameAction.SoftDrop] = Key.Down;
+        _bindings[GameAction.HardDrop] = Key.Space;
+        _bindings[GameAction.RotateClockwise] = Key.X;
+        _bindings[GameAction.RotateCounterClockwise] = Key.Z;
+        _bindings[GameAction.Rotate180] = Key.A;
+        _bindings[GameAction.Hold] = Key.C;
+        _bindings[GameAction.Retry] = Key.R;
+    }
+
+    private void BuildColumnHeaders()
+    {
+        ColumnHeaderGrid.Children.Clear();
+        for (var x = 0; x < BoardSnapshot.StandardWidth; x++)
+        {
+            ColumnHeaderGrid.Children.Add(new TextBlock
+            {
+                Text = (x + 1).ToString(),
+                FontFamily = new FontFamily("Cascadia Mono"),
+                FontSize = 20,
+                Foreground = new SolidColorBrush(Color.FromRgb(112, 125, 145)),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+        }
+    }
+
+    private void BuildBoardCells()
+    {
+        BoardGrid.Children.Clear();
+        for (var displayRow = 0; displayRow < VisibleRows; displayRow++)
+        {
+            var y = VisibleRows - 1 - displayRow;
+            for (var x = 0; x < BoardSnapshot.StandardWidth; x++)
+            {
+                var cell = new Border
+                {
+                    Tag = new CellCoordinate(x, y),
+                    Margin = new Thickness(0.75),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(2),
+                    Cursor = Cursors.Hand,
+                    ToolTip = $"{x + 1}列 / {y + 1}段",
+                };
+                cell.MouseLeftButtonDown += BoardCell_MouseLeftButtonDown;
+                BoardGrid.Children.Add(cell);
+            }
+        }
+    }
+
+    private void SelectScenario(int index)
+    {
+        if (index < 0 || index >= _scenarios.Count)
+        {
+            return;
+        }
+
+        _scenarioIndex = index;
+        if (ScenarioCombo.SelectedIndex != index)
+        {
+            ScenarioCombo.SelectedIndex = index;
+            return;
+        }
+
+        var scenario = _scenarios[index];
+        _board = scenario.Board;
+
+        var now = Stopwatch.GetTimestamp();
+        _snapshot = _reducer.Reduce(new BoardObserved(
+            new BoardObservation(_board, scenario.BoardConfidence, now, "mock-board-v1")));
+        _snapshot = _reducer.Reduce(new NextObserved(
+            new NextObservation(scenario.NextQueue, scenario.NextConfidence, now + 1, "standard-fixture")));
+
+        ScenarioNameText.Text = scenario.Name;
+        ScenarioDescriptionText.Text = scenario.Description;
+        NextConfidenceText.Text = $"{scenario.NextConfidence:P1}";
+        AddEvent($"BOARD   scenario={scenario.Name}  confidence={scenario.BoardConfidence:P1}");
+        RenderAll();
+    }
+
+    private void AnalyzeEditedBoard()
+    {
+        var scenario = _scenarios[_scenarioIndex];
+        var now = Stopwatch.GetTimestamp();
+        _snapshot = _reducer.Reduce(new BoardObserved(
+            new BoardObservation(_board, 1.0, now, "interactive-board")));
+        AddEvent("BOARD   interactive recount");
+        RenderAll();
+    }
+
+    private void RenderAll()
+    {
+        RenderBoard();
+        RenderNextQueue();
+        RenderAnalysis();
+    }
+
+    private void RenderBoard()
+    {
+        var axisColumn = _snapshot?.AxisColumn ?? -1;
+
+        foreach (var child in BoardGrid.Children)
+        {
+            if (child is not Border cell || cell.Tag is not CellCoordinate coordinate)
+            {
+                continue;
+            }
+
+            var kind = _board[coordinate.X, coordinate.Y];
+            var isAxis = coordinate.X == axisColumn;
+            var baseColor = PieceColors[kind];
+
+            if (kind == CellKind.Empty)
+            {
+                baseColor = isAxis
+                    ? Color.FromRgb(15, 47, 43)
+                    : ((coordinate.X + coordinate.Y) % 2 == 0
+                        ? Color.FromRgb(11, 14, 21)
+                        : Color.FromRgb(14, 17, 25));
+            }
+
+            cell.Background = new SolidColorBrush(baseColor);
+            cell.BorderBrush = new SolidColorBrush(isAxis
+                ? Color.FromRgb(64, 179, 148)
+                : kind == CellKind.Empty
+                    ? Color.FromRgb(28, 34, 47)
+                    : Lighten(baseColor, 0.20));
+        }
+
+        for (var index = 0; index < ColumnHeaderGrid.Children.Count; index++)
+        {
+            if (ColumnHeaderGrid.Children[index] is TextBlock label)
+            {
+                label.Foreground = new SolidColorBrush(index == axisColumn
+                    ? Color.FromRgb(110, 242, 198)
+                    : Color.FromRgb(112, 125, 145));
+                label.FontWeight = index == axisColumn ? FontWeights.Bold : FontWeights.Normal;
+            }
+        }
+    }
+
+    private void RenderNextQueue()
+    {
+        NextQueuePanel.Children.Clear();
+        if (_snapshot is null)
+        {
+            return;
+        }
+
+        for (var index = 0; index < _snapshot.NextQueue.Count; index++)
+        {
+            var piece = _snapshot.NextQueue[index];
+            var tile = new Border
+            {
+                Height = index == 0 ? 52 : 38,
+                Margin = new Thickness(0, 0, 0, 7),
+                CornerRadius = new CornerRadius(8),
+                Background = new SolidColorBrush(Color.FromRgb(10, 13, 20)),
+                BorderBrush = new SolidColorBrush(index == 0
+                    ? PieceColors[piece]
+                    : Color.FromRgb(38, 46, 63)),
+                BorderThickness = new Thickness(index == 0 ? 2 : 1),
+            };
+
+            var grid = new Grid { Margin = new Thickness(12, 0, 12, 0) };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition());
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var marker = new Border
+            {
+                Width = index == 0 ? 28 : 22,
+                Height = index == 0 ? 28 : 22,
+                CornerRadius = new CornerRadius(6),
+                Background = new SolidColorBrush(PieceColors[piece]),
+                Child = new TextBlock
+                {
+                    Text = piece.ToString(),
+                    Foreground = Brushes.White,
+                    FontFamily = new FontFamily("Segoe UI Black"),
+                    FontSize = index == 0 ? 14 : 11,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                },
+            };
+            Grid.SetColumn(marker, 0);
+            grid.Children.Add(marker);
+
+            var label = new TextBlock
+            {
+                Text = index == 0 ? "NEXT / detected" : $"+{index}",
+                Margin = new Thickness(10, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                FontSize = index == 0 ? 11 : 10,
+                Foreground = new SolidColorBrush(Color.FromRgb(155, 168, 186)),
+            };
+            Grid.SetColumn(label, 1);
+            grid.Children.Add(label);
+
+            if (index == 0)
+            {
+                var confidence = new TextBlock
+                {
+                    Text = NextConfidenceText.Text,
+                    FontFamily = new FontFamily("Cascadia Mono"),
+                    FontSize = 10,
+                    Foreground = new SolidColorBrush(Color.FromRgb(110, 242, 198)),
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                Grid.SetColumn(confidence, 2);
+                grid.Children.Add(confidence);
+            }
+
+            tile.Child = grid;
+            NextQueuePanel.Children.Add(tile);
+        }
+    }
+
+    private void RenderAnalysis()
+    {
+        if (_snapshot?.Parity is not { } parity)
+        {
+            var referenceUnavailable =
+                _snapshot?.SyncState is SyncState.Mock or SyncState.Tracking &&
+                _snapshot?.AxisColumn is not null &&
+                _snapshot.ReferenceRow is null;
+            LeftTypeText.Text = "—";
+            RightTypeText.Text = "—";
+            LeftRoleText.Text = referenceUnavailable ? "基準段なし" : "確定待ち";
+            RightRoleText.Text = referenceUnavailable ? "基準段なし" : "確定待ち";
+            AxisText.Text = _snapshot?.AxisColumnNumber?.ToString() ?? "—";
+            ReferenceRowText.Text = _snapshot?.ReferenceRowNumber?.ToString() ?? "—";
+            StateNameText.Text = "—";
+            ConfidenceText.Text = _snapshot is null ? "—" : $"{_snapshot.Confidence:P1}";
+            StatusText.Text = referenceUnavailable
+                ? "盤面確定 / 基準段なし"
+                : _snapshot?.SyncState == SyncState.Recovering
+                    ? "盤面確定待ち"
+                    : "判定保留";
+            if (_snapshot is not null)
+            {
+                _overlay?.Present(_snapshot);
+            }
+
+            return;
+        }
+
+        LeftTypeText.Text = parity.Left.Type.Symbol();
+        RightTypeText.Text = parity.Right.Type.Symbol();
+        LeftRoleText.Text = parity.Left.HasEvenWidth ? "偶数列側" : "奇数列側";
+        RightRoleText.Text = parity.Right.HasEvenWidth ? "偶数列側" : "奇数列側";
+        AxisText.Text = (_snapshot.AxisColumnNumber ?? parity.AxisColumnNumber).ToString();
+        ReferenceRowText.Text = (_snapshot.ReferenceRowNumber ?? (parity.ReferenceRow + 1)).ToString();
+        StateNameText.Text = parity.StateName;
+        ConfidenceText.Text = $"{_snapshot.Confidence:P1}";
+        StatusText.Text = _snapshot.SyncState switch
+        {
+            SyncState.Mock => "MOCK / 同期",
+            SyncState.Tracking => "認識中",
+            SyncState.Recovering => "再同期中",
+            SyncState.Unsynced => "判定保留",
+            SyncState.Suspended => "停止中",
+            _ => "待機",
+        };
+
+        _overlay?.Present(_snapshot);
+    }
+
+    private void BoardCell_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not Border { Tag: CellCoordinate coordinate })
+        {
+            return;
+        }
+
+        var current = _board[coordinate.X, coordinate.Y];
+        var paintKind = PaintPieceCombo.SelectedItem is CellKind selected
+            ? selected
+            : CellKind.Garbage;
+        _board = _board.WithCell(
+            coordinate.X,
+            coordinate.Y,
+            current == CellKind.Empty ? paintKind : CellKind.Empty);
+        AnalyzeEditedBoard();
+        e.Handled = true;
+    }
+
+    private void ScenarioCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ScenarioCombo.SelectedIndex >= 0)
+        {
+            SelectScenario(ScenarioCombo.SelectedIndex);
+        }
+    }
+
+    private void ResetButton_Click(object sender, RoutedEventArgs e) => SelectScenario(_scenarioIndex);
+
+    private void ClearButton_Click(object sender, RoutedEventArgs e)
+    {
+        _board = _board.Clear();
+        AnalyzeEditedBoard();
+    }
+
+    private async void LiveButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_liveHost is not null)
+        {
+            await StopLiveAsync();
+            return;
+        }
+
+        if (!_liveUseConfirmed)
+        {
+            var answer = MessageBox.Show(
+                "この実時間機能は、許可されたソロ／リプレイ研究用途だけで使用してください。\n" +
+                "TETR.IOの現行ルールでは、対戦中に利益を与える補助ツールは禁止されています。\n\n" +
+                "許可用途でのみ接続しますか？",
+                "使用範囲の確認",
+                MessageBoxButton.OKCancel,
+                MessageBoxImage.Warning);
+            if (answer != MessageBoxResult.OK)
+            {
+                return;
+            }
+
+            _liveUseConfirmed = true;
+        }
+
+        var currentProcessId = unchecked((uint)Environment.ProcessId);
+        var target = WindowCatalog.FindVisible("TETR.IO")
+            .FirstOrDefault(candidate => candidate.ProcessId != currentProcessId);
+        if (target is null)
+        {
+            MessageBox.Show(
+                "表示中のTETR.IOウィンドウを検出できませんでした。TETR.IOを開いてから再試行してください。",
+                "TETR.IO未検出",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            AddEvent("CAPTURE TETR.IO window not found");
+            return;
+        }
+
+        LiveButton.IsEnabled = false;
+        StatusText.Text = "初期化中";
+        AddEvent($"CAPTURE target={target.Title} ({target.ClientWidth}x{target.ClientHeight})");
+
+        RealtimeAnalysisHost? startingHost = null;
+        ForegroundWindowKeyboardInputSource? startingInputSource = null;
+        CancellationTokenSource? startingCancellation = null;
+        try
+        {
+            var skinPath = Path.Combine(AppContext.BaseDirectory, "assets", "skins", "mino_skin.png");
+            if (!File.Exists(skinPath))
+            {
+                throw new FileNotFoundException("スキン画像が出力先にありません。", skinPath);
+            }
+
+            var classifier = await Task.Run(() =>
+            {
+                var profile = SkinProfileLoader.Load(skinPath);
+                var colorClassifier = new ColorPieceClassifier(profile);
+                colorClassifier.WarmPixelLookup();
+                return colorClassifier;
+            });
+
+            var state = new TetrioVisionSessionState();
+            var nextRecognizer = new TetrioNextQueueRecognizer(classifier, state);
+            var boardRecognizer = new TetrioBoardRecognizer(classifier, state);
+            var source = new GdiWindowFrameSource(
+                target.Handle,
+                targetFramesPerSecond: 60,
+                captureObserver: boardRecognizer);
+            var host = startingHost = new RealtimeAnalysisHost(
+                source,
+                nextRecognizer,
+                boardRecognizer,
+                new AnalysisReducer());
+            var cancellation = startingCancellation = new CancellationTokenSource();
+            var keyBindings = _bindings.Select(binding => new GameKeyBinding(
+                binding.Key,
+                KeyInterop.VirtualKeyFromKey(binding.Value)));
+            var inputSource = startingInputSource = await ForegroundWindowKeyboardInputSource.StartAsync(
+                target,
+                keyBindings,
+                cancellation.Token);
+
+            host.Updated += LiveHost_Updated;
+            _boardTracker = new DeterministicBoardTracker();
+            _parityAnalyzer = new CheckerboardParityAnalyzer();
+            _historyReseedPending = true;
+            _boardCommitGate = new AuthoritativeBoardCommitGate();
+            _visionSessionState = state;
+            _liveVisionSessionId = state.GetSessionId();
+            _liveResetAtTicks = long.MinValue;
+            _liveBoardConfidence = 0;
+            _liveNextConfidence = 0;
+            _liveNextQueue = Array.Empty<CellKind>();
+            _board = new BoardSnapshot();
+            _snapshot = new AnalysisSnapshot(
+                null,
+                _liveNextQueue,
+                0,
+                SyncState.Unsynced,
+                null,
+                Stopwatch.GetTimestamp());
+            RenderAll();
+            _liveCancellation = cancellation;
+            _liveHost = host;
+            _liveInputSource = inputSource;
+            var inputTask = ConsumeLiveInputsAsync(inputSource, cancellation.Token);
+            _liveInputTask = inputTask;
+            var runTask = host.RunAsync(cancellation.Token);
+            _liveTask = ObserveLiveTaskAsync(host, inputSource, cancellation, runTask, inputTask);
+
+            _demoTimer.Stop();
+            _isAutoDemoRunning = false;
+            AutoDemoButton.Content = "▶ 自動デモ";
+            LiveButton.Content = "■ 実時間停止";
+            LiveButton.IsEnabled = true;
+            ScenarioCombo.IsEnabled = false;
+            BoardPipelineText.Text = "GDI 60 Hz / latest";
+            NextPipelineText.Text = "Skin OKLab + LUT";
+            InputPipelineText.Text = "対象限定 / FIFO";
+            ScenarioNameText.Text = "実時間キャプチャ";
+            ScenarioDescriptionText.Text = target.Title;
+            StatusText.Text = "自動検出中";
+            AddEvent("VISION  color LUT warmed; no artificial delay");
+            ShowOverlay(activate: false, target);
+            WindowState = WindowState.Minimized;
+        }
+        catch (Exception exception)
+        {
+            if (_liveHost is not null)
+            {
+                _liveCancellation?.Cancel();
+            }
+            else
+            {
+                startingCancellation?.Cancel();
+                if (startingInputSource is not null)
+                {
+                    await startingInputSource.DisposeAsync();
+                }
+
+                if (startingHost is not null)
+                {
+                    await startingHost.DisposeAsync();
+                }
+
+                startingCancellation?.Dispose();
+            }
+
+            LiveButton.IsEnabled = true;
+            StatusText.Text = "接続失敗";
+            AddEvent($"ERROR   {exception.Message}");
+            MessageBox.Show(
+                exception.Message,
+                "実時間接続に失敗しました",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+    }
+
+    private void LiveHost_Updated(object? sender, RealtimeAnalysisUpdate update)
+    {
+        _ = Dispatcher.BeginInvoke(
+            DispatcherPriority.Normal,
+            () =>
+            {
+                if (!ReferenceEquals(sender, _liveHost) ||
+                    _boardTracker is null ||
+                    _parityAnalyzer is null ||
+                    _boardCommitGate is null ||
+                    update.SourceTimestampTicks < _liveResetAtTicks ||
+                    (update.Next is { SessionId: > 0 } nextSession &&
+                     nextSession.SessionId != _liveVisionSessionId) ||
+                    (update.Board is { SessionId: > 0 } boardSession &&
+                     boardSession.SessionId != _liveVisionSessionId))
+                {
+                    return;
+                }
+
+                if (update.Next is { } next)
+                {
+                    _liveNextConfidence = next.Confidence;
+                    _liveNextQueue = next.Pieces.ToArray();
+                    NextConfidenceText.Text = $"{next.Confidence:P1}";
+                    var trackingUpdate = _boardTracker.ApplyNext(next);
+                    RefreshNextDisplay(trackingUpdate);
+                    if (StatusText.Text == "新ゲーム初期化中" &&
+                        !(_visionSessionState?.IsRestartBootstrapPending(
+                            _liveVisionSessionId) ?? false))
+                    {
+                        StatusText.Text = "追跡中";
+                        ScenarioDescriptionText.Text = "Retry / 空盤面・NEXT確定";
+                    }
+
+                    var queue = string.Concat(next.Pieces.Select(piece => piece.ToString()));
+                    AddEvent($"NEXT    {queue}  confidence={next.Confidence:P1}");
+                }
+
+                if (update.Board is not { } board)
+                {
+                    return;
+                }
+
+                if (board.Evidence == BoardEvidenceKind.HistoryLost)
+                {
+                    EnterHistoryRecovery(board);
+                    return;
+                }
+
+                _liveBoardConfidence = board.Confidence;
+                var allowRecovery = !_boardTracker.Snapshot.HasAuthoritativeBoard;
+                var commit = _boardCommitGate.Observe(board, allowRecovery);
+                if (commit.Outcome == BoardCommitOutcome.HistoryLost)
+                {
+                    EnterHistoryRecovery(board);
+                    var reseed = _boardCommitGate.Observe(
+                        board with
+                        {
+                            ClearedRowsBeforeCollapse = Array.Empty<int>(),
+                            Evidence = BoardEvidenceKind.InitialConsensus,
+                            ParentBoardRevision = 0,
+                            PlacementCount = 0,
+                        },
+                        allowRecovery: false);
+                    PublishCommittedBoard(reseed);
+                    BoardPipelineText.Text = "履歴欠落 / 最新盤面再取得";
+                    AddEvent(
+                        $"HISTORY commit-gate lineage gap at V{board.BoardRevision}; " +
+                        "latest legal board re-seeded");
+                    return;
+                }
+
+                if (commit.IsCommitted)
+                {
+                    var latestCommit = PublishCommittedChain(commit);
+                    BoardPipelineText.Text = latestCommit.Outcome == BoardCommitOutcome.InitialSeed
+                        ? $"初期確定 {board.Confidence:P0}"
+                        : latestCommit.Generation > 0
+                            ? $"確定 G{latestCommit.Generation} {board.Confidence:P0}"
+                            : $"画像確定 V{_boardCommitGate.CommittedVisualRevision} {board.Confidence:P0}";
+                }
+                else
+                {
+                    BoardPipelineText.Text = commit.Outcome switch
+                    {
+                        BoardCommitOutcome.AwaitingPostLockPixels => "描画確定待ち",
+                        BoardCommitOutcome.RejectedOutOfOrder => "旧フレーム破棄",
+                        BoardCommitOutcome.BufferedForOrdering => "履歴接続待ち",
+                        BoardCommitOutcome.NoChange => "確定済み",
+                        _ => "合法配置待ち",
+                    };
+                }
+
+                AddEvent(
+                    $"BOARD   {board.SourceId.Split(':')[^1]}  {commit.Outcome}  " +
+                    $"S{board.SessionId} Q{board.QueueEpoch} " +
+                    $"V{board.ParentBoardRevision}->{board.BoardRevision}x{board.PlacementCount} " +
+                    $"P{_boardCommitGate.PendingCount}/B{_boardCommitGate.BufferedObservationCount}  " +
+                    $"latency={update.CaptureToPublishLatency.TotalMilliseconds:F1}ms");
+            });
+    }
+
+    private void EnterHistoryRecovery(BoardObservation observation)
+    {
+        if (_boardCommitGate is null ||
+            _boardTracker is null ||
+            _parityAnalyzer is null)
+        {
+            return;
+        }
+
+        _boardCommitGate.Reset();
+        _historyReseedPending = true;
+        _liveBoardConfidence = 0;
+        _board = observation.Board;
+        _ = _boardTracker.SeedBoard(
+            observation.Board,
+            observation.TimestampTicks,
+            new BoardResyncOptions(
+                PreserveActivePiece: false,
+                ResetPieceFlow: true));
+        _snapshot = WithLiveAnalysisContext(new AnalysisSnapshot(
+            null,
+            _liveNextQueue,
+            CombinedLiveConfidence(),
+            SyncState.Recovering,
+            _boardTracker.Snapshot.LastInput,
+            observation.TimestampTicks));
+        BoardPipelineText.Text = "履歴欠落 / 盤面再取得中";
+        ScenarioDescriptionText.Text = "配置履歴を再取得中（判定保留）";
+        StatusText.Text = "再同期中";
+        AddEvent($"HISTORY lost at V{observation.BoardRevision}; visual rebootstrap started");
+        RenderAll();
+    }
+    private void RefreshNextDisplay(TrackingUpdate update)
+    {
+        var confidence = CombinedLiveConfidence();
+        _snapshot = _snapshot is null
+            ? new AnalysisSnapshot(
+                null,
+                _liveNextQueue,
+                confidence,
+                SyncState.Unsynced,
+                update.Snapshot.LastInput,
+                update.Snapshot.TimestampTicks)
+            : _snapshot with
+            {
+                NextQueue = _liveNextQueue,
+                Confidence = confidence,
+                TimestampTicks = Math.Max(_snapshot.TimestampTicks, update.Snapshot.TimestampTicks),
+            };
+        RenderNextQueue();
+        _overlay?.Present(_snapshot);
+    }
+
+    private void PublishCommittedBoard(BoardCommitResult commit)
+    {
+        if (!commit.IsCommitted ||
+            commit.Board is null ||
+            _boardTracker is null ||
+            _parityAnalyzer is null ||
+            _boardCommitGate is null)
+        {
+            return;
+        }
+
+        var trackerTimestamp = Math.Max(
+            _boardCommitGate.CommittedAtTicks,
+            _boardTracker.Snapshot.TimestampTicks);
+        var isHistoryReseed = _historyReseedPending &&
+                              commit.Outcome == BoardCommitOutcome.InitialSeed;
+        _historyReseedPending = false;
+        var boardUpdate = _boardTracker.SeedBoard(
+            commit.Board,
+            trackerTimestamp,
+            isHistoryReseed
+                ? new BoardResyncOptions(
+                    PreserveActivePiece: false,
+                    ResetPieceFlow: true)
+                : null);
+        if (isHistoryReseed && _liveNextQueue.Count > 0)
+        {
+            boardUpdate = _boardTracker.ApplyNext(new NextObservation(
+                _liveNextQueue,
+                CombinedLiveConfidence(),
+                trackerTimestamp,
+                "history-resync",
+                SessionId: _liveVisionSessionId));
+        }
+
+        var parityEvaluation = _parityAnalyzer.Evaluate(commit.Board);
+
+        _board = commit.Board;
+        _snapshot = WithLiveAnalysisContext(new AnalysisSnapshot(
+            parityEvaluation.Parity,
+            _liveNextQueue,
+            CombinedLiveConfidence(),
+            SyncState.Tracking,
+            boardUpdate.Snapshot.LastInput,
+            trackerTimestamp), parityEvaluation);
+        var boundaryLabel = commit.Generation > 0
+            ? $"G{commit.Generation}"
+            : $"V{_boardCommitGate.CommittedVisualRevision}";
+        ScenarioDescriptionText.Text = parityEvaluation.ReferenceRow is { } referenceRow
+            ? $"確定盤面 {boundaryLabel} / 基準段 {referenceRow + 1}"
+            : $"確定盤面 {boundaryLabel} / 基準段なし";
+        StatusText.Text = parityEvaluation.Parity is not null
+            ? "盤面確定"
+            : "盤面確定 / 基準段なし";
+        RenderAll();
+    }
+
+    private BoardCommitResult PublishCommittedChain(BoardCommitResult first)
+    {
+        var current = first;
+        while (true)
+        {
+            PublishCommittedBoard(current);
+            if (_boardCommitGate?.TryCommitBuffered() is not { IsCommitted: true } next)
+            {
+                return current;
+            }
+
+            current = next;
+        }
+    }
+
+    private void MarkLockPending(PendingBoardCommit pending, InputSignal signal)
+    {
+        _snapshot = WithLiveAnalysisContext(new AnalysisSnapshot(
+            null,
+            _liveNextQueue,
+            CombinedLiveConfidence(),
+            SyncState.Recovering,
+            signal,
+            signal.TimestampTicks));
+        ScenarioDescriptionText.Text = $"固定世代 G{pending.Generation} / 画像確定待ち";
+        BoardPipelineText.Text = $"G{pending.Generation} 確定待ち";
+        RenderAll();
+    }
+
+    private void ResetLiveAnalysis(InputSignal signal, long resetSessionId)
+    {
+        _liveResetAtTicks = signal.TimestampTicks;
+        if (_visionSessionState is not null)
+        {
+            _liveVisionSessionId = resetSessionId > 0
+                ? resetSessionId
+                : _visionSessionState.ResetForRetry(signal.TimestampTicks);
+        }
+
+        _boardTracker?.ResetForRetry(signal);
+        _boardCommitGate?.Reset();
+        _historyReseedPending = false;
+        _liveBoardConfidence = 1;
+        _liveNextConfidence = 0;
+        _liveNextQueue = Array.Empty<CellKind>();
+        _board = new BoardSnapshot();
+
+        if (_boardCommitGate is not null &&
+            _boardTracker is not null &&
+            _parityAnalyzer is not null)
+        {
+            var seed = _boardCommitGate.Observe(
+                new BoardObservation(
+                    _board,
+                    1.0,
+                    signal.TimestampTicks,
+                    "retry-known-empty",
+                    Evidence: BoardEvidenceKind.InitialConsensus,
+                    QueueEpoch: 0,
+                    ParentBoardRevision: 0,
+                    BoardRevision: 1,
+                    SessionId: _liveVisionSessionId,
+                    PlacementCount: 0),
+                allowRecovery: false);
+            PublishCommittedBoard(seed);
+        }
+        else
+        {
+            _snapshot = new AnalysisSnapshot(
+                null,
+                _liveNextQueue,
+                0,
+                SyncState.Unsynced,
+                signal,
+                signal.TimestampTicks);
+        }
+
+        BoardPipelineText.Text = "Retry / 空盤面確定";
+        ScenarioDescriptionText.Text = "Retry / 描画完了待ち";
+        StatusText.Text = "新ゲーム初期化中";
+        AddEvent($"RESET   S{_liveVisionSessionId} empty V1 committed");
+        RenderAll();
+    }
+    private double CombinedLiveConfidence() =>
+        _liveBoardConfidence > 0 && _liveNextConfidence > 0
+            ? Math.Min(_liveBoardConfidence, _liveNextConfidence)
+            : Math.Max(_liveBoardConfidence, _liveNextConfidence);
+
+    private AnalysisSnapshot WithLiveAnalysisContext(
+        AnalysisSnapshot snapshot,
+        ParityEvaluation? knownEvaluation = null)
+    {
+        var committedBoard = _boardCommitGate?.CommittedBoard;
+        var evaluation = committedBoard is not null && _parityAnalyzer is not null
+            ? knownEvaluation ?? _parityAnalyzer.Evaluate(committedBoard)
+            : null;
+
+        return snapshot with
+        {
+            BoardAxisColumn = evaluation?.AxisColumn,
+            BoardReferenceRow = evaluation?.ReferenceRow,
+        };
+    }
+
+    private async Task StopLiveAsync()
+    {
+        var cancellation = _liveCancellation;
+        var task = _liveTask;
+        cancellation?.Cancel();
+        if (task is not null)
+        {
+            await task;
+        }
+    }
+
+    private async Task ConsumeLiveInputsAsync(
+        ForegroundWindowKeyboardInputSource inputSource,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await foreach (var signal in inputSource.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var isRetry = signal.Action == GameAction.Retry &&
+                              signal.Transition == KeyTransition.Down;
+                var retrySessionId = isRetry
+                    ? _visionSessionState?.ResetForRetry(signal.TimestampTicks) ?? 0
+                    : 0;
+                var inputAccepted = !isRetry &&
+                    (_visionSessionState?.ObserveInput(signal) ?? true);
+
+                _ = Dispatcher.BeginInvoke(
+                    DispatcherPriority.Normal,
+                    () =>
+                    {
+                        if (!ReferenceEquals(_liveInputSource, inputSource) ||
+                            _boardTracker is null ||
+                            _boardCommitGate is null)
+                        {
+                            return;
+                        }
+
+                        if (isRetry)
+                        {
+                            ResetLiveAnalysis(signal, retrySessionId);
+                        }
+                        else if (inputAccepted)
+                        {
+                            var trackingUpdate = _boardTracker.ApplyInput(signal);
+                            if (signal.Action == GameAction.HardDrop &&
+                                signal.Transition == KeyTransition.Down &&
+                                _boardCommitGate.BeginLock(signal, trackingUpdate) is { } pending)
+                            {
+                                var bufferedCommit = _boardCommitGate.TryCommitBuffered();
+                                if (bufferedCommit is { IsCommitted: true })
+                                {
+                                    var latestCommit = PublishCommittedChain(bufferedCommit);
+                                    BoardPipelineText.Text = $"確定 G{latestCommit.Generation}";
+                                }
+                                else
+                                {
+                                    MarkLockPending(pending, signal);
+                                }
+                            }
+                        }
+                        else if (signal.Transition == KeyTransition.Down)
+                        {
+                            AddEvent($"INPUT   {signal.Action} ignored during Retry bootstrap");
+                        }
+
+                        InputPipelineText.Text = inputAccepted || isRetry
+                            ? $"{signal.Action} {signal.Transition}"
+                            : $"{signal.Action} 初期化中のため無視";
+                        if (signal.Transition == KeyTransition.Down &&
+                            (inputAccepted || isRetry))
+                        {
+                            AddEvent($"INPUT   {signal.Action} down");
+                        }
+                    });
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+    private async Task ObserveLiveTaskAsync(
+        RealtimeAnalysisHost host,
+        ForegroundWindowKeyboardInputSource inputSource,
+        CancellationTokenSource cancellation,
+        Task runTask,
+        Task inputTask)
+    {
+        Exception? failure = null;
+        try
+        {
+            var completed = await Task.WhenAny(runTask, inputTask).ConfigureAwait(false);
+            if (ReferenceEquals(completed, inputTask) && !cancellation.IsCancellationRequested)
+            {
+                await inputTask.ConfigureAwait(false);
+                throw new InvalidOperationException("対象限定キーボード入力が予期せず終了しました。");
+            }
+
+            await runTask.ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            failure = exception;
+        }
+        finally
+        {
+            cancellation.Cancel();
+            host.Updated -= LiveHost_Updated;
+            try
+            {
+                await inputTask.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+            }
+            catch (Exception exception)
+            {
+                failure ??= exception;
+            }
+
+            await inputSource.DisposeAsync().ConfigureAwait(false);
+            await host.DisposeAsync().ConfigureAwait(false);
+            cancellation.Dispose();
+        }
+
+        if (Dispatcher.HasShutdownStarted)
+        {
+            return;
+        }
+
+        await Dispatcher.InvokeAsync(() =>
+        {
+            if (!ReferenceEquals(_liveHost, host))
+            {
+                return;
+            }
+
+            _liveCancellation = null;
+            _liveHost = null;
+            _liveInputSource = null;
+            _liveTask = null;
+            _liveInputTask = null;
+            _boardTracker = null;
+            _parityAnalyzer = null;
+            _historyReseedPending = false;
+            _boardCommitGate = null;
+            _visionSessionState = null;
+            _liveVisionSessionId = 0;
+            _liveResetAtTicks = long.MinValue;
+            _liveBoardConfidence = 0;
+            _liveNextConfidence = 0;
+            _liveNextQueue = Array.Empty<CellKind>();
+            LiveButton.Content = "● 実時間接続";
+            LiveButton.IsEnabled = true;
+            ScenarioCombo.IsEnabled = true;
+            BoardPipelineText.Text = failure is null ? "停止" : "エラー";
+            InputPipelineText.Text = "未接続";
+            StatusText.Text = failure is null ? "停止中" : "接続エラー";
+            AddEvent(failure is null ? "CAPTURE stopped" : $"ERROR   {failure.Message}");
+            if (WindowState == WindowState.Minimized)
+            {
+                WindowState = WindowState.Normal;
+                Activate();
+            }
+        });
+    }
+    private void AutoDemoButton_Click(object sender, RoutedEventArgs e)
+    {
+        _isAutoDemoRunning = !_isAutoDemoRunning;
+        if (_isAutoDemoRunning)
+        {
+            _demoTimer.Start();
+            AutoDemoButton.Content = "■ デモ停止";
+            AddEvent("DEMO    automatic scenario cycle started");
+        }
+        else
+        {
+            _demoTimer.Stop();
+            AutoDemoButton.Content = "▶ 自動デモ";
+            AddEvent("DEMO    stopped");
+        }
+    }
+
+    private void OverlayButton_Click(object sender, RoutedEventArgs e) => ShowOverlay(activate: true);
+
+    private void ShowOverlay(bool activate, WindowTarget? target = null)
+    {
+        if (_overlay is { IsVisible: true })
+        {
+            if (activate)
+            {
+                _overlay.Activate();
+            }
+
+            return;
+        }
+
+        _overlay = new OverlayWindow();
+        if (target is not null)
+        {
+            _overlay.Left = target.ClientScreenX + 12;
+            _overlay.Top = target.ClientScreenY + 12;
+        }
+
+        _overlay.Closed += (_, _) => _overlay = null;
+        _overlay.Show();
+        if (activate)
+        {
+            _overlay.Activate();
+        }
+
+        if (_snapshot is not null)
+        {
+            _overlay.Present(_snapshot);
+        }
+
+        AddEvent(_overlay.IsCaptureAllowed
+            ? "OVERLAY shown / OBS capture enabled"
+            : $"OVERLAY shown / capture affinity error ({_overlay.CaptureAffinityErrorCode})");
+    }
+
+    private void BindingTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (sender is not TextBox { Tag: string actionName } textBox ||
+            !Enum.TryParse<GameAction>(actionName, out var action))
+        {
+            return;
+        }
+
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (key is Key.Tab or Key.Escape)
+        {
+            return;
+        }
+
+        _bindings[action] = key;
+        textBox.Text = KeyLabel(key);
+        AddEvent($"BIND    {action} = {KeyLabel(key)}");
+        Keyboard.ClearFocus();
+        e.Handled = true;
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.FocusedElement is TextBox)
+        {
+            return;
+        }
+
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        var match = _bindings.FirstOrDefault(pair => pair.Value == key);
+        if (!_bindings.ContainsKey(match.Key) || match.Value != key)
+        {
+            return;
+        }
+
+        var signal = new InputSignal(match.Key, KeyTransition.Down, Stopwatch.GetTimestamp());
+        _snapshot = _reducer.Reduce(new InputObserved(signal));
+        AddEvent($"INPUT   {match.Key}  down");
+        RenderAnalysis();
+        e.Handled = true;
+    }
+
+    private void AddEvent(string message)
+    {
+        _eventLines.Enqueue($"{DateTime.Now:HH:mm:ss}  {message}");
+        while (_eventLines.Count > 7)
+        {
+            _eventLines.Dequeue();
+        }
+
+        EventLogText.Text = string.Join(Environment.NewLine, _eventLines.Reverse());
+    }
+
+    private static string KeyLabel(Key key) => key switch
+    {
+        Key.Space => "Space",
+        Key.Left => "Left",
+        Key.Right => "Right",
+        Key.Down => "Down",
+        Key.Up => "Up",
+        _ => key.ToString(),
+    };
+
+    private static Color Lighten(Color color, double amount)
+    {
+        byte Blend(byte channel) => (byte)Math.Clamp(channel + ((255 - channel) * amount), 0, 255);
+        return Color.FromRgb(Blend(color.R), Blend(color.G), Blend(color.B));
+    }
+
+    private sealed record CellCoordinate(int X, int Y);
+}

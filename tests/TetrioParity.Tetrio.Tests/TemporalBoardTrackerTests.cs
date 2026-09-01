@@ -1,0 +1,1958 @@
+using System.Diagnostics;
+using TetrioParity.Core.Domain;
+using TetrioParity.Tetrio.Vision;
+using TetrioParity.Vision;
+
+namespace TetrioParity.Tetrio.Tests;
+
+internal static class TemporalBoardTrackerTests
+{
+    private const int Columns = 10;
+    private const int Rows = 20;
+
+    internal static void RunAll()
+    {
+        InitialConsensusRejectsMovingActivePiece();
+        NormalLockIsAcceptedOnFirstCompleteFrame();
+        IncompleteTransitionWaitsForCompletePixels();
+        HoldShiftDoesNotInventLockedCells();
+        LineClearIsReconciledImmediately();
+        InvalidStablePixelsNeverAdvanceVisualLineage();
+        AmbiguousClearHistoryDoesNotAdvanceVisualLineage();
+        HardDropInputRecoversMissingNextRevision();
+        TwoHardDropsRecoverSkippedNextState();
+        TwoUnresolvedHardDropsRecoverFromOneFinalFrame();
+        HardDropThenHoldPreservesLockBoundary();
+        HardDropThenOccupiedHoldKeepsActiveUnknown();
+        KnownEmptyRestartIgnoresOldAnimation();
+        KnownEmptyQueueChangesStayBaselineUntilFirstLock();
+        FirstPostRestartQueueBaselineClearsLockDebt();
+        NextFirstThenDelayedHardDropMergesExactlyOnce();
+        DelayedHoldCancelsProvisionalQueueLock();
+        OccupiedHoldDoesNotStealLaterNaturalLock();
+        StaleUnknownHoldDoesNotStealLaterNaturalLock();
+        AmbiguousQueueShiftDoesNotInventPlacement();
+        AmbiguousQueueAcknowledgementPreservesPieceOffset();
+        PendingHardDropPreservesAmbiguousRemainder();
+        KnownEmptyHoldPreservesAmbiguousPieceOffset();
+        AmbiguousQueueExactClearHistoryDoesNotCommit();
+        DelayedHardDropTargetsItsQueueRevisionSegment();
+        ConcretePrefixPartialCommitPreservesMiddleExplicitRemainder();
+        ConcreteOnlyCommitPreservesUnmaterializedAmbiguity();
+        SixPendingLocksDoNotCommitShallowNoClearCandidate();
+        ConsecutiveAmbiguousQueueRevisionsAccumulateBeforeMaterialization();
+        ConsecutiveAmbiguousQueueRevisionsAccumulateAfterMaterialization();
+        NextFirstDelayedHardDropPreservesAmbiguousRemainder();
+        NextFirstDelayedKnownEmptyHoldRebasesAmbiguousSequence();
+        DelayedHoldCleanupPreservesFutureLock();
+        MissingBoundaryDivergenceEntersHistoryRecovery();
+        AlternatingDivergenceFramesEnterHistoryRecovery();
+        FourDelayedLocksWithFourthClearRecoverFromRawHistory();
+        UnrecoverableHistoryTransitionsToResyncConsensus();
+        MovingActiveAndFloorGhostHistoryResyncs();
+        RecoveryBudgetExhaustionFailsClosed();
+        BenchmarkPlacementReconciliation();
+        Console.WriteLine("PASS temporal board tracker (39 scenarios)");
+    }
+
+    private static void InitialConsensusRejectsMovingActivePiece()
+    {
+        var tracker = new TemporalBoardTracker();
+        var settled = Empty();
+        Set(settled, 0, 0, CellKind.L);
+        Set(settled, 1, 0, CellKind.L);
+        Set(settled, 0, 1, CellKind.L);
+
+        var first = (CellKind[])settled.Clone();
+        AddHorizontal(first, 2, 12, CellKind.T, 4);
+        var second = (CellKind[])settled.Clone();
+        AddHorizontal(second, 5, 9, CellKind.T, 4);
+        var queue = Queue(TetrominoKind.T, TetrominoKind.I, TetrominoKind.O,
+            TetrominoKind.S, TetrominoKind.Z);
+
+        Assert(tracker.Observe(first, queue, 1) is null, "Initial frame must only seed consensus.");
+        var result = tracker.Observe(second, queue, 1);
+        Assert(result is not null, "Second initial frame must produce a board.");
+        Assert(result!.Mode == "initial-consensus", "Initial mode is incorrect.");
+        Assert(result!.Cells.AsSpan().SequenceEqual(settled), "Moving active cells entered initial board.");
+    }
+
+    private static void NormalLockIsAcceptedOnFirstCompleteFrame()
+    {
+        var tracker = SeedTracker(out var settled);
+        var locked = (CellKind[])settled.Clone();
+        Set(locked, 2, 0, CellKind.L);
+        Set(locked, 3, 0, CellKind.L);
+        Set(locked, 4, 0, CellKind.L);
+        Set(locked, 4, 1, CellKind.L);
+
+        var raw = (CellKind[])locked.Clone();
+        AddHorizontal(raw, 3, 11, CellKind.T, 4);
+        var shifted = Queue(TetrominoKind.I, TetrominoKind.O, TetrominoKind.S,
+            TetrominoKind.Z, TetrominoKind.J);
+
+        var result = tracker.Observe(raw, shifted, 2);
+        Assert(result is not null, "Complete lock should be accepted on its first frame.");
+        Assert(result!.Mode == "placement-reconciled", "Placement model was not used.");
+        Assert(result.ParentBoardRevision == 1 && result.BoardRevision == 2,
+            "The legal lock did not advance exactly one visual transition.");
+        Assert(result.Cells.AsSpan().SequenceEqual(locked), "New active piece entered reconciled board.");
+    }
+
+    private static void IncompleteTransitionWaitsForCompletePixels()
+    {
+        var tracker = SeedTracker(out var settled);
+        var shifted = Queue(TetrominoKind.I, TetrominoKind.O, TetrominoKind.S,
+            TetrominoKind.Z, TetrominoKind.J);
+        var transition = (CellKind[])settled.Clone();
+        AddHorizontal(transition, 3, 11, CellKind.T, 4);
+        Assert(tracker.Observe(transition, shifted, 2) is null,
+            "A frame missing the locked piece must not be accepted.");
+        Assert(tracker.Observe(transition, shifted, 2) is null,
+            "Repeated pre-lock pixels must keep the NEXT boundary armed.");
+
+        var complete = (CellKind[])settled.Clone();
+        Set(complete, 2, 0, CellKind.L);
+        Set(complete, 3, 0, CellKind.L);
+        Set(complete, 4, 0, CellKind.L);
+        Set(complete, 4, 1, CellKind.L);
+        AddHorizontal(complete, 4, 10, CellKind.T, 4);
+        var result = tracker.Observe(complete, shifted, 2);
+        Assert(result?.Mode == "placement-reconciled",
+            "First complete frame after an animation must reconcile immediately.");
+    }
+
+    private static void HoldShiftDoesNotInventLockedCells()
+    {
+        var tracker = SeedTracker(out var settled);
+        var shifted = Queue(TetrominoKind.I, TetrominoKind.O, TetrominoKind.S,
+            TetrominoKind.Z, TetrominoKind.J);
+        var raw = (CellKind[])settled.Clone();
+        Set(raw, 3, 0, CellKind.T);
+        Set(raw, 4, 0, CellKind.T);
+        Set(raw, 5, 0, CellKind.T);
+        Set(raw, 4, 1, CellKind.T);
+        AddHorizontal(raw, 3, 11, CellKind.T, 4);
+
+        Assert(tracker.Observe(raw, shifted, 2, VisualBoundaryHint.Hold) is null,
+            "A Hold queue shift must not commit same-color ghost cells.");
+        Assert(tracker.Observe(raw, shifted, 2) is null,
+            "Hold transition must not publish active or ghost cells.");
+    }
+
+    private static void LineClearIsReconciledImmediately()
+    {
+        var tracker = new TemporalBoardTracker();
+        var almostFull = Empty();
+        for (var x = 0; x < Columns; x++)
+        {
+            if (x is < 3 or > 6)
+            {
+                Set(almostFull, x, 0, CellKind.Garbage);
+            }
+        }
+
+        var queue = Queue(TetrominoKind.O, TetrominoKind.S, TetrominoKind.Z,
+            TetrominoKind.J, TetrominoKind.L);
+        Assert(tracker.Observe(almostFull, queue, 1) is null, "Line-clear seed failed.");
+        Assert(tracker.Observe(almostFull, queue, 1) is not null, "Line-clear initial board failed.");
+
+        var raw = Empty();
+        Set(raw, 4, 10, CellKind.O);
+        Set(raw, 5, 10, CellKind.O);
+        Set(raw, 4, 11, CellKind.O);
+        Set(raw, 5, 11, CellKind.O);
+        var shifted = Queue(TetrominoKind.S, TetrominoKind.Z, TetrominoKind.J,
+            TetrominoKind.L, TetrominoKind.T);
+        var result = tracker.Observe(raw, shifted, 2);
+        Assert(result?.Mode == "placement-reconciled", "Line clear did not reconcile immediately.");
+        Assert(result!.ClearedRowsBeforeCollapse.SequenceEqual([0]), "Cleared row was not reported.");
+        Assert(Occupied(result.Cells) == 0, "Active piece remained after line clear.");
+    }
+
+    private static void InvalidStablePixelsNeverAdvanceVisualLineage()
+    {
+        var tracker = SeedTracker(out var settled);
+        var shifted = Queue(TetrominoKind.I, TetrominoKind.O, TetrominoKind.S,
+            TetrominoKind.Z, TetrominoKind.J);
+        var invalid = (CellKind[])settled.Clone();
+        Set(invalid, 9, 0, CellKind.Z);
+        AddHorizontal(invalid, 3, 11, CellKind.T, 4);
+
+        Assert(tracker.Observe(invalid, shifted, 2) is null,
+            "An invalid first transition frame must not be accepted.");
+        Assert(tracker.Observe(invalid, shifted, 2) is null,
+            "Two stable frames are not proof of one legal placement.");
+
+        var locked = (CellKind[])settled.Clone();
+        Set(locked, 2, 0, CellKind.L);
+        Set(locked, 3, 0, CellKind.L);
+        Set(locked, 4, 0, CellKind.L);
+        Set(locked, 4, 1, CellKind.L);
+        AddHorizontal(locked, 4, 10, CellKind.T, 4);
+        var recovered = tracker.Observe(locked, shifted, 2);
+
+        Assert(recovered is not null,
+            "The tracker did not retry from the last proven parent board.");
+        Assert(recovered!.Mode == "placement-reconciled",
+            "Recovery bypassed the legal-placement proof.");
+        Assert(recovered.ParentBoardRevision == 1 && recovered.BoardRevision == 2,
+            "Invalid stable pixels advanced the visual lineage.");
+    }
+
+    private static void AmbiguousClearHistoryDoesNotAdvanceVisualLineage()
+    {
+        var tracker = new TemporalBoardTracker();
+        var accepted = GarbageBoard(
+            "###.######",
+            "#...######",
+            "###.######",
+            "####.#..#.",
+            "..##..##..");
+        var initialQueue = Queue(TetrominoKind.T, TetrominoKind.I, TetrominoKind.O,
+            TetrominoKind.S, TetrominoKind.Z);
+        Assert(tracker.Observe(accepted, initialQueue, 1) is null,
+            "Ambiguous-history seed failed.");
+        var initial = tracker.Observe(accepted, initialQueue, 1);
+        Assert(initial?.BoardRevision == 1,
+            "Ambiguous-history initial consensus failed.");
+
+        var raw = GarbageBoard(
+            "###.######",
+            "####.#..#.",
+            "..##..##..");
+        var shifted = Queue(TetrominoKind.I, TetrominoKind.O, TetrominoKind.S,
+            TetrominoKind.Z, TetrominoKind.J);
+        Assert(tracker.Observe(raw, shifted, 2) is null,
+            "Two equal post-boards with different clear histories must remain ambiguous.");
+        Assert(tracker.Observe(raw, shifted, 2) is null,
+            "Stable pixels must not erase clear-history ambiguity.");
+    }
+    private static void HardDropInputRecoversMissingNextRevision()
+    {
+        var tracker = SeedTracker(out var settled);
+        var unchangedQueue = Queue(TetrominoKind.T, TetrominoKind.I, TetrominoKind.O,
+            TetrominoKind.S, TetrominoKind.Z);
+        var locked = (CellKind[])settled.Clone();
+        Set(locked, 2, 0, CellKind.L);
+        Set(locked, 3, 0, CellKind.L);
+        Set(locked, 4, 0, CellKind.L);
+        Set(locked, 4, 1, CellKind.L);
+        var raw = (CellKind[])locked.Clone();
+        AddHorizontal(raw, 3, 11, CellKind.T, 4);
+
+        var result = tracker.Observe(
+            raw,
+            unchangedQueue,
+            1,
+            VisualBoundaryHint.Lock);
+        Assert(result is not null,
+            "Hard Drop input did not recover a missing NEXT image boundary.");
+        Assert(result!.ParentBoardRevision == 1 && result.BoardRevision == 2,
+            "Input-driven recovery advanced the wrong visual revision.");
+        Same(locked, result.Cells,
+            "Input-driven recovery committed the active piece or stale field.");
+
+        var delayedQueue = Queue(TetrominoKind.I, TetrominoKind.O, TetrominoKind.S,
+            TetrominoKind.Z, TetrominoKind.J);
+        Assert(tracker.Observe(raw, delayedQueue, 2) is null,
+            "The delayed NEXT acknowledgement created a duplicate lock.");
+    }
+
+    private static void TwoHardDropsRecoverSkippedNextState()
+    {
+        var tracker = SeedTracker(out var committed);
+        var staleQueue = Queue(TetrominoKind.T, TetrominoKind.I, TetrominoKind.O,
+            TetrominoKind.S, TetrominoKind.Z);
+
+        var first = (CellKind[])committed.Clone();
+        Set(first, 2, 0, CellKind.L);
+        Set(first, 3, 0, CellKind.L);
+        Set(first, 4, 0, CellKind.L);
+        Set(first, 4, 1, CellKind.L);
+        var firstRaw = (CellKind[])first.Clone();
+        AddHorizontal(firstRaw, 3, 11, CellKind.T, 4);
+        var firstResult = tracker.Observe(firstRaw, staleQueue, 1, VisualBoundaryHint.Lock);
+        Assert(firstResult?.BoardRevision == 2, "First input-only lock was lost.");
+
+        var second = (CellKind[])first.Clone();
+        Set(second, 5, 0, CellKind.T);
+        Set(second, 6, 0, CellKind.T);
+        Set(second, 7, 0, CellKind.T);
+        Set(second, 6, 1, CellKind.T);
+        var secondRaw = (CellKind[])second.Clone();
+        AddHorizontal(secondRaw, 3, 11, CellKind.I, 4);
+        var secondResult = tracker.Observe(secondRaw, staleQueue, 1, VisualBoundaryHint.Lock);
+        Assert(secondResult?.BoardRevision == 3,
+            "Second Hard Drop was lost while NEXT remained stale.");
+        Same(second, secondResult!.Cells,
+            "Skipped NEXT state produced the wrong second locked board.");
+
+        var queueAfterTwoShifts = Queue(TetrominoKind.O, TetrominoKind.S, TetrominoKind.Z,
+            TetrominoKind.J, TetrominoKind.L);
+        Assert(tracker.Observe(secondRaw, queueAfterTwoShifts, 2) is null,
+            "A two-shift NEXT acknowledgement duplicated a visual transition.");
+    }
+    private static void TwoUnresolvedHardDropsRecoverFromOneFinalFrame()
+    {
+        var tracker = SeedTracker(out var committed);
+        var staleQueue = Queue(TetrominoKind.T, TetrominoKind.I, TetrominoKind.O,
+            TetrominoKind.S, TetrominoKind.Z);
+
+        var final = (CellKind[])committed.Clone();
+        Set(final, 2, 0, CellKind.L);
+        Set(final, 3, 0, CellKind.L);
+        Set(final, 4, 0, CellKind.L);
+        Set(final, 4, 1, CellKind.L);
+        Set(final, 5, 0, CellKind.T);
+        Set(final, 6, 0, CellKind.T);
+        Set(final, 7, 0, CellKind.T);
+        Set(final, 6, 1, CellKind.T);
+        var raw = (CellKind[])final.Clone();
+        AddHorizontal(raw, 3, 11, CellKind.I, 4);
+
+        var result = tracker.Observe(
+            raw,
+            staleQueue,
+            1,
+            new[] { VisualBoundaryHint.Lock, VisualBoundaryHint.Lock });
+
+        Assert(result is not null,
+            "Two unresolved Hard Drops did not reconnect from the final frame.");
+        Assert(result!.PlacementCount == 2,
+            "The recovered transition did not preserve both placement boundaries.");
+        Assert(result.ParentBoardRevision == 1 && result.BoardRevision == 3,
+            "The two-placement recovery advanced the wrong visual lineage span.");
+        Same(final, result.Cells,
+            "The recovered two-placement board differs from the final locked field.");
+    }
+
+    private static void HardDropThenHoldPreservesLockBoundary()
+    {
+        var tracker = SeedTracker(out var committed);
+        var staleQueue = Queue(TetrominoKind.T, TetrominoKind.I, TetrominoKind.O,
+            TetrominoKind.S, TetrominoKind.Z);
+        var locked = (CellKind[])committed.Clone();
+        Set(locked, 2, 0, CellKind.L);
+        Set(locked, 3, 0, CellKind.L);
+        Set(locked, 4, 0, CellKind.L);
+        Set(locked, 4, 1, CellKind.L);
+
+        var result = tracker.Observe(
+            locked,
+            staleQueue,
+            1,
+            new[] { VisualBoundaryHint.Lock, VisualBoundaryHint.Hold });
+
+        Assert(result?.PlacementCount == 1,
+            "A later HOLD erased the unresolved Hard Drop boundary.");
+        Same(locked, result!.Cells,
+            "Hard Drop followed by HOLD committed the wrong field.");
+    }
+    private static void HardDropThenOccupiedHoldKeepsActiveUnknown()
+    {
+        var tracker = new TemporalBoardTracker(startsFromKnownEmpty: true);
+        var initial = Queue(
+            TetrominoKind.T,
+            TetrominoKind.I,
+            TetrominoKind.O,
+            TetrominoKind.S,
+            TetrominoKind.Z);
+        _ = tracker.Observe(
+            Empty(),
+            initial,
+            1,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 100);
+
+        var afterEmptyHold = Queue(
+            TetrominoKind.I,
+            TetrominoKind.O,
+            TetrominoKind.S,
+            TetrominoKind.Z,
+            TetrominoKind.J);
+        Assert(tracker.Observe(
+            Empty(),
+            afterEmptyHold,
+            2,
+            [new VisualBoundaryEvent(1, VisualBoundaryHint.Hold, 150)],
+            frameTimestampTicks: 160) is null,
+            "The setup HOLD unexpectedly committed a placement.");
+
+        var lockedWithHeldActive = Empty();
+        Set(lockedWithHeldActive, 3, 0, CellKind.T);
+        Set(lockedWithHeldActive, 4, 0, CellKind.T);
+        Set(lockedWithHeldActive, 5, 0, CellKind.T);
+        Set(lockedWithHeldActive, 4, 1, CellKind.T);
+        AddHorizontal(lockedWithHeldActive, 2, 12, CellKind.Z, 4);
+        var afterLock = Queue(
+            TetrominoKind.O,
+            TetrominoKind.S,
+            TetrominoKind.Z,
+            TetrominoKind.J,
+            TetrominoKind.L);
+        var result = tracker.Observe(
+            lockedWithHeldActive,
+            afterLock,
+            3,
+            [
+                new VisualBoundaryEvent(2, VisualBoundaryHint.Lock, 200),
+                new VisualBoundaryEvent(3, VisualBoundaryHint.Hold, 201),
+            ],
+            frameTimestampTicks: 210);
+
+        Assert(result?.PlacementCount == 1 && result.BoardRevision == 2,
+            "An occupied HOLD after Hard Drop poisoned the same-frame lock.");
+    }
+    private static void KnownEmptyRestartIgnoresOldAnimation()
+    {
+        var tracker = new TemporalBoardTracker(startsFromKnownEmpty: true);
+        var oldAnimation = Empty();
+        Set(oldAnimation, 0, 0, CellKind.J);
+        Set(oldAnimation, 1, 0, CellKind.L);
+        Set(oldAnimation, 2, 0, CellKind.S);
+        Set(oldAnimation, 3, 0, CellKind.Z);
+        Assert(tracker.Observe(oldAnimation, [], 0) is null,
+            "A Retry animation frame replaced the known empty parent.");
+        Assert(tracker.Observe(oldAnimation, [], 0) is null,
+            "Stable old pixels were seeded after a known-empty Retry.");
+
+        var queue = Queue(TetrominoKind.T, TetrominoKind.I, TetrominoKind.O,
+            TetrominoKind.S, TetrominoKind.Z);
+        Assert(tracker.Observe(Empty(), queue, 1) is null,
+            "The initial post-Retry NEXT observation invented a placement.");
+
+        var locked = Empty();
+        Set(locked, 2, 0, CellKind.L);
+        Set(locked, 3, 0, CellKind.L);
+        Set(locked, 4, 0, CellKind.L);
+        Set(locked, 4, 1, CellKind.L);
+        var result = tracker.Observe(locked, queue, 1, VisualBoundaryHint.Lock);
+
+        Assert(result?.ParentBoardRevision == 1 && result.BoardRevision == 2,
+            "The first post-Retry lock did not start from the known empty V1 parent.");
+        Same(locked, result!.Cells,
+            "Old animation pixels contaminated the first post-Retry board.");
+    }
+    private static void KnownEmptyQueueChangesStayBaselineUntilFirstLock()
+    {
+        var tracker = new TemporalBoardTracker(startsFromKnownEmpty: true);
+        var oldQueue = Queue(
+            TetrominoKind.T,
+            TetrominoKind.I,
+            TetrominoKind.O,
+            TetrominoKind.S,
+            TetrominoKind.Z);
+        var activeAndGhost = Empty();
+        AddO(activeAndGhost, 0);
+        Set(activeAndGhost, 4, 18, CellKind.O);
+        Set(activeAndGhost, 5, 18, CellKind.O);
+        Set(activeAndGhost, 4, 19, CellKind.O);
+        Set(activeAndGhost, 5, 19, CellKind.O);
+        Assert(tracker.Observe(
+            activeAndGhost,
+            oldQueue,
+            1,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 100) is null,
+            "The first quarantined NEXT baseline invented a placement.");
+
+        var newQueue = Queue(
+            TetrominoKind.I,
+            TetrominoKind.O,
+            TetrominoKind.S,
+            TetrominoKind.Z,
+            TetrominoKind.J);
+        Assert(tracker.Observe(
+            activeAndGhost,
+            newQueue,
+            2,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 200) is null,
+            "An old-to-new queue shift before gameplay invented a lock.");
+        Assert(tracker.Observe(
+            activeAndGhost,
+            newQueue,
+            2,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 210) is null,
+            "A quarantined queue replacement armed a delayed phantom lock.");
+
+        var firstLocked = Empty();
+        AddO(firstLocked, 0);
+        var first = tracker.Observe(
+            firstLocked,
+            newQueue,
+            2,
+            [new VisualBoundaryEvent(1, VisualBoundaryHint.Lock, 300)],
+            frameTimestampTicks: 310);
+        Assert(first?.PlacementCount == 1 && first.BoardRevision == 2,
+            "The first real Hard Drop did not exit NEXT quarantine.");
+    }
+    private static void FirstPostRestartQueueBaselineClearsLockDebt()
+    {
+        var tracker = new TemporalBoardTracker(startsFromKnownEmpty: true);
+        var firstLocked = Empty();
+        AddO(firstLocked, 0);
+        var first = tracker.Observe(
+            firstLocked,
+            [],
+            0,
+            [new VisualBoundaryEvent(1, VisualBoundaryHint.Lock, 100)],
+            frameTimestampTicks: 110);
+        Assert(first?.BoardRevision == 2,
+            "The queue-less first restart lock did not commit.");
+
+        var baseline = Queue(
+            TetrominoKind.I,
+            TetrominoKind.O,
+            TetrominoKind.S,
+            TetrominoKind.Z,
+            TetrominoKind.J);
+        Assert(tracker.Observe(
+            firstLocked,
+            baseline,
+            1,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 200) is null,
+            "The first post-restart queue baseline duplicated the first lock.");
+
+        var secondLocked = (CellKind[])firstLocked.Clone();
+        AddO(secondLocked, 2);
+        var shifted = Queue(
+            TetrominoKind.O,
+            TetrominoKind.S,
+            TetrominoKind.Z,
+            TetrominoKind.J,
+            TetrominoKind.L);
+        Assert(tracker.Observe(
+            secondLocked,
+            shifted,
+            2,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 300) is null,
+            "The natural second lock did not receive its merge frame.");
+        var second = tracker.Observe(
+            secondLocked,
+            shifted,
+            2,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 310);
+        Assert(second?.BoardRevision == 3 && second.PlacementCount == 1,
+            "The first restart lock left acknowledgement debt that hid the next lock.");
+    }
+    private static void NextFirstThenDelayedHardDropMergesExactlyOnce()
+    {
+        var tracker = SeedTracker(out var settled);
+        var locked = (CellKind[])settled.Clone();
+        Set(locked, 2, 0, CellKind.L);
+        Set(locked, 3, 0, CellKind.L);
+        Set(locked, 4, 0, CellKind.L);
+        Set(locked, 4, 1, CellKind.L);
+        var shifted = Queue(
+            TetrominoKind.I,
+            TetrominoKind.O,
+            TetrominoKind.S,
+            TetrominoKind.Z,
+            TetrominoKind.J);
+        Assert(tracker.Observe(
+            locked,
+            shifted,
+            2,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 200) is null,
+            "Queue-only evidence must wait one frame for a delayed input callback.");
+
+        var delayed = new[]
+        {
+            new VisualBoundaryEvent(1, VisualBoundaryHint.Lock, 190),
+        };
+        var result = tracker.Observe(
+            locked,
+            shifted,
+            2,
+            delayed,
+            frameTimestampTicks: 210);
+        Assert(result?.PlacementCount == 1 &&
+               result.ParentBoardRevision == 1 &&
+               result.BoardRevision == 2,
+            "A delayed Hard Drop did not merge into its earlier NEXT boundary.");
+        Assert(tracker.Observe(
+            locked,
+            shifted,
+            2,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 220) is null,
+            "The merged delayed Hard Drop created a phantom second placement.");
+    }
+    private static void DelayedHoldCancelsProvisionalQueueLock()
+    {
+        var tracker = SeedTracker(out var settled);
+        var shifted = Queue(
+            TetrominoKind.I,
+            TetrominoKind.O,
+            TetrominoKind.S,
+            TetrominoKind.Z,
+            TetrominoKind.J);
+        Assert(tracker.Observe(
+            settled,
+            shifted,
+            2,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 200) is null,
+            "Provisional HOLD/lock evidence unexpectedly committed.");
+
+        Assert(tracker.Observe(
+            settled,
+            shifted,
+            2,
+            [new VisualBoundaryEvent(1, VisualBoundaryHint.Hold, 190)],
+            frameTimestampTicks: 210) is null,
+            "A delayed HOLD must remove the provisional placement.");
+
+        var locked = (CellKind[])settled.Clone();
+        Set(locked, 2, 0, CellKind.L);
+        Set(locked, 3, 0, CellKind.L);
+        Set(locked, 4, 0, CellKind.L);
+        Set(locked, 4, 1, CellKind.L);
+        var result = tracker.Observe(
+            locked,
+            shifted,
+            2,
+            [new VisualBoundaryEvent(2, VisualBoundaryHint.Lock, 300)],
+            frameTimestampTicks: 310);
+        Assert(result?.PlacementCount == 1 && result.BoardRevision == 2,
+            "A delayed HOLD left a phantom lock or poisoned the next real lock.");
+        Same(locked, result!.Cells,
+            "The post-HOLD real lock committed the wrong board.");
+    }
+    private static void OccupiedHoldDoesNotStealLaterNaturalLock()
+    {
+        var tracker = new TemporalBoardTracker(startsFromKnownEmpty: true);
+        var initial = Queue(
+            TetrominoKind.T,
+            TetrominoKind.I,
+            TetrominoKind.O,
+            TetrominoKind.S,
+            TetrominoKind.Z);
+        _ = tracker.Observe(
+            Empty(),
+            initial,
+            1,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 100);
+
+        var afterEmptyHold = Queue(
+            TetrominoKind.I,
+            TetrominoKind.O,
+            TetrominoKind.S,
+            TetrominoKind.Z,
+            TetrominoKind.J);
+        Assert(tracker.Observe(
+            Empty(),
+            afterEmptyHold,
+            2,
+            [new VisualBoundaryEvent(1, VisualBoundaryHint.Hold, 190)],
+            frameTimestampTicks: 200) is null,
+            "The first empty-slot HOLD invented a placement.");
+
+        var firstLocked = Empty();
+        AddO(firstLocked, 0);
+        var first = tracker.Observe(
+            firstLocked,
+            afterEmptyHold,
+            2,
+            [new VisualBoundaryEvent(2, VisualBoundaryHint.Lock, 250)],
+            frameTimestampTicks: 260);
+        Assert(first?.BoardRevision == 2,
+            "The first real lock did not arm normal queue inference.");
+
+        var afterFirstLock = Queue(
+            TetrominoKind.O,
+            TetrominoKind.S,
+            TetrominoKind.Z,
+            TetrominoKind.J,
+            TetrominoKind.L);
+        Assert(tracker.Observe(
+            firstLocked,
+            afterFirstLock,
+            3,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 270) is null,
+            "The delayed NEXT acknowledgement duplicated the first lock.");
+
+        Assert(tracker.Observe(
+            firstLocked,
+            afterFirstLock,
+            3,
+            [new VisualBoundaryEvent(3, VisualBoundaryHint.Hold, 300)],
+            frameTimestampTicks: 300) is null,
+            "An occupied HOLD invented a placement.");
+
+        var secondLocked = (CellKind[])firstLocked.Clone();
+        AddO(secondLocked, 2);
+        var afterNaturalLock = Queue(
+            TetrominoKind.S,
+            TetrominoKind.Z,
+            TetrominoKind.J,
+            TetrominoKind.L,
+            TetrominoKind.T);
+        Assert(tracker.Observe(
+            secondLocked,
+            afterNaturalLock,
+            4,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 400) is null,
+            "Queue-only natural lock did not receive its one-frame merge window.");
+        var result = tracker.Observe(
+            secondLocked,
+            afterNaturalLock,
+            4,
+            [
+                new VisualBoundaryEvent(4, VisualBoundaryHint.Hold, 390),
+                new VisualBoundaryEvent(5, VisualBoundaryHint.Lock, 395),
+            ],
+            frameTimestampTicks: 410);
+        Assert(result?.PlacementCount == 1 && result.BoardRevision == 3,
+            "A delayed occupied HOLD consumed the following lock inference token.");
+    }
+    private static void StaleUnknownHoldDoesNotStealLaterNaturalLock()
+    {
+        var tracker = SeedTracker(out var settled);
+        var shifted = Queue(
+            TetrominoKind.I,
+            TetrominoKind.O,
+            TetrominoKind.S,
+            TetrominoKind.Z,
+            TetrominoKind.J);
+        var started = Stopwatch.GetTimestamp();
+        Assert(tracker.Observe(
+            settled,
+            shifted,
+            2,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: started) is null,
+            "Queue-derived lock skipped its merge window.");
+
+        var locked = (CellKind[])settled.Clone();
+        Set(locked, 2, 0, CellKind.L);
+        Set(locked, 3, 0, CellKind.L);
+        Set(locked, 4, 0, CellKind.L);
+        Set(locked, 4, 1, CellKind.L);
+        var result = tracker.Observe(
+            locked,
+            shifted,
+            2,
+            [
+                new VisualBoundaryEvent(
+                    1,
+                    VisualBoundaryHint.Hold,
+                    started - Stopwatch.Frequency),
+                new VisualBoundaryEvent(
+                    2,
+                    VisualBoundaryHint.Lock,
+                    started - (Stopwatch.Frequency / 1000)),
+            ],
+            frameTimestampTicks: started + (Stopwatch.Frequency / 100));
+        Assert(result?.PlacementCount == 1 && result.BoardRevision == 2,
+            "A stale HOLD from an unknown slot consumed the later lock token.");
+    }
+    private static void AmbiguousQueueShiftDoesNotInventPlacement()
+    {
+        var tracker = new TemporalBoardTracker();
+        var previous = Queue(
+            TetrominoKind.I,
+            TetrominoKind.J,
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.T);
+        _ = tracker.Observe(
+            Empty(),
+            previous,
+            1,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 80);
+        Assert(tracker.Observe(
+            Empty(),
+            previous,
+            1,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 100)?.BoardRevision == 1,
+            "Ambiguous queue test did not seed its initial board.");
+
+        var ambiguous = Queue(
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.O,
+            TetrominoKind.S);
+        Assert(tracker.Observe(
+            Empty(),
+            ambiguous,
+            2,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 200) is null,
+            "An ambiguous repeated NEXT overlap invented a lock.");
+
+        var locked = Empty();
+        AddO(locked, 0);
+        var result = tracker.Observe(
+            locked,
+            ambiguous,
+            2,
+            [new VisualBoundaryEvent(1, VisualBoundaryHint.Lock, 300)],
+            frameTimestampTicks: 310);
+        Assert(result?.PlacementCount == 1 && result.BoardRevision == 2,
+            "Ambiguous NEXT evidence left an extra placement boundary.");
+
+        var naturalTracker = new TemporalBoardTracker();
+        _ = naturalTracker.Observe(
+            Empty(),
+            previous,
+            1,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 400);
+        _ = naturalTracker.Observe(
+            Empty(),
+            previous,
+            1,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 410);
+        var naturalRaw = Empty();
+        AddO(naturalRaw, 0);
+        AddHorizontal(naturalRaw, 2, 0, CellKind.I, 4);
+        Assert(naturalTracker.Observe(
+            naturalRaw,
+            ambiguous,
+            2,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 500) is null,
+            "Ambiguous NEXT plus board evidence skipped its causal merge frame.");
+        var naturalResult = naturalTracker.Observe(
+            naturalRaw,
+            ambiguous,
+            2,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 510);
+        Assert(naturalResult?.PlacementCount == 2 &&
+               naturalResult.BoardRevision == 3,
+            $"Ambiguous two-shift result was {naturalResult?.PlacementCount.ToString() ?? "null"} placements at V{naturalResult?.BoardRevision.ToString() ?? "null"}.");
+    }
+    private static void AmbiguousQueueAcknowledgementPreservesPieceOffset()
+    {
+        var tracker = new TemporalBoardTracker();
+        var previous = Queue(
+            TetrominoKind.O,
+            TetrominoKind.I,
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.T);
+        _ = tracker.Observe(Empty(), previous, 1, [], 80);
+        Assert(tracker.Observe(Empty(), previous, 1, [], 100)?.BoardRevision == 1,
+            "Acknowledgement-offset test did not seed its initial board.");
+
+        var first = Empty();
+        Set(first, 0, 0, CellKind.L);
+        Set(first, 1, 0, CellKind.L);
+        Set(first, 2, 0, CellKind.L);
+        Set(first, 2, 1, CellKind.L);
+        var firstResult = tracker.Observe(
+            first,
+            previous,
+            1,
+            [new VisualBoundaryEvent(1, VisualBoundaryHint.Lock, 120)],
+            frameTimestampTicks: 130);
+        Assert(firstResult?.PlacementCount == 1 && firstResult.BoardRevision == 2,
+            "The acknowledged Hard Drop was not committed before NEXT caught up.");
+
+        var final = (CellKind[])first.Clone();
+        AddO(final, 3);
+        AddHorizontal(final, 3, 2, CellKind.I, 4);
+        var ambiguous = Queue(
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.S,
+            TetrominoKind.Z);
+        Assert(tracker.Observe(final, ambiguous, 2, [], 200) is null,
+            "Ambiguous NEXT skipped its causal merge frame.");
+        var recovered = tracker.Observe(final, ambiguous, 2, [], 210);
+        Assert(recovered?.PlacementCount == 2 && recovered.BoardRevision == 4,
+            "Acknowledged Hard Drop offset inferred O,O instead of O,I.");
+        Same(final, recovered!.Cells,
+            "Acknowledged Hard Drop offset recovered the wrong board.");
+    }
+
+    private static void PendingHardDropPreservesAmbiguousRemainder()
+    {
+        var tracker = new TemporalBoardTracker();
+        var previous = Queue(
+            TetrominoKind.O,
+            TetrominoKind.I,
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.T);
+        _ = tracker.Observe(Empty(), previous, 1, [], 80);
+        _ = tracker.Observe(Empty(), previous, 1, [], 100);
+
+        var final = Empty();
+        Set(final, 0, 0, CellKind.L);
+        Set(final, 1, 0, CellKind.L);
+        Set(final, 2, 0, CellKind.L);
+        Set(final, 2, 1, CellKind.L);
+        AddO(final, 3);
+        var ambiguous = Queue(
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.S,
+            TetrominoKind.Z);
+        var recovered = tracker.Observe(
+            final,
+            ambiguous,
+            2,
+            [new VisualBoundaryEvent(1, VisualBoundaryHint.Lock, 190)],
+            frameTimestampTicks: 200);
+        recovered ??= tracker.Observe(final, ambiguous, 2, [], 210);
+        Assert(recovered?.PlacementCount == 2 && recovered.BoardRevision == 3,
+            "A pending Hard Drop caused the ambiguous missing lock to be discarded.");
+        Same(final, recovered!.Cells,
+            "Pending Hard Drop plus ambiguous remainder recovered the wrong board.");
+    }
+
+    private static void KnownEmptyHoldPreservesAmbiguousPieceOffset()
+    {
+        var tracker = new TemporalBoardTracker(startsFromKnownEmpty: true);
+        var previous = Queue(
+            TetrominoKind.O,
+            TetrominoKind.I,
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.T);
+        _ = tracker.Observe(Empty(), previous, 1, [], 100);
+
+        var first = Empty();
+        Set(first, 0, 0, CellKind.L);
+        Set(first, 1, 0, CellKind.L);
+        Set(first, 2, 0, CellKind.L);
+        Set(first, 2, 1, CellKind.L);
+        var firstResult = tracker.Observe(
+            first,
+            previous,
+            1,
+            [new VisualBoundaryEvent(1, VisualBoundaryHint.Lock, 120)],
+            frameTimestampTicks: 130);
+        Assert(firstResult?.PlacementCount == 1 && firstResult.BoardRevision == 2,
+            "Known-empty HOLD test did not arm queue inference.");
+
+        var final = (CellKind[])first.Clone();
+        AddHorizontal(final, 3, 0, CellKind.I, 4);
+        Set(final, 6, 1, CellKind.T);
+        Set(final, 7, 1, CellKind.T);
+        Set(final, 8, 1, CellKind.T);
+        Set(final, 7, 2, CellKind.T);
+        var ambiguous = Queue(
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.S,
+            TetrominoKind.Z);
+        Assert(tracker.Observe(
+            final,
+            ambiguous,
+            2,
+            [new VisualBoundaryEvent(2, VisualBoundaryHint.Hold, 190)],
+            frameTimestampTicks: 200) is null,
+            "Known-empty HOLD skipped its causal merge frame.");
+        var recovered = tracker.Observe(final, ambiguous, 2, [], 210);
+
+        Assert(recovered?.PlacementCount == 2 && recovered.BoardRevision == 4,
+            $"Known-empty HOLD offset returned {recovered?.Mode ?? "null"}, placements={recovered?.PlacementCount.ToString() ?? "null"}, revision={recovered?.BoardRevision.ToString() ?? "null"}.");
+        Same(final, recovered!.Cells,
+            "Known-empty HOLD offset recovered the wrong board.");
+    }
+
+    private static void AmbiguousQueueExactClearHistoryDoesNotCommit()
+    {
+        var tracker = new TemporalBoardTracker();
+        var accepted = GarbageBoard(
+            "###.######",
+            "#...######",
+            "###.######",
+            "####.#..#.",
+            "..##..##..");
+        var previous = Queue(
+            TetrominoKind.I,
+            TetrominoKind.J,
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.T);
+        _ = tracker.Observe(accepted, previous, 1, [], 80);
+        _ = tracker.Observe(accepted, previous, 1, [], 100);
+
+        var raw = GarbageBoard(
+            "###.######",
+            "####.#..#.",
+            "..##..##..");
+        var ambiguous = Queue(
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.O,
+            TetrominoKind.S);
+        Assert(tracker.Observe(
+            raw,
+            ambiguous,
+            2,
+            [new VisualBoundaryEvent(1, VisualBoundaryHint.Hold, 190)],
+            frameTimestampTicks: 200) is null,
+            "Ambiguous clear-history test skipped its causal merge frame.");
+        Assert(tracker.Observe(raw, ambiguous, 2, [], 210) is null,
+            "Equal final pixels with different clear histories were committed.");
+    }
+
+    private static void DelayedHardDropTargetsItsQueueRevisionSegment()
+    {
+        var tracker = new TemporalBoardTracker();
+        var initialQueue = Queue(
+            TetrominoKind.T,
+            TetrominoKind.O,
+            TetrominoKind.T,
+            TetrominoKind.I,
+            TetrominoKind.O);
+        _ = tracker.Observe(Empty(), initialQueue, 1, [], 80);
+        Assert(tracker.Observe(Empty(), initialQueue, 1, [], 100)?.BoardRevision == 1,
+            "Delayed segment test did not seed its initial board.");
+
+        var firstAmbiguousQueue = Queue(
+            TetrominoKind.O,
+            TetrominoKind.T,
+            TetrominoKind.I,
+            TetrominoKind.O,
+            TetrominoKind.T);
+        Assert(tracker.Observe(Empty(), firstAmbiguousQueue, 2, [], 200) is null,
+            "The first ambiguous revision invented a placement.");
+
+        var secondAmbiguousQueue = Queue(
+            TetrominoKind.T,
+            TetrominoKind.I,
+            TetrominoKind.O,
+            TetrominoKind.T,
+            TetrominoKind.O);
+        Assert(tracker.Observe(Empty(), secondAmbiguousQueue, 3, [], 300) is null,
+            "The second ambiguous revision invented a placement.");
+
+        var first = Empty();
+        AddO(first, 0);
+        var firstResult = tracker.Observe(
+            first,
+            secondAmbiguousQueue,
+            3,
+            [new VisualBoundaryEvent(1, VisualBoundaryHint.Lock, 250)],
+            frameTimestampTicks: 310);
+        Assert(firstResult?.PlacementCount == 1 && firstResult.BoardRevision == 2,
+            $"A delayed Hard Drop was applied to the old ambiguity group; first result was {firstResult?.PlacementCount.ToString() ?? "null"} placements at V{firstResult?.BoardRevision.ToString() ?? "null"}.");
+        Same(first, firstResult!.Cells,
+            "The old revision segment recovered the wrong first board.");
+
+        var final = (CellKind[])first.Clone();
+        Set(final, 2, 0, CellKind.T);
+        Set(final, 3, 0, CellKind.T);
+        Set(final, 4, 0, CellKind.T);
+        Set(final, 3, 1, CellKind.T);
+        var secondResult = tracker.Observe(
+            final,
+            secondAmbiguousQueue,
+            3,
+            [],
+            frameTimestampTicks: 320);
+        Assert(secondResult?.PlacementCount == 1 && secondResult.BoardRevision == 3,
+            $"The delayed Hard Drop did not remain with its revision segment; second result was {secondResult?.PlacementCount.ToString() ?? "null"} placements at V{secondResult?.BoardRevision.ToString() ?? "null"}.");
+        Same(final, secondResult!.Cells,
+            "The delayed revision segment recovered the wrong final board.");
+    }
+
+    private static void ConcretePrefixPartialCommitPreservesMiddleExplicitRemainder()
+    {
+        var tracker = new TemporalBoardTracker();
+        var initialQueue = Queue(
+            TetrominoKind.O,
+            TetrominoKind.J,
+            TetrominoKind.T,
+            TetrominoKind.I,
+            TetrominoKind.T);
+        _ = tracker.Observe(Empty(), initialQueue, 1, [], 80);
+        Assert(tracker.Observe(Empty(), initialQueue, 1, [], 100)?.BoardRevision == 1,
+            "Concrete-prefix residual test did not seed its initial board.");
+        Assert(tracker.Observe(
+            Empty(),
+            initialQueue,
+            1,
+            [new VisualBoundaryEvent(1, VisualBoundaryHint.Lock, 150)],
+            frameTimestampTicks: 160) is null,
+            "The concrete prefix committed before its pixels appeared.");
+
+        var firstAmbiguousQueue = Queue(
+            TetrominoKind.T,
+            TetrominoKind.I,
+            TetrominoKind.T,
+            TetrominoKind.S,
+            TetrominoKind.I);
+        Assert(tracker.Observe(Empty(), firstAmbiguousQueue, 2, [], 200) is null,
+            "The first ambiguous segment committed before its pixels appeared.");
+
+        var secondAmbiguousQueue = Queue(
+            TetrominoKind.I,
+            TetrominoKind.T,
+            TetrominoKind.S,
+            TetrominoKind.I,
+            TetrominoKind.T);
+        Assert(tracker.Observe(Empty(), secondAmbiguousQueue, 3, [], 300) is null,
+            "The second ambiguous segment committed before its pixels appeared.");
+
+        var thirdAmbiguousQueue = Queue(
+            TetrominoKind.T,
+            TetrominoKind.S,
+            TetrominoKind.I,
+            TetrominoKind.T,
+            TetrominoKind.O);
+        Assert(tracker.Observe(Empty(), thirdAmbiguousQueue, 4, [], 400) is null,
+            "The third ambiguous segment committed before its pixels appeared.");
+
+        var first = Empty();
+        Set(first, 0, 0, CellKind.L);
+        Set(first, 1, 0, CellKind.L);
+        Set(first, 2, 0, CellKind.L);
+        Set(first, 2, 1, CellKind.L);
+        AddO(first, 3);
+        var firstResult = tracker.Observe(
+            first,
+            thirdAmbiguousQueue,
+            4,
+            [new VisualBoundaryEvent(2, VisualBoundaryHint.Lock, 250)],
+            frameTimestampTicks: 410);
+        Assert(firstResult?.PlacementCount == 2 && firstResult.BoardRevision == 3,
+            $"Concrete prefix plus pre-explicit ambiguity returned {firstResult?.PlacementCount.ToString() ?? "null"} placements at V{firstResult?.BoardRevision.ToString() ?? "null"}.");
+        Same(first, firstResult!.Cells,
+            "Concrete prefix plus pre-explicit ambiguity recovered the wrong board.");
+
+        var final = (CellKind[])first.Clone();
+        Set(final, 5, 0, CellKind.T);
+        Set(final, 6, 0, CellKind.T);
+        Set(final, 7, 0, CellKind.T);
+        Set(final, 6, 1, CellKind.T);
+        Set(final, 8, 0, CellKind.I);
+        Set(final, 8, 1, CellKind.I);
+        Set(final, 8, 2, CellKind.I);
+        Set(final, 8, 3, CellKind.I);
+        var residualResult = tracker.Observe(
+            final,
+            thirdAmbiguousQueue,
+            4,
+            [],
+            frameTimestampTicks: 420);
+        Assert(residualResult?.PlacementCount == 2 && residualResult.BoardRevision == 5,
+            $"The middle-explicit T/I residual was discarded; result was {residualResult?.PlacementCount.ToString() ?? "null"} placements at V{residualResult?.BoardRevision.ToString() ?? "null"}.");
+        Same(final, residualResult!.Cells,
+            "The middle-explicit residual recovered the wrong final board.");
+    }
+    private static void ConcreteOnlyCommitPreservesUnmaterializedAmbiguity()
+    {
+        var tracker = new TemporalBoardTracker();
+        var initialQueue = Queue(
+            TetrominoKind.O,
+            TetrominoKind.J,
+            TetrominoKind.T,
+            TetrominoKind.I,
+            TetrominoKind.T);
+        _ = tracker.Observe(Empty(), initialQueue, 1, [], 80);
+        Assert(tracker.Observe(Empty(), initialQueue, 1, [], 100)?.BoardRevision == 1,
+            "Concrete-only residual test did not seed its initial board.");
+        Assert(tracker.Observe(
+            Empty(),
+            initialQueue,
+            1,
+            [new VisualBoundaryEvent(1, VisualBoundaryHint.Lock, 150)],
+            frameTimestampTicks: 160) is null,
+            "The concrete-only prefix committed before its pixels appeared.");
+
+        var ambiguousQueue = Queue(
+            TetrominoKind.T,
+            TetrominoKind.I,
+            TetrominoKind.T,
+            TetrominoKind.S,
+            TetrominoKind.I);
+        Assert(tracker.Observe(Empty(), ambiguousQueue, 2, [], 200) is null,
+            "The unmaterialized ambiguous remainder invented a placement.");
+
+        var concrete = Empty();
+        Set(concrete, 0, 0, CellKind.L);
+        Set(concrete, 1, 0, CellKind.L);
+        Set(concrete, 2, 0, CellKind.L);
+        Set(concrete, 2, 1, CellKind.L);
+        var concreteResult = tracker.Observe(
+            concrete,
+            ambiguousQueue,
+            2,
+            [],
+            frameTimestampTicks: 210);
+        Assert(concreteResult?.PlacementCount == 1 && concreteResult.BoardRevision == 2,
+            $"The concrete-only prefix returned {concreteResult?.PlacementCount.ToString() ?? "null"} placements at V{concreteResult?.BoardRevision.ToString() ?? "null"}.");
+        Same(concrete, concreteResult!.Cells,
+            "The concrete-only prefix recovered the wrong board.");
+
+        var final = (CellKind[])concrete.Clone();
+        AddO(final, 3);
+        var residualResult = tracker.Observe(
+            final,
+            ambiguousQueue,
+            2,
+            [],
+            frameTimestampTicks: 220);
+        Assert(residualResult?.PlacementCount == 1 && residualResult.BoardRevision == 3,
+            $"The unmaterialized O remainder was discarded; result was {residualResult?.PlacementCount.ToString() ?? "null"} placements at V{residualResult?.BoardRevision.ToString() ?? "null"}.");
+        Same(final, residualResult!.Cells,
+            "The unmaterialized ambiguous remainder recovered the wrong final board.");
+    }
+    private static void SixPendingLocksDoNotCommitShallowNoClearCandidate()
+    {
+        var tracker = new TemporalBoardTracker(startsFromKnownEmpty: true);
+        var raw = Empty();
+        AddO(raw, 0);
+        var boundaries = new[]
+        {
+            new VisualBoundaryEvent(1, VisualBoundaryHint.Lock, 101),
+            new VisualBoundaryEvent(2, VisualBoundaryHint.Lock, 102),
+            new VisualBoundaryEvent(3, VisualBoundaryHint.Lock, 103),
+            new VisualBoundaryEvent(4, VisualBoundaryHint.Lock, 104),
+            new VisualBoundaryEvent(5, VisualBoundaryHint.Lock, 105),
+            new VisualBoundaryEvent(6, VisualBoundaryHint.Lock, 106),
+        };
+
+        var result = tracker.Observe(
+            raw,
+            [],
+            0,
+            boundaries,
+            frameTimestampTicks: 200);
+
+        Assert(result is null,
+            "Six pending locks committed the shallow no-clear O candidate while a depth-six two-line-clear history remained possible.");
+    }
+    private static void ConsecutiveAmbiguousQueueRevisionsAccumulateBeforeMaterialization()
+    {
+        var tracker = new TemporalBoardTracker();
+        var firstQueue = Queue(
+            TetrominoKind.T,
+            TetrominoKind.O,
+            TetrominoKind.T,
+            TetrominoKind.I,
+            TetrominoKind.O);
+        _ = tracker.Observe(Empty(), firstQueue, 1, [], 80);
+        Assert(tracker.Observe(Empty(), firstQueue, 1, [], 100)?.BoardRevision == 1,
+            "Consecutive ambiguous NEXT test did not seed its initial board.");
+
+        var secondQueue = Queue(
+            TetrominoKind.O,
+            TetrominoKind.T,
+            TetrominoKind.I,
+            TetrominoKind.O,
+            TetrominoKind.T);
+        Assert(tracker.Observe(Empty(), secondQueue, 2, [], 200) is null,
+            "The first ambiguous NEXT revision invented a placement.");
+
+        var finalQueue = Queue(
+            TetrominoKind.T,
+            TetrominoKind.I,
+            TetrominoKind.O,
+            TetrominoKind.T,
+            TetrominoKind.O);
+        var final = Empty();
+        AddO(final, 0);
+        Set(final, 0, 2, CellKind.T);
+        Set(final, 1, 2, CellKind.T);
+        Set(final, 2, 2, CellKind.T);
+        Set(final, 1, 3, CellKind.T);
+
+        var recovered = tracker.Observe(final, finalQueue, 3, [], 300);
+        recovered ??= tracker.Observe(final, finalQueue, 3, [], 310);
+        Assert(recovered?.PlacementCount == 2 && recovered.BoardRevision == 3,
+            $"Unmaterialized consecutive NEXT revisions returned {recovered?.PlacementCount.ToString() ?? "null"} placements at V{recovered?.BoardRevision.ToString() ?? "null"}.");
+        Same(final, recovered!.Cells,
+            "Unmaterialized consecutive NEXT revisions recovered the wrong board.");
+    }
+
+    private static void ConsecutiveAmbiguousQueueRevisionsAccumulateAfterMaterialization()
+    {
+        var tracker = new TemporalBoardTracker();
+        var firstQueue = Queue(
+            TetrominoKind.T,
+            TetrominoKind.O,
+            TetrominoKind.T,
+            TetrominoKind.I,
+            TetrominoKind.O);
+        _ = tracker.Observe(Empty(), firstQueue, 1, [], 80);
+        _ = tracker.Observe(Empty(), firstQueue, 1, [], 100);
+
+        var secondQueue = Queue(
+            TetrominoKind.O,
+            TetrominoKind.T,
+            TetrominoKind.I,
+            TetrominoKind.O,
+            TetrominoKind.T);
+        var materializingFrame = Empty();
+        Set(materializingFrame, 9, 19, CellKind.Garbage);
+        Assert(tracker.Observe(
+            materializingFrame,
+            secondQueue,
+            2,
+            [],
+            frameTimestampTicks: 200) is null,
+            "The first ambiguous NEXT hypothesis committed an invalid transition.");
+
+        var finalQueue = Queue(
+            TetrominoKind.T,
+            TetrominoKind.I,
+            TetrominoKind.O,
+            TetrominoKind.T,
+            TetrominoKind.O);
+        var final = Empty();
+        AddO(final, 0);
+        Set(final, 0, 2, CellKind.T);
+        Set(final, 1, 2, CellKind.T);
+        Set(final, 2, 2, CellKind.T);
+        Set(final, 1, 3, CellKind.T);
+
+        var recovered = tracker.Observe(final, finalQueue, 3, [], 300);
+        recovered ??= tracker.Observe(final, finalQueue, 3, [], 310);
+        Assert(recovered?.PlacementCount == 2 && recovered.BoardRevision == 3,
+            $"Materialized consecutive NEXT revisions returned {recovered?.PlacementCount.ToString() ?? "null"} placements at V{recovered?.BoardRevision.ToString() ?? "null"}.");
+        Same(final, recovered!.Cells,
+            "Materialized consecutive NEXT revisions recovered the wrong board.");
+    }
+
+    private static void NextFirstDelayedHardDropPreservesAmbiguousRemainder()
+    {
+        var tracker = new TemporalBoardTracker();
+        var previous = Queue(
+            TetrominoKind.O,
+            TetrominoKind.I,
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.T);
+        _ = tracker.Observe(Empty(), previous, 1, [], 80);
+        _ = tracker.Observe(Empty(), previous, 1, [], 100);
+
+        var ambiguous = Queue(
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.S,
+            TetrominoKind.Z);
+        Assert(tracker.Observe(Empty(), ambiguous, 2, [], 200) is null,
+            "NEXT-first ambiguity invented a lock before its delayed callback.");
+
+        var final = Empty();
+        Set(final, 0, 0, CellKind.L);
+        Set(final, 1, 0, CellKind.L);
+        Set(final, 2, 0, CellKind.L);
+        Set(final, 2, 1, CellKind.L);
+        Set(final, 1, 2, CellKind.O);
+        Set(final, 2, 2, CellKind.O);
+        Set(final, 1, 3, CellKind.O);
+        Set(final, 2, 3, CellKind.O);
+        var recovered = tracker.Observe(
+            final,
+            ambiguous,
+            2,
+            [new VisualBoundaryEvent(1, VisualBoundaryHint.Lock, 190)],
+            frameTimestampTicks: 210);
+        recovered ??= tracker.Observe(final, ambiguous, 2, [], 220);
+
+        Assert(recovered?.PlacementCount == 2 && recovered.BoardRevision == 3,
+            $"A delayed Hard Drop after NEXT returned {recovered?.PlacementCount.ToString() ?? "null"} placements at V{recovered?.BoardRevision.ToString() ?? "null"}.");
+        Same(final, recovered!.Cells,
+            "A delayed Hard Drop after NEXT discarded the ambiguous remainder.");
+    }
+
+    private static void NextFirstDelayedKnownEmptyHoldRebasesAmbiguousSequence()
+    {
+        var tracker = new TemporalBoardTracker(startsFromKnownEmpty: true);
+        var previous = Queue(
+            TetrominoKind.O,
+            TetrominoKind.I,
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.T);
+        _ = tracker.Observe(Empty(), previous, 1, [], 100);
+
+        var first = Empty();
+        Set(first, 0, 0, CellKind.L);
+        Set(first, 1, 0, CellKind.L);
+        Set(first, 2, 0, CellKind.L);
+        Set(first, 2, 1, CellKind.L);
+        var firstResult = tracker.Observe(
+            first,
+            previous,
+            1,
+            [new VisualBoundaryEvent(1, VisualBoundaryHint.Lock, 120)],
+            frameTimestampTicks: 130);
+        Assert(firstResult?.PlacementCount == 1 && firstResult.BoardRevision == 2,
+            "Delayed known-empty HOLD test did not arm queue inference.");
+
+        var ambiguous = Queue(
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.S,
+            TetrominoKind.Z);
+        Assert(tracker.Observe(first, ambiguous, 2, [], 200) is null,
+            "NEXT-first known-empty HOLD ambiguity invented a placement.");
+
+        var final = (CellKind[])first.Clone();
+        AddHorizontal(final, 3, 0, CellKind.I, 4);
+        Set(final, 6, 1, CellKind.T);
+        Set(final, 7, 1, CellKind.T);
+        Set(final, 8, 1, CellKind.T);
+        Set(final, 7, 2, CellKind.T);
+        var recovered = tracker.Observe(
+            final,
+            ambiguous,
+            2,
+            [new VisualBoundaryEvent(2, VisualBoundaryHint.Hold, 190)],
+            frameTimestampTicks: 210);
+        recovered ??= tracker.Observe(final, ambiguous, 2, [], 220);
+
+        Assert(recovered?.PlacementCount == 2 && recovered.BoardRevision == 4,
+            $"Delayed known-empty HOLD returned {recovered?.PlacementCount.ToString() ?? "null"} placements at V{recovered?.BoardRevision.ToString() ?? "null"}.");
+        Same(final, recovered!.Cells,
+            "Delayed known-empty HOLD did not rebase the inferred I,T sequence.");
+    }
+
+    private static void DelayedHoldCleanupPreservesFutureLock()
+    {
+        var tracker = new TemporalBoardTracker(startsFromKnownEmpty: true);
+        var previous = Queue(
+            TetrominoKind.I,
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.T);
+        _ = tracker.Observe(Empty(), previous, 1, [], 100);
+
+        var first = Empty();
+        Set(first, 0, 0, CellKind.L);
+        Set(first, 1, 0, CellKind.L);
+        Set(first, 2, 0, CellKind.L);
+        Set(first, 2, 1, CellKind.L);
+        var firstResult = tracker.Observe(
+            first,
+            previous,
+            1,
+            [new VisualBoundaryEvent(1, VisualBoundaryHint.Lock, 120)],
+            frameTimestampTicks: 130);
+        Assert(firstResult?.PlacementCount == 1 && firstResult.BoardRevision == 2,
+            "Future-lock cleanup test did not arm queue inference.");
+
+        var ambiguous = Queue(
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.O);
+        var materializingFrame = (CellKind[])first.Clone();
+        AddHorizontal(materializingFrame, 0, 19, CellKind.Garbage, 4);
+        Assert(tracker.Observe(
+            materializingFrame,
+            ambiguous,
+            2,
+            [],
+            frameTimestampTicks: 200) is null,
+            "Ambiguous NEXT committed an impossible materialization frame.");
+
+        var beforeFutureLock = (CellKind[])first.Clone();
+        Set(beforeFutureLock, 3, 0, CellKind.T);
+        Set(beforeFutureLock, 4, 0, CellKind.T);
+        Set(beforeFutureLock, 5, 0, CellKind.T);
+        Set(beforeFutureLock, 4, 1, CellKind.T);
+        var beforeFutureResult = tracker.Observe(
+            beforeFutureLock,
+            ambiguous,
+            2,
+            [
+                new VisualBoundaryEvent(2, VisualBoundaryHint.Hold, 190),
+                new VisualBoundaryEvent(3, VisualBoundaryHint.Lock, 220),
+            ],
+            frameTimestampTicks: 230);
+        beforeFutureResult ??= tracker.Observe(
+            beforeFutureLock,
+            ambiguous,
+            2,
+            [],
+            frameTimestampTicks: 240);
+        Assert(beforeFutureResult?.PlacementCount == 1 &&
+               beforeFutureResult.BoardRevision == 3,
+            $"Synthetic cleanup did not isolate the pre-future lock at V3; got {beforeFutureResult?.PlacementCount.ToString() ?? "null"} placements at V{beforeFutureResult?.BoardRevision.ToString() ?? "null"}.");
+        Same(beforeFutureLock, beforeFutureResult!.Cells,
+            "Synthetic cleanup committed the wrong pre-future board.");
+
+        var final = (CellKind[])beforeFutureLock.Clone();
+        Set(final, 3, 2, CellKind.T);
+        Set(final, 4, 2, CellKind.T);
+        Set(final, 5, 2, CellKind.T);
+        Set(final, 4, 3, CellKind.T);
+        var futureResult = tracker.Observe(final, ambiguous, 2, [], 250);
+        futureResult ??= tracker.Observe(final, ambiguous, 2, [], 260);
+        Assert(futureResult?.PlacementCount == 1 && futureResult.BoardRevision == 4,
+            $"Synthetic cleanup discarded the future Lock; got {futureResult?.PlacementCount.ToString() ?? "null"} placements at V{futureResult?.BoardRevision.ToString() ?? "null"}.");
+        Same(final, futureResult!.Cells,
+            "The preserved future Lock recovered the wrong board.");
+    }
+
+    private static void MissingBoundaryDivergenceEntersHistoryRecovery()
+    {
+        var tracker = new TemporalBoardTracker(startsFromKnownEmpty: true);
+        var unexplained = Empty();
+        Set(unexplained, 2, 0, CellKind.L);
+        Set(unexplained, 3, 0, CellKind.L);
+        Set(unexplained, 4, 0, CellKind.L);
+        Set(unexplained, 4, 1, CellKind.L);
+        AddHorizontal(unexplained, 1, 10, CellKind.T, 4);
+
+        var start = Stopwatch.GetTimestamp();
+        TemporalBoardResult? historyLost = null;
+        for (var frame = 1; frame <= 8 && historyLost is null; frame++)
+        {
+            var result = tracker.Observe(
+                unexplained,
+                [],
+                0,
+                Array.Empty<VisualBoundaryEvent>(),
+                frameTimestampTicks: start + ((Stopwatch.Frequency / 10) * frame));
+            if (result?.Mode == "history-lost")
+            {
+                historyLost = result;
+            }
+            else
+            {
+                Assert(result is null,
+                    "A board change without any causal boundary was committed.");
+            }
+        }
+
+        Assert(historyLost is not null,
+            "A definite board divergence with no boundary remained silently stale.");
+    }
+    private static void AlternatingDivergenceFramesEnterHistoryRecovery()
+    {
+        var tracker = new TemporalBoardTracker(startsFromKnownEmpty: true);
+        var lockedOnly = Empty();
+        Set(lockedOnly, 2, 0, CellKind.L);
+        Set(lockedOnly, 3, 0, CellKind.L);
+        Set(lockedOnly, 4, 0, CellKind.L);
+        Set(lockedOnly, 4, 1, CellKind.L);
+        var lockedAndGhost = (CellKind[])lockedOnly.Clone();
+        AddHorizontal(lockedAndGhost, 1, 10, CellKind.T, 4);
+
+        var start = Stopwatch.GetTimestamp();
+        TemporalBoardResult? historyLost = null;
+        for (var frame = 1; frame <= 8 && historyLost is null; frame++)
+        {
+            var raw = frame % 2 == 1 ? lockedAndGhost : lockedOnly;
+            var result = tracker.Observe(
+                raw,
+                [],
+                0,
+                Array.Empty<VisualBoundaryEvent>(),
+                frameTimestampTicks: start + ((Stopwatch.Frequency / 10) * frame));
+            if (result?.Mode == "history-lost")
+            {
+                historyLost = result;
+            }
+            else
+            {
+                Assert(result is null,
+                    "Alternating unexplained pixels advanced the board lineage.");
+            }
+        }
+
+        Assert(historyLost is not null,
+            "Alternating locked-only and locked-plus-ghost frames reset recovery forever.");
+        Assert(tracker.Observe(
+            lockedOnly,
+            [],
+            0,
+            [],
+            start + (Stopwatch.Frequency * 9 / 10)) is null,
+            "History recovery committed before three causal consensus frames.");
+        var reseeded = tracker.Observe(
+            lockedOnly,
+            [],
+            0,
+            [],
+            start + Stopwatch.Frequency);
+        Assert(reseeded?.Mode == "history-resync-consensus" &&
+               reseeded.PlacementCount == 0 &&
+               reseeded.BoardRevision == 1,
+            "Alternating divergence did not finish finite history recovery.");
+        Same(lockedOnly, reseeded!.Cells,
+            "Alternating divergence reseeded the wrong locked board.");
+    }
+    private static void FourDelayedLocksWithFourthClearRecoverFromRawHistory()
+    {
+        var tracker = new TemporalBoardTracker(startsFromKnownEmpty: true);
+        var first = Empty();
+        AddO(first, 0);
+        var second = (CellKind[])first.Clone();
+        AddO(second, 2);
+        var third = (CellKind[])second.Clone();
+        AddO(third, 4);
+        var final = Empty();
+        for (var x = 0; x < 6; x++)
+        {
+            Set(final, x, 0, CellKind.O);
+        }
+
+        // These samples model the lightweight capture-side ring: the full BGRA
+        // frames were dropped while recognition was busy, but their 10x20 evidence
+        // still reached Temporal history in causal order.
+        tracker.RecordRawHistory(first, frameTimestampTicks: 100);
+        tracker.RecordRawHistory(second, frameTimestampTicks: 200);
+        tracker.RecordRawHistory(third, frameTimestampTicks: 300);
+        tracker.RecordRawHistory(final, frameTimestampTicks: 400);
+
+        var delayed = new[]
+        {
+            new VisualBoundaryEvent(1, VisualBoundaryHint.Lock, 90),
+            new VisualBoundaryEvent(2, VisualBoundaryHint.Lock, 190),
+            new VisualBoundaryEvent(3, VisualBoundaryHint.Lock, 290),
+            new VisualBoundaryEvent(4, VisualBoundaryHint.Lock, 390),
+        };
+        var results = new List<TemporalBoardResult>();
+        var firstRecovery = tracker.Observe(
+            final,
+            [],
+            0,
+            delayed,
+            frameTimestampTicks: 450);
+        if (firstRecovery is not null)
+        {
+            results.Add(firstRecovery);
+        }
+
+        for (var frame = 0; frame < 6 &&
+             (results.Count == 0 || results[^1].BoardRevision < 5); frame++)
+        {
+            var recovered = tracker.Observe(
+                final,
+                [],
+                0,
+                Array.Empty<VisualBoundaryEvent>(),
+                frameTimestampTicks: 460 + frame);
+            if (recovered is not null)
+            {
+                results.Add(recovered);
+            }
+        }
+
+        Assert(results.Count > 0 && results[^1].BoardRevision == 5,
+            "Four delayed locks with a fourth-placement clear remained permanently pending.");
+        Assert(results.Sum(static result => result.PlacementCount) == 4,
+            "Raw-history recovery lost or duplicated a placement boundary.");
+        Same(final, results[^1].Cells,
+            "Raw-history recovery produced the wrong post-clear board.");
+    }
+
+    private static void AddO(CellKind[] cells, int x)
+    {
+        Set(cells, x, 0, CellKind.O);
+        Set(cells, x + 1, 0, CellKind.O);
+        Set(cells, x, 1, CellKind.O);
+        Set(cells, x + 1, 1, CellKind.O);
+    }
+    private static void UnrecoverableHistoryTransitionsToResyncConsensus()
+    {
+        var tracker = new TemporalBoardTracker(startsFromKnownEmpty: true);
+        var final = Empty();
+        for (var x = 0; x < 6; x++)
+        {
+            Set(final, x, 0, CellKind.O);
+        }
+
+        var start = Stopwatch.GetTimestamp();
+        var boundaries = new[]
+        {
+            new VisualBoundaryEvent(1, VisualBoundaryHint.Lock, start + 1),
+            new VisualBoundaryEvent(2, VisualBoundaryHint.Lock, start + 2),
+            new VisualBoundaryEvent(3, VisualBoundaryHint.Lock, start + 3),
+            new VisualBoundaryEvent(4, VisualBoundaryHint.Lock, start + 4),
+        };
+        var first = tracker.Observe(
+            final,
+            [],
+            0,
+            boundaries,
+            frameTimestampTicks: start + 10);
+        Assert(first is null,
+            "An information-poor four-lock final frame was committed immediately.");
+
+        TemporalBoardResult? historyLost = null;
+        var historyLostAt = 0L;
+        for (var frame = 1; frame <= 4 && historyLost is null; frame++)
+        {
+            historyLostAt = start + ((Stopwatch.Frequency / 10) * frame);
+            var result = tracker.Observe(
+                final,
+                [],
+                0,
+                Array.Empty<VisualBoundaryEvent>(),
+                frameTimestampTicks: historyLostAt);
+            if (result?.Mode == "history-lost")
+            {
+                historyLost = result;
+            }
+            else
+            {
+                Assert(result is null,
+                    "Information-poor history emitted an unverified placement.");
+            }
+        }
+
+        Assert(historyLost?.PlacementCount == 0,
+            "Unrecoverable history did not leave the permanent-pending state.");
+        Assert(tracker.Observe(
+            final,
+            [],
+            0,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: historyLostAt + 1) is null,
+            "History reseed accepted fewer than three chronological frames.");
+        var changed = (CellKind[])final.Clone();
+        Set(changed, 6, 0, CellKind.L);
+        Set(changed, 7, 0, CellKind.L);
+        Set(changed, 8, 0, CellKind.L);
+        Set(changed, 8, 1, CellKind.L);
+        Assert(tracker.Observe(
+            changed,
+            [],
+            0,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: historyLostAt + 2) is null,
+            "A,A,B reseeded the obsolete A intersection while B was visible.");
+        Assert(tracker.Observe(
+            changed,
+            [],
+            0,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: historyLostAt + 3) is null,
+            "Changed history reseed accepted fewer than three B frames.");
+        var reseeded = tracker.Observe(
+            changed,
+            [],
+            0,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: historyLostAt + 4);
+        Assert(reseeded?.Mode == "history-resync-consensus" &&
+               reseeded.BoardRevision == 1 &&
+               reseeded.PlacementCount == 0,
+            "Stable visual consensus did not restart lineage after history loss.");
+        Same(changed, reseeded!.Cells,
+            "History reseed produced an obsolete or unstable board.");
+    }
+    private static void MovingActiveAndFloorGhostHistoryResyncs()
+    {
+        var locked = Empty();
+        for (var x = 1; x <= 6; x++)
+        {
+            Set(locked, x, 0, CellKind.Garbage);
+            Set(locked, x, 1, CellKind.Garbage);
+        }
+
+        CellKind[] WithMovingO(int x)
+        {
+            var raw = (CellKind[])locked.Clone();
+            Set(raw, x, 12, CellKind.O);
+            Set(raw, x + 1, 12, CellKind.O);
+            Set(raw, x, 13, CellKind.O);
+            Set(raw, x + 1, 13, CellKind.O);
+            Set(raw, x, 2, CellKind.O);
+            Set(raw, x + 1, 2, CellKind.O);
+            Set(raw, x, 3, CellKind.O);
+            Set(raw, x + 1, 3, CellKind.O);
+            return raw;
+        }
+
+        var tracker = new TemporalBoardTracker(
+            startsInHistoryRebootstrap: true,
+            historyRebootstrapSeed: WithMovingO(1));
+        Assert(tracker.Observe(
+            WithMovingO(3),
+            [],
+            0,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 10) is null,
+            "History recovery committed before three normalized frames.");
+        var recovered = tracker.Observe(
+            WithMovingO(5),
+            [],
+            0,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 20);
+        Assert(recovered?.Mode == "history-resync-consensus",
+            "A moving active/ghost pair kept history recovery pending forever.");
+        Same(locked, recovered!.Cells,
+            "A floor/stack-connected ghost was seeded as locked board data.");
+
+        var lockedO = Empty();
+        AddO(lockedO, 4);
+        var sameColourRaw = (CellKind[])lockedO.Clone();
+        Set(sameColourRaw, 4, 2, CellKind.O);
+        Set(sameColourRaw, 5, 2, CellKind.O);
+        Set(sameColourRaw, 4, 3, CellKind.O);
+        Set(sameColourRaw, 5, 3, CellKind.O);
+        Set(sameColourRaw, 4, 12, CellKind.O);
+        Set(sameColourRaw, 5, 12, CellKind.O);
+        Set(sameColourRaw, 4, 13, CellKind.O);
+        Set(sameColourRaw, 5, 13, CellKind.O);
+        var sameColourTracker = new TemporalBoardTracker(
+            startsInHistoryRebootstrap: true,
+            historyRebootstrapSeed: sameColourRaw);
+        Assert(sameColourTracker.Observe(sameColourRaw, [], 0) is null,
+            "Same-colour recovery committed before consensus.");
+        var sameColourRecovered = sameColourTracker.Observe(sameColourRaw, [], 0);
+        Assert(sameColourRecovered is not null,
+            "Same-colour active/ghost recovery did not converge.");
+        Same(lockedO, sameColourRecovered!.Cells,
+            "The locked same-colour support was removed instead of its nearer ghost.");
+        var stacked = Empty();
+        AddO(stacked, 4);
+        Set(stacked, 4, 2, CellKind.O);
+        Set(stacked, 5, 2, CellKind.O);
+        Set(stacked, 4, 3, CellKind.O);
+        Set(stacked, 5, 3, CellKind.O);
+        var stackedTracker = new TemporalBoardTracker(
+            startsInHistoryRebootstrap: true,
+            historyRebootstrapSeed: stacked);
+        Assert(stackedTracker.Observe(stacked, [], 0) is null,
+            "Stacked locked pieces committed before consensus.");
+        var stackedRecovered = stackedTracker.Observe(stacked, [], 0);
+        Assert(stackedRecovered is not null,
+            "Stable stacked locked pieces did not finish history recovery.");
+        Same(stacked, stackedRecovered!.Cells,
+            "Aligned locked pieces were mistaken for active/ghost pixels.");
+    }
+    private static void RecoveryBudgetExhaustionFailsClosed()
+    {
+        var tracker = new TemporalBoardTracker(startsFromKnownEmpty: true);
+        var impossible = Empty();
+        Set(impossible, 9, 19, CellKind.Garbage);
+        var boundaries = new[]
+        {
+            VisualBoundaryHint.Lock,
+            VisualBoundaryHint.Lock,
+            VisualBoundaryHint.Lock,
+        };
+
+        Assert(tracker.Observe(impossible, [], 0, boundaries) is null,
+            "An exhausted sequence search committed a truncated candidate set.");
+        TemporalBoardResult? historyLost = null;
+        for (var frame = 0; frame < 8 && historyLost is null; frame++)
+        {
+            var result = tracker.Observe(impossible, [], 0);
+            if (result?.Mode == "history-lost")
+            {
+                historyLost = result;
+            }
+            else
+            {
+                Assert(result is null,
+                    "Budget exhaustion emitted an unverified board transition.");
+            }
+        }
+
+        Assert(historyLost is not null,
+            "Budget exhaustion repeated forever instead of entering history recovery.");
+    }
+    private static void BenchmarkPlacementReconciliation()
+    {
+        const int iterations = 200;
+        long elapsedTicks = 0;
+        for (var index = 0; index < iterations; index++)
+        {
+            var tracker = SeedTracker(out var settled);
+            var locked = (CellKind[])settled.Clone();
+            Set(locked, 2, 0, CellKind.L);
+            Set(locked, 3, 0, CellKind.L);
+            Set(locked, 4, 0, CellKind.L);
+            Set(locked, 4, 1, CellKind.L);
+            AddHorizontal(locked, 3, 11, CellKind.T, 4);
+            var shifted = Queue(TetrominoKind.I, TetrominoKind.O, TetrominoKind.S,
+                TetrominoKind.Z, TetrominoKind.J);
+
+            var started = Stopwatch.GetTimestamp();
+            var result = tracker.Observe(locked, shifted, 2);
+            elapsedTicks += Stopwatch.GetTimestamp() - started;
+            Assert(result is not null, "Benchmark reconciliation failed.");
+        }
+
+        var meanMicroseconds = elapsedTicks * 1_000_000.0 / Stopwatch.Frequency / iterations;
+        Console.WriteLine($"temporal placement mean={meanMicroseconds:F1} us ({iterations} iterations)");
+    }
+    private static TemporalBoardTracker SeedTracker(out CellKind[] settled)
+    {
+        var tracker = new TemporalBoardTracker();
+        settled = Empty();
+        Set(settled, 0, 0, CellKind.L);
+        Set(settled, 1, 0, CellKind.L);
+        Set(settled, 0, 1, CellKind.L);
+        var queue = Queue(TetrominoKind.T, TetrominoKind.I, TetrominoKind.O,
+            TetrominoKind.S, TetrominoKind.Z);
+        Assert(tracker.Observe(settled, queue, 1) is null, "Seed first frame failed.");
+        Assert(tracker.Observe(settled, queue, 1) is not null, "Seed consensus failed.");
+        return tracker;
+    }
+
+    private static TetrominoKind[] Queue(params TetrominoKind[] pieces) => pieces;
+
+    private static CellKind[] GarbageBoard(params string[] bottomRows)
+    {
+        var cells = Empty();
+        for (var y = 0; y < bottomRows.Length; y++)
+        {
+            Assert(bottomRows[y].Length == Columns, "Garbage fixture width is invalid.");
+            for (var x = 0; x < Columns; x++)
+            {
+                if (bottomRows[y][x] == '#')
+                {
+                    Set(cells, x, y, CellKind.Garbage);
+                }
+            }
+        }
+
+        return cells;
+    }
+    private static CellKind[] Empty() => new CellKind[Columns * Rows];
+
+    private static void Set(CellKind[] cells, int x, int bottomY, CellKind kind) =>
+        cells[((Rows - 1 - bottomY) * Columns) + x] = kind;
+
+    private static void AddHorizontal(CellKind[] cells, int x, int y, CellKind kind, int count)
+    {
+        for (var offset = 0; offset < count; offset++)
+        {
+            Set(cells, x + offset, y, kind);
+        }
+    }
+
+    private static int Occupied(CellKind[] cells) => cells.Count(cell => cell != CellKind.Empty);
+
+    private static void Same(CellKind[] expected, CellKind[] actual, string message) =>
+        Assert(expected.AsSpan().SequenceEqual(actual), message);
+    private static void Assert(bool condition, string message)
+    {
+        if (!condition)
+        {
+            throw new InvalidOperationException(message);
+        }
+    }
+}

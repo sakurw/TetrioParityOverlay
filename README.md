@@ -1,0 +1,219 @@
+# TETR.IO Parity Overlay
+
+TETR.IO の表示と設定済み操作キーをリアルタイムに観測し、左右の屋根タイプ
+（`α / β / γ / δ`）と解析軸の列番号を表示する Windows 向けツールです。メイン
+アプリでは、確定盤面の下向きTSD直上から毎回算出した基準段も確認できます。
+
+> **使用範囲:** TETR.IO の Community Rules は、優位性を与える第三者製
+> ユーティリティ／assistance tool を禁止しています。本ツールは、許可された
+> ソロ、リプレイ、開発・検証用途だけで使用してください。競技・マルチプレイ
+> 対戦中には使用しないでください。起動時にもこの制限の確認を求めます。
+>
+> 本プロジェクトは非公式であり、TETR.IOおよびoskとは提携していません。
+
+## 実装済みのリアルタイム経路
+
+- 復元済みで可視の TETR.IO クライアント領域を GDI `BitBlt` で毎秒60回を
+  目標に BGRA32 キャプチャ
+- 容量1の `Channel` と `DropOldest` により、処理が追いつかない場合は古い
+  フレームを捨てて最新画像を解析
+- フル画像を容量1のChannelへ渡す前に、capture observerが可視盤面10 x 20を同期
+  サンプリングし、時刻順の小型evidenceを最大360件保持。フル画像が捨てられても
+  中間盤面の合法配置復元に必要な証拠は残す
+- 盤面と5個のNEXT領域をウィンドウ画像から自動検出し、手動ROI設定を不要化
+- 同梱の `assets/skins/mino_skin.png` から7種それぞれの暗部・基調色・ハイライト
+  色を学習し、OKLab距離と勝者マージンで色を判別
+- キャプチャ開始前に構築する32,768要素のRGB555 LUTで、実行時の画素分類を高速化
+- 高信頼度のNEXT変化は最初の取得フレームで採用し、曖昧な場合だけ次フレームで
+  整合を確認
+- 設定されたゲーム操作だけを、選択したTETR.IOウィンドウが前面にある間だけ取得
+- NEXTとキー入力によるSRS盤面は候補に限定し、入力予測からパリティを公開しない
+- NEXTシフトでは旧NEXT先頭を新activeとして追跡し、固定ミノは前回確定盤面から
+  全7種の合法配置を画像差分へ照合して一意に復元
+- `QueueEpoch`、Hard Drop入力世代、合法画像の`BoardRevision`を別IDで管理し、
+  visual lineageが一意な次盤面を証明した時点で入力到着順に依存せず原子的に確定
+- commit gateで親`BoardRevision`が欠けた合法観測は順序回復のためbufferするが、4件目でも
+  親が来なければ`HistoryLost`へ有限遷移。最新の合法盤面を再seedし、その観測の証明不能な
+  ライン消去情報は使わない。reseed後は新盤面から軸と基準段を即時再計算する
+- NEXT画像の更新を取り逃してもHard Drop入力境界から合法配置探索を継続し、後着した
+  NEXTは既に確定したロックのackとして扱って二重計上しない。NEXTの反復値でシフト数が
+  複数成立する場合は、Hard Drop／空HOLDで既に消費した位置と既存pendingを差し引き、
+  revisionをまたぐ候補数を直積合成する。各候補要素にはrevisionの観測時刻を保持し、
+  後着入力を該当区間へだけ割り当て、画像が一意に証明したprefixだけを確定して残余を保持する
+- `SessionId`・単調な`BoundaryId`・入力時刻を保ったままHard Drop/HOLDを順序保存。
+  `BitBlt`直前のcapture-startを因果境界に使い、コピー中／後の未来入力を過去画像へ
+  割り当てない。NEXT先着後の遅着入力も同じ境界へ統合
+- capture-side evidenceを含む直近360 raw frameから中間盤面を1手ずつ履歴優先で復元し、
+  中間画像がない場合だけ最大3配置・全体8,192候補の合法配置列を探索。履歴照合と探索は
+  1回あたり合計35 msを上限とし、時間・候補上限に達した場合は確定せずfail-closed。
+  4手以上の曖昧候補を浅い3手として採用しない。特に配置数が5手違うと2ライン消去後の
+  占有数が一致し得るため、未探索の`depth + 5k`候補が残る浅い一致は確定しない。
+  複数配置の途中にライン消去があるのに順序付き中間盤面を証明できない場合も、
+  最新の消去だけを流用せず`HistoryLost`へ移る
+- 合法配置を有限回復元できない場合は`HistoryLost`を明示し、永続的な確定待ちにせず、
+  同じ向き・同じXに整列したactive/ghostを除外したlocked-field候補が3枚の連続frameで
+  一致した時点で盤面を再seed。失われたライン消去履歴は盤面同期へ流用せず、reseed盤面の
+  隣接列条件が成立すれば直ちにパリティを再開する
+- Retryを時刻順に依存しないhard barrierとして扱い、既知の空盤面を即時確定。入力受付は
+  `confidence >= 0.70`の準備候補を異なるtimestampで2枚連続確認してから開く。同じtimestampの
+  重複frameは数えず、activeとghostを認める場合も同じ向き・同じX位置への整列を必須とする
+- Retry直前の可視盤面fingerprintと同一の候補は、完全な空盤面でない限り準備完了に使わない。
+  準備frameより先に来たHard Drop/HOLDは通常の配置境界にせずtentative隔離し、freshな
+  初手画像からempty V1の合法配置を証明できる場合だけ昇格する。証明できない場合は
+  旧fingerprintを新盤面として採用せず、`HistoryLost`から安全に再取得する
+- 盤面同期用の配置・ライン消去履歴と、盤面から派生するパリティ基準段を分離。各確定盤面で
+  軸の左右隣接列を40段目から1段目へ走査し、同じ段が双方occupiedとなる最上段を下向きTSDの
+  下側消去行として検出。その2段上、すなわちTSDの2消去行を含まない最初の段を基準段にする。
+  基準段はメインアプリだけに1始まりで表示し、オーバーレイには追加しない
+- 表面が最も深い列を軸に選び、同じ深さなら最も左の列を選択
+- 物理的な `LEFT 屋根`、`RIGHT 屋根`、`軸 n 列目` を常時手前の小窓に表示。盤面がまだ
+  確定していない間は`盤面確定待ち`、確定盤面の軸が端列、左右隣接列に共通occupied段がない、
+  または検出段の2段上が40段盤面外になる間は`盤面確定 / 基準段なし`と区別する。後者では
+  左右タイプと基準段を`—`に保つ一方、
+  確定盤面の軸は表示する。Hard Dropの描画確定待ちも直前の確定盤面軸を維持する
+- 10 x 40全内部盤面を正方形セルで表示し、40–21段の非表示バッファと
+  20–1段の可視盤面を境界線付きで確認できるローカルモックも併設
+
+固定の0.1秒待機や時間ベースのデバウンスはなく、古いフル画像をFIFOで滞留再生する
+経路もありません。小型盤面evidenceだけは合法配置復元のため時刻順に照合します。
+60 Hzでは取得機会が約16.7 msごとに来ますが、これはOSスケジューリングや認識処理を
+含むエンドツーエンド遅延の保証値ではありません。
+
+画像認識方式を、提示されたHSV平均＋Random Forest方式と比較した根拠は
+[REALTIME_VISION.md](docs/REALTIME_VISION.md) にまとめています。本実装は既知の
+固定スキンという条件を利用し、未知色を無理に7種へ分類しない方式です。他の
+スキン全般に対する普遍的な優位性を主張するものではありません。
+
+## Release版のダウンロード
+
+- 対応環境: Windows 10/11 x64
+- [最新のGitHub Release](https://github.com/sakurw/TetrioParityOverlay/releases/latest)
+  から `TetrioParityOverlay-v0.3.0-win-x64.zip` をダウンロード
+- ZIPを任意のフォルダーへ展開し、`TetrioParityOverlay.exe` を起動
+- 自己完結版のため、.NETランタイムを別途インストールする必要はありません
+
+配布物はコード署名されていないため、Windows SmartScreenが警告を表示する場合が
+あります。Releaseに添付した `SHA256SUMS.txt` とZIPのSHA-256を照合できます。
+
+```powershell
+Get-FileHash .\TetrioParityOverlay-v0.3.0-win-x64.zip -Algorithm SHA256
+```
+
+実時間接続には、復元済みで画面に見えているTETR.IOウィンドウが必要です。
+
+## ソースから起動
+
+- Windows 10/11
+- .NET 9 SDK
+
+```powershell
+git clone https://github.com/sakurw/TetrioParityOverlay.git
+cd TetrioParityOverlay
+dotnet run --project .\src\TetrioParity.Desktop\TetrioParity.Desktop.csproj -c Release
+```
+
+アプリを起動したら、必要に応じて右側のキー割り当てを変更し、`実時間接続` を
+押します。接続対象は、自プロセスを除く可視・非最小化ウィンドウから自動検出
+されます。通常の設定項目は各操作のキー割り当てだけで、ROI座標、色閾値、
+DAS/ARR等の入力処理値をユーザーに要求しません。
+
+接続後は、対象ウィンドウと同じモニターのクライアント左上に小型HUDを非アクティブ
+表示し、メイン画面を自動で最小化します。HUDはWindowsのキャプチャ許可状態
+`WDA_NONE`に固定されるため、OBSの画面キャプチャにも表示されます。
+
+OBSでHUDだけを合成する場合は、ソースに「ウィンドウキャプチャ」を追加し、固定タイトル
+`TETR.IO Parity Overlay`を選択します。キャプチャ方式は「Windows Graphics Capture」
+（環境によっては「Windows 10 (1903以降)」表記）を明示してください。「自動」はWPF窓を
+BitBltへ振り分ける場合があり、環境によって黒画面になります。HUDはOBSから選択しやすい
+独立した不透明ウィンドウとして表示されます。現在のGDI認識もデスクトップ上の可視画素を
+取得するため、HUDをTETR.IOの盤面とNEXT領域へ重ねないでください。
+
+モックだけを確認する場合は、盤面セルのクリック編集、`自動デモ`、`オーバーレイ`
+を利用できます。
+
+## 動作上の制約
+
+- 現在のGDIアダプターはデスクトップ上で**実際に見えている**クライアント画素を
+  取得します。対象を最小化したり、盤面／NEXTを別ウィンドウで覆ったりしないで
+  ください。最小化・終了はエラーとして停止します。
+- キー入力は対象の正確なウィンドウハンドルが前面のときだけ受理します。文字、
+  未設定キー、注入イベントは追跡経路へ渡しません。
+- 物理キーのDown/Upだけでは、TETR.IO内部のDAS、ARR、SDF、重力、自然ロックを
+  完全には再現できません。そのため内部SRS盤面は照合候補にだけ使い、UIとパリティは
+  合法配置として一意に確認された画像盤面だけを使用します。曖昧なフレームでは
+  誤った値を出さず `判定保留` とし、未検証の安定画素だけで履歴を進めません。
+  NEXT境界が欠けてもHard Drop入力とcapture-side evidenceから復元を試み、Retryでは
+  旧Sessionを混在させません。履歴が復元不能と判定された場合は現在盤面を安定合意で
+  再取得し、その確定盤面から軸・基準段・左右タイプを改めて算出します。
+- 配置・ライン消去の履歴は、静止画を正しい固定済み盤面として確定するために必要です。
+  パリティ基準段自体は過去の消去行から運ばず、途中接続やreseedを含む各確定盤面から
+  再計算します。軸が端列、左右隣接列に同じoccupied段がない、またはその2段上が盤面外の
+  場合は基準段を推測せず、軸だけを表示します。
+- 180°回転のkicksetはルーム設定により異なります。既定は衝突判定付きin-place
+  回転で、90°回転はSRSです。
+
+## パリティ判定
+
+各列の表面高さを求め、最小値、次に列番号の順で軸を決定します。内部の穴は
+表面高さを下げません。次に軸の左右隣接列を内部y=39から0へ走査し、同じyが双方
+occupiedとなる最初の段を下向きTSDの下側消去行 `d` として検出します。基準段は
+`d + 2`、つまりTの横3マスが入る上側消去行も除外したTSD直上です。軸が端列、
+一致する段がない、または `d + 2 >= 40` なら基準段と左右タイプは未確定のまま、
+軸だけを表示します。
+
+基準段が得られた場合、軸列自体は左右どちらにも含めず、基準段以上の固定済み
+セルへ左右それぞれ市松ウェイトを適用します。符号付き差を正規化した `mod 4` を
+`0=α, 1=β, 2=γ, 3=δ` に対応させます。ライン消去は確定盤面の同期履歴として扱い、
+パリティ基準段は消去行から移動させず、post-collapse盤面から再計算します。
+
+この基準段検出は、元記事と同じくTSD前の下向き単列TSDを対象にします。Tミノの
+active/ghostセルは確定盤面から除外されるため、現行の隣接occupied段はTSDの下側
+消去行を指します。TST、特殊屋根、浮き、下穴はこのモック段階の対象外です。
+
+数式、edge/no-match時の扱い、物理左右と標準状態順の違いは
+[PARITY_SPEC.md](docs/PARITY_SPEC.md) を参照してください。
+
+## 拡張ポイント
+
+- **下穴・ガベージ:** `BoardSnapshot` は40段とガベージ種別を保持できます。今後は
+  表示盤面全体の画像認識、下穴位置、せり上がりを観測し、差し替え可能な軸選択へ
+  接続します。
+- **追加スキン:** スキンアトラスの領域定義と色プロファイルをデータ化して追加し、
+  認識・追跡・パリティを変更せず対応できます。色だけで分離できないスキン向けの
+  形状特徴／モデル分類も同じ認識境界へ追加できます。
+- **キャプチャ:** `IFrameSource` 境界を保ったままWindows Graphics Captureへ
+  差し替えられます。
+- **ルールセット:** 180° kick等は `IRotationKickProvider` で差し替えられます。
+
+詳細な責務と同期方法は [ARCHITECTURE.md](docs/ARCHITECTURE.md) を参照してください。
+
+## ビルドとテスト
+
+```powershell
+dotnet build .\TetrioParityOverlay.sln -c Release
+dotnet run --project .\tests\TetrioParity.Core.Tests\TetrioParity.Core.Tests.csproj -c Release
+dotnet run --project .\tests\TetrioParity.Vision.Tests\TetrioParity.Vision.Tests.csproj -c Release
+dotnet run --project .\tests\TetrioParity.Tetrio.Tests\TetrioParity.Tetrio.Tests.csproj -c Release
+dotnet run --project .\tests\TetrioParity.Tracking.Tests\TetrioParity.Tracking.Tests.csproj -c Release
+dotnet run --project .\tests\TetrioParity.ParityTracking.Tests\TetrioParity.ParityTracking.Tests.csproj -c Release
+dotnet run --project .\tests\TetrioParity.Capture.Windows.Tests\TetrioParity.Capture.Windows.Tests.csproj -c Release
+dotnet run --project .\tests\TetrioParity.Input.Windows.Tests\TetrioParity.Input.Windows.Tests.csproj -c Release
+dotnet run --project .\tests\TetrioParity.Realtime.Tests\TetrioParity.Realtime.Tests.csproj -c Release
+dotnet run --project .\tests\TetrioParity.Desktop.Tests\TetrioParity.Desktop.Tests.csproj -c Release
+```
+
+Windowsのキャプチャ／入力／リアルタイム統合テストは、GUIセッション上で実行して
+ください。
+
+## 参考資料
+
+- [TETR.IO Community Rules](https://tetr.io/about/rules/)
+- [C#で画像認識を試してみる — Zenn](https://zenn.dev/csdotnet/articles/d4eab84d12b70f)
+- [System.Threading.Channels — Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/core/extensions/channels)
+- [BitBlt function — Microsoft Learn](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-bitblt)
+- [SetWindowDisplayAffinity function — Microsoft Learn](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity)
+- [Window Capture Sources — OBS](https://obsproject.com/kb/window-capture-sources)
+- [パリティ追跡理論 入門 — ABABC](https://note.com/ababc_note/n/n61fe741ecc9d)
+- [塗り方の定義とライン消去の扱い — Ogonek:Macron](https://note.com/ogonek_macron/n/n46e7a56372a3)
+- [扱いたい操作とアフィン変換 — Ogonek:Macron](https://note.com/ogonek_macron/n/n16cb392cd1ab)
+- [参照したX動画 — dotTIZ](https://x.com/dot_TIZ/status/1884099065874636935)

@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>TetrioParityOverlay</AssemblyName>
+    <RootNamespace>TetrioParity.Desktop</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TetrioParity.Core\TetrioParity.Core.csproj" />
+    <ProjectReference Include="..\TetrioParity.Engine\TetrioParity.Engine.csproj" />
+    <ProjectReference Include="..\TetrioParity.Input.Windows\TetrioParity.Input.Windows.csproj" />
+    <ProjectReference Include="..\TetrioParity.Capture.Windows\TetrioParity.Capture.Windows.csproj" />
+    <ProjectReference Include="..\TetrioParity.Tetrio\TetrioParity.Tetrio.csproj" />
+    <ProjectReference Include="..\TetrioParity.Tracking\TetrioParity.Tracking.csproj" />
+    <ProjectReference Include="..\TetrioParity.Vision\TetrioParity.Vision.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\assets\skins\mino_skin.png" Link="assets\skins\mino_skin.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+</Project>

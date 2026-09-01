@@ -1,0 +1,221 @@
+# Real-time capture and recognition
+
+## Runtime path
+
+```text
+visible TETR.IO client area
+  -> BitBlt BGRA32 capture at 60 Hz
+       |-> synchronous 10 x 20 sample -> 360-entry board-evidence ring
+       `-> capacity-one latest-frame channel (DropOldest)
+  -> automatic board/NEXT layout location + RGB555 colour classification
+  -> latest NEXT validation + causal board-evidence reconciliation
+  -> deepest-column/leftmost-tie axis and left/right parity display
+```
+
+There is no artificial 100 ms delay or debounce timer. A high-confidence NEXT
+shift is emitted from its first captured frame. Ambiguous evidence requires the
+next frame, normally about 16.7 ms later at 60 Hz. Stale frames are discarded;
+full BGRA images are never queued and replayed after recognition falls behind.
+Before they can be dropped, however, their classified 10 x 20 board evidence is
+copied into a small chronological ring for legal-placement recovery.
+
+The causal frame timestamp is sampled immediately before `BitBlt`, while a separate
+completion timestamp is sampled immediately after it. Hard Drop/HOLD input is attached
+only when its source timestamp is not later than capture start. Input arriving during
+the copy is therefore deferred to the next frame instead of being assigned to pixels
+that may already have been copied. The capture observer sees a borrowed frame before
+the latest-only channel and, once layout is known, retains sequence, start/completion
+timestamps, 200 cells and confidence, not the full pixel buffer. Both the capture-side ring and temporal raw
+history retain at most 360 samples (about six seconds at the production 60 Hz cadence).
+
+The Windows fallback captures the pixels currently visible in the target client
+rectangle. Keep the TETR.IO window restored and do not cover its board/NEXT area.
+The capture adapter is isolated so Windows Graphics Capture can replace it
+without changing recognition or parity logic.
+
+The tool's own HUD is intentionally capturable. On source initialization it resets
+window display affinity to `WDA_NONE`, and uses a stable titled, opaque top-level
+window so OBS can select it as a separate Window Capture source. A GDI regression
+verifies that the HUD pixels remain visible in display-style capture. Because this
+fallback also sees occluding desktop windows, the HUD must not cover the board or NEXT
+regions used by recognition.
+
+## Why the classifier differs from the Zenn Random Forest
+
+The referenced Zenn article crops the centre of each cell, averages RGB, converts
+the average to HSV and trains a Random Forest. Its published training table has
+394 examples and is strongly class-imbalanced. The article also corrects the
+initial hue feature: `sin(hue)` alone aliases different hues, so `cos(hue)` or an
+equivalent circular representation is required. It does not publish a held-out
+accuracy, confusion matrix or inference-latency result.
+
+This project has a narrower and more useful condition: the active 1024x1024 skin
+atlas is known. It therefore learns three robust colour prototypes per tetromino
+(dark, base and highlight) directly from `assets/skins/mino_skin.png`, measures
+perceptual distance in OKLab, and rejects a sample unless both distance and winner
+margin pass. ROI voting tolerates glow, scale and cell-edge contamination. The
+runtime single-pixel path uses a 32,768-entry RGB555 lookup table built before
+capture starts.
+
+This is not a claim that palette matching is universally better than a Random
+Forest. It is the better fit for a fixed known skin because it needs no manually
+labelled training set, adapts immediately when a supported atlas is replaced,
+has an explicit Unknown result, and is directly testable against the supplied
+skin.
+
+Current local evidence:
+
+- all 20 NEXT slots across four sampled reference-video frames were correct;
+- the synthetic scale/effect/stride suite passes for all seven pieces;
+- mixed colours and background are rejected instead of forced to a piece;
+- the Release benchmark exceeds 10,000 12x12 ROI classifications per second;
+- the RGB555 lookup exceeds 250 million pixel classifications per second on this
+  machine;
+- capture-side 10 x 20 sampling is regression-guarded below 8 ms mean, half of the
+  60 Hz frame budget;
+- a synthetic dropped-full-frame scenario preserves four delayed Hard Drop boundaries
+  from compact capture evidence when the fourth placement clears a line.
+
+These figures are development measurements, not a general accuracy guarantee for
+other skins or future TETR.IO visual changes.
+
+## Input scope
+
+The low-level Windows hook is deliberately not a general key logger. It emits
+only configured `GameAction` values and Down/Up transitions while the exact
+selected TETR.IO HWND is foreground. Unknown keys, characters, scan codes and
+injected input never leave the native callback. Repeated OS Down messages are removed
+until the corresponding physical Up, preventing one held Hard Drop from creating
+multiple lock intents. Accepted physical transitions use a FIFO channel; a 50,000-event
+stress test retains order and every event.
+
+Held-key DAS/ARR movement happens inside TETR.IO and cannot be reconstructed from
+physical Down/Up events alone without adding handling settings. Inputs therefore
+create placement hypotheses and Hard Drop boundary hints only; an input prediction
+is never published as parity. Hard Drop and HOLD boundaries are delivered to each
+frame as an ordered batch and are never collapsed to the latest action. The
+authoritative identity is the parent/child visual `BoardRevision`, independent from
+NEXT `QueueEpoch`. A Hard Drop boundary also keeps legal placement search running
+when a NEXT frame is missed. Ambiguous frames show a pending state, while the visible
+settings remain limited to key bindings.
+
+## Confirmed-board parity derivation
+
+The temporal tracker keeps chronological placement and line-clear evidence to prove the
+settled board. That board-synchronization history is not parity reference-row history.
+For every authoritative board, parity geometry is recalculated in this order:
+
+```text
+axis = column with the lowest surface; leftmost on equal depth
+referenceRow =
+    highest y from board.Height - 1 down to 0
+    where occupied(axis - 1, y) and occupied(axis + 1, y)
+```
+
+The reference is unresolved when the axis is column `0` or `W - 1`, or when no
+common occupied row exists. This is represented explicitly rather than falling back to
+row zero. The confirmed axis remains displayable, while LEFT/RIGHT type and the
+main-only reference-row field remain unavailable.
+
+A live mid-game attachment can publish parity immediately after visual consensus when
+the neighbour-pair scan resolves. It does not replay old clears. A known-empty Retry V1
+also has no matching pair and therefore no reference row or parity, although its
+confirmed axis is available. Retry still starts a separate freshness/input-readiness
+gate for accepting later input and pixels.
+
+A Retry readiness frame must have colour confidence `>= 0.70` and represent one of:
+an actually empty field, one legal tetromino touching the spawn band, or a disjoint
+active/ghost pair of one kind with the same orientation and the same X origin. A
+non-empty candidate must also differ from the retained pre-Retry 10 x 20 visible-cell
+fingerprint. Readiness opens only after two consecutive qualifying frames with strictly
+increasing capture-start timestamps. Processing the same timestamp again cannot
+increment the count, and a non-qualifying newer frame resets it.
+
+A Hard Drop or HOLD received before that gate opens is quarantined as tentative, not
+enqueued as a normal visual boundary. The callback may have occurred while Retry
+animation still ignored input, so the input alone never fabricates a lock. It is promoted
+only when a `>= 0.70` post-input frame is not a readiness shape, contains plausible fresh
+first-placement pixels (no garbage, 4 to 12 occupied cells, and at least four cells novel
+against the pre-Retry fingerprint), and includes a tentative Hard Drop no later than the
+frame. The temporal tracker must still prove the legal placement from empty V1.
+
+If neither readiness nor that first-placement proof is available, the recognizer refuses
+to adopt the old fingerprint. After at least four distinct post-input frames and at least
+50 ms from the rejected input, it emits `HistoryLost` and leaves the known-empty lineage
+for visual rebootstrap. Raw-frame stability is deliberately not a watchdog condition, so
+a moving active/ghost rendering cannot extend Retry bootstrap indefinitely.
+
+Each accepted input is assigned only to a frame whose conservative capture-start
+timestamp is at or after the input timestamp; there is no future-side 50 ms look-ahead.
+Queue-first evidence is provisional for one capture frame and remains in a short
+tombstone journal, allowing a delayed Hard Drop or HOLD to merge exactly once. Occupied
+HOLD is tracked as hold-slot state and cannot consume a later lock shift. When repeated
+NEXT values permit several shift distances, the tracker subtracts Hard Drop and known-
+empty HOLD consumption, combines the remaining hypotheses across queue revisions, and
+includes already-pending locks in the allowed total. It commits only a placement count
+and piece sequence uniquely supported by the board pixels. Every hypothesized placement
+retains its queue-revision observation timestamp, so a delayed input targets only its
+causal segment. A proven prefix can commit without deleting the remaining segments.
+Both the capture-side
+evidence queue and temporal raw history retain at most 360 board samples.
+
+For each reconciliation pass, the tracker first replays those chronological raw samples
+one legal edge at a time. Only when no intermediate image proves the edge does it search
+the current/stable image for up to three legal placements under a global 8,192-candidate
+budget. History replay and legal search share a 35 ms wall-clock deadline for that pass.
+Time or candidate-budget exhaustion fails closed; no truncated competitor set is used
+as proof of uniqueness. A four-or-more-placement hypothesis cannot be selected as a
+shallower candidate merely because four rendered cells look like an active piece. A
+shallow exact match also remains uncommitted when an unsearched `depth + 5k` hypothesis
+could reach the same occupied-cell count after `2k` line clears. A multi-placement span
+containing any line clear is committed only through chronological
+intermediate evidence, one edge at a time; without that ordered proof it also fails
+closed because the result contract cannot safely collapse several clear events.
+
+An unresolved fail-closed state is finite. With at most three pending placements,
+rebootstrap requires eight failed processed frames and a minimum 50 ms evidence window;
+when more than three placements are pending, the frame requirement is two but the 50 ms
+minimum remains. The tracker then emits `HistoryLost` instead of remaining permanently
+pending. Each frame is first normalized by removing a geometrically valid active/ghost
+pair only when both pieces have the same kind, orientation, and X origin, the active is
+unsupported, and the ghost is supported. A `StableConsensus` seed requires the same
+normalized locked-field candidate in three chronological frames; different candidates
+are never combined into a seed. A queue/input causal change resets that consensus count.
+
+Desktop clears the commit gate on `HistoryLost`. During visual rebootstrap the main UI
+shows `盤面確定待ち` and no axis, reference row, or parity. Once a board has been
+reseeded, the axis and downward-TSD reference two rows above the highest common
+adjacent-neighbour row are recalculated from that seed. A resolved reference publishes
+LEFT/RIGHT parity immediately. An edge axis, no common occupied neighbour row, or an
+out-of-bounds two-row offset instead shows `盤面確定 / 基準段なし`: LEFT/RIGHT
+type and the main-only reference-row field are `—`, while the reseeded-board axis is
+shown. Each later confirmed board repeats the same calculation; a line clear has no
+special reference-row transition.
+
+The desktop commit gate has a second finite-loss guard for callback ordering. A legal
+observation whose parent `BoardRevision` is still missing is buffered so a normal
+out-of-order `V3 -> V2` delivery can drain in order. If four legal gap observations
+arrive without that parent, the gate emits and latches `HistoryLost`, clears pending and
+buffered lineage, and stops accepting lock generations until reset. Desktop then seeds
+the latest legal board as a new initial visual revision and deliberately discards that
+observation's unprovable clear metadata. Parity availability is determined solely from
+the newly confirmed board's downward-TSD `d + 2` reference.
+
+## Use restriction
+
+TETR.IO's current Community Rules prohibit third-party assistance tools that give
+an advantage. A 100 ms delay would neither make an assistance overlay compliant
+nor preserve the requested recognition cadence. The real-time implementation is
+therefore guarded and documented for permitted solo, replay and development use;
+do not use it during competitive or multiplayer play.
+
+## Sources
+
+- <https://zenn.dev/csdotnet/articles/d4eab84d12b70f>
+- <https://learn.microsoft.com/en-us/dotnet/core/extensions/channels>
+- <https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-bitblt>
+- <https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity>
+- <https://note.com/ababc_note/n/n61fe741ecc9d>
+- <https://note.com/ogonek_macron/n/n46e7a56372a3>
+- <https://note.com/ogonek_macron/n/n16cb392cd1ab>
+- <https://tetr.io/about/rules/>

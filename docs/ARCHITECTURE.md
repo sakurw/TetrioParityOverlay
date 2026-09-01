@@ -1,0 +1,353 @@
+# Architecture v3
+
+## Design goals
+
+The production path is organized around four invariants:
+
+1. No fixed 100 ms wait is inserted. The newest available frame is processed.
+2. Image observations are authoritative for the settled board; input is a low-latency prediction.
+3. Axis, reference row, and parity are derived from each confirmed board; visual board lineage is tracked separately.
+4. User configuration remains limited to gameplay key bindings.
+
+The real-time path is enabled only after acknowledging that it is for permitted
+solo, replay, and development use. It must not be used during competitive or
+multiplayer play.
+
+## Projects and dependency direction
+
+```text
+TetrioParity.Desktop  (WPF composition root, settings, result UI, overlay)
+  ├─ TetrioParity.Capture.Windows  (window discovery + GDI frame source)
+  ├─ TetrioParity.Input.Windows    (foreground-scoped gameplay input)
+  ├─ TetrioParity.Tetrio           (layout, NEXT and board recognition)
+  ├─ TetrioParity.Tracking         (SRS board prediction and resync)
+  ├─ TetrioParity.Vision           (skin colour model and pixel classifier)
+  ├─ TetrioParity.Engine           (ports, observations, reducer, real-time host)
+  └─ TetrioParity.Core             (board domain and parity analysis)
+
+TetrioParity.Tetrio  ──> Core + Engine + Vision
+TetrioParity.Tracking ─> Core + Engine
+TetrioParity.Capture.Windows ─> Engine
+TetrioParity.Input.Windows ───> Engine + Capture.Windows window identity
+TetrioParity.Engine ──────────> Core
+```
+
+Native handles and GDI resources remain in the Windows adapters. Decoded BGRA
+frames and OKLab/RGB555 details remain in Vision/Tetrio. Core has no WPF, Win32,
+capture, or skin dependency.
+
+| Project | Responsibility | Important boundary |
+|---|---|---|
+| `Core` | Immutable 10 x 40 board, axis/reference selection, and parity counting | `IAxisSelector`, `IReferenceRowSelector` |
+| `Engine` | Timestamped observations, capture observer/recognizer ports, reduction, live-host lifecycle | `IFrameSource`, `IFrameCaptureObserver`, `IInputSource`, `IPieceClassifier`, `IBoardRecognizer` |
+| `Capture.Windows` | Visible-window discovery, BGRA32 GDI capture, pre-drop observer delivery | `GdiWindowFrameSource` |
+| `Vision` | Atlas-derived colour profiles, OKLab distance, rejection, RGB555 LUT | `ColorPieceClassifier` |
+| `Tetrio` | Automatic screen layout, five-slot NEXT, temporal board recognition | Engine recognizer ports |
+| `Input.Windows` | Exact-HWND foreground filter and ordered logical actions | `ForegroundWindowKeyboardInputSource` |
+| `Tracking` | Active-piece/NEXT/HOLD flow, SRS movement, lock and line-clear prediction | `DeterministicBoardTracker`, `IRotationKickProvider` |
+| `Desktop` | Composition, rules confirmation, key configuration, mock and overlay | No recognition logic should be added here |
+
+## Runtime data flow
+
+```text
+visible, restored TETR.IO client
+           │
+           ▼
+GDI BitBlt BGRA32 producer @ target 60 Hz
+           │
+           ├─► synchronous 10 x 20 capture observer
+           │          │
+           │          └─► 360-entry compact board-evidence ring
+           │                         │
+           │                         └─► temporal settled-board history
+           │
+           └─► capacity 1 Channel<CapturedFrame>, DropOldest
+                              │
+                              └─► automatic layout + latest NEXT/current board
+                                      │
+configured input ─► exact foreground HWND ─► SRS prediction
+                                      │
+                                      ▼
+                     image-authoritative board resynchronisation
+                                      │
+                         confirmed settled-board snapshot
+                                      │
+                                      ▼
+          axis + downward-TSD d+2 reference + parity recount
+                                      │
+                                      ▼
+                 LEFT / RIGHT / axis column / reference-row UI
+```
+
+The capture producer and analysis consumer are independent. Before a full frame can
+enter the capacity-one `DropOldest` channel, `IFrameCaptureObserver` borrows it
+synchronously and, once layout is known, copies only the classified 10 x 20 cells,
+confidence, sequence and capture timestamps into a 360-entry ring.
+The observer never retains the borrowed
+BGRA memory. If recognition is slower than capture, the discard callback releases the
+pooled full-frame buffer; stale full images are not replayed. The compact board evidence
+is drained in causal order so an intermediate lock is still available to reconciliation.
+
+The target cadence is 60 frames per second, so a new capture opportunity normally
+occurs about every 16.7 ms. This is not a fixed sleep added to recognition and is
+not an end-to-end latency guarantee. A high-confidence NEXT shift may be emitted
+from its first frame. Ambiguous evidence uses the following captured frame,
+rather than a 100 ms timer.
+
+## Observation authority and reconciliation
+
+| Observation | Role | Commit policy |
+|---|---|---|
+| Settled-board image | Authoritative state and drift recovery | Seeds/resynchronizes the locked 10 x 40 board |
+| NEXT image | Piece identity and spawn/lock transition | Accept high confidence immediately; validate ambiguous or unexpected shifts |
+| Configured key action | Placement hypothesis and lock boundary | Never publish its predicted board or parity before visual commit |
+
+`TetrioNextQueueRecognizer` identifies five NEXT pieces by colour and validates
+queue shifts. `TetrioBoardRecognizer` and its temporal tracker compare successive
+frames, queue transitions, and valid tetromino placements so a moving/ghost
+piece is not accepted as settled merely because it appears in one image.
+
+`DeterministicBoardTracker` consumes serialized NEXT and logical input events. It
+models spawn, movement, soft/hard drop, HOLD, lock, clear, Retry, and 90° SRS
+kicks. The first NEXT snapshot does not reveal the current active piece, so a
+queue shift is required to synchronize piece flow. A board image is then used to
+recover the settled cells that preceded that first known shift.
+
+Physical Down/Up events cannot uniquely reconstruct TETR.IO's internal DAS, ARR,
+SDF, gravity, natural lock delay, or every room-specific behavior. Prediction is
+therefore a hypothesis only and is never sent to parity or displayed as settled.
+
+The fusion path separates Hard Drop intent generation, NEXT `QueueEpoch`, and legal
+locked-board `BoardRevision`, while every accepted input also keeps a session-scoped
+monotonic `BoundaryId` and source timestamp. `CapturedFrame.TimestampTicks` is sampled
+immediately before `BitBlt`; a frame consumes only boundaries whose input time is not
+later than that conservative capture-start time. Queue-first provisional boundaries are
+kept as tombstones, so a delayed Hard Drop/HOLD merges into the same physical edge
+instead of appending another one. Repeated-NEXT overlap is represented as a cumulative
+set of placement-count/piece-prefix hypotheses rather than one guessed shift. New queue
+revisions compose with that set; acknowledged Hard Drops, known-empty HOLD consumption,
+and existing pending locks are accounted for before pixels select a lineage. Each
+hypothesis element retains its queue-revision timestamp and explicit-input status, so a
+late callback is applied to the correct revision segment. Partial commits consume only
+the proven prefix and preserve the remaining hypothesis suffix.
+
+`TemporalBoardTracker` retains at most 360 chronological raw board samples, including
+capture-side evidence from full frames discarded by the latest-only channel. Each
+reconciliation pass replays that history first, one legal edge at a time. If no
+intermediate image proves the edge, it searches the current/stable image to depth 3
+under a global 8,192-candidate budget. History replay and legal search share a 35 ms
+wall-clock deadline per pass. Reaching either limit fails closed without pruning
+competitors and claiming false uniqueness. Exact shallow matches also fail closed when
+an unsearched depth differing by a multiple of five could have the same occupied-cell
+count after the corresponding line clears.
+
+Fail-closed does not mean waiting forever. With at most three pending placements,
+rebootstrap requires eight processed failure frames and at least 50 ms for new causal
+evidence. If more than the three-placement search depth is pending, the frame
+requirement drops to two, while the 50 ms minimum remains. The tracker then emits
+`HistoryLost` and resets visual lineage. Each recovery frame is normalized by removing
+only a geometrically valid same-kind/same-orientation/same-X active/ghost pair. A new
+`StableConsensus` seed requires the same normalized locked-field candidate in three
+chronological frames; different candidates are never combined. A queue/input causal
+change restarts the consensus. Desktop clears the commit gate, so no axis, reference
+row, or parity is published while the settled board is unresolved. Once the recovered
+board is authoritative, axis and reference are derived from that board immediately.
+Parity resumes when the axis is interior and its two adjacent columns have an occupied
+cell on the same row.
+
+The commit gate validates `BoardRevision - ParentBoardRevision == PlacementCount`,
+consumes the same number of pending lock intents, and drains connected revisions in
+order. A clear-bearing multi-placement span is accepted only when chronological raw
+history proves and commits each edge; the fallback sequence search fails closed instead
+of publishing a board whose visual lineage is not proven. A legal visual successor can
+commit without a Hard Drop callback, while a later source-timestamped callback is paired
+as metadata. Board and clear lineage therefore advance atomically. Parity is then
+derived from the resulting confirmed board; there is no debounce timer or
+`pending.Count > 1` stop.
+
+A missing parent revision is also bounded. The gate buffers legal gap observations to
+allow ordinary reversed delivery, but the fourth observation that still cannot connect
+emits and latches `HistoryLost`. Pending generations, buffered observations, and
+unmatched visual locks are cleared. Desktop resets the gate, uses the latest legal board
+as a fresh `InitialSeed`, and discards its clear metadata because the missing lineage
+cannot prove it. Its visual revision becomes the new parent for subsequent observations.
+The new seed's axis and downward-TSD `d + 2` reference are recalculated immediately;
+parity is available when that reference resolves.
+
+Retry is a hard barrier rather than an ordinary timestamped input. It increments the
+vision `SessionId` on the input-consumer thread, clears queue/input/visual lineage, and
+forces the deterministic tracker to reset even if a newer frame callback ran first.
+Desktop and the temporal tracker immediately share a known-empty V1 board.
+
+The input-readiness barrier then requires two consecutive qualifying board frames with
+strictly increasing capture-start timestamps and colour confidence `>= 0.70`; replaying
+the same timestamp never increments the counter. A candidate is either truly empty, a
+legal active tetromino touching the spawn band, or a disjoint active/ghost pair of the
+same kind, orientation, and X origin. A non-empty candidate equal to the last available
+pre-Retry 10 x 20 fingerprint is rejected as stale.
+
+A Hard Drop/HOLD callback received before readiness is recorded only as tentative
+quarantine metadata, not as a normal lock boundary. Fresh post-input first-placement pixels can
+promote the causally eligible tentative batch, after which the temporal tracker must
+prove a legal successor from empty V1; the callback alone cannot advance the board.
+If neither readiness nor legal first-placement evidence is available, fresh
+non-pre-Retry evidence triggers explicit `HistoryLost` recovery. The old fingerprint
+is never adopted as a new board. Captures whose start predates Retry and all old-session
+callbacks/evidence are rejected; queue epochs restart at one and never serve as visual
+IDs. The exact Retry gate and finite fallback criteria are documented in
+[REALTIME_VISION.md](REALTIME_VISION.md).
+
+For a real NEXT transition, the old NEXT head is the newly promoted active piece,
+not the piece that just locked. The temporal recognizer tracks active identity
+separately. When the previous active is unknown or HOLD changed it, all seven piece
+kinds and legal placements are scored against the image; only a unique match is
+accepted. 180° kick tables remain replaceable through `IRotationKickProvider`.
+
+## Capture boundary
+
+`GdiWindowFrameSource` captures the selected window's client rectangle with
+`BitBlt` into a top-down BGRA32 DIB. Its causal `TimestampTicks` is sampled immediately
+before `BitBlt`. An input that arrives while pixels are copied cannot be proven visible
+and is deferred to the next capture. `CaptureCompletedAtTicks` is sampled immediately
+after `BitBlt` for diagnostics; the slower managed copy follows. The capture observer
+runs synchronously after that copy but before the frame enters the latest-only channel,
+so it can retain compact board evidence even if the full frame is dropped. The source
+checks that the exact window still exists and is not minimized. Capture buffers come
+from `ArrayPool<byte>` and are always returned.
+
+This implementation observes pixels currently visible on the desktop. The target
+must remain restored, and its board/NEXT area must not be covered. This is an
+adapter constraint, not a recognizer requirement: a future Windows Graphics
+Capture implementation can replace `IFrameSource` without changing tracking or
+parity.
+
+On live connection the main window minimizes and the non-activating HUD opens near
+the target client's top-left corner on the same monitor. The HUD explicitly applies
+`WDA_NONE`, uses the stable title `TETR.IO Parity Overlay`, and is an opaque application
+window rather than a hidden tool window. It is therefore visible to Display Capture and
+can be selected independently as an OBS Window Capture source. A real GDI regression
+confirms that HUD pixels remain present in display-style capture. The current target
+capture sees occluding desktop pixels too, so the HUD must stay outside the board/NEXT
+regions.
+
+## Vision boundary
+
+The known skin atlas is decoded before capture starts. `MinoSkinProfileBuilder`
+derives three robust prototypes per tetromino (dark, base, highlight). Classification
+uses perceptual OKLab distance, requires both an absolute distance and a winner
+margin, and can return Unknown. Runtime pixel lookup uses a prebuilt 15-bit RGB555
+table with 32,768 entries; ROI voting reduces sensitivity to glow, scale, and
+cell-edge contamination.
+
+`TetrioLayoutLocator` discovers the board and NEXT geometry from the client image,
+so ROI coordinates and colour thresholds are not user settings. The fixed-atlas
+choice and its comparison with the referenced HSV/Random-Forest article are
+documented in [REALTIME_VISION.md](REALTIME_VISION.md).
+
+## Input boundary
+
+The low-level hook is scoped as an input adapter, not a general key logger:
+
+- only configured gameplay virtual keys are mapped to `GameAction`;
+- events are accepted only while the selected TETR.IO HWND is the foreground window;
+- characters, unknown keys, scan codes, injected input, and lower-integrity
+  injected input are rejected;
+- accepted Down/Up events use an ordered FIFO channel and are not coalesced.
+
+Full capture frames intentionally use latest-only backpressure, while accepted input
+events preserve order. Compact 10 x 20 evidence is retained before a full frame can be
+dropped, because an intermediate post-lock board may be needed to reconnect visual
+lineage. Dropping or reordering an input action would still corrupt the prediction.
+
+## Confirmed-board reference derivation and parity
+
+Board synchronization history and parity reference selection are different concerns.
+The temporal tracker retains queue, input, raw-frame, placement, clear, and
+`BoardRevision` lineage only to prove which settled board is authoritative. The parity
+reference row is not historical state.
+
+For every confirmed board, first select the lowest-surface axis, choosing the leftmost
+column on a tie. If the axis is interior, scan `y = 39 -> 0` and select the first row
+where both `occupied(axis - 1, y)` and `occupied(axis + 1, y)` are true. This detected
+row `d` is the supported downward TSD's lower clear row; the actual reference is
+`d + 2`, above both TSD clear rows. The scan uses `board.Height - 1 -> 0` in generic
+code. A line clear does not move a retained parity reference: the same detection and
+offset are applied to the confirmed post-collapse board.
+
+An edge axis has no two in-board neighbours. An interior axis may also have no row where
+both neighbours are occupied, or its highest detected row may have `d + 2 >= H`.
+All three cases produce an unresolved reference rather than a row-zero or empty-range
+fallback. The confirmed axis remains available, but LEFT/RIGHT parity and the
+reference-row field are withheld. A known-empty Retry board is therefore also
+reference-unresolved.
+
+Mid-game attachment and `HistoryLost` do not require reconstructing a parity-reference
+history. They still require authoritative board consensus. As soon as that board is
+confirmed, the axis and reference are recalculated; parity is published immediately
+when the neighbour-pair-plus-two rule resolves, otherwise the UI remains in
+reference-wait while continuing to show the axis.
+
+The complete formula is in [PARITY_SPEC.md](PARITY_SPEC.md).
+
+## Failure and suspension behavior
+
+- A minimized, closed, or invalid capture target stops the live stream with an error.
+- A layout or colour sample that does not meet confidence/margin requirements is
+  rejected rather than forced to a piece.
+- An unexpected NEXT transition or tracker conflict enters recovery and waits for
+  authoritative visual resynchronization.
+- A board frame containing an unresolved moving/animation state is not promoted
+  from a single ambiguous observation.
+- If the bounded legal search and retained raw evidence remain insufficient, the tracker
+  emits `HistoryLost` after a finite failure window rather than waiting permanently.
+  Three chronological frames must establish stable visual consensus before lineage is
+  reseeded. While that board is unresolved, the UI exposes recovery and withholds axis,
+  reference row, and parity.
+- Once a stable board seed exists, its axis and downward-TSD reference two rows
+  above the highest common adjacent-neighbour row are recalculated immediately.
+  If that reference is absent or outside the board, the UI shows
+  `盤面確定 / 基準段なし`: LEFT/RIGHT type and reference row remain `—`,
+  while the confirmed-board axis is displayed. The main application has the dedicated
+  reference-row field; the compact overlay does not.
+
+## Extension points
+
+### Garbage holes and rises
+
+`BoardSnapshot` already retains 40 rows and `CellKind.Garbage`. Add visible/full
+board cell classification and temporal garbage-rise detection, then introduce a
+`GarbageHoleAxisSelector` (or equivalent policy) through `IAxisSelector`. The UI,
+side-counting formula, and NEXT recognizer do not need to change.
+
+### Additional skins
+
+Add an atlas layout/profile for skins whose seven colours remain separable. Keep
+thresholds and sample regions in the visual profile, with fixtures for scale,
+effects, and Unknown rejection. For skins that cannot be distinguished by colour
+alone, add a shape/template or learned classifier behind the existing recognizer
+boundary; Core and Tracking remain unchanged.
+
+### Capture and rulesets
+
+- Add a Windows Graphics Capture `IFrameSource` while retaining the current GDI
+  implementation as a visible-client fallback.
+- Supply room-specific 180° kick data through `IRotationKickProvider`.
+- Add HOLD/active-piece image observations if future skins expose them reliably.
+
+## User-visible configuration
+
+Only action-to-key bindings are intended as normal settings. Capture target
+selection, layout, colour prototypes, confidence policy, and reconciliation are
+automatic or profile-owned. Adding lower-hole and skin support should preserve
+that property.
+
+## Sources
+
+- [TETR.IO Community Rules](https://tetr.io/about/rules/)
+- [C#で画像認識を試してみる — Zenn](https://zenn.dev/csdotnet/articles/d4eab84d12b70f)
+- [System.Threading.Channels — Microsoft Learn](https://learn.microsoft.com/en-us/dotnet/core/extensions/channels)
+- [BitBlt function — Microsoft Learn](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-bitblt)
+- [SetWindowDisplayAffinity function — Microsoft Learn](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity)
+- [パリティ追跡理論 入門 — ABABC](https://note.com/ababc_note/n/n61fe741ecc9d)
+- [塗り方の定義とライン消去の扱い — Ogonek:Macron](https://note.com/ogonek_macron/n/n46e7a56372a3)
+- [扱いたい操作とアフィン変換 — Ogonek:Macron](https://note.com/ogonek_macron/n/n16cb392cd1ab)
