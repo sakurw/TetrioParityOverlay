@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -9,6 +10,7 @@ using TetrioParity.Capture.Windows;
 using TetrioParity.Core.Analysis;
 using TetrioParity.Core.Domain;
 using TetrioParity.Core.Mock;
+using TetrioParity.Desktop.Diagnostics;
 using TetrioParity.Engine;
 using TetrioParity.Engine.Models;
 using TetrioParity.Engine.Realtime;
@@ -584,6 +586,7 @@ public partial class MainWindow : Window
         }
         catch (Exception exception)
         {
+            DiagnosticLog.Error("live-start-failed", exception);
             if (_liveHost is not null)
             {
                 _liveCancellation?.Cancel();
@@ -658,6 +661,7 @@ public partial class MainWindow : Window
                     return;
                 }
 
+                DiagnosticLog.Info(DescribeBoardObservation(board));
                 if (board.Evidence == BoardEvidenceKind.HistoryLost)
                 {
                     EnterHistoryRecovery(board);
@@ -1054,9 +1058,13 @@ public partial class MainWindow : Window
         Task inputTask)
     {
         Exception? failure = null;
+        var completionSource = "unknown";
         try
         {
             var completed = await Task.WhenAny(runTask, inputTask).ConfigureAwait(false);
+            completionSource = ReferenceEquals(completed, inputTask)
+                ? "keyboard-input"
+                : "capture-recognition";
             if (ReferenceEquals(completed, inputTask) && !cancellation.IsCancellationRequested)
             {
                 await inputTask.ConfigureAwait(false);
@@ -1064,10 +1072,18 @@ public partial class MainWindow : Window
             }
 
             await runTask.ConfigureAwait(false);
+            if (!cancellation.IsCancellationRequested)
+            {
+                throw new InvalidOperationException(
+                    "画面キャプチャまたは認識処理が予期せず終了しました。");
+            }
         }
         catch (Exception exception)
         {
             failure = exception;
+            DiagnosticLog.Error(
+                $"live-pipeline-failed component={completionSource}",
+                exception);
         }
         finally
         {
@@ -1083,10 +1099,29 @@ public partial class MainWindow : Window
             catch (Exception exception)
             {
                 failure ??= exception;
+                DiagnosticLog.Error("live-input-stop-failed", exception);
             }
 
-            await inputSource.DisposeAsync().ConfigureAwait(false);
-            await host.DisposeAsync().ConfigureAwait(false);
+            try
+            {
+                await inputSource.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                failure ??= exception;
+                DiagnosticLog.Error("live-input-dispose-failed", exception);
+            }
+
+            try
+            {
+                await host.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                failure ??= exception;
+                DiagnosticLog.Error("live-host-dispose-failed", exception);
+            }
+
             cancellation.Dispose();
         }
 
@@ -1249,6 +1284,7 @@ public partial class MainWindow : Window
 
     private void AddEvent(string message)
     {
+        DiagnosticLog.Info(message);
         _eventLines.Enqueue($"{DateTime.Now:HH:mm:ss}  {message}");
         while (_eventLines.Count > 7)
         {
@@ -1257,6 +1293,56 @@ public partial class MainWindow : Window
 
         EventLogText.Text = string.Join(Environment.NewLine, _eventLines.Reverse());
     }
+
+    private static string DescribeBoardObservation(BoardObservation observation)
+    {
+        var board = observation.Board;
+        var rows = new StringBuilder(board.Width * Math.Min(board.Height, VisibleRows));
+        var occupied = 0;
+        var topVisibleRow = Math.Min(board.Height, VisibleRows) - 1;
+        for (var y = topVisibleRow; y >= 0; y--)
+        {
+            for (var x = 0; x < board.Width; x++)
+            {
+                var kind = board[x, y];
+                if (kind != CellKind.Empty)
+                {
+                    occupied++;
+                }
+
+                rows.Append(CellCode(kind));
+            }
+        }
+
+        var candidates = observation.PlacementCandidates.Count == 0
+            ? "-"
+            : string.Join(
+                ';',
+                observation.PlacementCandidates.Select(candidate =>
+                    $"{candidate.Piece}@{string.Join(',', candidate.PlacedCells.Select(
+                        cell => $"{cell.X}:{cell.Y}"))}"));
+        return
+            $"BOARD_OBSERVATION source={observation.SourceId} evidence={observation.Evidence} " +
+            $"session={observation.SessionId} queue={observation.QueueEpoch} " +
+            $"revision={observation.ParentBoardRevision}->{observation.BoardRevision} " +
+            $"placements={observation.PlacementCount} garbage={observation.GarbageRowsAdded} " +
+            $"confidence={observation.Confidence:F4} occupied={occupied} " +
+            $"candidates={candidates} rows20_top_down={rows}";
+    }
+
+    private static char CellCode(CellKind kind) => kind switch
+    {
+        CellKind.Empty => '.',
+        CellKind.Garbage => 'G',
+        CellKind.I => 'I',
+        CellKind.J => 'J',
+        CellKind.L => 'L',
+        CellKind.O => 'O',
+        CellKind.S => 'S',
+        CellKind.T => 'T',
+        CellKind.Z => 'Z',
+        _ => '?',
+    };
 
     private static string KeyLabel(Key key) => key switch
     {
