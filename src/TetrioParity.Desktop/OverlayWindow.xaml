@@ -19,6 +19,10 @@
         MouseLeftButtonDown="Window_MouseLeftButtonDown">
     <Border Margin="8" Background="#EB090C12" BorderBrush="#526EF2C6" BorderThickness="1" CornerRadius="14" Padding="16">
         <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="22" />
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="1" />
@@ -29,13 +33,13 @@
             </Grid.ColumnDefinitions>
 
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                <TextBlock Text="LEFT 屋根" FontSize="9" Foreground="#96A1B3" />
-                <TextBlock x:Name="OverlayLeftType" Text="α" Margin="0,-5,0,0" FontFamily="Cambria Math" FontSize="46" FontWeight="Bold" Foreground="#6EF2C6" />
+                <TextBlock x:Name="OverlayLeftHeading" Text="LEFT 屋根" FontSize="9" Foreground="#96A1B3" />
+                <TextBlock x:Name="OverlayLeftType" Text="α" Margin="0,-5,0,0" FontFamily="Cambria Math" FontSize="38" FontWeight="Bold" Foreground="#6EF2C6" />
             </StackPanel>
             <Border Grid.Column="1" Background="#344055" Margin="0,8" />
             <StackPanel Grid.Column="2" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <TextBlock Text="RIGHT 屋根" FontSize="9" Foreground="#96A1B3" />
-                <TextBlock x:Name="OverlayRightType" Text="α" Margin="0,-5,0,0" FontFamily="Cambria Math" FontSize="46" FontWeight="Bold" Foreground="#9C82FF" />
+                <TextBlock x:Name="OverlayRightHeading" Text="RIGHT 屋根" FontSize="9" Foreground="#96A1B3" />
+                <TextBlock x:Name="OverlayRightType" Text="α" Margin="0,-5,0,0" FontFamily="Cambria Math" FontSize="38" FontWeight="Bold" Foreground="#9C82FF" />
             </StackPanel>
             <Border Grid.Column="3" Background="#344055" Margin="0,8" />
             <StackPanel Grid.Column="4" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -47,6 +51,17 @@
                 <TextBlock x:Name="OverlayStatus" Text="待機" FontSize="8" FontWeight="Bold" Foreground="#E8B968" HorizontalAlignment="Center" />
             </StackPanel>
             <Button Grid.Column="5" Width="24" Height="24" Padding="0" VerticalAlignment="Top" Background="Transparent" BorderThickness="0" Content="×" FontSize="15" Foreground="#8793A5" Click="CloseButton_Click" />
+            <Border Grid.Row="1" Grid.ColumnSpan="6" BorderBrush="#344055" BorderThickness="0,1,0,0">
+                <TextBlock x:Name="OverlayTransitionSummary"
+                           Text="T配置確定待ち"
+                           Margin="2,4,2,0"
+                           HorizontalAlignment="Center"
+                           FontFamily="Cascadia Mono, Yu Gothic UI"
+                           FontSize="9"
+                           FontWeight="SemiBold"
+                           Foreground="#C9BDFF"
+                           TextTrimming="CharacterEllipsis" />
+            </Border>
         </Grid>
     </Border>
 </Window>

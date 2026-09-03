@@ -20,8 +20,8 @@ authoritative commit後に評価する。候補探索中やcommit前のraw obser
 
 ## 既存表示とのフレームの違い
 
-既存UIの基準段は、発火前の下向きTSDについて二つの消去行を数えない
-`d + 2`である。この規則と画面表示は変更しない。
+通常盤面表示の基準段は、発火前の下向きTSDについて二つの消去行を数えない
+`d + 2`である。この規則はTイベントがないときの表示に維持する。
 
 共通遷移エンジンの標準イベントフレームは、最下実消去行をそのまま使う。
 
@@ -150,9 +150,14 @@ visual frame history
 既存UIの`DeepestColumnAxisSelector`や発火前TSD表示の`d + 2`を、イベント軸や
 TargetFrameの代用にしない。
 
-結果はauthoritative commit後の内部テレメトリであり、現時点ではメイン画面や
-オーバーレイの左右屋根表示を切り替えない。raw observation、NEXT変化、入力予測だけで
-値を更新せず、次の屋根も推測しない。
+結果はauthoritative commit後のテレメトリであり、存在する間はメイン画面と
+オーバーレイを統一遷移表示へ切り替える。実消去数によるTSS/TSD/TST、全候補の
+R/Fクラス、consensus、イベント軸・基準段を表示する。`Confirmed`の場合だけ、
+共有フレームで直接再計数した発火後の物理左右屋根を表示する。`GroupConfirmed`、
+`Conditional`、`Unknown`では候補を一つ選ばず、左右屋根を未確定として表示する。
+raw observation、NEXT変化、入力予測だけで値を更新せず、次の屋根も推測しない。
+NEXTのみの更新では最後の確定Tイベントを保持し、次の非T commit、garbage併発、
+複数配置、Retry、`HistoryLost`、reseed、停止では消去して通常または保留表示へ戻す。
 
 ## Fail-closed
 
@@ -187,9 +192,9 @@ non-T混在、garbage、複数配置、再同期境界では遷移テレメト�
 
 | 既存経路 | 共通経路での扱い |
 |---|---|
-| `DeepestColumnAxisSelector` | 現行UI専用として維持。T-Spinイベント軸には使わない |
-| `AdjacentColumnsReferenceRowSelector` | 現行の発火前TSD表示 `d+2` として維持 |
-| `CheckerboardParityAnalyzer.Evaluate` | 現行UI用の自動軸・基準段計数として維持 |
+| `DeepestColumnAxisSelector` | 通常盤面UI用として維持。T-Spinイベント軸には使わない |
+| `AdjacentColumnsReferenceRowSelector` | 通常盤面の発火前TSD表示 `d+2` として維持 |
+| `CheckerboardParityAnalyzer.Evaluate` | 通常盤面UI用の自動軸・基準段計数として維持 |
 | `CheckerboardParityAnalyzer`の明示フレーム計数 | Event/Targetの直接再計数に再利用 |
 | `PtAlgebra` | Event、Rebase、Totalの作用と `Compose(after,before)` に再利用 |
 | `PttProjection` | q、sigma、R0～R3/F0～F3の導出に再利用 |
@@ -207,8 +212,8 @@ non-T混在、garbage、複数配置、再同期境界では遷移テレメト�
 | 5 | commit後に全候補を単一エンジンで評価し、候補間batch consensusを内部snapshotへ格納。旧P/X/E/O APIをcompatibility境界へ限定 |
 
 TSS/TSD/TST別のproduction計算器は元から存在しなかったため、Phase 5で削除した
-別計算経路はない。既存のUI用軸・基準段計数は用途が異なるため維持し、統一エンジンへ
-接続しない。
+別計算経路はない。通常盤面UI用の軸・基準段計数は用途が異なるため維持し、統一
+エンジンの入力にはしない。確定Tイベントの表示だけは統一エンジン出力を優先する。
 
 `SpinEvidence`はMini/Full、3-corner、最終回転、SRS kickを受け渡すための任意
 メタデータであり、パリティ式を切り替えない。現在の画像経路はこれらを判定しておらず、
@@ -217,7 +222,6 @@ T配置と実消去行が一致する地形遷移を評価している。
 現段階で対象外の機能は次のとおりである。
 
 - 画像または入力履歴からのMini/Full、3-corner、最終回転、kickの認定
-- 統一遷移テレメトリによる既存UI／オーバーレイ表示の置換
 - 発火後の候補地形探索やNEXTを使った次屋根の推論
 - garbage併発や複数配置復旧を、一回ずつ証明可能なTイベントへ再分解する処理
 

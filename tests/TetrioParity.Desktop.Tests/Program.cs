@@ -49,6 +49,7 @@ internal static class Program
             AssertLayout(window, 900);
             AssertLivePublicationTransitions();
             AssertCommittedTerrainTransitionPublication();
+            AssertUnifiedTransitionKinds();
             AssertHiddenRowLossRequiresRetry();
             AssertPendingOverlaySeparatesAxisFromParity();
             AssertOverlayCaptureContract();
@@ -86,6 +87,7 @@ internal static class Program
             var published = snapshot.CommittedTerrainTransition;
             Assert(published is not null,
                 "A committed exact T-spin did not publish transition telemetry.");
+            AssertUnifiedTransitionDisplays(window, snapshot, published!);
 
             var rejected = committed with
             {
@@ -182,7 +184,7 @@ internal static class Program
 
             AssertHistoryReseedDropsPlacementCandidates(window, transition);
             Console.WriteLine(
-                "PASS transition telemetry is post-commit, NEXT-stable, and fail-closed");
+                "PASS unified transition UI is post-commit, NEXT-stable, and fail-closed");
         }
         finally
         {
@@ -237,11 +239,170 @@ internal static class Program
         }
     }
 
+    private static void AssertUnifiedTransitionKinds()
+    {
+        var window = new MainWindow
+        {
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -20000,
+            Top = -20000,
+        };
+        var overlay = new OverlayWindow();
+
+        try
+        {
+            SetPrivateField(window, "_boardCommitGate", new AuthoritativeBoardCommitGate());
+            SetPrivateField(window, "_parityAnalyzer", new CheckerboardParityAnalyzer());
+            SetPrivateField(window, "_boardTracker", new DeterministicBoardTracker());
+
+            foreach (var (clearCount, expectedLabel) in new[]
+            {
+                (1, "TSS"),
+                (2, "TSD"),
+                (3, "TST"),
+            })
+            {
+                InvokePrivate(
+                    window,
+                    "PublishCommittedBoard",
+                    CreateCommit(CreateExactTSpinTransition(clearCount)));
+                var snapshot = GetPrivateField<AnalysisSnapshot>(window, "_snapshot");
+                var summary =
+                    RequireElement<TextBlock>(window, "TransitionSummaryText").Text;
+                Assert(summary.StartsWith(expectedLabel + " ·", StringComparison.Ordinal),
+                    $"Main UI mapped {clearCount} actual clears to '{summary}'.");
+
+                overlay.Present(snapshot);
+                var overlaySummary =
+                    ((TextBlock)overlay.FindName("OverlayTransitionSummary")).Text;
+                Assert(overlaySummary.StartsWith(
+                        expectedLabel + " ·",
+                        StringComparison.Ordinal),
+                    $"Overlay mapped {clearCount} actual clears to '{overlaySummary}'.");
+            }
+
+            Console.WriteLine(
+                "PASS unified transition UI maps actual 1/2/3 clears to TSS/TSD/TST");
+        }
+        finally
+        {
+            overlay.Close();
+            window.Close();
+        }
+    }
+
+    private static void AssertUnifiedTransitionDisplays(
+        MainWindow window,
+        AnalysisSnapshot snapshot,
+        TerrainTransitionTelemetry telemetry)
+    {
+        Assert(telemetry.CanonicalFrame is not null,
+            "Exact TST telemetry did not expose a canonical frame.");
+        var frame = telemetry.CanonicalFrame!.Value;
+        var targets = telemetry.Results.SelectMany(result => result.Targets).ToArray();
+        Assert(targets.Length > 0 && targets.All(target => target.TargetParity is not null),
+            "Exact TST telemetry did not expose target recounts.");
+        var targetParity = targets[0].TargetParity!;
+        Assert(targets.All(target =>
+                target.TargetParity!.Left.Type == targetParity.Left.Type &&
+                target.TargetParity.Right.Type == targetParity.Right.Type),
+            "Exact TST fixture did not provide one displayable physical parity.");
+
+        var summary = RequireElement<TextBlock>(window, "TransitionSummaryText").Text;
+        Assert(summary.Contains("TST", StringComparison.Ordinal),
+            $"Main UI omitted the actual triple clear: {summary}.");
+        Assert(telemetry.Results.All(result =>
+                result.EventClass is not null &&
+                summary.Contains(result.EventClass.Value.ToString(), StringComparison.Ordinal)),
+            $"Main UI omitted one or more event classes: {summary}.");
+        Assert(summary.Contains("確定", StringComparison.Ordinal),
+            $"Main UI omitted the confirmed consensus: {summary}.");
+        Assert(RequireElement<TextBlock>(window, "LeftHeadingText").Text == "LEFT / T発火後",
+            "Main UI retained the legacy pre-fire LEFT heading.");
+        Assert(RequireElement<TextBlock>(window, "RightHeadingText").Text == "RIGHT / T発火後",
+            "Main UI retained the legacy pre-fire RIGHT heading.");
+        Assert(RequireElement<TextBlock>(window, "LeftTypeText").Text == targetParity.Left.Type.Symbol(),
+            "Main UI did not use the unified direct recount for LEFT.");
+        Assert(RequireElement<TextBlock>(window, "RightTypeText").Text == targetParity.Right.Type.Symbol(),
+            "Main UI did not use the unified direct recount for RIGHT.");
+        Assert(RequireElement<TextBlock>(window, "AxisText").Text == (frame.AxisColumn + 1).ToString(),
+            "Main UI did not show the unified event axis.");
+        Assert(RequireElement<TextBlock>(window, "ReferenceRowText").Text ==
+               (frame.ReferenceRow + 1).ToString(),
+            "Main UI did not show the unified event reference row.");
+        Assert(RequireElement<TextBlock>(window, "StatusText").Text == "TST / 遷移確定",
+            "Main UI did not identify the unified TST result as confirmed.");
+
+        var overlay = new OverlayWindow();
+        try
+        {
+            overlay.Present(snapshot);
+            var overlaySummary =
+                ((TextBlock)overlay.FindName("OverlayTransitionSummary")).Text;
+            Assert(overlaySummary == summary,
+                "Main UI and overlay used different unified transition summaries.");
+            Assert(((TextBlock)overlay.FindName("OverlayLeftHeading")).Text == "LEFT / 発火後",
+                "Overlay retained the legacy pre-fire LEFT heading.");
+            Assert(((TextBlock)overlay.FindName("OverlayRightHeading")).Text == "RIGHT / 発火後",
+                "Overlay retained the legacy pre-fire RIGHT heading.");
+            Assert(((TextBlock)overlay.FindName("OverlayLeftType")).Text ==
+                   targetParity.Left.Type.Symbol(),
+                "Overlay did not use the unified direct recount for LEFT.");
+            Assert(((TextBlock)overlay.FindName("OverlayRightType")).Text ==
+                   targetParity.Right.Type.Symbol(),
+                "Overlay did not use the unified direct recount for RIGHT.");
+            Assert(((TextBlock)overlay.FindName("OverlayAxis")).Text ==
+                   (frame.AxisColumn + 1).ToString(),
+                "Overlay did not show the unified event axis.");
+            Assert(((TextBlock)overlay.FindName("OverlayStatus")).Text == "TST / 遷移確定",
+                "Overlay did not identify the unified TST result as confirmed.");
+
+            var unknown = snapshot with
+            {
+                CommittedTerrainTransition = new TerrainTransitionTelemetry(
+                    telemetry.PlacementTransitions,
+                    telemetry.Results,
+                    new TransitionConsensus(
+                        TransitionConsensusStatus.Unknown,
+                        null,
+                        null,
+                        null,
+                        "fixture ambiguity"),
+                    telemetry.CanonicalFrame),
+            };
+            overlay.Present(unknown);
+            Assert(((TextBlock)overlay.FindName("OverlayLeftType")).Text == "—" &&
+                   ((TextBlock)overlay.FindName("OverlayRightType")).Text == "—",
+                "Unknown unified consensus leaked a candidate roof into the overlay.");
+            Assert(((TextBlock)overlay.FindName("OverlayStatus")).Text == "TST / 判定不能",
+                "Unknown unified consensus did not fail closed in the overlay.");
+            Assert(((TextBlock)overlay.FindName("OverlayTransitionSummary")).Text
+                    .Contains("不明", StringComparison.Ordinal),
+                "Unknown unified consensus was not visible in the overlay summary.");
+            Assert(((TextBlock)overlay.FindName("OverlayTransitionSummary")).Text
+                    .Contains("CLASS —", StringComparison.Ordinal),
+                "Unknown unified consensus leaked an unverified event class.");
+        }
+        finally
+        {
+            overlay.Close();
+        }
+    }
+
     private static void AssertMainWindowReferenceRow(MainWindow window)
     {
         var referenceRow = RequireElement<TextBlock>(window, "ReferenceRowText");
         var bounds = referenceRow.TransformToAncestor(window).TransformBounds(
             new Rect(0, 0, referenceRow.ActualWidth, referenceRow.ActualHeight));
+        var transitionSummary =
+            RequireElement<TextBlock>(window, "TransitionSummaryText");
+        var transitionBounds = transitionSummary.TransformToAncestor(window).TransformBounds(
+            new Rect(
+                0,
+                0,
+                transitionSummary.ActualWidth,
+                transitionSummary.ActualHeight));
         Assert(referenceRow.Text == "7", $"Expected initial reference row 7, got {referenceRow.Text}.");
         Assert(
             referenceRow.ActualWidth > 0 &&
@@ -249,6 +410,12 @@ internal static class Program
             bounds.Top >= -Epsilon &&
             bounds.Bottom <= window.ActualHeight + Epsilon,
             $"Reference row is clipped at minimum height: {bounds}.");
+        Assert(
+            transitionSummary.ActualWidth > 0 &&
+            transitionSummary.ActualHeight > 0 &&
+            transitionBounds.Top >= -Epsilon &&
+            transitionBounds.Bottom <= window.ActualHeight + Epsilon,
+            $"Unified transition summary is clipped at minimum height: {transitionBounds}.");
         Console.WriteLine("PASS main application displays visible one-based reference row");
     }
 
@@ -454,6 +621,14 @@ internal static class Program
             overlay.Show();
             overlay.UpdateLayout();
             var handle = new WindowInteropHelper(overlay).Handle;
+            var transitionSummary =
+                (TextBlock)overlay.FindName("OverlayTransitionSummary");
+            var transitionBounds = transitionSummary.TransformToAncestor(overlay).TransformBounds(
+                new Rect(
+                    0,
+                    0,
+                    transitionSummary.ActualWidth,
+                    transitionSummary.ActualHeight));
 
             Assert(handle != 0, "Overlay did not create a Win32 window handle.");
             Assert(overlay.Title == "TETR.IO Parity Overlay", $"Overlay title is not stable: {overlay.Title}.");
@@ -477,6 +652,12 @@ internal static class Program
             var exStyle = unchecked((uint)GetWindowLong(handle, gwlExStyle));
             Assert((exStyle & wsExToolWindow) == 0, "Overlay HWND has WS_EX_TOOLWINDOW and may be hidden from capture lists.");
             Assert((exStyle & wsExLayered) == 0, "Overlay HWND has WS_EX_LAYERED and is not capture-method neutral.");
+            Assert(
+                transitionSummary.ActualWidth > 0 &&
+                transitionSummary.ActualHeight > 0 &&
+                transitionBounds.Top >= -Epsilon &&
+                transitionBounds.Bottom <= overlay.ActualHeight + Epsilon,
+                $"Unified overlay transition summary is clipped: {transitionBounds}.");
 
             var enumerated = false;
             _ = EnumWindows((candidate, _) =>
@@ -502,7 +683,10 @@ internal static class Program
         }
     }
 
-    private static LockedPlacementTransition CreateExactTstTransition()
+    private static LockedPlacementTransition CreateExactTstTransition() =>
+        CreateExactTSpinTransition(3);
+
+    private static LockedPlacementTransition CreateExactTSpinTransition(int clearCount)
     {
         const int axis = 4;
         const int referenceRow = 4;
@@ -512,29 +696,61 @@ internal static class Program
             before = FillAllExcept(before, y, axis);
         }
 
-        before = FillAllExcept(before, referenceRow, axis);
-        before = FillAllExcept(before, referenceRow + 1, axis, axis + 1);
-        before = FillAllExcept(before, referenceRow + 2, axis);
-
-        var after = new BoardSnapshot();
-        for (var y = 0; y < referenceRow; y++)
+        CoreGridPoint[] placedCells;
+        switch (clearCount)
         {
-            after = FillAllExcept(after, y, axis);
+            case 1:
+                placedCells =
+                [
+                    new(4, referenceRow),
+                    new(5, referenceRow),
+                    new(6, referenceRow),
+                    new(5, referenceRow + 1),
+                ];
+                before = FillAllExcept(before, referenceRow, 4, 5, 6);
+                break;
+            case 2:
+                placedCells =
+                [
+                    new(5, referenceRow),
+                    new(5, referenceRow + 1),
+                    new(5, referenceRow + 2),
+                    new(6, referenceRow + 1),
+                ];
+                before = FillAllExcept(before, referenceRow, 5);
+                before = FillAllExcept(before, referenceRow + 1, 5, 6);
+                break;
+            case 3:
+                placedCells =
+                [
+                    new(axis, referenceRow),
+                    new(axis, referenceRow + 1),
+                    new(axis + 1, referenceRow + 1),
+                    new(axis, referenceRow + 2),
+                ];
+                before = FillAllExcept(before, referenceRow, axis);
+                before = FillAllExcept(before, referenceRow + 1, axis, axis + 1);
+                before = FillAllExcept(before, referenceRow + 2, axis);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(clearCount));
         }
 
-        CoreGridPoint[] placedCells =
-        [
-            new(axis, referenceRow),
-            new(axis, referenceRow + 1),
-            new(axis + 1, referenceRow + 1),
-            new(axis, referenceRow + 2),
-        ];
+        var simulation = new LockedPlacementSimulator().Simulate(
+            before,
+            CellKind.T,
+            placedCells);
+        Assert(simulation.IsValid && simulation.AfterBoard is not null,
+            $"Unified UI fixture with {clearCount} clears is not a legal placement.");
+        Assert(simulation.ClearedRows.SequenceEqual(
+                Enumerable.Range(referenceRow, clearCount)),
+            $"Unified UI fixture with {clearCount} clears has unexpected rows.");
         return new LockedPlacementTransition(
             before,
-            after,
+            simulation.AfterBoard!,
             CellKind.T,
             placedCells,
-            [referenceRow, referenceRow + 1, referenceRow + 2]);
+            simulation.ClearedRows);
     }
 
     private static LockedPlacementTransition CreateNonTTransition()

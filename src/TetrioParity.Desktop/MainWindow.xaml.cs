@@ -194,7 +194,10 @@ public partial class MainWindow : Window
 
     private void RenderBoard()
     {
-        var axisColumn = _snapshot?.AxisColumn ?? -1;
+        var axisColumn =
+            _snapshot?.CommittedTerrainTransition?.CanonicalFrame?.AxisColumn ??
+            _snapshot?.AxisColumn ??
+            -1;
 
         foreach (var child in BoardGrid.Children)
         {
@@ -315,6 +318,20 @@ public partial class MainWindow : Window
 
     private void RenderAnalysis()
     {
+        if (_snapshot is not null &&
+            TerrainTransitionPresentation.Create(_snapshot) is { } transition)
+        {
+            RenderTerrainTransition(transition);
+            _overlay?.Present(_snapshot);
+            return;
+        }
+
+        LeftHeadingText.Text = "LEFT 屋根";
+        RightHeadingText.Text = "RIGHT 屋根";
+        AxisHeadingText.Text = "AXIS / 基準列";
+        ReferenceHeadingText.Text = "REFERENCE / 基準段";
+        StateLabelText.Text = "偶→奇 state";
+        TransitionSummaryText.Text = "T配置確定待ち";
         if (_snapshot?.Parity is not { } parity)
         {
             var referenceUnavailable =
@@ -361,6 +378,36 @@ public partial class MainWindow : Window
         };
 
         _overlay?.Present(_snapshot);
+    }
+
+    private void RenderTerrainTransition(TerrainTransitionPresentation transition)
+    {
+        LeftHeadingText.Text = "LEFT / T発火後";
+        RightHeadingText.Text = "RIGHT / T発火後";
+        AxisHeadingText.Text = "EVENT AXIS / 基準列";
+        ReferenceHeadingText.Text = "EVENT REFERENCE / 基準段";
+        StateLabelText.Text = "発火後 偶→奇 state";
+        AxisText.Text = transition.AxisText;
+        ReferenceRowText.Text = transition.ReferenceRowText;
+        TransitionSummaryText.Text = transition.SummaryText;
+        ConfidenceText.Text = _snapshot is null ? "—" : $"{_snapshot.Confidence:P1}";
+        StatusText.Text = transition.StatusLabel;
+
+        if (transition.ConfirmedParity is not { } parity)
+        {
+            LeftTypeText.Text = "—";
+            RightTypeText.Text = "—";
+            LeftRoleText.Text = "候補合意なし";
+            RightRoleText.Text = transition.ResultLabel;
+            StateNameText.Text = "—";
+            return;
+        }
+
+        LeftTypeText.Text = parity.Left.Type.Symbol();
+        RightTypeText.Text = parity.Right.Type.Symbol();
+        LeftRoleText.Text = parity.Left.HasEvenWidth ? "偶数列側" : "奇数列側";
+        RightRoleText.Text = parity.Right.HasEvenWidth ? "偶数列側" : "奇数列側";
+        StateNameText.Text = parity.StateName;
     }
 
     private void BoardCell_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

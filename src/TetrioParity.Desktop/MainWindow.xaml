@@ -69,14 +69,14 @@
                             </Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Background="#0B0F17" BorderBrush="#2D3A4F" BorderThickness="1" CornerRadius="12" Padding="12">
                                 <StackPanel HorizontalAlignment="Center">
-                                    <TextBlock Text="LEFT 屋根" FontSize="10" Foreground="{StaticResource MutedBrush}" />
+                                    <TextBlock x:Name="LeftHeadingText" Text="LEFT 屋根" FontSize="10" Foreground="{StaticResource MutedBrush}" />
                                     <TextBlock x:Name="LeftTypeText" Text="α" Margin="0,-2,0,-3" FontFamily="Cambria Math" FontSize="52" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
                                     <TextBlock x:Name="LeftRoleText" Text="偶数列側" FontSize="10" Foreground="#AAB5C6" />
                                 </StackPanel>
                             </Border>
                             <Border Grid.Column="2" Background="#0B0F17" BorderBrush="#3A315A" BorderThickness="1" CornerRadius="12" Padding="12">
                                 <StackPanel HorizontalAlignment="Center">
-                                    <TextBlock Text="RIGHT 屋根" FontSize="10" Foreground="{StaticResource MutedBrush}" />
+                                    <TextBlock x:Name="RightHeadingText" Text="RIGHT 屋根" FontSize="10" Foreground="{StaticResource MutedBrush}" />
                                     <TextBlock x:Name="RightTypeText" Text="α" Margin="0,-2,0,-3" FontFamily="Cambria Math" FontSize="52" FontWeight="Bold" Foreground="{StaticResource PurpleBrush}" />
                                     <TextBlock x:Name="RightRoleText" Text="奇数列側" FontSize="10" Foreground="#AAB5C6" />
                                 </StackPanel>
@@ -90,7 +90,7 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock Text="AXIS / 基準列" FontSize="10" Foreground="{StaticResource MutedBrush}" />
+                                    <TextBlock x:Name="AxisHeadingText" Text="AXIS / 基準列" FontSize="10" Foreground="{StaticResource MutedBrush}" />
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock x:Name="AxisText" Text="5" FontFamily="Cascadia Mono" FontSize="34" FontWeight="Bold" />
                                         <TextBlock Text=" 列目" Margin="3,12,0,0" FontSize="12" Foreground="#B6C0CF" />
@@ -107,7 +107,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="REFERENCE / 基準段" FontSize="11" Foreground="{StaticResource MutedBrush}" />
+                            <TextBlock x:Name="ReferenceHeadingText" Text="REFERENCE / 基準段" FontSize="11" Foreground="{StaticResource MutedBrush}" />
                             <StackPanel Grid.Column="1" Orientation="Horizontal">
                                 <TextBlock x:Name="ReferenceRowText" Text="—" FontFamily="Cascadia Mono" FontSize="15" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
                                 <TextBlock Text=" 段目" Margin="2,2,0,0" FontSize="10" Foreground="#B6C0CF" />
@@ -118,7 +118,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="偶→奇 state" FontSize="11" Foreground="{StaticResource MutedBrush}" />
+                            <TextBlock x:Name="StateLabelText" Text="偶→奇 state" FontSize="11" Foreground="{StaticResource MutedBrush}" />
                             <TextBlock x:Name="StateNameText" Grid.Column="1" Text="αα" FontFamily="Cambria Math" FontSize="17" FontWeight="Bold" />
                         </Grid>
                         <Grid Margin="0,5,0,0">
@@ -129,6 +129,16 @@
                             <TextBlock Text="統合信頼度" FontSize="11" Foreground="{StaticResource MutedBrush}" />
                             <TextBlock x:Name="ConfidenceText" Grid.Column="1" Text="98.7%" FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource AccentBrush}" />
                         </Grid>
+                        <Separator Margin="0,10,0,7" Background="{StaticResource LineBrush}" />
+                        <TextBlock Text="LAST T TRANSITION" FontSize="9" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock x:Name="TransitionSummaryText"
+                                   Margin="0,3,0,0"
+                                   Text="T配置確定待ち"
+                                   FontFamily="Cascadia Mono, Yu Gothic UI"
+                                   FontSize="10"
+                                   FontWeight="SemiBold"
+                                   Foreground="#C9BDFF"
+                                   TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
 
@@ -313,7 +323,7 @@
         <Border Grid.Row="2" Background="#0D1119" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0">
             <Grid Margin="24,0">
                 <TextBlock VerticalAlignment="Center" Text="⚠ 許可されたソロ／リプレイ専用。対戦中は使用禁止。人工0.1秒待機なし。" FontSize="11" Foreground="#E8B968" />
-                <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" Text="latest-frame-60hz  •  skin-oklab-rgb555-v1  •  deepest-leftmost-v1" FontFamily="Cascadia Mono" FontSize="9" Foreground="#697588" />
+                <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" Text="latest-frame-60hz  •  skin-oklab-rgb555-v1  •  unified-tspin-v1" FontFamily="Cascadia Mono" FontSize="9" Foreground="#697588" />
             </Grid>
         </Border>
     </Grid>

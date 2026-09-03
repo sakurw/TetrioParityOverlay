@@ -29,6 +29,15 @@ public partial class OverlayWindow : Window, IOverlaySink
 
     public void Present(AnalysisSnapshot snapshot)
     {
+        if (TerrainTransitionPresentation.Create(snapshot) is { } transition)
+        {
+            PresentTransition(transition);
+            return;
+        }
+
+        OverlayLeftHeading.Text = "LEFT 屋根";
+        OverlayRightHeading.Text = "RIGHT 屋根";
+        OverlayTransitionSummary.Text = "T配置確定待ち";
         if (snapshot.Parity is not { } parity)
         {
             OverlayLeftType.Text = "—";
@@ -49,6 +58,25 @@ public partial class OverlayWindow : Window, IOverlaySink
             SyncState.Suspended => "停止中",
             _ => "判定保留",
         };
+    }
+
+    private void PresentTransition(TerrainTransitionPresentation transition)
+    {
+        OverlayLeftHeading.Text = "LEFT / 発火後";
+        OverlayRightHeading.Text = "RIGHT / 発火後";
+        OverlayAxis.Text = transition.AxisText;
+        OverlayStatus.Text = transition.StatusLabel;
+        OverlayTransitionSummary.Text = transition.SummaryText;
+
+        if (transition.ConfirmedParity is not { } parity)
+        {
+            OverlayLeftType.Text = "—";
+            OverlayRightType.Text = "—";
+            return;
+        }
+
+        OverlayLeftType.Text = parity.Left.Type.Symbol();
+        OverlayRightType.Text = parity.Right.Type.Symbol();
     }
 
     private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
