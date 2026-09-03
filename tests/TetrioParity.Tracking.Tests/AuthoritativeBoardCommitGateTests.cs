@@ -362,6 +362,9 @@ internal static class AuthoritativeBoardCommitGateTests
         Throws<NotSupportedException>(() =>
             ((IList<int>)scenario.Pending.ClearedRowsBeforeCollapse)[0] = 30);
         var lastLock = NotNull(scenario.Prediction.Snapshot.LastLock);
+        var predictedSpin = NotNull(lastLock.SpinEvidence);
+        True(predictedSpin.LastSuccessfulActionWasRotation);
+        True(predictedSpin.KickIndex.HasValue);
         var originalCells = (TetrioParity.Tracking.GridPoint[])lastLock.LockedCells;
         var originalClears = (IList<int>)lastLock.ClearedRows;
 
@@ -387,6 +390,11 @@ internal static class AuthoritativeBoardCommitGateTests
         Throws<NotSupportedException>(() =>
             ((IList<int>)committed.ClearedRowsBeforeCollapse)[0] = 0);
         var placement = NotNull(committed.PlacementTransition);
+        var committedSpin = NotNull(placement.SpinEvidence);
+        True(committedSpin.LastSuccessfulActionWasRotation);
+        Equal(predictedSpin.FinalRotationQuarterTurns, committedSpin.FinalRotationQuarterTurns);
+        Equal(predictedSpin.FinalOrigin, committedSpin.FinalOrigin);
+        Equal(predictedSpin.KickIndex, committedSpin.KickIndex);
         Same(scenario.Before, placement.BeforeBoard);
         Same(scenario.Prediction.Snapshot.Board, placement.AfterBoard);
         Equal(CellKind.T, placement.Piece);

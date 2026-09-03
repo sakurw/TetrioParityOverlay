@@ -3,6 +3,7 @@ using TetrioParity.Core.Domain;
 using TetrioParity.Engine.Models;
 using CoreGridPoint = TetrioParity.Core.ParityTracking.GridPoint;
 using LockedPlacementTransition = TetrioParity.Core.ParityTracking.LockedPlacementTransition;
+using SpinEvidence = TetrioParity.Core.ParityTracking.SpinEvidence;
 
 namespace TetrioParity.Tracking;
 
@@ -26,7 +27,8 @@ public sealed record PendingBoardCommit(
     BoardSnapshot? ExpectedBoardAfterLock,
     CellKind? LockedPiece,
     IReadOnlyList<int> ClearedRowsBeforeCollapse,
-    LockedPlacementTransition? PredictedPlacementTransition = null);
+    LockedPlacementTransition? PredictedPlacementTransition = null,
+    SpinEvidence? SpinEvidence = null);
 
 public sealed record BoardCommitResult(
     BoardCommitOutcome Outcome,
@@ -123,7 +125,8 @@ public sealed class AuthoritativeBoardCommitGate
             expectedBoard,
             predictedLock?.Piece,
             FreezeRows(predictedLock?.ClearedRows),
-            predictedPlacement);
+            predictedPlacement,
+            predictedLock?.SpinEvidence);
         _pending.Enqueue(pending);
         return pending;
     }
@@ -392,7 +395,8 @@ public sealed class AuthoritativeBoardCommitGate
         _ = TryCreateVisualPlacementTransitions(
             observation,
             observation.ClearedRowsBeforeCollapse ?? Array.Empty<int>(),
-            out var recoveryTransitions);
+            out var recoveryTransitions,
+            pending.SpinEvidence);
         var consumedGeneration = ConsumePendingForVisualSpan(observation);
         return Commit(
             observation,
@@ -448,7 +452,8 @@ public sealed class AuthoritativeBoardCommitGate
         if (!TryCreateVisualPlacementTransitions(
                 observation,
                 committedClears,
-                out var visualTransitions))
+                out var visualTransitions,
+                pending.SpinEvidence))
         {
             return Array.Empty<LockedPlacementTransition>();
         }
@@ -506,13 +511,15 @@ public sealed class AuthoritativeBoardCommitGate
             expectedBoard,
             predictedLock.Piece,
             cells,
-            predictedLock.ClearedRows);
+            predictedLock.ClearedRows,
+            predictedLock.SpinEvidence);
     }
 
     private bool TryCreateVisualPlacementTransitions(
         BoardObservation observation,
         IReadOnlyList<int> committedClears,
-        out IReadOnlyList<LockedPlacementTransition> transitions)
+        out IReadOnlyList<LockedPlacementTransition> transitions,
+        SpinEvidence? spinEvidence = null)
     {
         transitions = Array.Empty<LockedPlacementTransition>();
         if (observation.PlacementCandidates.Count == 0)
@@ -551,7 +558,8 @@ public sealed class AuthoritativeBoardCommitGate
                     observation.Board,
                     candidate.Piece,
                     candidate.PlacedCells,
-                    candidate.ClearedRowsBeforeCollapse));
+                    candidate.ClearedRowsBeforeCollapse,
+                    spinEvidence));
         }
 
         transitions = FreezeTransitions(collected);

@@ -12,6 +12,7 @@ internal static class CommittedTerrainTransitionAnalyzerTests
         TssTsdAndTstUseTheSameAnalyzeEntry();
         EveryCandidateIsAnalyzedInBothPasses();
         NonTAndMixedBatchesAreIneligible();
+        NonSpinTClearsAreIneligible();
         IneligibleCommitKindsAndEmptyCandidateListsReturnNull();
         BoundaryMismatchesReturnUnknownWithEveryProbe();
         UnsafeProbeReturnsUnknownWithoutSelectingAnotherCandidate();
@@ -77,6 +78,44 @@ internal static class CommittedTerrainTransitionAnalyzerTests
         Equal(0, engine.Requests.Count);
     }
 
+    private static void NonSpinTClearsAreIneligible()
+    {
+        var fixture = CreateFixture(1);
+        var transition = fixture.Transition;
+        var analyzer = new CommittedTerrainTransitionAnalyzer();
+        var noRotation = new LockedPlacementTransition(
+            transition.BeforeBoard,
+            transition.AfterBoard,
+            CellKind.T,
+            transition.PlacedCells,
+            transition.ClearedRows,
+            new SpinEvidence
+            {
+                LastSuccessfulActionWasRotation = false,
+            });
+        Null(analyzer.Analyze(Commit(noRotation)));
+
+        var openBefore = transition.BeforeBoard
+            .WithCell(4, fixture.ReferenceRow + 1, CellKind.Empty)
+            .WithCell(6, fixture.ReferenceRow + 1, CellKind.Empty);
+        var simulation = new LockedPlacementSimulator().Simulate(
+            openBefore,
+            CellKind.T,
+            transition.PlacedCells);
+        True(simulation.IsValid);
+        var insufficientCorners = new LockedPlacementTransition(
+            openBefore,
+            NotNull(simulation.AfterBoard),
+            CellKind.T,
+            transition.PlacedCells,
+            simulation.ClearedRows,
+            new SpinEvidence
+            {
+                LastSuccessfulActionWasRotation = true,
+            });
+        Null(analyzer.Analyze(Commit(insufficientCorners)));
+    }
+
     private static void IneligibleCommitKindsAndEmptyCandidateListsReturnNull()
     {
         var fixture = CreateFixture(1);
@@ -128,7 +167,8 @@ internal static class CommittedTerrainTransitionAnalyzerTests
                     baseTransition.AfterBoard,
                     CellKind.T,
                     baseTransition.PlacedCells,
-                    baseTransition.ClearedRows)]),
+                    baseTransition.ClearedRows,
+                    baseTransition.SpinEvidence)]),
         };
 
         foreach (var commit in mismatches)
@@ -152,12 +192,17 @@ internal static class CommittedTerrainTransitionAnalyzerTests
     {
         var fixture = CreateFixture(1);
         var valid = fixture.Transition;
+        var invalidBefore = valid.BeforeBoard.WithCell(
+            1,
+            29,
+            CellKind.Garbage);
         var invalid = new LockedPlacementTransition(
-            valid.BeforeBoard,
+            invalidBefore,
             valid.AfterBoard,
             CellKind.T,
-            [new CoreGridPoint(0, 30), new(1, 30), new(2, 30), new(3, 30)],
-            valid.ClearedRows);
+            [new CoreGridPoint(0, 30), new(0, 29), new(0, 31), new(1, 30)],
+            valid.ClearedRows,
+            valid.SpinEvidence);
         var engine = new RecordingEngine(new UnifiedTerrainTransitionEngine());
         var reducer = new RecordingReducer(new PlacementCandidateConsensusReducer());
         var telemetry = NotNull(new CommittedTerrainTransitionAnalyzer(engine, reducer)
@@ -262,6 +307,9 @@ internal static class CommittedTerrainTransitionAnalyzerTests
                     new(5, referenceRow + 1),
                 ];
                 before = FillAllExcept(before, referenceRow, 4, 5, 6);
+                before = before
+                    .WithCell(4, referenceRow + 1, CellKind.Garbage)
+                    .WithCell(6, referenceRow + 1, CellKind.Garbage);
                 break;
             case 2:
                 placedCells =
@@ -273,6 +321,10 @@ internal static class CommittedTerrainTransitionAnalyzerTests
                 ];
                 before = FillAllExcept(before, referenceRow, 5);
                 before = FillAllExcept(before, referenceRow + 1, 5, 6);
+                before = before.WithCell(
+                    4,
+                    referenceRow + 2,
+                    CellKind.Garbage);
                 break;
             case 3:
                 placedCells =
@@ -304,7 +356,11 @@ internal static class CommittedTerrainTransitionAnalyzerTests
                 after,
                 CellKind.T,
                 placedCells,
-                clearedRows),
+                clearedRows,
+                new SpinEvidence
+                {
+                    LastSuccessfulActionWasRotation = true,
+                }),
             new ParityFrame(axis, referenceRow));
     }
 

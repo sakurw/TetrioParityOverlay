@@ -14,6 +14,7 @@ var tests = new (string Name, Action Body)[]
     ("All seven tetromino geometries rotate and lock", AllTetrominoes),
     ("SRS I quarter-turn kicks away from right wall", IWallKick),
     ("180 kick profile is injectable", HalfTurnProfile),
+    ("T lock records only a final successful rotation", TSpinInputEvidence),
     ("Empty hold consumes NEXT and enforces one hold", EmptyHold),
     ("Occupied hold swaps without consuming NEXT", OccupiedHoldSwap),
     ("Full row is cleared and reported", LineClear),
@@ -205,6 +206,45 @@ static void HalfTurnProfile()
     var result = tracker.ApplyInput(Down(GameAction.Rotate180, 10));
     Equal(RotationState.Reverse, result.Snapshot.ActivePiece!.Rotation);
     Equal(before + 2, result.Snapshot.ActivePiece.OriginX);
+}
+
+static void TSpinInputEvidence()
+{
+    var rotatedAtRest = Synchronized(CellKind.T);
+    var timestamp = 10L;
+    while (rotatedAtRest.ApplyInput(
+               Down(GameAction.SoftDrop, timestamp++)).Kind ==
+           TrackingEventKind.Moved)
+    {
+    }
+
+    var rotation = rotatedAtRest.ApplyInput(
+        Down(GameAction.RotateClockwise, timestamp++));
+    Equal(TrackingEventKind.Rotated, rotation.Kind);
+    var finalActive = rotation.Snapshot.ActivePiece!;
+    var spunLock = rotatedAtRest.ApplyInput(
+        Down(GameAction.HardDrop, timestamp));
+    NotNull(spunLock.Snapshot.LastLock!.SpinEvidence);
+    var spin = spunLock.Snapshot.LastLock.SpinEvidence!;
+    True(spin.LastSuccessfulActionWasRotation);
+    Equal((int)finalActive.Rotation, spin.FinalRotationQuarterTurns);
+    Equal(
+        new TetrioParity.Core.ParityTracking.GridPoint(
+            finalActive.OriginX,
+            finalActive.OriginY),
+        spin.FinalOrigin);
+    True(spin.KickIndex.HasValue);
+
+    var rotatedInAir = Synchronized(CellKind.T);
+    Equal(
+        TrackingEventKind.Rotated,
+        rotatedInAir.ApplyInput(
+            Down(GameAction.RotateClockwise, 10)).Kind);
+    var ordinaryDrop = rotatedInAir.ApplyInput(
+        Down(GameAction.HardDrop, 11));
+    NotNull(ordinaryDrop.Snapshot.LastLock!.SpinEvidence);
+    False(ordinaryDrop.Snapshot.LastLock.SpinEvidence!
+        .LastSuccessfulActionWasRotation);
 }
 
 static void EmptyHold()

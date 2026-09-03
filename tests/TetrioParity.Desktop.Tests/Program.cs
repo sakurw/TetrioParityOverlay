@@ -749,6 +749,9 @@ internal static class Program
                     new(5, referenceRow + 1),
                 ];
                 before = FillAllExcept(before, referenceRow, 4, 5, 6);
+                before = before
+                    .WithCell(4, referenceRow + 1, CellKind.Garbage)
+                    .WithCell(6, referenceRow + 1, CellKind.Garbage);
                 break;
             case 2:
                 placedCells =
@@ -760,6 +763,10 @@ internal static class Program
                 ];
                 before = FillAllExcept(before, referenceRow, 5);
                 before = FillAllExcept(before, referenceRow + 1, 5, 6);
+                before = before.WithCell(
+                    4,
+                    referenceRow + 2,
+                    CellKind.Garbage);
                 break;
             case 3:
                 placedCells =
@@ -791,7 +798,11 @@ internal static class Program
             simulation.AfterBoard!,
             CellKind.T,
             placedCells,
-            simulation.ClearedRows);
+            simulation.ClearedRows,
+            new SpinEvidence
+            {
+                LastSuccessfulActionWasRotation = true,
+            });
     }
 
     private static LockedPlacementTransition CreateNonTTransition()

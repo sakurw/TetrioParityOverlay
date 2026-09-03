@@ -1,5 +1,7 @@
 using TetrioParity.Core.Domain;
 using TetrioParity.Engine.Models;
+using CoreGridPoint = TetrioParity.Core.ParityTracking.GridPoint;
+using SpinEvidence = TetrioParity.Core.ParityTracking.SpinEvidence;
 
 namespace TetrioParity.Tracking;
 
@@ -22,6 +24,8 @@ public sealed class DeterministicBoardTracker
     private bool _awaitingQueueRefresh;
     private bool _needsResyncAfterInitialShift;
     private bool _unknownHoldPending;
+    private bool _lastSuccessfulActionWasRotation;
+    private int? _lastRotationKickIndex;
     private InputSignal? _lastInput;
     private LockResult? _lastLock;
     private long _revision;
@@ -90,6 +94,7 @@ public sealed class DeterministicBoardTracker
             var promoted = _queue[0];
             ReplaceQueue(incoming);
             _active = Spawn(promoted);
+            ResetSpinAction();
             _holdAvailable = !_unknownHoldPending;
             _awaitingQueueRefresh = false;
             if (_unknownHoldPending)
@@ -228,10 +233,12 @@ public sealed class DeterministicBoardTracker
             _queue.Clear();
             _awaitingQueueRefresh = false;
             _unknownHoldPending = false;
+            ResetSpinAction();
         }
         else if (!options.PreserveActivePiece || (_active is not null && Collides(_active)))
         {
             _active = null;
+            ResetSpinAction();
         }
 
         SetBestSyncState();
@@ -263,6 +270,7 @@ public sealed class DeterministicBoardTracker
         }
 
         _active = candidate;
+        ResetSpinAction();
         return Update(TrackingEventKind.Moved, $"Applied {label} input.");
     }
 
@@ -270,8 +278,10 @@ public sealed class DeterministicBoardTracker
     {
         var from = _active!.Rotation;
         var to = (RotationState)(((int)from + turns + 4) % 4);
-        foreach (var kick in _kickProvider.GetKicks(_active.Kind, from, to))
+        var kicks = _kickProvider.GetKicks(_active.Kind, from, to);
+        for (var kickIndex = 0; kickIndex < kicks.Count; kickIndex++)
         {
+            var kick = kicks[kickIndex];
             var candidate = _active with
             {
                 Rotation = to,
@@ -282,6 +292,8 @@ public sealed class DeterministicBoardTracker
             if (!Collides(candidate))
             {
                 _active = candidate;
+                _lastSuccessfulActionWasRotation = true;
+                _lastRotationKickIndex = kickIndex;
                 return Update(TrackingEventKind.Rotated, $"Rotation {from}->{to} used kick ({kick.X},{kick.Y}).");
             }
         }
@@ -291,6 +303,7 @@ public sealed class DeterministicBoardTracker
 
     private TrackingUpdate HardDropAndLock()
     {
+        var droppedRows = 0;
         while (true)
         {
             var candidate = _active! with { OriginY = _active.OriginY - 1 };
@@ -300,6 +313,12 @@ public sealed class DeterministicBoardTracker
             }
 
             _active = candidate;
+            droppedRows++;
+        }
+
+        if (droppedRows > 0)
+        {
+            ResetSpinAction();
         }
 
         return LockActive();
@@ -315,7 +334,21 @@ public sealed class DeterministicBoardTracker
         }
 
         var clearedRows = ClearFullRows();
-        _lastLock = new LockResult(locked.Kind, cells, clearedRows);
+        var spinEvidence = locked.Kind == CellKind.T
+            ? new SpinEvidence
+            {
+                LastSuccessfulActionWasRotation =
+                    _lastSuccessfulActionWasRotation,
+                FinalRotationQuarterTurns = (int)locked.Rotation,
+                FinalOrigin = new CoreGridPoint(locked.OriginX, locked.OriginY),
+                KickIndex = _lastRotationKickIndex,
+            }
+            : null;
+        _lastLock = new LockResult(
+            locked.Kind,
+            cells,
+            clearedRows,
+            spinEvidence);
         PromoteNextPiece();
         var kind = clearedRows.Count == 0 ? TrackingEventKind.Locked : TrackingEventKind.LinesCleared;
         return Update(kind, clearedRows.Count == 0
@@ -330,6 +363,7 @@ public sealed class DeterministicBoardTracker
             return Update(TrackingEventKind.Ignored, "Hold was already used for this active piece.");
         }
 
+        ResetSpinAction();
         var outgoing = _active!.Kind;
         if (_holdContainsUnknown)
         {
@@ -379,6 +413,7 @@ public sealed class DeterministicBoardTracker
 
     private bool TryConsumeQueueForSpawn(out ActivePiece? promoted)
     {
+        ResetSpinAction();
         if (_queue.Count == 0)
         {
             promoted = null;
@@ -531,6 +566,7 @@ public sealed class DeterministicBoardTracker
         _awaitingQueueRefresh = false;
         _needsResyncAfterInitialShift = false;
         _unknownHoldPending = false;
+        ResetSpinAction();
         _lastLock = null;
         _syncState = TrackerSyncState.AwaitingBoardSeed;
     }
@@ -544,6 +580,12 @@ public sealed class DeterministicBoardTracker
                 : _queue.Count == 0
                     ? TrackerSyncState.AwaitingNextObservation
                     : TrackerSyncState.AwaitingNextShift;
+    }
+
+    private void ResetSpinAction()
+    {
+        _lastSuccessfulActionWasRotation = false;
+        _lastRotationKickIndex = null;
     }
 
     private TrackingUpdate Update(TrackingEventKind kind, string detail, bool incrementRevision = true)

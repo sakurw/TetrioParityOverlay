@@ -1,5 +1,6 @@
 using TetrioParity.Core.Domain;
 using TetrioParity.Engine.Models;
+using SpinEvidence = TetrioParity.Core.ParityTracking.SpinEvidence;
 
 namespace TetrioParity.Tracking;
 
@@ -51,7 +52,8 @@ public sealed record ActivePieceSnapshot(
 public sealed record LockResult(
     CellKind Piece,
     IReadOnlyList<GridPoint> LockedCells,
-    IReadOnlyList<int> ClearedRows);
+    IReadOnlyList<int> ClearedRows,
+    SpinEvidence? SpinEvidence = null);
 
 public sealed record BoardTrackerSnapshot(
     BoardSnapshot Board,

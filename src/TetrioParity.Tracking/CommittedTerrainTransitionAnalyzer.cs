@@ -1,6 +1,7 @@
 using TetrioParity.Core.Domain;
 using TetrioParity.Core.ParityTracking;
 using TetrioParity.Engine.Models;
+using CoreGridPoint = TetrioParity.Core.ParityTracking.GridPoint;
 
 namespace TetrioParity.Tracking;
 
@@ -11,8 +12,9 @@ namespace TetrioParity.Tracking;
 public interface ICommittedTerrainTransitionAnalyzer
 {
     /// <summary>
-    /// Returns null for ineligible commits and fail-closed telemetry for an
-    /// eligible all-T commit whose evidence cannot support a safe conclusion.
+    /// Returns null for commits that do not prove a rotation-ended three-corner
+    /// T-spin, and fail-closed telemetry when an eligible spin cannot support a
+    /// safe parity conclusion.
     /// </summary>
     TerrainTransitionTelemetry? Analyze(BoardCommitResult commit);
 }
@@ -87,8 +89,58 @@ public sealed class CommittedTerrainTransitionAnalyzer : ICommittedTerrainTransi
         (commit.Outcome is BoardCommitOutcome.ConfirmedPrediction or
             BoardCommitOutcome.AcceptedLegalRecovery) &&
         placements.Count > 0 &&
-        placements.All(static placement =>
-            placement is not null && placement.Piece == CellKind.T);
+        placements.All(IsTSpinPlacement);
+
+    private static bool IsTSpinPlacement(LockedPlacementTransition? placement)
+    {
+        if (placement is null ||
+            placement.Piece != CellKind.T ||
+            placement.ClearedRows.Count is < 1 or > 3 ||
+            placement.SpinEvidence?.LastSuccessfulActionWasRotation != true ||
+            !TryFindTPivot(placement.PlacedCells, out var pivot))
+        {
+            return false;
+        }
+
+        var occupiedCorners = 0;
+        foreach (var (deltaX, deltaY) in CornerOffsets)
+        {
+            var x = pivot.X + deltaX;
+            var y = pivot.Y + deltaY;
+            if (x < 0 || x >= placement.BeforeBoard.Width ||
+                y < 0 || y >= placement.BeforeBoard.Height ||
+                placement.BeforeBoard.IsOccupied(x, y))
+            {
+                occupiedCorners++;
+            }
+        }
+
+        return occupiedCorners >= 3;
+    }
+
+    private static bool TryFindTPivot(
+        IReadOnlyList<CoreGridPoint> cells,
+        out CoreGridPoint pivot)
+    {
+        foreach (var candidate in cells)
+        {
+            var adjacent = cells.Count(other =>
+                other != candidate &&
+                Math.Abs(other.X - candidate.X) +
+                Math.Abs(other.Y - candidate.Y) == 1);
+            if (adjacent == 3)
+            {
+                pivot = candidate;
+                return true;
+            }
+        }
+
+        pivot = default;
+        return false;
+    }
+
+    private static readonly (int X, int Y)[] CornerOffsets =
+        [(-1, -1), (1, -1), (-1, 1), (1, 1)];
 
     private static string? ValidateCommitBoundary(
         BoardCommitResult commit,
