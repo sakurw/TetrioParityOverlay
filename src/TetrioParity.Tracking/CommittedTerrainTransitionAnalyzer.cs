@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using TetrioParity.Core.Domain;
 using TetrioParity.Core.ParityTracking;
 using TetrioParity.Engine.Models;
@@ -97,6 +98,8 @@ public sealed class CommittedTerrainTransitionAnalyzer : ICommittedTerrainTransi
             placement.Piece != CellKind.T ||
             placement.ClearedRows.Count is < 1 or > 3 ||
             placement.SpinEvidence?.LastSuccessfulActionWasRotation != true ||
+            placement.SpinEvidence.IsMini == true ||
+            placement.SpinEvidence.FinalRotationQuarterTurns is not { } rotation ||
             !TryFindTPivot(placement.PlacedCells, out var pivot))
         {
             return false;
@@ -107,16 +110,45 @@ public sealed class CommittedTerrainTransitionAnalyzer : ICommittedTerrainTransi
         {
             var x = pivot.X + deltaX;
             var y = pivot.Y + deltaY;
-            if (x < 0 || x >= placement.BeforeBoard.Width ||
-                y < 0 || y >= placement.BeforeBoard.Height ||
-                placement.BeforeBoard.IsOccupied(x, y))
+            if (IsOccupiedOrWall(placement.BeforeBoard, x, y))
             {
                 occupiedCorners++;
             }
         }
 
-        return occupiedCorners >= 3;
+        if (occupiedCorners < 3)
+        {
+            return false;
+        }
+
+        var frontCorners = GetFrontCornerOffsets(rotation);
+        var occupiedFrontCorners = frontCorners.Count(offset =>
+            IsOccupiedOrWall(
+                placement.BeforeBoard,
+                pivot.X + offset.X,
+                pivot.Y + offset.Y));
+
+        // TETR.IO's 2-corner rule: both facing corners make a full T-spin.
+        // The fifth SRS kick (zero-based index 4) upgrades the otherwise-mini
+        // result to a full spin.
+        return occupiedFrontCorners == 2 ||
+               placement.SpinEvidence.KickIndex == 4;
     }
+
+    private static bool IsOccupiedOrWall(BoardSnapshot board, int x, int y) =>
+        x < 0 || x >= board.Width ||
+        y < 0 || y >= board.Height ||
+        board.IsOccupied(x, y);
+
+    private static (int X, int Y)[] GetFrontCornerOffsets(int quarterTurns) =>
+        (((quarterTurns % 4) + 4) % 4) switch
+        {
+            0 => [(-1, 1), (1, 1)],
+            1 => [(1, 1), (1, -1)],
+            2 => [(-1, -1), (1, -1)],
+            3 => [(-1, 1), (-1, -1)],
+            _ => throw new UnreachableException(),
+        };
 
     private static bool TryFindTPivot(
         IReadOnlyList<CoreGridPoint> cells,

@@ -13,6 +13,7 @@ internal static class CommittedTerrainTransitionAnalyzerTests
         EveryCandidateIsAnalyzedInBothPasses();
         NonTAndMixedBatchesAreIneligible();
         NonSpinTClearsAreIneligible();
+        MiniTClearsAreIneligibleUnlessTheFifthKickUpgradesThem();
         IneligibleCommitKindsAndEmptyCandidateListsReturnNull();
         BoundaryMismatchesReturnUnknownWithEveryProbe();
         UnsafeProbeReturnsUnknownWithoutSelectingAnotherCandidate();
@@ -92,6 +93,7 @@ internal static class CommittedTerrainTransitionAnalyzerTests
             new SpinEvidence
             {
                 LastSuccessfulActionWasRotation = false,
+                FinalRotationQuarterTurns = 0,
             });
         Null(analyzer.Analyze(Commit(noRotation)));
 
@@ -112,8 +114,32 @@ internal static class CommittedTerrainTransitionAnalyzerTests
             new SpinEvidence
             {
                 LastSuccessfulActionWasRotation = true,
+                FinalRotationQuarterTurns = 0,
             });
         Null(analyzer.Analyze(Commit(insufficientCorners)));
+    }
+
+    private static void MiniTClearsAreIneligibleUnlessTheFifthKickUpgradesThem()
+    {
+        var fixture = CreateFixture(2);
+        var source = fixture.Transition;
+        var mini = new LockedPlacementTransition(
+            source.BeforeBoard,
+            source.AfterBoard,
+            source.Piece,
+            source.PlacedCells,
+            source.ClearedRows,
+            source.SpinEvidence! with { KickIndex = 0 });
+        Null(new CommittedTerrainTransitionAnalyzer().Analyze(Commit(mini)));
+
+        var upgraded = new LockedPlacementTransition(
+            source.BeforeBoard,
+            source.AfterBoard,
+            source.Piece,
+            source.PlacedCells,
+            source.ClearedRows,
+            source.SpinEvidence! with { KickIndex = 4 });
+        NotNull(new CommittedTerrainTransitionAnalyzer().Analyze(Commit(upgraded)));
     }
 
     private static void IneligibleCommitKindsAndEmptyCandidateListsReturnNull()
@@ -202,7 +228,12 @@ internal static class CommittedTerrainTransitionAnalyzerTests
             CellKind.T,
             [new CoreGridPoint(0, 30), new(0, 29), new(0, 31), new(1, 30)],
             valid.ClearedRows,
-            valid.SpinEvidence);
+            new SpinEvidence
+            {
+                LastSuccessfulActionWasRotation = true,
+                FinalRotationQuarterTurns = 1,
+                KickIndex = 4,
+            });
         var engine = new RecordingEngine(new UnifiedTerrainTransitionEngine());
         var reducer = new RecordingReducer(new PlacementCandidateConsensusReducer());
         var telemetry = NotNull(new CommittedTerrainTransitionAnalyzer(engine, reducer)
@@ -360,6 +391,8 @@ internal static class CommittedTerrainTransitionAnalyzerTests
                 new SpinEvidence
                 {
                     LastSuccessfulActionWasRotation = true,
+                    FinalRotationQuarterTurns = clearCount == 1 ? 0 : 1,
+                    KickIndex = clearCount == 2 ? 4 : 0,
                 }),
             new ParityFrame(axis, referenceRow));
     }

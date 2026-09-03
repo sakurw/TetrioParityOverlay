@@ -161,6 +161,7 @@ internal static class Program
                 new SpinEvidence
                 {
                     LastSuccessfulActionWasRotation = false,
+                    FinalRotationQuarterTurns = 1,
                 });
             InvokePrivate(window, "PublishCommittedBoard", CreateCommit(ordinaryT));
             snapshot = GetPrivateField<AnalysisSnapshot>(window, "_snapshot");
@@ -829,6 +830,8 @@ internal static class Program
             new SpinEvidence
             {
                 LastSuccessfulActionWasRotation = true,
+                FinalRotationQuarterTurns = clearCount == 1 ? 0 : 1,
+                KickIndex = clearCount == 2 ? 4 : 0,
             });
     }
 
