@@ -401,7 +401,8 @@ internal sealed class TemporalBoardTracker
                     out var concreteClears,
                     out var concreteCount,
                     out var concreteGarbageRows,
-                    out var concreteHiddenRowsLost) &&
+                    out var concreteHiddenRowsLost,
+                    out var concretePlacementCandidates) &&
                 concreteCount == concreteOnlyCount &&
                 concreteOnly.AsSpan().SequenceEqual(raw))
             {
@@ -412,7 +413,8 @@ internal sealed class TemporalBoardTracker
                     concreteClears,
                     concreteCount,
                     frameTimestampTicks,
-                    concreteGarbageRows);
+                    concreteGarbageRows,
+                    concretePlacementCandidates);
             }
 
             if (concreteHiddenRowsLost)
@@ -575,6 +577,37 @@ internal sealed class TemporalBoardTracker
             var exactDepthLimit = Math.Min(MaxRecoveryDepth, pendingKinds.Length);
             for (var exactDepth = 1; exactDepth <= exactDepthLimit; exactDepth++)
             {
+                if (exactDepth == 1)
+                {
+                    if (!TryReconcileExactSingleNoClearPlacement(
+                            _accepted,
+                            raw,
+                            pendingKinds[0],
+                            recoveryDeadlineTicks,
+                            out var exactSingle,
+                            out var exactSingleCandidates))
+                    {
+                        continue;
+                    }
+
+                    if (HasUnsearchedOccupancyEquivalentDepth(
+                            exactDepth,
+                            pendingKinds.Length,
+                            allowedPlacementCounts: null))
+                    {
+                        break;
+                    }
+
+                    return AcceptReconciled(
+                        exactSingle,
+                        raw,
+                        quality: 0.96,
+                        clearedRows: [],
+                        exactDepth,
+                        frameTimestampTicks,
+                        placementCandidates: exactSingleCandidates);
+                }
+
                 if (!TryReconcileExactNoClearSequence(
                         _accepted,
                         raw,
@@ -624,6 +657,7 @@ internal sealed class TemporalBoardTracker
                 out var placementCount,
                 out var garbageRowsAdded,
                 out var hiddenRowsLost,
+                out var placementCandidates,
                 _allowedAmbiguousPlacementCounts))
         {
             return AcceptReconciled(
@@ -633,7 +667,8 @@ internal sealed class TemporalBoardTracker
                 clearedRows,
                 placementCount,
                 frameTimestampTicks,
-                garbageRowsAdded);
+                garbageRowsAdded,
+                placementCandidates);
         }
 
         if (hiddenRowsLost)
@@ -674,6 +709,7 @@ internal sealed class TemporalBoardTracker
                 out var stablePlacementCount,
                 out var stableGarbageRowsAdded,
                 out var stableHiddenRowsLost,
+                out var stablePlacementCandidates,
                 _allowedAmbiguousPlacementCounts))
         {
             return AcceptReconciled(
@@ -683,7 +719,8 @@ internal sealed class TemporalBoardTracker
                 stableClearedRows,
                 stablePlacementCount,
                 frameTimestampTicks,
-                stableGarbageRowsAdded);
+                stableGarbageRowsAdded,
+                stablePlacementCandidates);
         }
 
         if (stableHiddenRowsLost)
@@ -1512,7 +1549,8 @@ internal sealed class TemporalBoardTracker
                     out var quality,
                     out var clearedRows,
                     out var garbageRowsAdded,
-                    out var hiddenRowsLost))
+                    out var hiddenRowsLost,
+                    out var placementCandidates))
             {
                 if (hiddenRowsLost)
                 {
@@ -1529,7 +1567,8 @@ internal sealed class TemporalBoardTracker
                 clearedRows,
                 placementCount: 1,
                 sample.TimestampTicks,
-                garbageRowsAdded);
+                garbageRowsAdded,
+                placementCandidates);
         }
 
         return null;
@@ -1611,7 +1650,8 @@ internal sealed class TemporalBoardTracker
         int[] clearedRows,
         int placementCount,
         long observedAtTicks,
-        int garbageRowsAdded = 0)
+        int garbageRowsAdded = 0,
+        IReadOnlyList<VisualPlacementProvenance>? placementCandidates = null)
     {
         if (placementCount <= 0 || placementCount > _pendingLocks.Count)
         {
@@ -1694,6 +1734,10 @@ internal sealed class TemporalBoardTracker
 
         _transitionFrames = _pendingLocks.Count > 0 ? 1 : 0;
         _boardRevision += placementCount;
+        var publishPlacementCandidates =
+            placementCount == 1 && garbageRowsAdded == 0
+                ? FreezePlacementCandidates(placementCandidates)
+                : Array.Empty<VisualPlacementProvenance>();
         return new TemporalBoardResult(
             (CellKind[])reconciled.Clone(),
             quality,
@@ -1707,7 +1751,10 @@ internal sealed class TemporalBoardTracker
             _boardRevision,
             placementCount,
             observedAtTicks,
-            garbageRowsAdded);
+            garbageRowsAdded)
+        {
+            PlacementCandidates = publishPlacementCandidates,
+        };
     }
 
     private TemporalBoardResult AcceptGarbageRise(
@@ -1742,6 +1789,17 @@ internal sealed class TemporalBoardTracker
             garbageRowsAdded);
     }
 
+    private static IReadOnlyList<VisualPlacementProvenance> FreezePlacementCandidates(
+        IReadOnlyList<VisualPlacementProvenance>? candidates)
+    {
+        if (candidates is null || candidates.Count == 0)
+        {
+            return Array.Empty<VisualPlacementProvenance>();
+        }
+
+        return Array.AsReadOnly(candidates.ToArray());
+    }
+
     private static bool TryReconcileLockedSequence(
         CellKind[] acceptedScreen,
         CellKind[] rawScreen,
@@ -1754,6 +1812,7 @@ internal sealed class TemporalBoardTracker
         out int placementCount,
         out int garbageRowsAdded,
         out bool hiddenRowsLost,
+        out IReadOnlyList<VisualPlacementProvenance> placementCandidates,
         IReadOnlyList<int>? allowedPlacementCounts = null)
     {
         reconciledScreen = [];
@@ -1762,6 +1821,7 @@ internal sealed class TemporalBoardTracker
         placementCount = 0;
         garbageRowsAdded = 0;
         hiddenRowsLost = false;
+        placementCandidates = Array.Empty<VisualPlacementProvenance>();
         if (lockedKinds.Count == 0)
         {
             return false;
@@ -1776,14 +1836,30 @@ internal sealed class TemporalBoardTracker
                          .Distinct()
                          .Order())
             {
-                if (exactDepth > lockedKinds.Count ||
-                    !TryReconcileExactNoClearSequence(
+                if (exactDepth > lockedKinds.Count)
+                {
+                    continue;
+                }
+
+                CellKind[] exactCells;
+                IReadOnlyList<VisualPlacementProvenance> exactCandidates =
+                    Array.Empty<VisualPlacementProvenance>();
+                var exactMatched = exactDepth == 1
+                    ? TryReconcileExactSingleNoClearPlacement(
+                        acceptedScreen,
+                        rawScreen,
+                        lockedKinds[0],
+                        recoveryDeadlineTicks,
+                        out exactCells,
+                        out exactCandidates)
+                    : TryReconcileExactNoClearSequence(
                         acceptedScreen,
                         rawScreen,
                         lockedKinds,
                         exactDepth,
                         recoveryDeadlineTicks,
-                        out var exactCells))
+                        out exactCells);
+                if (!exactMatched)
                 {
                     continue;
                 }
@@ -1800,6 +1876,9 @@ internal sealed class TemporalBoardTracker
                 quality = 0.96;
                 clearedRows = [];
                 placementCount = exactDepth;
+                placementCandidates = exactDepth == 1
+                    ? exactCandidates
+                    : Array.Empty<VisualPlacementProvenance>();
                 return true;
             }
         }
@@ -1812,6 +1891,8 @@ internal sealed class TemporalBoardTracker
         int[] oneClearedRows = [];
         var oneGarbageRowsAdded = 0;
         var oneHiddenRowsLost = false;
+        IReadOnlyList<VisualPlacementProvenance> onePlacementCandidates =
+            Array.Empty<VisualPlacementProvenance>();
         var onePlacementMatched = false;
         if (allowOnePlacement)
         {
@@ -1825,7 +1906,8 @@ internal sealed class TemporalBoardTracker
                 out oneQuality,
                 out oneClearedRows,
                 out oneGarbageRowsAdded,
-                out oneHiddenRowsLost);
+                out oneHiddenRowsLost,
+                out onePlacementCandidates);
         }
 
         if (oneHiddenRowsLost)
@@ -1859,6 +1941,9 @@ internal sealed class TemporalBoardTracker
                 clearedRows = oneClearedRows;
                 placementCount = 1;
                 garbageRowsAdded = oneGarbageRowsAdded;
+                placementCandidates = oneGarbageRowsAdded == 0
+                    ? onePlacementCandidates
+                    : Array.Empty<VisualPlacementProvenance>();
                 return true;
             }
 
@@ -1867,7 +1952,10 @@ internal sealed class TemporalBoardTracker
                 oneQuality,
                 oneClearedRows,
                 PlacementCount: 1,
-                oneGarbageRowsAdded);
+                oneGarbageRowsAdded,
+                oneGarbageRowsAdded == 0
+                    ? onePlacementCandidates
+                    : Array.Empty<VisualPlacementProvenance>());
         }
 
         var maximumDepth = Math.Min(MaxRecoveryDepth, lockedKinds.Count);
@@ -2010,7 +2098,8 @@ internal sealed class TemporalBoardTracker
                 selectedQuality,
                 selectedClears,
                 depth,
-                GarbageRowsAdded: 0);
+                GarbageRowsAdded: 0,
+                Array.Empty<VisualPlacementProvenance>());
         }
 
         if (selection is null)
@@ -2036,6 +2125,10 @@ internal sealed class TemporalBoardTracker
         clearedRows = selection.Value.ClearedRows;
         placementCount = selection.Value.PlacementCount;
         garbageRowsAdded = selection.Value.GarbageRowsAdded;
+        placementCandidates = selection.Value.PlacementCount == 1 &&
+                              selection.Value.GarbageRowsAdded == 0
+            ? selection.Value.PlacementCandidates
+            : Array.Empty<VisualPlacementProvenance>();
         return true;
     }
 
@@ -2127,6 +2220,95 @@ internal sealed class TemporalBoardTracker
         }
 
         reconciledScreen = exact;
+        return true;
+    }
+
+    private static bool TryReconcileExactSingleNoClearPlacement(
+        CellKind[] acceptedScreen,
+        CellKind[] rawScreen,
+        TetrominoKind lockedKind,
+        long recoveryDeadlineTicks,
+        out CellKind[] reconciledScreen,
+        out IReadOnlyList<VisualPlacementProvenance> placementCandidates)
+    {
+        reconciledScreen = [];
+        placementCandidates = Array.Empty<VisualPlacementProvenance>();
+        var acceptedOccupied = acceptedScreen.Count(static cell =>
+            cell != CellKind.Empty);
+        var rawOccupied = rawScreen.Count(static cell =>
+            cell != CellKind.Empty);
+        if (rawOccupied - acceptedOccupied != 4)
+        {
+            return false;
+        }
+
+        var acceptedBottom = FlipToBottomOrigin(acceptedScreen);
+        var group = new PlacementProvenanceGroup();
+        var kinds = lockedKind != TetrominoKind.Unknown && Orientations.ContainsKey(lockedKind)
+            ? new[] { lockedKind }
+            : TetrominoKindExtensions.All.ToArray();
+        foreach (var candidateKind in kinds)
+        {
+            var orientations = Orientations[candidateKind];
+            for (var orientationIndex = 0;
+                 orientationIndex < orientations.Length;
+                 orientationIndex++)
+            {
+                var orientation = orientations[orientationIndex];
+                var width = orientation.Max(static point => point.X) + 1;
+                var height = orientation.Max(static point => point.Y) + 1;
+                for (var y = 0; y <= Rows - height; y++)
+                {
+                    for (var x = 0; x <= Columns - width; x++)
+                    {
+                        if (Stopwatch.GetTimestamp() >= recoveryDeadlineTicks)
+                        {
+                            return false;
+                        }
+
+                        if (!CanLockAt(acceptedBottom, orientation, x, y))
+                        {
+                            continue;
+                        }
+
+                        var placement = PlaceAndClear(
+                            acceptedBottom,
+                            orientation,
+                            x,
+                            y,
+                            candidateKind);
+                        if (placement.ClearedRows.Length != 0)
+                        {
+                            continue;
+                        }
+
+                        var candidateScreen = FlipToScreenOrigin(placement.Cells);
+                        if (!candidateScreen.AsSpan().SequenceEqual(rawScreen))
+                        {
+                            continue;
+                        }
+
+                        group.Add(
+                            candidateKind,
+                            orientationIndex,
+                            x,
+                            y,
+                            orientation,
+                            acceptedBottom,
+                            placement.Cells,
+                            placement.ClearedRows);
+                    }
+                }
+            }
+        }
+
+        placementCandidates = group.Publish();
+        if (placementCandidates.Count == 0)
+        {
+            return false;
+        }
+
+        reconciledScreen = (CellKind[])rawScreen.Clone();
         return true;
     }
 
@@ -2304,17 +2486,22 @@ internal sealed class TemporalBoardTracker
         out double quality,
         out int[] clearedRows,
         out int garbageRowsAdded,
-        out bool hiddenRowsLost)
+        out bool hiddenRowsLost,
+        out IReadOnlyList<VisualPlacementProvenance> placementCandidates)
     {
         reconciledScreen = [];
         quality = 0;
         clearedRows = [];
         garbageRowsAdded = 0;
         hiddenRowsLost = false;
+        placementCandidates = Array.Empty<VisualPlacementProvenance>();
         var acceptedBottom = FlipToBottomOrigin(acceptedScreen);
         CandidateMatch? best = null;
         CandidateMatch? runnerUp = null;
         var seen = new HashSet<(string BoardKey, int GarbageRowsAdded)>();
+        var candidateGroups = new Dictionary<
+            (string BoardKey, int GarbageRowsAdded),
+            PlacementProvenanceGroup>();
         var maximumObservedGarbageRise = CountObservedGarbageRiseRows(rawScreen);
 
         Span<TetrominoKind> candidateKinds = stackalloc TetrominoKind[7];
@@ -2336,8 +2523,11 @@ internal sealed class TemporalBoardTracker
         {
             var candidateKind = candidateKinds[kindIndex];
             var orientations = Orientations[candidateKind];
-            foreach (var orientation in orientations)
+            for (var orientationIndex = 0;
+                 orientationIndex < orientations.Length;
+                 orientationIndex++)
             {
+                var orientation = orientations[orientationIndex];
                 var width = orientation.Max(point => point.X) + 1;
                 var height = orientation.Max(point => point.Y) + 1;
                 for (var y = 0; y <= Rows - height; y++)
@@ -2366,15 +2556,45 @@ internal sealed class TemporalBoardTracker
                             }
 
                             var key = (
-                                CreateObservedGarbageRiseBoardKey(
+                                BoardKey: CreateObservedGarbageRiseBoardKey(
                                     placedScreen,
                                     rawScreen,
                                     rise,
                                     placement.ClearedRows),
-                                rise);
+                                GarbageRowsAdded: rise);
                             if (!seen.Add(key))
                             {
+                                if (rise == 0 &&
+                                    candidateGroups.TryGetValue(key, out var existingGroup))
+                                {
+                                    existingGroup.Add(
+                                        candidateKind,
+                                        orientationIndex,
+                                        x,
+                                        y,
+                                        orientation,
+                                        acceptedBottom,
+                                        placement.Cells,
+                                        placement.ClearedRows);
+                                }
+
                                 continue;
+                            }
+
+                            PlacementProvenanceGroup? candidateGroup = null;
+                            if (rise == 0)
+                            {
+                                candidateGroup = new PlacementProvenanceGroup();
+                                candidateGroups.Add(key, candidateGroup);
+                                candidateGroup.Add(
+                                    candidateKind,
+                                    orientationIndex,
+                                    x,
+                                    y,
+                                    orientation,
+                                    acceptedBottom,
+                                    placement.Cells,
+                                    placement.ClearedRows);
                             }
 
                             var match = ScoreObservedGarbageRiseCandidate(
@@ -2412,6 +2632,7 @@ internal sealed class TemporalBoardTracker
                                 ClearedRows = placement.ClearedRows,
                                 GarbageRowsAdded = rise,
                                 DiscardsVisibleTop = discardsVisibleTop,
+                                PlacementCandidates = candidateGroup,
                             };
                             if (becomesBest)
                             {
@@ -2449,6 +2670,10 @@ internal sealed class TemporalBoardTracker
         reconciledScreen = best.Value.Cells;
         clearedRows = best.Value.ClearedRows;
         garbageRowsAdded = best.Value.GarbageRowsAdded;
+        placementCandidates = best.Value.GarbageRowsAdded == 0
+            ? best.Value.PlacementCandidates?.Publish() ??
+              Array.Empty<VisualPlacementProvenance>()
+            : Array.Empty<VisualPlacementProvenance>();
         quality = Math.Clamp(0.96 - (best.Value.Score / 40.0), 0.72, 0.96);
         return true;
     }
@@ -3412,7 +3637,8 @@ internal sealed class TemporalBoardTracker
         double Quality,
         int[] ClearedRows,
         int PlacementCount,
-        int GarbageRowsAdded);
+        int GarbageRowsAdded,
+        IReadOnlyList<VisualPlacementProvenance> PlacementCandidates);
     private readonly record struct SequenceCandidate(
         CellKind[] Cells,
         int[] LatestClearedRows);
@@ -3426,7 +3652,77 @@ internal sealed class TemporalBoardTracker
         int UnexpectedExtra,
         double Score,
         int GarbageRowsAdded = 0,
-        bool DiscardsVisibleTop = false);
+        bool DiscardsVisibleTop = false,
+        PlacementProvenanceGroup? PlacementCandidates = null);
+
+    private sealed class PlacementProvenanceGroup
+    {
+        private readonly List<PlacementProvenanceDraft> _candidates = [];
+
+        internal void Add(
+            TetrominoKind piece,
+            int orientationIndex,
+            int originX,
+            int originY,
+            IReadOnlyList<(int X, int Y)> orientation,
+            CellKind[] beforeBottom,
+            CellKind[] afterCollapseBottom,
+            int[] clearedRows)
+        {
+            var placedCells = orientation
+                .Select(point => new VisualPlacementCell(
+                    originX + point.X,
+                    originY + point.Y))
+                .OrderBy(static point => point.Y)
+                .ThenBy(static point => point.X)
+                .ToArray();
+            _candidates.Add(new PlacementProvenanceDraft(
+                piece,
+                orientationIndex,
+                originX,
+                originY,
+                placedCells,
+                beforeBottom,
+                afterCollapseBottom,
+                clearedRows));
+        }
+
+        internal IReadOnlyList<VisualPlacementProvenance> Publish()
+        {
+            if (_candidates.Count == 0)
+            {
+                return Array.Empty<VisualPlacementProvenance>();
+            }
+
+            var published = _candidates
+                .Select(static candidate => candidate.Publish())
+                .ToArray();
+            return VisualPlacementProvenanceGrouping.CanonicalizeSamePostCandidates(
+                published);
+        }
+    }
+
+    private readonly record struct PlacementProvenanceDraft(
+        TetrominoKind Piece,
+        int OrientationIndex,
+        int OriginX,
+        int OriginY,
+        VisualPlacementCell[] PlacedCells,
+        CellKind[] BeforeBottom,
+        CellKind[] AfterCollapseBottom,
+        int[] ClearedRows)
+    {
+        internal VisualPlacementProvenance Publish() => new(
+            Piece,
+            OrientationIndex,
+            OriginX,
+            OriginY,
+            PlacedCells,
+            BeforeBottom,
+            AfterCollapseBottom,
+            ClearedRows,
+            garbageRowsAdded: 0);
+    }
 
     private enum HoldSlotState
     {
@@ -3555,6 +3851,149 @@ internal sealed class TemporalBoardTracker
     }
 }
 
+internal readonly record struct VisualPlacementCell(int X, int Y);
+
+/// <summary>
+/// A visually proven single locked placement. Board arrays and coordinates use
+/// bottom-origin order so they can be passed to parity-transition analysis
+/// without depending on screen scan order.
+/// </summary>
+internal sealed class VisualPlacementProvenance
+{
+    internal VisualPlacementProvenance(
+        TetrominoKind piece,
+        int orientationIndex,
+        int originX,
+        int originY,
+        IEnumerable<VisualPlacementCell> placedCells,
+        IEnumerable<CellKind> beforeBottomCells,
+        IEnumerable<CellKind> afterCollapseBottomCells,
+        IEnumerable<int> clearedRowsBeforeCollapse,
+        int garbageRowsAdded)
+    {
+        ArgumentNullException.ThrowIfNull(placedCells);
+        ArgumentNullException.ThrowIfNull(beforeBottomCells);
+        ArgumentNullException.ThrowIfNull(afterCollapseBottomCells);
+        ArgumentNullException.ThrowIfNull(clearedRowsBeforeCollapse);
+        var orderedPlacedCells = placedCells
+            .Distinct()
+            .OrderBy(static point => point.Y)
+            .ThenBy(static point => point.X)
+            .ToArray();
+        var before = beforeBottomCells.ToArray();
+        var after = afterCollapseBottomCells.ToArray();
+        var clearedRows = clearedRowsBeforeCollapse
+            .Distinct()
+            .Order()
+            .ToArray();
+        if (piece == TetrominoKind.Unknown || orderedPlacedCells.Length != 4)
+        {
+            throw new ArgumentException(
+                "A placement provenance requires one known tetromino and four unique cells.");
+        }
+
+        if (before.Length != 200 || after.Length != 200)
+        {
+            throw new ArgumentException(
+                "Placement provenance boards must contain exactly 200 cells.");
+        }
+
+        Piece = piece;
+        OrientationIndex = orientationIndex;
+        OriginX = originX;
+        OriginY = originY;
+        PlacedCells = Array.AsReadOnly(orderedPlacedCells);
+        BeforeBottomCells = Array.AsReadOnly(before);
+        AfterCollapseBottomCells = Array.AsReadOnly(after);
+        ClearedRowsBeforeCollapse = Array.AsReadOnly(clearedRows);
+        GarbageRowsAdded = garbageRowsAdded;
+    }
+
+    internal TetrominoKind Piece { get; }
+
+    internal int OrientationIndex { get; }
+
+    internal int OriginX { get; }
+
+    internal int OriginY { get; }
+
+    internal IReadOnlyList<VisualPlacementCell> PlacedCells { get; }
+
+    internal IReadOnlyList<CellKind> BeforeBottomCells { get; }
+
+    internal IReadOnlyList<CellKind> AfterCollapseBottomCells { get; }
+
+    internal IReadOnlyList<int> ClearedRowsBeforeCollapse { get; }
+
+    internal int GarbageRowsAdded { get; }
+}
+
+/// <summary>
+/// Canonicalizes visual placement hypotheses without using enumeration order.
+/// A fixed exact before board, clear-row set and post board normally determine
+/// one legal four-cell placement, but keeping this boundary explicit prevents
+/// future colour-tolerant recognizers from silently selecting the first of
+/// several hypotheses that share a post board.
+/// </summary>
+internal static class VisualPlacementProvenanceGrouping
+{
+    private const int BoardWidth = 10;
+
+    internal static IReadOnlyList<VisualPlacementProvenance>
+        CanonicalizeSamePostCandidates(
+            IEnumerable<VisualPlacementProvenance> candidates)
+    {
+        ArgumentNullException.ThrowIfNull(candidates);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var unique = new List<VisualPlacementProvenance>();
+        foreach (var candidate in candidates)
+        {
+            ArgumentNullException.ThrowIfNull(candidate);
+            if (seen.Add(CreateCanonicalKey(candidate)))
+            {
+                unique.Add(candidate);
+            }
+        }
+
+        return unique.Count == 0
+            ? Array.Empty<VisualPlacementProvenance>()
+            : Array.AsReadOnly(unique.ToArray());
+    }
+
+    private static string CreateCanonicalKey(VisualPlacementProvenance candidate)
+    {
+        var length = 1 +
+                     candidate.PlacedCells.Count + 1 +
+                     candidate.ClearedRowsBeforeCollapse.Count + 1 +
+                     candidate.AfterCollapseBottomCells.Count;
+        return string.Create(
+            length,
+            candidate,
+            static (characters, value) =>
+            {
+                var offset = 0;
+                characters[offset++] = (char)((int)value.Piece + 1);
+                foreach (var point in value.PlacedCells)
+                {
+                    characters[offset++] = (char)(
+                        (point.Y * BoardWidth) + point.X + 1);
+                }
+
+                characters[offset++] = char.MaxValue;
+                foreach (var row in value.ClearedRowsBeforeCollapse)
+                {
+                    characters[offset++] = (char)(row + 1);
+                }
+
+                characters[offset++] = (char)(char.MaxValue - 1);
+                foreach (var cell in value.AfterCollapseBottomCells)
+                {
+                    characters[offset++] = (char)cell;
+                }
+            });
+    }
+}
+
 internal sealed record TemporalBoardResult(
     CellKind[] Cells,
     double Confidence,
@@ -3564,4 +4003,16 @@ internal sealed record TemporalBoardResult(
     long BoardRevision,
     int PlacementCount,
     long ObservedAtTicks = 0,
-    int GarbageRowsAdded = 0);
+    int GarbageRowsAdded = 0)
+{
+    private IReadOnlyList<VisualPlacementProvenance> _placementCandidates =
+        Array.Empty<VisualPlacementProvenance>();
+
+    internal IReadOnlyList<VisualPlacementProvenance> PlacementCandidates
+    {
+        get => _placementCandidates;
+        init => _placementCandidates = value is null || value.Count == 0
+            ? Array.Empty<VisualPlacementProvenance>()
+            : Array.AsReadOnly(value.ToArray());
+    }
+}

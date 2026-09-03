@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using TetrioParity.Core.Domain;
+using TetrioParity.Core.ParityTracking;
 using TetrioParity.Tetrio.Vision;
 using TetrioParity.Vision;
 
@@ -14,6 +15,8 @@ internal static class TemporalBoardTrackerTests
     {
         InitialConsensusRejectsMovingActivePiece();
         NormalLockIsAcceptedOnFirstCompleteFrame();
+        TstPublishesCompleteImmutablePlacementProvenance();
+        SamePostGroupingRetainsDistinctProvenance();
         GarbageRiseWithEdgeHolesIsReconciledImmediately();
         MultipleGarbageRowsWithDifferentHolesAreReconciled();
         LargeGarbageRiseCountsStayWithinRecoveryBudget();
@@ -34,6 +37,7 @@ internal static class TemporalBoardTrackerTests
         MalformedGarbageFrameFailsClosedBeforeExactRecovery();
         GarbageRiseThatOverflowsVisibleTopIsRejected();
         InvalidStablePixelsNeverAdvanceVisualLineage();
+        StableFallbackPublishesSinglePlacementProvenance();
         AmbiguousClearHistoryDoesNotAdvanceVisualLineage();
         HardDropInputRecoversMissingNextRevision();
         TwoHardDropsRecoverSkippedNextState();
@@ -48,6 +52,7 @@ internal static class TemporalBoardTrackerTests
         OccupiedHoldDoesNotStealLaterNaturalLock();
         StaleUnknownHoldDoesNotStealLaterNaturalLock();
         AmbiguousQueueShiftDoesNotInventPlacement();
+        AmbiguousQueueSingleExactPublishesProvenance();
         AmbiguousQueueAcknowledgementPreservesPieceOffset();
         PendingHardDropPreservesAmbiguousRemainder();
         KnownEmptyHoldPreservesAmbiguousPieceOffset();
@@ -68,7 +73,7 @@ internal static class TemporalBoardTrackerTests
         MovingActiveAndFloorGhostHistoryResyncs();
         RecoveryBudgetExhaustionFailsClosed();
         BenchmarkPlacementReconciliation();
-        Console.WriteLine("PASS temporal board tracker (55 scenarios)");
+        Console.WriteLine("PASS temporal board tracker (59 scenarios)");
     }
 
     private static void InitialConsensusRejectsMovingActivePiece()
@@ -91,6 +96,8 @@ internal static class TemporalBoardTrackerTests
         Assert(result is not null, "Second initial frame must produce a board.");
         Assert(result!.Mode == "initial-consensus", "Initial mode is incorrect.");
         Assert(result!.Cells.AsSpan().SequenceEqual(settled), "Moving active cells entered initial board.");
+        Assert(result.PlacementCandidates.Count == 0,
+            "Initial consensus exposed placement provenance.");
     }
 
     private static void NormalLockIsAcceptedOnFirstCompleteFrame()
@@ -115,6 +122,224 @@ internal static class TemporalBoardTrackerTests
         Assert(result.GarbageRowsAdded == 0,
             "A normal legal placement was incorrectly classified as garbage rise.");
         Assert(result.Cells.AsSpan().SequenceEqual(locked), "New active piece entered reconciled board.");
+        Assert(result.PlacementCandidates.Count == 1,
+            "A proven single no-clear placement did not publish provenance.");
+        var provenance = result.PlacementCandidates.Single();
+        Assert(provenance.Piece == TetrominoKind.L,
+            "The no-clear provenance reported the wrong piece.");
+        Assert(provenance.PlacedCells.SequenceEqual(
+            [
+                new VisualPlacementCell(2, 0),
+                new VisualPlacementCell(3, 0),
+                new VisualPlacementCell(4, 0),
+                new VisualPlacementCell(4, 1),
+            ]),
+            "The no-clear provenance lost the locked cells.");
+    }
+
+    private static void TstPublishesCompleteImmutablePlacementProvenance()
+    {
+        const int axis = 4;
+        const int referenceRow = 4;
+        var tracker = new TemporalBoardTracker();
+        var before = Empty();
+        for (var y = 0; y <= referenceRow + 2; y++)
+        {
+            var rowKind = y switch
+            {
+                0 => CellKind.J,
+                1 => CellKind.L,
+                2 => CellKind.S,
+                3 => CellKind.Z,
+                4 => CellKind.I,
+                5 => CellKind.O,
+                _ => CellKind.Garbage,
+            };
+            for (var x = 0; x < Columns; x++)
+            {
+                var isHole = x == axis ||
+                    (y == referenceRow + 1 && x == axis + 1);
+                if (!isHole)
+                {
+                    Set(before, x, y, rowKind);
+                }
+            }
+        }
+
+        var after = Empty();
+        for (var y = 0; y < referenceRow; y++)
+        {
+            var rowKind = y switch
+            {
+                0 => CellKind.J,
+                1 => CellKind.L,
+                2 => CellKind.S,
+                _ => CellKind.Z,
+            };
+            for (var x = 0; x < Columns; x++)
+            {
+                if (x != axis)
+                {
+                    Set(after, x, y, rowKind);
+                }
+            }
+        }
+
+        var beforeExpected = ToBottomOrigin(before);
+        var afterExpected = ToBottomOrigin(after);
+        var queue = Queue(TetrominoKind.T, TetrominoKind.I, TetrominoKind.O,
+            TetrominoKind.S, TetrominoKind.Z);
+        Assert(tracker.Observe(before, queue, 1) is null,
+            "TST seed first frame failed.");
+        Assert(tracker.Observe(before, queue, 1) is not null,
+            "TST seed consensus failed.");
+
+        var shifted = Queue(TetrominoKind.I, TetrominoKind.O, TetrominoKind.S,
+            TetrominoKind.Z, TetrominoKind.J);
+        var result = tracker.Observe(after, shifted, 2);
+
+        Assert(result?.Mode == "placement-reconciled",
+            "The three-line T placement was not visually reconciled.");
+        Assert(result!.PlacementCount == 1 && result.GarbageRowsAdded == 0,
+            "The TST provenance was not isolated to one non-garbage placement.");
+        Assert(result.ClearedRowsBeforeCollapse.SequenceEqual([4, 5, 6]),
+            "The TST result lost its three actual cleared rows.");
+        Assert(result.PlacementCandidates.Count == 1,
+            "The exact TST did not publish its placement candidate.");
+
+        var provenance = result.PlacementCandidates.Single();
+        Assert(provenance.Piece == TetrominoKind.T,
+            "The TST provenance reported the wrong piece.");
+        Assert(provenance.OriginX == axis && provenance.OriginY == referenceRow,
+            "The TST provenance reported the wrong bottom-origin placement origin.");
+        Assert(provenance.PlacedCells.SequenceEqual(
+            [
+                new VisualPlacementCell(axis, referenceRow),
+                new VisualPlacementCell(axis, referenceRow + 1),
+                new VisualPlacementCell(axis + 1, referenceRow + 1),
+                new VisualPlacementCell(axis, referenceRow + 2),
+            ]),
+            "The TST provenance did not preserve its four sorted T cells.");
+        Assert(provenance.ClearedRowsBeforeCollapse.SequenceEqual([4, 5, 6]),
+            "The TST provenance did not preserve all three clears.");
+        Assert(provenance.GarbageRowsAdded == 0,
+            "A pure TST provenance unexpectedly included garbage rise.");
+        Assert(provenance.BeforeBottomCells.SequenceEqual(beforeExpected) &&
+               provenance.AfterCollapseBottomCells.SequenceEqual(afterExpected),
+            "The TST provenance did not preserve its before/after-collapse boards.");
+
+        var corePlacement = new LockedPlacementTransition(
+            ToBoardSnapshot(provenance.BeforeBottomCells),
+            ToBoardSnapshot(provenance.AfterCollapseBottomCells),
+            CellKind.T,
+            provenance.PlacedCells
+                .Select(static point => new GridPoint(point.X, point.Y))
+                .ToArray(),
+            provenance.ClearedRowsBeforeCollapse.ToArray());
+        var transition = new UnifiedTerrainTransitionEngine().Analyze(
+            new TerrainTransitionRequest(
+                corePlacement,
+                [new ParityFrame(axis, referenceRow)]));
+        Assert(transition.ScopeStatus == TransitionScopeStatus.ExactAffine &&
+               transition.ActualClearCount == 3 &&
+               transition.DisplayKind == SpinClearDisplayKind.Triple &&
+               transition.EventClass == ProjectedTransitionClass.F2,
+            "Visual TST provenance did not produce the expected exact F2 transition.");
+        var sourceRaw = ToRaw(transition.SourceParity!);
+        var postRaw = ToRaw(transition.CanonicalPostParity!);
+        Assert(sourceRaw == new PtVector(0, 2) && postRaw == PtVector.Zero,
+            "Visual TST provenance produced the wrong raw before/after recount.");
+        Assert(transition.EventTransform is { } eventTransform &&
+               PtAlgebra.Apply(eventTransform, sourceRaw) == postRaw,
+            "Visual TST affine result disagrees with the direct raw recount.");
+
+        Array.Fill(before, CellKind.Z);
+        Array.Fill(after, CellKind.Z);
+        Assert(provenance.BeforeBottomCells.SequenceEqual(beforeExpected) &&
+               provenance.AfterCollapseBottomCells.SequenceEqual(afterExpected),
+            "Published provenance retained mutable source board arrays.");
+        Assert(provenance.BeforeBottomCells is IList<CellKind> beforeList &&
+               beforeList.IsReadOnly &&
+               provenance.AfterCollapseBottomCells is IList<CellKind> afterList &&
+               afterList.IsReadOnly,
+            "Published provenance board views are mutable.");
+    }
+
+    private static void SamePostGroupingRetainsDistinctProvenance()
+    {
+        // Under the exact tracker model a natural collision is unreachable: for a
+        // fixed Before and clear-row set, cells in a cleared row are precisely its
+        // pre-placement holes, while collapse maps every non-cleared source cell
+        // injectively into Post. Those two sets uniquely recover all four placed
+        // cells, and no two tetromino kinds share one translated four-cell shape.
+        // Feed the grouping boundary directly so future tolerant recognition cannot
+        // regress to first-candidate-wins when that invariant is relaxed.
+        var before = new CellKind[Columns * Rows];
+        var after = new CellKind[Columns * Rows];
+        var first = new VisualPlacementProvenance(
+            TetrominoKind.T,
+            orientationIndex: 0,
+            originX: 0,
+            originY: 0,
+            [
+                new VisualPlacementCell(0, 0),
+                new VisualPlacementCell(1, 0),
+                new VisualPlacementCell(2, 0),
+                new VisualPlacementCell(1, 1),
+            ],
+            before,
+            after,
+            [0],
+            garbageRowsAdded: 0);
+        var canonicalDuplicate = new VisualPlacementProvenance(
+            TetrominoKind.T,
+            orientationIndex: 3,
+            originX: 8,
+            originY: 12,
+            [
+                new VisualPlacementCell(1, 1),
+                new VisualPlacementCell(2, 0),
+                new VisualPlacementCell(0, 0),
+                new VisualPlacementCell(1, 0),
+            ],
+            before,
+            after,
+            [0],
+            garbageRowsAdded: 0);
+        var distinct = new VisualPlacementProvenance(
+            TetrominoKind.I,
+            orientationIndex: 0,
+            originX: 3,
+            originY: 0,
+            [
+                new VisualPlacementCell(3, 0),
+                new VisualPlacementCell(4, 0),
+                new VisualPlacementCell(5, 0),
+                new VisualPlacementCell(6, 0),
+            ],
+            before,
+            after,
+            [0],
+            garbageRowsAdded: 0);
+        var source = new List<VisualPlacementProvenance>
+        {
+            first,
+            canonicalDuplicate,
+            distinct,
+        };
+
+        var grouped = VisualPlacementProvenanceGrouping
+            .CanonicalizeSamePostCandidates(source);
+        source.Clear();
+
+        Assert(grouped.Count == 2,
+            "Same-post grouping removed a distinct placement or retained a canonical duplicate.");
+        Assert(ReferenceEquals(grouped[0], first) &&
+               ReferenceEquals(grouped[1], distinct),
+            "Same-post grouping became dependent on orientation/origin or source-list mutation.");
+        Assert(grouped[0].Piece != grouped[1].Piece &&
+               !grouped[0].PlacedCells.SequenceEqual(grouped[1].PlacedCells),
+            "The retained same-post hypotheses are not genuinely distinct provenance.");
     }
 
     private static void GarbageRiseWithEdgeHolesIsReconciledImmediately()
@@ -454,6 +679,8 @@ internal static class TemporalBoardTrackerTests
             "Historical rise plus down-hole lock advanced the wrong lineage.");
         Assert(recoveredPlacement.ClearedRowsBeforeCollapse.SequenceEqual([0]),
             "The down-hole placement lost its garbage-line clear evidence.");
+        Assert(recoveredPlacement.PlacementCandidates.Count > 0,
+            "A single placement recovered around historical garbage lost provenance.");
         Same(downHoleLock, recoveredPlacement.Cells,
             "Historical rise plus down-hole lock produced the wrong board.");
     }
@@ -590,6 +817,8 @@ internal static class TemporalBoardTrackerTests
             "A line clear followed by garbage rise reported the wrong rise count.");
         Assert(result.ClearedRowsBeforeCollapse.SequenceEqual([0]),
             "A line clear followed by garbage rise lost the cleared-row evidence.");
+        Assert(result.PlacementCandidates.Count == 0,
+            "Placement-plus-garbage exposed a non-isolated placement event.");
         Same(expected, result.Cells,
             "A line clear followed by garbage rise produced the wrong board.");
     }
@@ -704,6 +933,34 @@ internal static class TemporalBoardTrackerTests
             "Recovery bypassed the legal-placement proof.");
         Assert(recovered.ParentBoardRevision == 1 && recovered.BoardRevision == 2,
             "Invalid stable pixels advanced the visual lineage.");
+    }
+
+    private static void StableFallbackPublishesSinglePlacementProvenance()
+    {
+        var tracker = SeedTracker(out var settled);
+        var shifted = Queue(TetrominoKind.I, TetrominoKind.O, TetrominoKind.S,
+            TetrominoKind.Z, TetrominoKind.J);
+        var locked = AddStandardLPlacement(settled);
+        var noisyA = (CellKind[])locked.Clone();
+        Set(noisyA, 0, 12, CellKind.Z);
+        Set(noisyA, 1, 12, CellKind.J);
+        Set(noisyA, 2, 12, CellKind.S);
+        var noisyB = (CellKind[])locked.Clone();
+        Set(noisyB, 7, 14, CellKind.Z);
+        Set(noisyB, 8, 14, CellKind.J);
+        Set(noisyB, 9, 14, CellKind.S);
+
+        Assert(tracker.Observe(noisyA, shifted, 2) is null,
+            "A noisy first transition frame bypassed stable fallback.");
+        var recovered = tracker.Observe(noisyB, shifted, 2);
+
+        Assert(recovered?.Mode == "placement-reconciled" &&
+               recovered.PlacementCount == 1 &&
+               recovered.Cells.AsSpan().SequenceEqual(locked),
+            "Stable intersection did not recover the single locked placement.");
+        Assert(recovered!.PlacementCandidates.Count == 1 &&
+               recovered.PlacementCandidates[0].Piece == TetrominoKind.L,
+            "Stable reconciliation lost its single-placement provenance.");
     }
 
     private static void AmbiguousClearHistoryDoesNotAdvanceVisualLineage()
@@ -827,6 +1084,8 @@ internal static class TemporalBoardTrackerTests
             "Two unresolved Hard Drops did not reconnect from the final frame.");
         Assert(result!.PlacementCount == 2,
             "The recovered transition did not preserve both placement boundaries.");
+        Assert(result.PlacementCandidates.Count == 0,
+            "A multi-placement span exposed an indivisible placement event.");
         Assert(result.ParentBoardRevision == 1 && result.BoardRevision == 3,
             "The two-placement recovery advanced the wrong visual lineage span.");
         Same(final, result.Cells,
@@ -1344,6 +1603,46 @@ internal static class TemporalBoardTrackerTests
                naturalResult.BoardRevision == 3,
             $"Ambiguous two-shift result was {naturalResult?.PlacementCount.ToString() ?? "null"} placements at V{naturalResult?.BoardRevision.ToString() ?? "null"}.");
     }
+
+    private static void AmbiguousQueueSingleExactPublishesProvenance()
+    {
+        var tracker = new TemporalBoardTracker();
+        var previous = Queue(
+            TetrominoKind.O,
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.T);
+        _ = tracker.Observe(Empty(), previous, 1, [], 80);
+        Assert(tracker.Observe(Empty(), previous, 1, [], 100)?.BoardRevision == 1,
+            "Restricted single-exact test did not seed its initial board.");
+
+        var ambiguous = Queue(
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.T,
+            TetrominoKind.I);
+        var locked = Empty();
+        AddO(locked, 0);
+        Assert(tracker.Observe(locked, ambiguous, 2, [], 200) is null,
+            "Restricted single-exact queue skipped its causal merge frame.");
+        var result = tracker.Observe(locked, ambiguous, 2, [], 210);
+
+        Assert(result?.PlacementCount == 1 && result.BoardRevision == 2,
+            "Restricted depth-one exact recovery did not commit one placement.");
+        Assert(result!.PlacementCandidates.Count == 1 &&
+               result.PlacementCandidates[0].Piece == TetrominoKind.O &&
+               result.PlacementCandidates[0].PlacedCells.SequenceEqual(
+               [
+                   new VisualPlacementCell(0, 0),
+                   new VisualPlacementCell(1, 0),
+                   new VisualPlacementCell(0, 1),
+                   new VisualPlacementCell(1, 1),
+               ]),
+            "Restricted depth-one exact recovery returned empty or incorrect provenance.");
+    }
+
     private static void AmbiguousQueueAcknowledgementPreservesPieceOffset()
     {
         var tracker = new TemporalBoardTracker();
@@ -2048,6 +2347,8 @@ internal static class TemporalBoardTrackerTests
 
         Assert(historyLost is not null,
             "A definite board divergence with no boundary remained silently stale.");
+        Assert(historyLost!.PlacementCandidates.Count == 0,
+            "HistoryLost exposed stale placement provenance.");
     }
     private static void AlternatingDivergenceFramesEnterHistoryRecovery()
     {
@@ -2101,6 +2402,8 @@ internal static class TemporalBoardTrackerTests
                reseeded.PlacementCount == 0 &&
                reseeded.BoardRevision == 1,
             "Alternating divergence did not finish finite history recovery.");
+        Assert(reseeded!.PlacementCandidates.Count == 0,
+            "History resync consensus exposed placement provenance.");
         Same(lockedOnly, reseeded!.Cells,
             "Alternating divergence reseeded the wrong locked board.");
     }
@@ -2165,6 +2468,11 @@ internal static class TemporalBoardTrackerTests
             "Four delayed locks with a fourth-placement clear remained permanently pending.");
         Assert(results.Sum(static result => result.PlacementCount) == 4,
             "Raw-history recovery lost or duplicated a placement boundary.");
+        Assert(results.All(static result =>
+                result.PlacementCount != 1 ||
+                result.GarbageRowsAdded != 0 ||
+                result.PlacementCandidates.Count > 0),
+            "Raw-history recovery lost an isolated placement's provenance.");
         Same(final, results[^1].Cells,
             "Raw-history recovery produced the wrong post-clear board.");
     }
@@ -2494,6 +2802,57 @@ internal static class TemporalBoardTrackerTests
 
     private static CellKind Get(CellKind[] cells, int x, int bottomY) =>
         cells[((Rows - 1 - bottomY) * Columns) + x];
+
+    private static CellKind[] ToBottomOrigin(CellKind[] screenOriginCells)
+    {
+        var bottom = Empty();
+        for (var y = 0; y < Rows; y++)
+        {
+            for (var x = 0; x < Columns; x++)
+            {
+                bottom[(y * Columns) + x] = Get(screenOriginCells, x, y);
+            }
+        }
+
+        return bottom;
+    }
+
+    private static BoardSnapshot ToBoardSnapshot(
+        IReadOnlyList<CellKind> bottomOriginCells)
+    {
+        Assert(bottomOriginCells.Count == Columns * Rows,
+            "Visual provenance board size is invalid.");
+        var rows = new string[Rows];
+        for (var y = 0; y < Rows; y++)
+        {
+            var row = new char[Columns];
+            for (var x = 0; x < Columns; x++)
+            {
+                row[x] = bottomOriginCells[(y * Columns) + x] switch
+                {
+                    CellKind.Empty => '.',
+                    CellKind.Garbage => 'G',
+                    CellKind.I => 'I',
+                    CellKind.J => 'J',
+                    CellKind.L => 'L',
+                    CellKind.O => 'O',
+                    CellKind.S => 'S',
+                    CellKind.T => 'T',
+                    CellKind.Z => 'Z',
+                    _ => throw new InvalidOperationException(
+                        "Visual provenance contains an unsupported cell kind."),
+                };
+            }
+
+            rows[y] = new string(row);
+        }
+
+        return BoardSnapshot.FromBottomRows(rows);
+    }
+
+    private static PtVector ToRaw(ParityAnalysis parity) => new(
+        parity.EvenWidthSide.Difference,
+        parity.OddWidthSide.Difference);
 
     private static void AddHorizontal(CellKind[] cells, int x, int y, CellKind kind, int count)
     {
