@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using TetrioParity.Core.Domain;
 using TetrioParity.Engine.Models;
+using CoreGridPoint = TetrioParity.Core.ParityTracking.GridPoint;
+using LockedPlacementTransition = TetrioParity.Core.ParityTracking.LockedPlacementTransition;
 
 namespace TetrioParity.Tracking;
 
@@ -23,7 +25,8 @@ public sealed record PendingBoardCommit(
     BoardSnapshot BoardBeforeLock,
     BoardSnapshot? ExpectedBoardAfterLock,
     CellKind? LockedPiece,
-    IReadOnlyList<int> ClearedRowsBeforeCollapse);
+    IReadOnlyList<int> ClearedRowsBeforeCollapse,
+    LockedPlacementTransition? PredictedPlacementTransition = null);
 
 public sealed record BoardCommitResult(
     BoardCommitOutcome Outcome,
@@ -31,7 +34,8 @@ public sealed record BoardCommitResult(
     BoardSnapshot? Board,
     IReadOnlyList<int> ClearedRowsBeforeCollapse,
     long Generation,
-    string Detail);
+    string Detail,
+    LockedPlacementTransition? PlacementTransition = null);
 
 /// <summary>
 /// Keeps input-derived boards as hypotheses and advances the authoritative board
@@ -92,13 +96,18 @@ public sealed class AuthoritativeBoardCommitGate
             : null;
         var expectedBoard = predictedLock is null ? null : prediction!.Snapshot.Board;
         var boardBeforeLock = _pending.LastOrDefault()?.ExpectedBoardAfterLock ?? _committedBoard;
+        var predictedPlacement = CreatePredictedPlacementTransition(
+            boardBeforeLock,
+            expectedBoard,
+            predictedLock);
         var pending = new PendingBoardCommit(
             ++_nextGeneration,
             signal.TimestampTicks,
             boardBeforeLock,
             expectedBoard,
             predictedLock?.Piece,
-            predictedLock?.ClearedRows.ToArray() ?? Array.Empty<int>());
+            FreezeRows(predictedLock?.ClearedRows),
+            predictedPlacement);
         _pending.Enqueue(pending);
         return pending;
     }
@@ -335,12 +344,18 @@ public sealed class AuthoritativeBoardCommitGate
             var clears = visualTransitionIsAuthoritative || observedClears.Count > 0
                 ? observedClears
                 : pending.ClearedRowsBeforeCollapse;
+            var placementTransition = CreateConfirmedPlacementTransition(
+                pending,
+                observation,
+                clears,
+                visualTransitionIsAuthoritative);
             return Commit(
                 observation,
                 clears,
                 BoardCommitOutcome.ConfirmedPrediction,
                 pending.Generation,
-                $"Generation {pending.Generation} matched the predicted post-lock occupancy.");
+                $"Generation {pending.Generation} matched the predicted post-lock occupancy.",
+                placementTransition);
         }
 
         if (observation.Evidence != BoardEvidenceKind.LegalPlacement)
@@ -368,7 +383,8 @@ public sealed class AuthoritativeBoardCommitGate
         IReadOnlyList<int> clearedRows,
         BoardCommitOutcome outcome,
         long generation,
-        string detail)
+        string detail,
+        LockedPlacementTransition? placementTransition = null)
     {
         _committedBoard = observation.Board;
         _committedAtTicks = Math.Max(_committedAtTicks, observation.TimestampTicks);
@@ -387,10 +403,76 @@ public sealed class AuthoritativeBoardCommitGate
             outcome,
             IsCommitted: true,
             _committedBoard,
-            clearedRows.ToArray(),
+            FreezeRows(clearedRows),
             generation,
-            detail);
+            detail,
+            placementTransition);
     }
+
+    private LockedPlacementTransition? CreateConfirmedPlacementTransition(
+        PendingBoardCommit pending,
+        BoardObservation observation,
+        IReadOnlyList<int> committedClears,
+        bool visualTransitionIsAuthoritative)
+    {
+        var predicted = pending.PredictedPlacementTransition;
+        var observedClears = observation.ClearedRowsBeforeCollapse;
+        if (!visualTransitionIsAuthoritative ||
+            observation.PlacementCount != 1 ||
+            observation.GarbageRowsAdded != 0 ||
+            predicted is null ||
+            predicted.Piece != CellKind.T ||
+            observedClears is null ||
+            _committedBoard is null ||
+            !HasSameOccupancy(_committedBoard, pending.BoardBeforeLock) ||
+            !RowsEqual(observedClears, pending.ClearedRowsBeforeCollapse) ||
+            !RowsEqual(committedClears, observedClears))
+        {
+            return null;
+        }
+
+        return new LockedPlacementTransition(
+            pending.BoardBeforeLock,
+            observation.Board,
+            CellKind.T,
+            predicted.PlacedCells,
+            observedClears,
+            predicted.SpinEvidence);
+    }
+
+    private static LockedPlacementTransition? CreatePredictedPlacementTransition(
+        BoardSnapshot boardBeforeLock,
+        BoardSnapshot? expectedBoard,
+        LockResult? predictedLock)
+    {
+        if (expectedBoard is null ||
+            predictedLock is null ||
+            predictedLock.Piece != CellKind.T ||
+            predictedLock.LockedCells.Count != 4 ||
+            predictedLock.LockedCells.Distinct().Count() != 4 ||
+            predictedLock.LockedCells.Any(cell =>
+                cell.X < 0 || cell.X >= boardBeforeLock.Width ||
+                cell.Y < 0 || cell.Y >= boardBeforeLock.Height))
+        {
+            return null;
+        }
+
+        var cells = predictedLock.LockedCells
+            .Select(cell => new CoreGridPoint(cell.X, cell.Y))
+            .ToArray();
+        return new LockedPlacementTransition(
+            boardBeforeLock,
+            expectedBoard,
+            predictedLock.Piece,
+            cells,
+            predictedLock.ClearedRows);
+    }
+
+    private static bool RowsEqual(
+        IReadOnlyList<int> left,
+        IReadOnlyList<int> right) =>
+        left.Count == right.Count &&
+        left.Order().SequenceEqual(right.Order());
 
     private BoardCommitResult CommitVisualWithoutIntent(BoardObservation observation)
     {
@@ -555,9 +637,12 @@ public sealed class AuthoritativeBoardCommitGate
             outcome,
             IsCommitted: false,
             _committedBoard,
-            Array.Empty<int>(),
+            FreezeRows(null),
             generation,
             detail);
+
+    private static IReadOnlyList<int> FreezeRows(IReadOnlyList<int>? rows) =>
+        Array.AsReadOnly(rows?.ToArray() ?? Array.Empty<int>());
 
     private static bool HasSameOccupancy(BoardSnapshot left, BoardSnapshot right)
     {

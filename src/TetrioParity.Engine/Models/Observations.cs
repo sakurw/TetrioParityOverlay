@@ -23,7 +23,8 @@ public sealed record BoardObservation(
     long ParentBoardRevision = 0,
     long BoardRevision = 0,
     long SessionId = 0,
-    int PlacementCount = 1);
+    int PlacementCount = 1,
+    int GarbageRowsAdded = 0);
 
 public sealed record NextObservation(
     IReadOnlyList<CellKind> Pieces,

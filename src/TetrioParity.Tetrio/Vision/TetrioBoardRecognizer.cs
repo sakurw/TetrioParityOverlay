@@ -331,7 +331,8 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
             tracked.ParentBoardRevision,
             tracked.BoardRevision,
             sessionId,
-            tracked.PlacementCount));
+            tracked.PlacementCount,
+            tracked.GarbageRowsAdded));
     }
 
     internal static bool IsKnownEmptyRestartFrame(ReadOnlySpan<CellKind> raw)
