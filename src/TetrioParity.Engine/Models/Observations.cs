@@ -105,6 +105,12 @@ public sealed record AnalysisSnapshot(
     long TimestampTicks)
 {
     /// <summary>
+    /// Gets terrain-transition telemetry produced only from the latest
+    /// authoritative board commit. Raw observations never populate this value.
+    /// </summary>
+    public TerrainTransitionTelemetry? CommittedTerrainTransition { get; init; }
+
+    /// <summary>
     /// Axis derived from the latest authoritative board. It remains available
     /// while a board commit is pending or a confirmed board has no detected reference row.
     /// </summary>

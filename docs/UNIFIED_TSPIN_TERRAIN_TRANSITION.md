@@ -14,6 +14,10 @@ TSS、TSD、TSTという表示名から遷移式を選ばず、確定した一�
 Single、Double、Tripleは実消去数から最後に付ける表示メタデータであり、
 数式の入力にはしない。
 
+ライブ経路では、画像追跡が保持した全配置候補を`BoardRevision`の
+authoritative commit後に評価する。候補探索中やcommit前のraw observationから
+結果を公開しない。
+
 ## 既存表示とのフレームの違い
 
 既存UIの基準段は、発火前の下向きTSDについて二つの消去行を数えない
@@ -113,6 +117,43 @@ target側は必ず同じAfterBoardから直接再計数し、合成後の予測�
 候補フレームが複数なら全件を返す。左端、最上段、最深列などで一つへ
 自動決定しない。
 
+## 実時間統合と候補間consensus
+
+実時間経路の責務境界は次のとおりである。
+
+```text
+visual frame history
+  -> 一回の合法配置候補を全件保持
+  -> BoardObservationへミノ種・最終4セル・実消去行をimmutable transport
+  -> commit gateでSession / BoardRevision / Before / Afterを検証
+  -> authoritative commit
+  -> 全候補をtargetなしでUnifiedTerrainTransitionEngineへ通してEventFrameを検証
+  -> 全候補を共有canonical TargetFrameで再評価
+  -> 全配置候補のbatch consensus
+  -> AnalysisSnapshotの内部テレメトリ
+```
+
+同じpost盤面へ至る配置候補が複数残っても、向き、原点、探索順、最初の候補などを
+根拠に一つへ決めない。全候補を同じエンジンへ一度通し、全てが同じ標準イベント
+フレームを返した場合だけ、そのフレームを共有TargetFrameとして全候補を再評価する。
+最後にbatch reducerが全ての直接再計数結果を集約する。
+
+| batch状態 | 意味 |
+|---|---|
+| `Confirmed` | 全候補が同じexact raw状態まで合意する |
+| `GroupConfirmed` | raw状態は異なるが全候補が同じq群へ合意する |
+| `Conditional` | 全候補はexactだが候補により結論が異なる |
+| `Unknown` | all-T候補は揃ったが、非exact、盤面不整合、共通フレーム不成立などで安全な集約条件を満たさない |
+
+既定のTargetFrameは、エンジンが実盤面から検証した標準イベントフレームそのものを
+使う。すなわち固定井戸から一意に得た軸`c`と最下実消去行`d`による`(c,d)`である。
+既存UIの`DeepestColumnAxisSelector`や発火前TSD表示の`d + 2`を、イベント軸や
+TargetFrameの代用にしない。
+
+結果はauthoritative commit後の内部テレメトリであり、現時点ではメイン画面や
+オーバーレイの左右屋根表示を切り替えない。raw observation、NEXT変化、入力予測だけで
+値を更新せず、次の屋根も推測しない。
+
 ## Fail-closed
 
 | 状態 | 条件 |
@@ -130,6 +171,18 @@ nullableな詳細として明示する。
 `Invalid > Ambiguous > OutOfScope > DirectRecountOnly > ExactAffine`の順で
 安全側へ倒す。各TargetFrameの個別状態と診断は`Targets`に残す。
 
+実時間経路では、次の境界でも一回のTイベントを合成しない。
+
+- non-T候補、またはTとnon-Tが混在する候補集合
+- 配置とgarbage上昇が同じcommitに含まれる場合
+- 複数配置を一つのcommitで復旧した場合
+- Retry、`HistoryLost`、初期化、stable-consensusによるreseed
+
+non-T混在、garbage、複数配置、再同期境界では遷移テレメトリを空にする。全候補がTで
+イベント自体は対象でも、固定井戸・盤面・フレーム検証が成立しない場合は`Unknown`を残す。
+いずれも候補選択で回避せずfail-closedにする。
+後続の新しい一回配置が証明されるまで、古いTイベント結果を新commitへ流用しない。
+
 ## 旧経路との対応
 
 | 既存経路 | 共通経路での扱い |
@@ -140,27 +193,42 @@ nullableな詳細として明示する。
 | `CheckerboardParityAnalyzer`の明示フレーム計数 | Event/Targetの直接再計数に再利用 |
 | `PtAlgebra` | Event、Rebase、Totalの作用と `Compose(after,before)` に再利用 |
 | `PttProjection` | q、sigma、R0～R3/F0～F3の導出に再利用 |
+| `TstOddFrameClass`と変換API | P/X/E/Oを必要とする既存呼出し向けcompatibility adapterのみ。production経路の分岐には使わない |
 | TSS/TSD/TST別遷移計算器 | 現行リポジトリには存在しないため、削除対象なし |
 
-## 段階導入
+## 段階導入の完了状態
 
-この変更は共通エンジンを既存表示と並列追加する段階である。既存UIの
-パリティ表示、軸選択、基準段選択は変更しない。
+| Phase | 完了内容 |
+|---|---|
+| 1 | TSS/TSD/TST共通の盤面シミュレーション、event/rebase、直接再計数、TargetFrame consensusをCoreへ追加 |
+| 2 | 入力予測で一意に証明できたTSD配置証拠をauthoritative commitまで保持 |
+| 3 | visual trackerが一回配置のミノ種・最終セル・実消去行を保持し、同じpost盤面の曖昧候補も欠落させない |
+| 4 | immutableな配置候補を`BoardObservation`からcommit gateへ運び、TSS/TSD/TSTを同じ`LockedPlacementTransition`へ変換 |
+| 5 | commit後に全候補を単一エンジンで評価し、候補間batch consensusを内部snapshotへ格納。旧P/X/E/O APIをcompatibility境界へ限定 |
 
-ライブ画像追跡へ接続するには、現在候補探索中だけ存在する配置向き・座標・
-直前盤面を、確定境界まで失わず運ぶ必要がある。複数配置を最終盤面だけで
-dedupeせず、全候補を共通エンジンとconsensusへ渡す。複数ミノを一度に復旧した
-履歴や、配置後にgarbageが上昇した履歴は、一回のTイベントへ分解できない限り
-`DirectRecountOnly`とする。
+TSS/TSD/TST別のproduction計算器は元から存在しなかったため、Phase 5で削除した
+別計算経路はない。既存のUI用軸・基準段計数は用途が異なるため維持し、統一エンジンへ
+接続しない。
 
-Mini/Full、3-corner、最終回転、SRS kickは`SpinEvidence`側の責務であり、
-パリティ式を切り替えない。
+`SpinEvidence`はMini/Full、3-corner、最終回転、SRS kickを受け渡すための任意
+メタデータであり、パリティ式を切り替えない。現在の画像経路はこれらを判定しておらず、
+T配置と実消去行が一致する地形遷移を評価している。
+
+現段階で対象外の機能は次のとおりである。
+
+- 画像または入力履歴からのMini/Full、3-corner、最終回転、kickの認定
+- 統一遷移テレメトリによる既存UI／オーバーレイ表示の置換
+- 発火後の候補地形探索やNEXTを使った次屋根の推論
+- garbage併発や複数配置復旧を、一回ずつ証明可能なTイベントへ再分解する処理
 
 ## 検証方針
 
 - 同梱の実TSS/TSD 8 fixtureを盤面へ復元し、p0、p1、z、q、R/Fを照合する
 - 3ラインTSTは固定井戸を満たす独立fixtureで補う
+- visual tracker由来の実1～3行消去T配置をauthoritative commitへ通し、同じ共通エンジンで照合する
 - 全10軸、複数基準段、Tの4方向、連続1～3ラインの合法T形状を数千例生成し、
   予測raw値と直接再計数を照合する
 - 非連続、穴列不一致、複数軸、post不一致、異軸targetをfail-closedで確認する
 - 複数TargetFrameが削減前に全て保持されることを確認する
+- 同じpost盤面の複数配置候補を順序非依存でbatch集約し、non-T混在、garbage、
+  複数配置、Retry、`HistoryLost`、reseedでテレメトリがfail-closedになることを確認する

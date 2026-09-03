@@ -39,6 +39,8 @@ public partial class MainWindow : Window
 
     private readonly IReadOnlyList<MockScenario> _scenarios = MockScenarioFactory.CreateDefaultSet();
     private readonly AnalysisReducer _reducer = new();
+    private readonly ICommittedTerrainTransitionAnalyzer _committedTerrainTransitionAnalyzer =
+        new CommittedTerrainTransitionAnalyzer();
     private readonly DispatcherTimer _demoTimer;
     private readonly Dictionary<GameAction, Key> _bindings = new();
     private readonly Queue<string> _eventLines = new();
@@ -612,13 +614,7 @@ public partial class MainWindow : Window
                 {
                     EnterHistoryRecovery(board);
                     var reseed = _boardCommitGate.Observe(
-                        board with
-                        {
-                            ClearedRowsBeforeCollapse = Array.Empty<int>(),
-                            Evidence = BoardEvidenceKind.InitialConsensus,
-                            ParentBoardRevision = 0,
-                            PlacementCount = 0,
-                        },
+                        CreateHistoryReseedObservation(board),
                         allowRecovery: false);
                     PublishCommittedBoard(reseed);
                     BoardPipelineText.Text = "履歴欠落 / 最新盤面再取得";
@@ -657,6 +653,18 @@ public partial class MainWindow : Window
                     $"latency={update.CaptureToPublishLatency.TotalMilliseconds:F1}ms");
             });
     }
+
+    private static BoardObservation CreateHistoryReseedObservation(
+        BoardObservation observation) =>
+        observation with
+        {
+            ClearedRowsBeforeCollapse = Array.Empty<int>(),
+            Evidence = BoardEvidenceKind.InitialConsensus,
+            ParentBoardRevision = 0,
+            PlacementCount = 0,
+            GarbageRowsAdded = 0,
+            PlacementCandidates = Array.Empty<BoardPlacementCandidate>(),
+        };
 
     private void EnterHistoryRecovery(BoardObservation observation)
     {
@@ -770,6 +778,8 @@ public partial class MainWindow : Window
         }
 
         var parityEvaluation = _parityAnalyzer.Evaluate(commit.Board);
+        var committedTerrainTransition =
+            _committedTerrainTransitionAnalyzer.Analyze(commit);
 
         _board = commit.Board;
         _snapshot = WithLiveAnalysisContext(new AnalysisSnapshot(
@@ -778,7 +788,10 @@ public partial class MainWindow : Window
             CombinedLiveConfidence(),
             SyncState.Tracking,
             boardUpdate.Snapshot.LastInput,
-            trackerTimestamp), parityEvaluation);
+            trackerTimestamp)
+        {
+            CommittedTerrainTransition = committedTerrainTransition,
+        }, parityEvaluation);
         var boundaryLabel = commit.Generation > 0
             ? $"G{commit.Generation}"
             : $"V{_boardCommitGate.CommittedVisualRevision}";
@@ -1047,6 +1060,10 @@ public partial class MainWindow : Window
             _liveBoardConfidence = 0;
             _liveNextConfidence = 0;
             _liveNextQueue = Array.Empty<CellKind>();
+            _snapshot = CreateSuspendedSnapshot(
+                _snapshot,
+                Stopwatch.GetTimestamp());
+            RenderAll();
             LiveButton.Content = "● 実時間接続";
             LiveButton.IsEnabled = true;
             ScenarioCombo.IsEnabled = true;
@@ -1061,6 +1078,21 @@ public partial class MainWindow : Window
             }
         });
     }
+
+    private static AnalysisSnapshot CreateSuspendedSnapshot(
+        AnalysisSnapshot? previous,
+        long timestampTicks) =>
+        new(
+            null,
+            Array.Empty<CellKind>(),
+            0,
+            SyncState.Suspended,
+            previous?.LastInput,
+            Math.Max(previous?.TimestampTicks ?? long.MinValue, timestampTicks))
+        {
+            CommittedTerrainTransition = null,
+        };
+
     private void AutoDemoButton_Click(object sender, RoutedEventArgs e)
     {
         _isAutoDemoRunning = !_isAutoDemoRunning;

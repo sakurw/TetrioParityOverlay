@@ -8,9 +8,11 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using TetrioParity.Core.Domain;
 using TetrioParity.Core.Analysis;
+using TetrioParity.Core.ParityTracking;
 using TetrioParity.Desktop;
 using TetrioParity.Engine.Models;
 using TetrioParity.Tracking;
+using CoreGridPoint = TetrioParity.Core.ParityTracking.GridPoint;
 
 namespace TetrioParity.Desktop.Tests;
 
@@ -46,6 +48,7 @@ internal static class Program
             AssertMainWindowReferenceRow(window);
             AssertLayout(window, 900);
             AssertLivePublicationTransitions();
+            AssertCommittedTerrainTransitionPublication();
             AssertHiddenRowLossRequiresRetry();
             AssertPendingOverlaySeparatesAxisFromParity();
             AssertOverlayCaptureContract();
@@ -56,6 +59,137 @@ internal static class Program
             app.Shutdown();
         }
     }
+
+    private static void AssertCommittedTerrainTransitionPublication()
+    {
+        var window = new MainWindow
+        {
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -20000,
+            Top = -20000,
+        };
+
+        try
+        {
+            var gate = new AuthoritativeBoardCommitGate();
+            var tracker = new DeterministicBoardTracker();
+            SetPrivateField(window, "_boardCommitGate", gate);
+            SetPrivateField(window, "_parityAnalyzer", new CheckerboardParityAnalyzer());
+            SetPrivateField(window, "_boardTracker", tracker);
+
+            var transition = CreateExactTstTransition();
+            var committed = CreateCommit(transition);
+            InvokePrivate(window, "PublishCommittedBoard", committed);
+
+            var snapshot = GetPrivateField<AnalysisSnapshot>(window, "_snapshot");
+            var published = snapshot.CommittedTerrainTransition;
+            Assert(published is not null,
+                "A committed exact T-spin did not publish transition telemetry.");
+
+            var rejected = committed with
+            {
+                Outcome = BoardCommitOutcome.RejectedUncorroborated,
+                IsCommitted = false,
+            };
+            InvokePrivate(window, "PublishCommittedBoard", rejected);
+            snapshot = GetPrivateField<AnalysisSnapshot>(window, "_snapshot");
+            Assert(ReferenceEquals(published, snapshot.CommittedTerrainTransition),
+                "An uncommitted observation replaced committed transition telemetry.");
+
+            CellKind[] nextQueue =
+                [CellKind.I, CellKind.O, CellKind.S, CellKind.Z, CellKind.J];
+            SetPrivateField(window, "_liveNextQueue", nextQueue);
+            var nextUpdate = tracker.ApplyNext(new NextObservation(
+                nextQueue,
+                1,
+                snapshot.TimestampTicks + 1,
+                "desktop-transition-next"));
+            InvokePrivate(window, "RefreshNextDisplay", nextUpdate);
+            snapshot = GetPrivateField<AnalysisSnapshot>(window, "_snapshot");
+            Assert(ReferenceEquals(published, snapshot.CommittedTerrainTransition),
+                "A NEXT-only update discarded the last committed transition telemetry.");
+
+            var pending = new PendingBoardCommit(
+                1,
+                snapshot.TimestampTicks + 2,
+                transition.AfterBoard,
+                null,
+                CellKind.T,
+                Array.Empty<int>());
+            InvokePrivate(
+                window,
+                "MarkLockPending",
+                pending,
+                new InputSignal(GameAction.HardDrop, KeyTransition.Down, pending.InputTimestampTicks));
+            snapshot = GetPrivateField<AnalysisSnapshot>(window, "_snapshot");
+            Assert(snapshot.CommittedTerrainTransition is null,
+                "A pending lock exposed stale committed transition telemetry.");
+
+            InvokePrivate(window, "PublishCommittedBoard", committed);
+            Assert(
+                GetPrivateField<AnalysisSnapshot>(window, "_snapshot")
+                    .CommittedTerrainTransition is not null,
+                "The exact fixture could not restore committed transition telemetry.");
+
+            var nonTTransition = CreateNonTTransition();
+            InvokePrivate(window, "PublishCommittedBoard", CreateCommit(nonTTransition));
+            snapshot = GetPrivateField<AnalysisSnapshot>(window, "_snapshot");
+            Assert(snapshot.CommittedTerrainTransition is null,
+                "A committed non-T placement retained stale T-spin telemetry.");
+
+            InvokePrivate(window, "PublishCommittedBoard", committed);
+            InvokePrivate(
+                window,
+                "EnterHistoryRecovery",
+                new BoardObservation(
+                    transition.AfterBoard,
+                    1,
+                    snapshot.TimestampTicks + 3,
+                    "desktop-transition-history-lost",
+                    Evidence: BoardEvidenceKind.HistoryLost,
+                    BoardRevision: 2,
+                    PlacementCount: 0));
+            snapshot = GetPrivateField<AnalysisSnapshot>(window, "_snapshot");
+            Assert(snapshot.CommittedTerrainTransition is null,
+                "History recovery retained stale committed transition telemetry.");
+
+            InvokePrivate(window, "PublishCommittedBoard", committed);
+            InvokePrivate(
+                window,
+                "ResetLiveAnalysis",
+                new InputSignal(
+                    GameAction.Retry,
+                    KeyTransition.Down,
+                    snapshot.TimestampTicks + 4),
+                0L);
+            snapshot = GetPrivateField<AnalysisSnapshot>(window, "_snapshot");
+            Assert(snapshot.CommittedTerrainTransition is null,
+                "Retry retained stale committed transition telemetry.");
+
+            InvokePrivate(window, "PublishCommittedBoard", committed);
+            snapshot = GetPrivateField<AnalysisSnapshot>(window, "_snapshot");
+            var suspended = InvokePrivateResult<AnalysisSnapshot>(
+                window,
+                "CreateSuspendedSnapshot",
+                snapshot,
+                snapshot.TimestampTicks + 1);
+            Assert(suspended.SyncState == SyncState.Suspended &&
+                   suspended.Parity is null &&
+                   suspended.NextQueue.Count == 0 &&
+                   suspended.CommittedTerrainTransition is null,
+                "Live stop did not create a fail-closed suspended snapshot.");
+
+            AssertHistoryReseedDropsPlacementCandidates(window, transition);
+            Console.WriteLine(
+                "PASS transition telemetry is post-commit, NEXT-stable, and fail-closed");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static void AssertHiddenRowLossRequiresRetry()
     {
         var window = new MainWindow
@@ -367,6 +501,138 @@ internal static class Program
             overlay.Close();
         }
     }
+
+    private static LockedPlacementTransition CreateExactTstTransition()
+    {
+        const int axis = 4;
+        const int referenceRow = 4;
+        var before = new BoardSnapshot();
+        for (var y = 0; y < referenceRow; y++)
+        {
+            before = FillAllExcept(before, y, axis);
+        }
+
+        before = FillAllExcept(before, referenceRow, axis);
+        before = FillAllExcept(before, referenceRow + 1, axis, axis + 1);
+        before = FillAllExcept(before, referenceRow + 2, axis);
+
+        var after = new BoardSnapshot();
+        for (var y = 0; y < referenceRow; y++)
+        {
+            after = FillAllExcept(after, y, axis);
+        }
+
+        CoreGridPoint[] placedCells =
+        [
+            new(axis, referenceRow),
+            new(axis, referenceRow + 1),
+            new(axis + 1, referenceRow + 1),
+            new(axis, referenceRow + 2),
+        ];
+        return new LockedPlacementTransition(
+            before,
+            after,
+            CellKind.T,
+            placedCells,
+            [referenceRow, referenceRow + 1, referenceRow + 2]);
+    }
+
+    private static LockedPlacementTransition CreateNonTTransition()
+    {
+        var before = new BoardSnapshot();
+        CoreGridPoint[] placedCells =
+        [
+            new(2, 0),
+            new(3, 0),
+            new(4, 0),
+            new(4, 1),
+        ];
+        var after = before;
+        foreach (var cell in placedCells)
+        {
+            after = after.WithCell(cell.X, cell.Y, CellKind.L);
+        }
+
+        return new LockedPlacementTransition(
+            before,
+            after,
+            CellKind.L,
+            placedCells,
+            Array.Empty<int>());
+    }
+
+    private static BoardCommitResult CreateCommit(
+        LockedPlacementTransition transition) =>
+        new(
+            BoardCommitOutcome.AcceptedLegalRecovery,
+            IsCommitted: true,
+            transition.AfterBoard,
+            transition.ClearedRows,
+            Generation: 1,
+            "desktop-transition-fixture",
+            transition)
+        {
+            PlacementTransitions = [transition],
+        };
+
+    private static void AssertHistoryReseedDropsPlacementCandidates(
+        MainWindow window,
+        LockedPlacementTransition transition)
+    {
+        var candidate = new BoardPlacementCandidate(
+            transition.BeforeBoard,
+            transition.AfterBoard,
+            transition.Piece,
+            transition.PlacedCells,
+            transition.ClearedRows);
+        var staleObservation = new BoardObservation(
+            transition.AfterBoard,
+            1,
+            100,
+            "desktop-history-reseed",
+            transition.ClearedRows,
+            BoardEvidenceKind.HistoryLost,
+            ParentBoardRevision: 9,
+            BoardRevision: 12,
+            PlacementCount: 1,
+            GarbageRowsAdded: 3)
+        {
+            PlacementCandidates = [candidate],
+        };
+
+        var reseed = InvokePrivateResult<BoardObservation>(
+            window,
+            "CreateHistoryReseedObservation",
+            staleObservation);
+        Assert(reseed.Evidence == BoardEvidenceKind.InitialConsensus,
+            "History re-seed did not replace lost-history evidence.");
+        Assert(reseed.ParentBoardRevision == 0 && reseed.PlacementCount == 0,
+            "History re-seed retained stale transition lineage.");
+        Assert(reseed.GarbageRowsAdded == 0,
+            "History re-seed retained stale garbage evidence.");
+        Assert(reseed.ClearedRowsBeforeCollapse is { Count: 0 },
+            "History re-seed retained stale clear rows.");
+        Assert(reseed.PlacementCandidates.Count == 0,
+            "History re-seed retained stale visual placement candidates.");
+    }
+
+    private static BoardSnapshot FillAllExcept(
+        BoardSnapshot board,
+        int row,
+        params int[] emptyColumns)
+    {
+        var empty = emptyColumns.ToHashSet();
+        for (var x = 0; x < board.Width; x++)
+        {
+            if (!empty.Contains(x))
+            {
+                board = board.WithCell(x, row, CellKind.Garbage);
+            }
+        }
+
+        return board;
+    }
+
     private static void AssertLayout(MainWindow window, double height)
     {
         window.Height = height;
@@ -432,6 +698,21 @@ internal static class Program
         var method = target.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new InvalidOperationException($"Private method {name} was not found.");
         _ = method.Invoke(target, arguments);
+    }
+
+    private static T InvokePrivateResult<T>(
+        object target,
+        string name,
+        params object?[] arguments)
+    {
+        var method = target.GetType().GetMethod(
+            name,
+            BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException($"Private method {name} was not found.");
+        return method.Invoke(target, arguments) is T result
+            ? result
+            : throw new InvalidOperationException(
+                $"Private method {name} did not return {typeof(T).Name}.");
     }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)

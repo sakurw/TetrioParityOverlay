@@ -25,6 +25,7 @@ var tests = new (string Name, Action Body)[]
     ("Non-tetromino NEXT is rejected", InvalidQueue),
     ("Identical event streams are deterministic", DeterministicReplay),
     ("Authoritative board commit gate scenarios", AuthoritativeBoardCommitGateTests.RunAll),
+    ("Committed terrain transition analyzer scenarios", CommittedTerrainTransitionAnalyzerTests.RunAll),
 };
 
 var failed = 0;
