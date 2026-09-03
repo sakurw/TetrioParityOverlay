@@ -839,13 +839,27 @@ public partial class MainWindow : Window
         }
 
         var parityEvaluation = _parityAnalyzer.Evaluate(commit.Board);
-        var committedTerrainTransition =
+        var analyzedTerrainTransition =
             _committedTerrainTransitionAnalyzer.Analyze(commit);
+        var committedTerrainTransition = analyzedTerrainTransition;
+        var retainedLastTSpin = false;
         if (committedTerrainTransition is null &&
             ShouldRetainLastTSpin(commit))
         {
             committedTerrainTransition =
                 _snapshot?.CommittedTerrainTransition;
+            retainedLastTSpin = committedTerrainTransition is not null;
+        }
+
+        if (commit.LockedPiece == CellKind.T ||
+            commit.PlacementTransitions.Any(static transition =>
+                transition.Piece == CellKind.T) ||
+            analyzedTerrainTransition is not null)
+        {
+            DiagnosticLog.Info(DescribeTSpinCommit(
+                commit,
+                analyzedTerrainTransition,
+                retainedLastTSpin));
         }
 
         _board = commit.Board;
@@ -901,6 +915,13 @@ public partial class MainWindow : Window
         {
             CommittedTerrainTransition = retainedTerrainTransition,
         });
+        if (pending.LockedPiece == CellKind.T)
+        {
+            DiagnosticLog.Info(
+                $"TSPIN pending=G{pending.Generation} " +
+                $"rotation={pending.SpinEvidence?.LastSuccessfulActionWasRotation.ToString() ?? "missing"} " +
+                $"kick={pending.SpinEvidence?.KickIndex?.ToString() ?? "missing"}");
+        }
         ScenarioDescriptionText.Text = $"固定世代 G{pending.Generation} / 画像確定待ち";
         BoardPipelineText.Text = $"G{pending.Generation} 確定待ち";
         RenderAll();
@@ -912,6 +933,26 @@ public partial class MainWindow : Window
         commit.LockedPiece != CellKind.T &&
         !commit.PlacementTransitions.Any(static transition =>
             transition.Piece == CellKind.T);
+
+    private static string DescribeTSpinCommit(
+        BoardCommitResult commit,
+        TerrainTransitionTelemetry? analyzed,
+        bool retainedLast)
+    {
+        var evidence = commit.PlacementTransitions
+            .Where(static transition => transition.Piece == CellKind.T)
+            .Select(static transition =>
+                $"{transition.SpinEvidence?.LastSuccessfulActionWasRotation.ToString() ?? "missing"}/" +
+                $"k{transition.SpinEvidence?.KickIndex?.ToString() ?? "missing"}");
+        var clearRows = string.Join(',', commit.ClearedRowsBeforeCollapse);
+        return
+            $"TSPIN commit={commit.Outcome} generation={commit.Generation} " +
+            $"locked={commit.LockedPiece?.ToString() ?? "unknown"} " +
+            $"clears=[{clearRows}] candidates={commit.PlacementTransitions.Count} " +
+            $"evidence=[{string.Join(',', evidence)}] " +
+            $"analysis={analyzed?.Consensus.Status.ToString() ?? "none"} " +
+            $"retained={retainedLast}";
+    }
 
     private void ResetLiveAnalysis(InputSignal signal, long resetSessionId)
     {
