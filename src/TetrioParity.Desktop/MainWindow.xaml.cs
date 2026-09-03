@@ -332,6 +332,11 @@ public partial class MainWindow : Window
         ReferenceHeadingText.Text = "REFERENCE / 基準段";
         StateLabelText.Text = "偶→奇 state";
         TransitionSummaryText.Text = "T配置確定待ち";
+        TransitionClearText.Text = "—";
+        TransitionClassText.Text = "—";
+        TransitionResultText.Text = "—";
+        TransitionFrameText.Text = "—";
+        TransitionCandidateText.Text = "—";
         if (_snapshot?.Parity is not { } parity)
         {
             var referenceUnavailable =
@@ -390,6 +395,11 @@ public partial class MainWindow : Window
         AxisText.Text = transition.AxisText;
         ReferenceRowText.Text = transition.ReferenceRowText;
         TransitionSummaryText.Text = transition.SummaryText;
+        TransitionClearText.Text = transition.ClearLabel;
+        TransitionClassText.Text = transition.EventClassLabel;
+        TransitionResultText.Text = transition.ResultLabel;
+        TransitionFrameText.Text = transition.FrameLabel;
+        TransitionCandidateText.Text = transition.CandidateLabel;
         ConfidenceText.Text = _snapshot is null ? "—" : $"{_snapshot.Confidence:P1}";
         StatusText.Text = transition.StatusLabel;
 

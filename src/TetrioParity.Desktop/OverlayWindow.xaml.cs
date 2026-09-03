@@ -37,7 +37,11 @@ public partial class OverlayWindow : Window, IOverlaySink
 
         OverlayLeftHeading.Text = "LEFT 屋根";
         OverlayRightHeading.Text = "RIGHT 屋根";
-        OverlayTransitionSummary.Text = "T配置確定待ち";
+        OverlayTransitionClear.Text = "—";
+        OverlayTransitionClass.Text = "—";
+        OverlayTransitionResult.Text = "—";
+        OverlayTransitionFrame.Text = "—";
+        OverlayTransitionCandidate.Text = "—";
         if (snapshot.Parity is not { } parity)
         {
             OverlayLeftType.Text = "—";
@@ -66,7 +70,11 @@ public partial class OverlayWindow : Window, IOverlaySink
         OverlayRightHeading.Text = "RIGHT / 発火後";
         OverlayAxis.Text = transition.AxisText;
         OverlayStatus.Text = transition.StatusLabel;
-        OverlayTransitionSummary.Text = transition.SummaryText;
+        OverlayTransitionClear.Text = transition.ClearLabel;
+        OverlayTransitionClass.Text = transition.EventClassLabel;
+        OverlayTransitionResult.Text = transition.ResultLabel;
+        OverlayTransitionFrame.Text = transition.FrameLabel;
+        OverlayTransitionCandidate.Text = transition.CandidateLabel;
 
         if (transition.ConfirmedParity is not { } parity)
         {

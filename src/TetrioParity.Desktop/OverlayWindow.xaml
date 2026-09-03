@@ -3,9 +3,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="TETR.IO Parity Overlay"
         Width="560"
-        Height="138"
+        Height="160"
         MinWidth="480"
-        MinHeight="120"
+        MinHeight="140"
         WindowStyle="None"
         AllowsTransparency="False"
         Background="#090C12"
@@ -21,7 +21,7 @@
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" />
-                <RowDefinition Height="22" />
+                <RowDefinition Height="42" />
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -52,15 +52,35 @@
             </StackPanel>
             <Button Grid.Column="5" Width="24" Height="24" Padding="0" VerticalAlignment="Top" Background="Transparent" BorderThickness="0" Content="×" FontSize="15" Foreground="#8793A5" Click="CloseButton_Click" />
             <Border Grid.Row="1" Grid.ColumnSpan="6" BorderBrush="#344055" BorderThickness="0,1,0,0">
-                <TextBlock x:Name="OverlayTransitionSummary"
-                           Text="T配置確定待ち"
-                           Margin="2,4,2,0"
-                           HorizontalAlignment="Center"
-                           FontFamily="Cascadia Mono, Yu Gothic UI"
-                           FontSize="9"
-                           FontWeight="SemiBold"
-                           Foreground="#C9BDFF"
-                           TextTrimming="CharacterEllipsis" />
+                <Grid Margin="2,4,2,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="0.8*" />
+                        <ColumnDefinition Width="0.9*" />
+                        <ColumnDefinition Width="1.05*" />
+                        <ColumnDefinition Width="1.35*" />
+                        <ColumnDefinition Width="0.8*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" HorizontalAlignment="Center">
+                        <TextBlock Text="CLEAR" FontSize="7" Foreground="#96A1B3" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="OverlayTransitionClear" Text="—" FontFamily="Cascadia Mono" FontSize="11" FontWeight="Bold" Foreground="#C9BDFF" HorizontalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" HorizontalAlignment="Center">
+                        <TextBlock Text="CLASS" FontSize="7" Foreground="#96A1B3" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="OverlayTransitionClass" Text="—" FontFamily="Cascadia Mono" FontSize="11" FontWeight="Bold" Foreground="#C9BDFF" HorizontalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" HorizontalAlignment="Center">
+                        <TextBlock Text="STATE" FontSize="7" Foreground="#96A1B3" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="OverlayTransitionResult" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="10" FontWeight="Bold" Foreground="#C9BDFF" HorizontalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="3" HorizontalAlignment="Center">
+                        <TextBlock Text="FRAME" FontSize="7" Foreground="#96A1B3" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="OverlayTransitionFrame" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="9" FontWeight="Bold" Foreground="#C9BDFF" HorizontalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="4" HorizontalAlignment="Center">
+                        <TextBlock Text="CAND." FontSize="7" Foreground="#96A1B3" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="OverlayTransitionCandidate" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="9" FontWeight="Bold" Foreground="#C9BDFF" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Grid>
             </Border>
         </Grid>
     </Border>

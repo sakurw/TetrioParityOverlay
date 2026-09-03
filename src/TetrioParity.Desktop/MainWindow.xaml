@@ -129,16 +129,54 @@
                             <TextBlock Text="統合信頼度" FontSize="11" Foreground="{StaticResource MutedBrush}" />
                             <TextBlock x:Name="ConfidenceText" Grid.Column="1" Text="98.7%" FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource AccentBrush}" />
                         </Grid>
-                        <Separator Margin="0,10,0,7" Background="{StaticResource LineBrush}" />
-                        <TextBlock Text="LAST T TRANSITION" FontSize="9" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" />
-                        <TextBlock x:Name="TransitionSummaryText"
-                                   Margin="0,3,0,0"
-                                   Text="T配置確定待ち"
-                                   FontFamily="Cascadia Mono, Yu Gothic UI"
-                                   FontSize="10"
-                                   FontWeight="SemiBold"
-                                   Foreground="#C9BDFF"
-                                   TextWrapping="Wrap" />
+                        <Border Margin="0,10,0,0"
+                                Background="#111525"
+                                BorderBrush="#4D416F"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="8">
+                            <StackPanel>
+                                <TextBlock Text="UNIFIED T-SPIN TRANSITION"
+                                           FontSize="9"
+                                           FontWeight="Bold"
+                                           Foreground="#C9BDFF" />
+                                <Grid Margin="0,6,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="0.85*" />
+                                        <ColumnDefinition Width="0.9*" />
+                                        <ColumnDefinition Width="1.05*" />
+                                        <ColumnDefinition Width="1.45*" />
+                                        <ColumnDefinition Width="0.75*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="CLEAR" FontSize="7" Foreground="{StaticResource MutedBrush}" />
+                                        <TextBlock x:Name="TransitionClearText" Text="—" FontFamily="Cascadia Mono" FontSize="11" FontWeight="Bold" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="CLASS" FontSize="7" Foreground="{StaticResource MutedBrush}" />
+                                        <TextBlock x:Name="TransitionClassText" Text="—" FontFamily="Cascadia Mono" FontSize="11" FontWeight="Bold" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="STATE" FontSize="7" Foreground="{StaticResource MutedBrush}" />
+                                        <TextBlock x:Name="TransitionResultText" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="10" FontWeight="Bold" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="3">
+                                        <TextBlock Text="FRAME" FontSize="7" Foreground="{StaticResource MutedBrush}" />
+                                        <TextBlock x:Name="TransitionFrameText" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="9" FontWeight="Bold" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="4">
+                                        <TextBlock Text="CAND." FontSize="7" Foreground="{StaticResource MutedBrush}" />
+                                        <TextBlock x:Name="TransitionCandidateText" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="9" FontWeight="Bold" />
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock x:Name="TransitionSummaryText"
+                                           Margin="0,5,0,0"
+                                           Text="T配置確定待ち"
+                                           FontSize="9"
+                                           Foreground="#96A1B3"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </Border>
 

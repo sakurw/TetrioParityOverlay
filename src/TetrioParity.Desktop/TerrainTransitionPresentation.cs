@@ -17,6 +17,7 @@ internal sealed record TerrainTransitionPresentation(
     string SummaryText,
     string AxisText,
     string ReferenceRowText,
+    string CandidateLabel,
     ParityAnalysis? ConfirmedParity)
 {
     public static TerrainTransitionPresentation? Create(AnalysisSnapshot snapshot)
@@ -58,6 +59,7 @@ internal sealed record TerrainTransitionPresentation(
             telemetry.CanonicalFrame is { } rowFrame
                 ? (rowFrame.ReferenceRow + 1).ToString()
                 : "—",
+            candidateLabel,
             TryGetConfirmedParity(telemetry));
     }
 

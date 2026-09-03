@@ -268,18 +268,16 @@ internal static class Program
                     "PublishCommittedBoard",
                     CreateCommit(CreateExactTSpinTransition(clearCount)));
                 var snapshot = GetPrivateField<AnalysisSnapshot>(window, "_snapshot");
-                var summary =
-                    RequireElement<TextBlock>(window, "TransitionSummaryText").Text;
-                Assert(summary.StartsWith(expectedLabel + " ·", StringComparison.Ordinal),
-                    $"Main UI mapped {clearCount} actual clears to '{summary}'.");
+                var mainClear =
+                    RequireElement<TextBlock>(window, "TransitionClearText").Text;
+                Assert(mainClear == expectedLabel,
+                    $"Main UI mapped {clearCount} actual clears to '{mainClear}'.");
 
                 overlay.Present(snapshot);
-                var overlaySummary =
-                    ((TextBlock)overlay.FindName("OverlayTransitionSummary")).Text;
-                Assert(overlaySummary.StartsWith(
-                        expectedLabel + " ·",
-                        StringComparison.Ordinal),
-                    $"Overlay mapped {clearCount} actual clears to '{overlaySummary}'.");
+                var overlayClear =
+                    ((TextBlock)overlay.FindName("OverlayTransitionClear")).Text;
+                Assert(overlayClear == expectedLabel,
+                    $"Overlay mapped {clearCount} actual clears to '{overlayClear}'.");
             }
 
             Console.WriteLine(
@@ -309,15 +307,25 @@ internal static class Program
                 target.TargetParity.Right.Type == targetParity.Right.Type),
             "Exact TST fixture did not provide one displayable physical parity.");
 
-        var summary = RequireElement<TextBlock>(window, "TransitionSummaryText").Text;
-        Assert(summary.Contains("TST", StringComparison.Ordinal),
-            $"Main UI omitted the actual triple clear: {summary}.");
-        Assert(telemetry.Results.All(result =>
-                result.EventClass is not null &&
-                summary.Contains(result.EventClass.Value.ToString(), StringComparison.Ordinal)),
-            $"Main UI omitted one or more event classes: {summary}.");
-        Assert(summary.Contains("確定", StringComparison.Ordinal),
-            $"Main UI omitted the confirmed consensus: {summary}.");
+        var expectedClasses = string.Join(
+            "/",
+            telemetry.Results
+                .Select(result => result.EventClass!.Value.ToString())
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal));
+        Assert(RequireElement<TextBlock>(window, "TransitionClearText").Text == "TST",
+            "Main UI omitted the actual triple clear.");
+        Assert(RequireElement<TextBlock>(window, "TransitionClassText").Text == expectedClasses,
+            "Main UI omitted one or more event classes.");
+        Assert(RequireElement<TextBlock>(window, "TransitionResultText").Text
+                .EndsWith("確定", StringComparison.Ordinal),
+            "Main UI omitted the confirmed consensus.");
+        Assert(RequireElement<TextBlock>(window, "TransitionFrameText").Text ==
+               $"軸{frame.AxisColumn + 1} / 段{frame.ReferenceRow + 1}",
+            "Main UI omitted the canonical event frame.");
+        Assert(RequireElement<TextBlock>(window, "TransitionCandidateText").Text ==
+               $"候補{telemetry.PlacementTransitions.Count}",
+            "Main UI omitted the retained candidate count.");
         Assert(RequireElement<TextBlock>(window, "LeftHeadingText").Text == "LEFT / T発火後",
             "Main UI retained the legacy pre-fire LEFT heading.");
         Assert(RequireElement<TextBlock>(window, "RightHeadingText").Text == "RIGHT / T発火後",
@@ -338,10 +346,20 @@ internal static class Program
         try
         {
             overlay.Present(snapshot);
-            var overlaySummary =
-                ((TextBlock)overlay.FindName("OverlayTransitionSummary")).Text;
-            Assert(overlaySummary == summary,
-                "Main UI and overlay used different unified transition summaries.");
+            Assert(((TextBlock)overlay.FindName("OverlayTransitionClear")).Text == "TST",
+                "Overlay omitted the actual triple clear.");
+            Assert(((TextBlock)overlay.FindName("OverlayTransitionClass")).Text ==
+                   expectedClasses,
+                "Overlay omitted one or more event classes.");
+            Assert(((TextBlock)overlay.FindName("OverlayTransitionResult")).Text ==
+                   RequireElement<TextBlock>(window, "TransitionResultText").Text,
+                "Main UI and overlay used different consensus states.");
+            Assert(((TextBlock)overlay.FindName("OverlayTransitionFrame")).Text ==
+                   $"軸{frame.AxisColumn + 1} / 段{frame.ReferenceRow + 1}",
+                "Overlay omitted the canonical event frame.");
+            Assert(((TextBlock)overlay.FindName("OverlayTransitionCandidate")).Text ==
+                   $"候補{telemetry.PlacementTransitions.Count}",
+                "Overlay omitted the retained candidate count.");
             Assert(((TextBlock)overlay.FindName("OverlayLeftHeading")).Text == "LEFT / 発火後",
                 "Overlay retained the legacy pre-fire LEFT heading.");
             Assert(((TextBlock)overlay.FindName("OverlayRightHeading")).Text == "RIGHT / 発火後",
@@ -377,11 +395,9 @@ internal static class Program
                 "Unknown unified consensus leaked a candidate roof into the overlay.");
             Assert(((TextBlock)overlay.FindName("OverlayStatus")).Text == "TST / 判定不能",
                 "Unknown unified consensus did not fail closed in the overlay.");
-            Assert(((TextBlock)overlay.FindName("OverlayTransitionSummary")).Text
-                    .Contains("不明", StringComparison.Ordinal),
-                "Unknown unified consensus was not visible in the overlay summary.");
-            Assert(((TextBlock)overlay.FindName("OverlayTransitionSummary")).Text
-                    .Contains("CLASS —", StringComparison.Ordinal),
+            Assert(((TextBlock)overlay.FindName("OverlayTransitionResult")).Text == "不明",
+                "Unknown unified consensus was not visible in the overlay state field.");
+            Assert(((TextBlock)overlay.FindName("OverlayTransitionClass")).Text == "CLASS —",
                 "Unknown unified consensus leaked an unverified event class.");
         }
         finally
@@ -397,12 +413,15 @@ internal static class Program
             new Rect(0, 0, referenceRow.ActualWidth, referenceRow.ActualHeight));
         var transitionSummary =
             RequireElement<TextBlock>(window, "TransitionSummaryText");
-        var transitionBounds = transitionSummary.TransformToAncestor(window).TransformBounds(
-            new Rect(
-                0,
-                0,
-                transitionSummary.ActualWidth,
-                transitionSummary.ActualHeight));
+        var transitionFields = new[]
+        {
+            RequireElement<TextBlock>(window, "TransitionClearText"),
+            RequireElement<TextBlock>(window, "TransitionClassText"),
+            RequireElement<TextBlock>(window, "TransitionResultText"),
+            RequireElement<TextBlock>(window, "TransitionFrameText"),
+            RequireElement<TextBlock>(window, "TransitionCandidateText"),
+            transitionSummary,
+        };
         Assert(referenceRow.Text == "7", $"Expected initial reference row 7, got {referenceRow.Text}.");
         Assert(
             referenceRow.ActualWidth > 0 &&
@@ -410,12 +429,17 @@ internal static class Program
             bounds.Top >= -Epsilon &&
             bounds.Bottom <= window.ActualHeight + Epsilon,
             $"Reference row is clipped at minimum height: {bounds}.");
-        Assert(
-            transitionSummary.ActualWidth > 0 &&
-            transitionSummary.ActualHeight > 0 &&
-            transitionBounds.Top >= -Epsilon &&
-            transitionBounds.Bottom <= window.ActualHeight + Epsilon,
-            $"Unified transition summary is clipped at minimum height: {transitionBounds}.");
+        foreach (var field in transitionFields)
+        {
+            var fieldBounds = field.TransformToAncestor(window).TransformBounds(
+                new Rect(0, 0, field.ActualWidth, field.ActualHeight));
+            Assert(
+                field.ActualWidth > 0 &&
+                field.ActualHeight > 0 &&
+                fieldBounds.Top >= -Epsilon &&
+                fieldBounds.Bottom <= window.ActualHeight + Epsilon,
+                $"Unified transition field is clipped at minimum height: {fieldBounds}.");
+        }
         Console.WriteLine("PASS main application displays visible one-based reference row");
     }
 
@@ -579,6 +603,18 @@ internal static class Program
         Assert(((TextBlock)overlay.FindName("OverlayRightType")).Text == "—", "Pending RIGHT parity was not cleared.");
         Assert(((TextBlock)overlay.FindName("OverlayAxis")).Text == "—", "Axis was shown without a confirmed board.");
         Assert(((TextBlock)overlay.FindName("OverlayStatus")).Text == "判定保留", "Pending status is incorrect.");
+        foreach (var fieldName in new[]
+        {
+            "OverlayTransitionClear",
+            "OverlayTransitionClass",
+            "OverlayTransitionResult",
+            "OverlayTransitionFrame",
+            "OverlayTransitionCandidate",
+        })
+        {
+            Assert(((TextBlock)overlay.FindName(fieldName)).Text == "—",
+                $"Pending overlay transition field {fieldName} was not cleared.");
+        }
 
         var axisOnly = noBoardContext with { BoardAxisColumn = 4 };
         overlay.Present(axisOnly);
@@ -621,14 +657,14 @@ internal static class Program
             overlay.Show();
             overlay.UpdateLayout();
             var handle = new WindowInteropHelper(overlay).Handle;
-            var transitionSummary =
-                (TextBlock)overlay.FindName("OverlayTransitionSummary");
-            var transitionBounds = transitionSummary.TransformToAncestor(overlay).TransformBounds(
-                new Rect(
-                    0,
-                    0,
-                    transitionSummary.ActualWidth,
-                    transitionSummary.ActualHeight));
+            var transitionFields = new[]
+            {
+                (TextBlock)overlay.FindName("OverlayTransitionClear"),
+                (TextBlock)overlay.FindName("OverlayTransitionClass"),
+                (TextBlock)overlay.FindName("OverlayTransitionResult"),
+                (TextBlock)overlay.FindName("OverlayTransitionFrame"),
+                (TextBlock)overlay.FindName("OverlayTransitionCandidate"),
+            };
 
             Assert(handle != 0, "Overlay did not create a Win32 window handle.");
             Assert(overlay.Title == "TETR.IO Parity Overlay", $"Overlay title is not stable: {overlay.Title}.");
@@ -652,12 +688,17 @@ internal static class Program
             var exStyle = unchecked((uint)GetWindowLong(handle, gwlExStyle));
             Assert((exStyle & wsExToolWindow) == 0, "Overlay HWND has WS_EX_TOOLWINDOW and may be hidden from capture lists.");
             Assert((exStyle & wsExLayered) == 0, "Overlay HWND has WS_EX_LAYERED and is not capture-method neutral.");
-            Assert(
-                transitionSummary.ActualWidth > 0 &&
-                transitionSummary.ActualHeight > 0 &&
-                transitionBounds.Top >= -Epsilon &&
-                transitionBounds.Bottom <= overlay.ActualHeight + Epsilon,
-                $"Unified overlay transition summary is clipped: {transitionBounds}.");
+            foreach (var field in transitionFields)
+            {
+                var fieldBounds = field.TransformToAncestor(overlay).TransformBounds(
+                    new Rect(0, 0, field.ActualWidth, field.ActualHeight));
+                Assert(
+                    field.ActualWidth > 0 &&
+                    field.ActualHeight > 0 &&
+                    fieldBounds.Top >= -Epsilon &&
+                    fieldBounds.Bottom <= overlay.ActualHeight + Epsilon,
+                    $"Unified overlay transition field is clipped: {fieldBounds}.");
+            }
 
             var enumerated = false;
             _ = EnumWindows((candidate, _) =>
