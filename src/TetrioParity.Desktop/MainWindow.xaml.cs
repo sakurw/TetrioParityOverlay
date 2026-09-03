@@ -841,6 +841,12 @@ public partial class MainWindow : Window
         var parityEvaluation = _parityAnalyzer.Evaluate(commit.Board);
         var committedTerrainTransition =
             _committedTerrainTransitionAnalyzer.Analyze(commit);
+        if (committedTerrainTransition is null &&
+            ShouldRetainLastTSpin(commit))
+        {
+            committedTerrainTransition =
+                _snapshot?.CommittedTerrainTransition;
+        }
 
         _board = commit.Board;
         _snapshot = WithLiveAnalysisContext(new AnalysisSnapshot(
@@ -882,17 +888,30 @@ public partial class MainWindow : Window
 
     private void MarkLockPending(PendingBoardCommit pending, InputSignal signal)
     {
+        var retainedTerrainTransition = pending.LockedPiece == CellKind.T
+            ? null
+            : _snapshot?.CommittedTerrainTransition;
         _snapshot = WithLiveAnalysisContext(new AnalysisSnapshot(
             null,
             _liveNextQueue,
             CombinedLiveConfidence(),
             SyncState.Recovering,
             signal,
-            signal.TimestampTicks));
+            signal.TimestampTicks)
+        {
+            CommittedTerrainTransition = retainedTerrainTransition,
+        });
         ScenarioDescriptionText.Text = $"固定世代 G{pending.Generation} / 画像確定待ち";
         BoardPipelineText.Text = $"G{pending.Generation} 確定待ち";
         RenderAll();
     }
+
+    private static bool ShouldRetainLastTSpin(BoardCommitResult commit) =>
+        commit.Outcome != BoardCommitOutcome.InitialSeed &&
+        commit.Outcome != BoardCommitOutcome.HistoryLost &&
+        commit.LockedPiece != CellKind.T &&
+        !commit.PlacementTransitions.Any(static transition =>
+            transition.Piece == CellKind.T);
 
     private void ResetLiveAnalysis(InputSignal signal, long resetSessionId)
     {

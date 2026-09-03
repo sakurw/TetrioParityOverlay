@@ -386,6 +386,7 @@ internal static class AuthoritativeBoardCommitGateTests
 
         Equal(BoardCommitOutcome.ConfirmedPrediction, committed.Outcome);
         True(committed.IsCommitted);
+        Equal<CellKind?>(CellKind.T, committed.LockedPiece);
         False(committed.ClearedRowsBeforeCollapse is int[]);
         Throws<NotSupportedException>(() =>
             ((IList<int>)committed.ClearedRowsBeforeCollapse)[0] = 0);

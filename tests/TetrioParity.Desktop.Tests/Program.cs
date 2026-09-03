@@ -117,7 +117,7 @@ internal static class Program
                 snapshot.TimestampTicks + 2,
                 transition.AfterBoard,
                 null,
-                CellKind.T,
+                CellKind.I,
                 Array.Empty<int>());
             InvokePrivate(
                 window,
@@ -125,8 +125,20 @@ internal static class Program
                 pending,
                 new InputSignal(GameAction.HardDrop, KeyTransition.Down, pending.InputTimestampTicks));
             snapshot = GetPrivateField<AnalysisSnapshot>(window, "_snapshot");
+            Assert(ReferenceEquals(published, snapshot.CommittedTerrainTransition),
+                "A pending non-T lock discarded the last T-spin telemetry.");
+
+            InvokePrivate(
+                window,
+                "MarkLockPending",
+                pending with { LockedPiece = CellKind.T },
+                new InputSignal(
+                    GameAction.HardDrop,
+                    KeyTransition.Down,
+                    pending.InputTimestampTicks + 1));
+            snapshot = GetPrivateField<AnalysisSnapshot>(window, "_snapshot");
             Assert(snapshot.CommittedTerrainTransition is null,
-                "A pending lock exposed stale committed transition telemetry.");
+                "A pending T lock retained the preceding T-spin telemetry.");
 
             InvokePrivate(window, "PublishCommittedBoard", committed);
             Assert(
@@ -137,8 +149,23 @@ internal static class Program
             var nonTTransition = CreateNonTTransition();
             InvokePrivate(window, "PublishCommittedBoard", CreateCommit(nonTTransition));
             snapshot = GetPrivateField<AnalysisSnapshot>(window, "_snapshot");
+            Assert(snapshot.CommittedTerrainTransition is not null,
+                "A committed non-T placement discarded the last T-spin telemetry.");
+
+            var ordinaryT = new LockedPlacementTransition(
+                transition.BeforeBoard,
+                transition.AfterBoard,
+                transition.Piece,
+                transition.PlacedCells,
+                transition.ClearedRows,
+                new SpinEvidence
+                {
+                    LastSuccessfulActionWasRotation = false,
+                });
+            InvokePrivate(window, "PublishCommittedBoard", CreateCommit(ordinaryT));
+            snapshot = GetPrivateField<AnalysisSnapshot>(window, "_snapshot");
             Assert(snapshot.CommittedTerrainTransition is null,
-                "A committed non-T placement retained stale T-spin telemetry.");
+                "A committed ordinary T clear retained preceding T-spin telemetry.");
 
             InvokePrivate(window, "PublishCommittedBoard", committed);
             InvokePrivate(

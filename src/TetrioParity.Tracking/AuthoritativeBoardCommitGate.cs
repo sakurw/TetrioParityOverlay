@@ -37,7 +37,8 @@ public sealed record BoardCommitResult(
     IReadOnlyList<int> ClearedRowsBeforeCollapse,
     long Generation,
     string Detail,
-    LockedPlacementTransition? PlacementTransition = null)
+    LockedPlacementTransition? PlacementTransition = null,
+    CellKind? LockedPiece = null)
 {
     private IReadOnlyList<LockedPlacementTransition> _placementTransitions =
         Array.Empty<LockedPlacementTransition>();
@@ -379,7 +380,8 @@ public sealed class AuthoritativeBoardCommitGate
                 BoardCommitOutcome.ConfirmedPrediction,
                 pending.Generation,
                 $"Generation {pending.Generation} matched the predicted post-lock occupancy.",
-                confirmedTransitions);
+                confirmedTransitions,
+                pending.LockedPiece);
         }
 
         if (observation.Evidence != BoardEvidenceKind.LegalPlacement)
@@ -405,7 +407,8 @@ public sealed class AuthoritativeBoardCommitGate
             consumedGeneration,
             $"Generation {consumedGeneration} used visual transition " +
             $"V{observation.ParentBoardRevision}->V{observation.BoardRevision} instead of the input hypothesis.",
-            recoveryTransitions);
+            recoveryTransitions,
+            observation.PlacementCount == 1 ? pending.LockedPiece : null);
     }
 
     private BoardCommitResult Commit(
@@ -414,9 +417,17 @@ public sealed class AuthoritativeBoardCommitGate
         BoardCommitOutcome outcome,
         long generation,
         string detail,
-        IReadOnlyList<LockedPlacementTransition>? placementTransitions = null)
+        IReadOnlyList<LockedPlacementTransition>? placementTransitions = null,
+        CellKind? lockedPiece = null)
     {
         var frozenTransitions = FreezeTransitions(placementTransitions);
+        lockedPiece ??= frozenTransitions
+            .Select(static transition => transition.Piece)
+            .Distinct()
+            .Take(2)
+            .ToArray() is [var onlyPiece]
+                ? onlyPiece
+                : null;
         _committedBoard = observation.Board;
         _committedAtTicks = Math.Max(_committedAtTicks, observation.TimestampTicks);
         _missingParentObservationCount = 0;
@@ -437,7 +448,8 @@ public sealed class AuthoritativeBoardCommitGate
             FreezeRows(clearedRows),
             generation,
             detail,
-            frozenTransitions.Count == 1 ? frozenTransitions[0] : null)
+            frozenTransitions.Count == 1 ? frozenTransitions[0] : null,
+            lockedPiece)
         {
             PlacementTransitions = frozenTransitions,
         };
