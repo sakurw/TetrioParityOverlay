@@ -207,6 +207,8 @@ active/ghostセルは確定盤面から除外されるため、現行の隣接oc
 [PARITY_SPEC.md](docs/PARITY_SPEC.md) を参照してください。
 将来のTST候補評価に向けたPT群、q射影、P/X/E/Oの代数コアと現在の実装境界は
 [PARITY_GROUP_EXTENSION.md](docs/PARITY_GROUP_EXTENSION.md) を参照してください。
+TSS/TSD/TSTを実消去行とTの最終4セルから同じ経路で扱う共通遷移仕様は
+[UNIFIED_TSPIN_TERRAIN_TRANSITION.md](docs/UNIFIED_TSPIN_TERRAIN_TRANSITION.md) を参照してください。
 
 ## 拡張ポイント
 

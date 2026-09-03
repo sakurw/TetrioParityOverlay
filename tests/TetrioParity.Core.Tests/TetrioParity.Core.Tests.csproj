@@ -14,5 +14,8 @@
     <None Include="..\..\tetrio-parity-tst-handoff\parity_transition_tables.json"
           Link="TestData\parity_transition_tables.json"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\tetrio-parity-unified-tspin\fumen_examples.json"
+          Link="TestData\fumen_examples.json"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

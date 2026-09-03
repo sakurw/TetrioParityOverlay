@@ -34,6 +34,26 @@ public sealed class BoardSnapshot
         _cells = cells;
     }
 
+    /// <summary>
+    /// Creates a snapshot around an array whose ownership is transferred to
+    /// this instance. Callers must never retain or mutate the array.
+    /// </summary>
+    internal static BoardSnapshot FromOwnedCells(
+        int width,
+        int height,
+        CellKind[] cells)
+    {
+        ArgumentNullException.ThrowIfNull(cells);
+        if (width <= 0 || height <= 0 || cells.Length != checked(width * height))
+        {
+            throw new ArgumentException(
+                "The supplied cells must exactly match the board dimensions.",
+                nameof(cells));
+        }
+
+        return new BoardSnapshot(width, height, cells);
+    }
+
     public int Width { get; }
 
     public int Height { get; }
@@ -88,7 +108,7 @@ public sealed class BoardSnapshot
             throw new ArgumentException($"At most {StandardHeight} rows are supported.", nameof(rows));
         }
 
-        var board = new BoardSnapshot();
+        var cells = new CellKind[StandardWidth * StandardHeight];
         for (var y = 0; y < rows.Length; y++)
         {
             if (rows[y].Length != StandardWidth)
@@ -100,11 +120,11 @@ public sealed class BoardSnapshot
 
             for (var x = 0; x < StandardWidth; x++)
             {
-                board = board.WithCell(x, y, ParseCell(rows[y][x]));
+                cells[(y * StandardWidth) + x] = ParseCell(rows[y][x]);
             }
         }
 
-        return board;
+        return FromOwnedCells(StandardWidth, StandardHeight, cells);
     }
 
     private static CellKind ParseCell(char value) => char.ToUpperInvariant(value) switch

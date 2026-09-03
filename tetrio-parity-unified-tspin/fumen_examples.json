@@ -1,0 +1,5971 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-09-02",
+  "theoryScope": {
+    "boardWidth": 10,
+    "fixedWell": true,
+    "lowerRows": "same single hole column; 9 occupied cells per row",
+    "clearRows": "contiguous",
+    "eventFrame": "axis = common hole column, reference = lowest actually cleared row",
+    "authoritativeResult": "direct recount of the simulated post-clear board"
+  },
+  "fumenValidation": {
+    "format": "v115",
+    "knownEmptyCodeMatched": true,
+    "knownFourRowNineFilledWellCodeMatched": true,
+    "everyGeneratedCodeRoundTripped": true,
+    "actualClassChecks": [
+      "fixed lower well",
+      "three-corner condition",
+      "standard SRS quarter-turn reachability from spawn",
+      "last action can be rotation",
+      "exact contiguous clear count",
+      "raw parity transition",
+      "q projection"
+    ]
+  },
+  "commonFrame": {
+    "axisColumnZeroBased": 4,
+    "axisColumnOneBased": 5,
+    "referenceRowZeroBased": 4,
+    "referenceRowOneBased": 5
+  },
+  "allStates": {
+    "fumenCode": "v115@9gD8AeI8AeI8AeI8AeE8JeAgH8gwhxeAAA6gwhzeAA?A6gQaQpQaxeAAAzgwhGewSyeAAA8gwhxeAAA6gwhzeAAA6g?QaQpQaxeAAA1gwhEewSyeAAA8gwhxeAAA6gwhzeAAA6gQaQ?pQaxeAAAzgQaQpQaEewSyeAAA8gwhxeAAA6gwhzeAAA6gQa?QpQaxeAAA",
+    "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%409gD8AeI8AeI8AeI8AeE8JeAgH8gwhxeAAA6gwhzeAA%3FA6gQaQpQaxeAAAzgwhGewSyeAAA8gwhxeAAA6gwhzeAAA6g%3FQaQpQaxeAAA1gwhEewSyeAAA8gwhxeAAA6gwhzeAAA6gQaQ%3FpQaxeAAAzgQaQpQaEewSyeAAA8gwhxeAAA6gwhzeAAA6gQa%3FQpQaxeAAA",
+    "officialUrl": "https://fumen.zui.jp/?v115@9gD8AeI8AeI8AeI8AeE8JeAgH8gwhxeAAA6gwhzeAA?A6gQaQpQaxeAAAzgwhGewSyeAAA8gwhxeAAA6gwhzeAAA6g?QaQpQaxeAAA1gwhEewSyeAAA8gwhxeAAA6gwhzeAAA6gQaQ?pQaxeAAAzgQaQpQaEewSyeAAA8gwhxeAAA6gwhzeAAA6gQa?QpQaxeAAA",
+    "pageOrder": [
+      "αα",
+      "αβ",
+      "αγ",
+      "αδ",
+      "βα",
+      "ββ",
+      "βγ",
+      "βδ",
+      "γα",
+      "γβ",
+      "γγ",
+      "γδ",
+      "δα",
+      "δβ",
+      "δγ",
+      "δδ"
+    ]
+  },
+  "states": [
+    {
+      "name": "αα",
+      "evenResidue": 0,
+      "oddResidue": 0,
+      "rawParity": [
+        0,
+        0
+      ],
+      "q": 0,
+      "projectedState": "A0",
+      "quality": "整っている",
+      "axisColumnOneBased": 5,
+      "referenceRowOneBased": 5,
+      "fumenCode": "v115@9gD8AeI8AeI8AeI8AeE8JeAgH",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%409gD8AeI8AeI8AeI8AeE8JeAgH",
+      "officialUrl": "https://fumen.zui.jp/?v115@9gD8AeI8AeI8AeI8AeE8JeAgH"
+    },
+    {
+      "name": "αβ",
+      "evenResidue": 0,
+      "oddResidue": 1,
+      "rawParity": [
+        0,
+        1
+      ],
+      "q": 1,
+      "projectedState": "A1",
+      "quality": "整っている",
+      "axisColumnOneBased": 5,
+      "referenceRowOneBased": 5,
+      "fumenCode": "v115@8gwhD8AeI8AeI8AeI8AeE8JeAgH",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%408gwhD8AeI8AeI8AeI8AeE8JeAgH",
+      "officialUrl": "https://fumen.zui.jp/?v115@8gwhD8AeI8AeI8AeI8AeE8JeAgH"
+    },
+    {
+      "name": "αγ",
+      "evenResidue": 0,
+      "oddResidue": 2,
+      "rawParity": [
+        0,
+        2
+      ],
+      "q": 2,
+      "projectedState": "B0",
+      "quality": "片側が乱れている",
+      "axisColumnOneBased": 5,
+      "referenceRowOneBased": 5,
+      "fumenCode": "v115@6gwhAewhD8AeI8AeI8AeI8AeE8JeAgH",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%406gwhAewhD8AeI8AeI8AeI8AeE8JeAgH",
+      "officialUrl": "https://fumen.zui.jp/?v115@6gwhAewhD8AeI8AeI8AeI8AeE8JeAgH"
+    },
+    {
+      "name": "αδ",
+      "evenResidue": 0,
+      "oddResidue": 3,
+      "rawParity": [
+        0,
+        -1
+      ],
+      "q": 3,
+      "projectedState": "B1",
+      "quality": "片側が乱れている",
+      "axisColumnOneBased": 5,
+      "referenceRowOneBased": 5,
+      "fumenCode": "v115@7gQpAeD8AeI8AeI8AeI8AeE8JeAgH",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%407gQpAeD8AeI8AeI8AeI8AeE8JeAgH",
+      "officialUrl": "https://fumen.zui.jp/?v115@7gQpAeD8AeI8AeI8AeI8AeE8JeAgH"
+    },
+    {
+      "name": "βα",
+      "evenResidue": 1,
+      "oddResidue": 0,
+      "rawParity": [
+        1,
+        0
+      ],
+      "q": 1,
+      "projectedState": "A1",
+      "quality": "整っている",
+      "axisColumnOneBased": 5,
+      "referenceRowOneBased": 5,
+      "fumenCode": "v115@zgwhIeD8AeI8AeI8AeI8AeE8JeAgH",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%40zgwhIeD8AeI8AeI8AeI8AeE8JeAgH",
+      "officialUrl": "https://fumen.zui.jp/?v115@zgwhIeD8AeI8AeI8AeI8AeE8JeAgH"
+    },
+    {
+      "name": "ββ",
+      "evenResidue": 1,
+      "oddResidue": 1,
+      "rawParity": [
+        1,
+        1
+      ],
+      "q": 2,
+      "projectedState": "B0",
+      "quality": "整っている",
+      "axisColumnOneBased": 5,
+      "referenceRowOneBased": 5,
+      "fumenCode": "v115@zgwhHewhD8AeI8AeI8AeI8AeE8JeAgH",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%40zgwhHewhD8AeI8AeI8AeI8AeE8JeAgH",
+      "officialUrl": "https://fumen.zui.jp/?v115@zgwhHewhD8AeI8AeI8AeI8AeE8JeAgH"
+    },
+    {
+      "name": "βγ",
+      "evenResidue": 1,
+      "oddResidue": 2,
+      "rawParity": [
+        1,
+        2
+      ],
+      "q": 3,
+      "projectedState": "B1",
+      "quality": "片側が乱れている",
+      "axisColumnOneBased": 5,
+      "referenceRowOneBased": 5,
+      "fumenCode": "v115@zgwhFewhAewhD8AeI8AeI8AeI8AeE8JeAgH",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%40zgwhFewhAewhD8AeI8AeI8AeI8AeE8JeAgH",
+      "officialUrl": "https://fumen.zui.jp/?v115@zgwhFewhAewhD8AeI8AeI8AeI8AeE8JeAgH"
+    },
+    {
+      "name": "βδ",
+      "evenResidue": 1,
+      "oddResidue": 3,
+      "rawParity": [
+        1,
+        -1
+      ],
+      "q": 0,
+      "projectedState": "A0",
+      "quality": "片側が乱れている",
+      "axisColumnOneBased": 5,
+      "referenceRowOneBased": 5,
+      "fumenCode": "v115@zgwhGeQpAeD8AeI8AeI8AeI8AeE8JeAgH",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%40zgwhGeQpAeD8AeI8AeI8AeI8AeE8JeAgH",
+      "officialUrl": "https://fumen.zui.jp/?v115@zgwhGeQpAeD8AeI8AeI8AeI8AeE8JeAgH"
+    },
+    {
+      "name": "γα",
+      "evenResidue": 2,
+      "oddResidue": 0,
+      "rawParity": [
+        2,
+        0
+      ],
+      "q": 2,
+      "projectedState": "B0",
+      "quality": "片側が乱れている",
+      "axisColumnOneBased": 5,
+      "referenceRowOneBased": 5,
+      "fumenCode": "v115@zgwhAewhGeD8AeI8AeI8AeI8AeE8JeAgH",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%40zgwhAewhGeD8AeI8AeI8AeI8AeE8JeAgH",
+      "officialUrl": "https://fumen.zui.jp/?v115@zgwhAewhGeD8AeI8AeI8AeI8AeE8JeAgH"
+    },
+    {
+      "name": "γβ",
+      "evenResidue": 2,
+      "oddResidue": 1,
+      "rawParity": [
+        2,
+        1
+      ],
+      "q": 3,
+      "projectedState": "B1",
+      "quality": "片側が乱れている",
+      "axisColumnOneBased": 5,
+      "referenceRowOneBased": 5,
+      "fumenCode": "v115@zgwhAewhFewhD8AeI8AeI8AeI8AeE8JeAgH",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%40zgwhAewhFewhD8AeI8AeI8AeI8AeE8JeAgH",
+      "officialUrl": "https://fumen.zui.jp/?v115@zgwhAewhFewhD8AeI8AeI8AeI8AeE8JeAgH"
+    },
+    {
+      "name": "γγ",
+      "evenResidue": 2,
+      "oddResidue": 2,
+      "rawParity": [
+        2,
+        2
+      ],
+      "q": 0,
+      "projectedState": "A0",
+      "quality": "両側が乱れている",
+      "axisColumnOneBased": 5,
+      "referenceRowOneBased": 5,
+      "fumenCode": "v115@zgwhAewhDewhAewhD8AeI8AeI8AeI8AeE8JeAgH",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%40zgwhAewhDewhAewhD8AeI8AeI8AeI8AeE8JeAgH",
+      "officialUrl": "https://fumen.zui.jp/?v115@zgwhAewhDewhAewhD8AeI8AeI8AeI8AeE8JeAgH"
+    },
+    {
+      "name": "γδ",
+      "evenResidue": 2,
+      "oddResidue": 3,
+      "rawParity": [
+        2,
+        -1
+      ],
+      "q": 1,
+      "projectedState": "A1",
+      "quality": "両側が乱れている",
+      "axisColumnOneBased": 5,
+      "referenceRowOneBased": 5,
+      "fumenCode": "v115@zgwhAewhEeQpAeD8AeI8AeI8AeI8AeE8JeAgH",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%40zgwhAewhEeQpAeD8AeI8AeI8AeI8AeE8JeAgH",
+      "officialUrl": "https://fumen.zui.jp/?v115@zgwhAewhEeQpAeD8AeI8AeI8AeI8AeE8JeAgH"
+    },
+    {
+      "name": "δα",
+      "evenResidue": 3,
+      "oddResidue": 0,
+      "rawParity": [
+        -1,
+        0
+      ],
+      "q": 3,
+      "projectedState": "B1",
+      "quality": "整っている",
+      "axisColumnOneBased": 5,
+      "referenceRowOneBased": 5,
+      "fumenCode": "v115@0gQpHeD8AeI8AeI8AeI8AeE8JeAgH",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%400gQpHeD8AeI8AeI8AeI8AeE8JeAgH",
+      "officialUrl": "https://fumen.zui.jp/?v115@0gQpHeD8AeI8AeI8AeI8AeE8JeAgH"
+    },
+    {
+      "name": "δβ",
+      "evenResidue": 3,
+      "oddResidue": 1,
+      "rawParity": [
+        -1,
+        1
+      ],
+      "q": 0,
+      "projectedState": "A0",
+      "quality": "整っている",
+      "axisColumnOneBased": 5,
+      "referenceRowOneBased": 5,
+      "fumenCode": "v115@0gQpGewhD8AeI8AeI8AeI8AeE8JeAgH",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%400gQpGewhD8AeI8AeI8AeI8AeE8JeAgH",
+      "officialUrl": "https://fumen.zui.jp/?v115@0gQpGewhD8AeI8AeI8AeI8AeE8JeAgH"
+    },
+    {
+      "name": "δγ",
+      "evenResidue": 3,
+      "oddResidue": 2,
+      "rawParity": [
+        -1,
+        2
+      ],
+      "q": 1,
+      "projectedState": "A1",
+      "quality": "片側が乱れている",
+      "axisColumnOneBased": 5,
+      "referenceRowOneBased": 5,
+      "fumenCode": "v115@0gQpEewhAewhD8AeI8AeI8AeI8AeE8JeAgH",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%400gQpEewhAewhD8AeI8AeI8AeI8AeE8JeAgH",
+      "officialUrl": "https://fumen.zui.jp/?v115@0gQpEewhAewhD8AeI8AeI8AeI8AeE8JeAgH"
+    },
+    {
+      "name": "δδ",
+      "evenResidue": 3,
+      "oddResidue": 3,
+      "rawParity": [
+        -1,
+        -1
+      ],
+      "q": 2,
+      "projectedState": "B0",
+      "quality": "片側が乱れている",
+      "axisColumnOneBased": 5,
+      "referenceRowOneBased": 5,
+      "fumenCode": "v115@0gQpFeQpAeD8AeI8AeI8AeI8AeE8JeAgH",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%400gQpFeQpAeD8AeI8AeI8AeI8AeE8JeAgH",
+      "officialUrl": "https://fumen.zui.jp/?v115@0gQpFeQpAeD8AeI8AeI8AeI8AeE8JeAgH"
+    }
+  ],
+  "allActualClassExamples": {
+    "fumenCode": "v115@igA8FeC8CeH8AeI8AeI8AeI8AeI8AeE8JeF3IvhAAA?AjgA8EeD8CeF8AeA8AeD8xelXBvhAAAAfgA8LeH8AeB8AeE?8xelVBvhAAAAhgA8GeB8CeE8AeB8AeF8xelWBvhAAAAjgA8?OeB8AeB8AeD8xelXBvhAAAAsgA8AAEeC8AeRLQpC8xeVcBv?hAAAAhgA8QeC8AAQpE8xetWBvhAAAAsgQLIeRpE8xe1aBvh?AAAA",
+    "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%40igA8FeC8CeH8AeI8AeI8AeI8AeI8AeE8JeF3IvhAAA%3FAjgA8EeD8CeF8AeA8AeD8xelXBvhAAAAfgA8LeH8AeB8AeE%3F8xelVBvhAAAAhgA8GeB8CeE8AeB8AeF8xelWBvhAAAAjgA8%3FOeB8AeB8AeD8xelXBvhAAAAsgA8AAEeC8AeRLQpC8xeVcBv%3FhAAAAhgA8QeC8AAQpE8xetWBvhAAAAsgQLIeRpE8xe1aBvh%3FAAAA",
+    "officialUrl": "https://fumen.zui.jp/?v115@igA8FeC8CeH8AeI8AeI8AeI8AeI8AeE8JeF3IvhAAA?AjgA8EeD8CeF8AeA8AeD8xelXBvhAAAAfgA8LeH8AeB8AeE?8xelVBvhAAAAhgA8GeB8CeE8AeB8AeF8xelWBvhAAAAjgA8?OeB8AeB8AeD8xelXBvhAAAAsgA8AAEeC8AeRLQpC8xeVcBv?hAAAAhgA8QeC8AAQpE8xetWBvhAAAAsgQLIeRpE8xe1aBvh?AAAA",
+    "pageOrder": [
+      "R0 pre",
+      "R0 post",
+      "R1 pre",
+      "R1 post",
+      "R2 pre",
+      "R2 post",
+      "R3 pre",
+      "R3 post",
+      "F0 pre",
+      "F0 post",
+      "F1 pre",
+      "F1 post",
+      "F2 pre",
+      "F2 post",
+      "F3 pre",
+      "F3 post"
+    ]
+  },
+  "actualClassExamples": [
+    {
+      "class": "R0",
+      "legacyAlias": null,
+      "actualClear": "TSD",
+      "clearCount": 2,
+      "axisColumnZeroBased": 4,
+      "axisColumnOneBased": 5,
+      "referenceRowZeroBased": 4,
+      "referenceRowOneBased": 5,
+      "rotation": "reverse",
+      "center": [
+        4,
+        5
+      ],
+      "occupiedCornerIndices": [
+        0,
+        1,
+        2
+      ],
+      "p0": [
+        -2,
+        1
+      ],
+      "p1": [
+        -1,
+        0
+      ],
+      "q0": 3,
+      "q1": 3,
+      "r": 0,
+      "j": 0,
+      "z": [
+        1,
+        -1
+      ],
+      "sigma": 0,
+      "srsFinalRotationPredecessor": {
+        "previousRotation": "right",
+        "previousCenter": [
+          4,
+          5
+        ],
+        "kickIndexZeroBased": 0,
+        "rotationDelta": 1
+      },
+      "fumenCode": "v115@igA8FeC8CeH8AeI8AeI8AeI8AeI8AeE8JeF3IvhAAA?A",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%40igA8FeC8CeH8AeI8AeI8AeI8AeI8AeE8JeF3IvhAAA%3FA",
+      "officialUrl": "https://fumen.zui.jp/?v115@igA8FeC8CeH8AeI8AeI8AeI8AeI8AeE8JeF3IvhAAA?A",
+      "preFieldRowsInternalBottomToTopWithGarbageRowFirst": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          0,
+          0,
+          0,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          0,
+          0,
+          0,
+          8,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "postFieldRowsInternalBottomToTopWithGarbageRowFirst": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          0,
+          0,
+          0,
+          8,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "class": "R1",
+      "legacyAlias": null,
+      "actualClear": "TSD",
+      "clearCount": 2,
+      "axisColumnZeroBased": 4,
+      "axisColumnOneBased": 5,
+      "referenceRowZeroBased": 4,
+      "referenceRowOneBased": 5,
+      "rotation": "reverse",
+      "center": [
+        5,
+        5
+      ],
+      "occupiedCornerIndices": [
+        0,
+        1,
+        2
+      ],
+      "p0": [
+        0,
+        -1
+      ],
+      "p1": [
+        0,
+        0
+      ],
+      "q0": 3,
+      "q1": 0,
+      "r": 0,
+      "j": 0,
+      "z": [
+        0,
+        1
+      ],
+      "sigma": 1,
+      "srsFinalRotationPredecessor": {
+        "previousRotation": "right",
+        "previousCenter": [
+          5,
+          5
+        ],
+        "kickIndexZeroBased": 0,
+        "rotationDelta": 1
+      },
+      "fumenCode": "v115@jgA8EeD8CeH8AeH8AeI8AeI8AeI8AeE8Jel3IvhAAA?A",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%40jgA8EeD8CeH8AeH8AeI8AeI8AeI8AeE8Jel3IvhAAA%3FA",
+      "officialUrl": "https://fumen.zui.jp/?v115@jgA8EeD8CeH8AeH8AeI8AeI8AeI8AeE8Jel3IvhAAA?A",
+      "preFieldRowsInternalBottomToTopWithGarbageRowFirst": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          0,
+          0,
+          8,
+          8,
+          8
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          8,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "postFieldRowsInternalBottomToTopWithGarbageRowFirst": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          8,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "class": "R2",
+      "legacyAlias": null,
+      "actualClear": "TSD",
+      "clearCount": 2,
+      "axisColumnZeroBased": 4,
+      "axisColumnOneBased": 5,
+      "referenceRowZeroBased": 4,
+      "referenceRowOneBased": 5,
+      "rotation": "reverse",
+      "center": [
+        1,
+        5
+      ],
+      "occupiedCornerIndices": [
+        0,
+        1,
+        2
+      ],
+      "p0": [
+        3,
+        0
+      ],
+      "p1": [
+        1,
+        0
+      ],
+      "q0": 3,
+      "q1": 1,
+      "r": 0,
+      "j": 0,
+      "z": [
+        -2,
+        0
+      ],
+      "sigma": 2,
+      "srsFinalRotationPredecessor": {
+        "previousRotation": "right",
+        "previousCenter": [
+          1,
+          5
+        ],
+        "kickIndexZeroBased": 0,
+        "rotationDelta": 1
+      },
+      "fumenCode": "v115@fgA8LeH8AeL8AeI8AeI8AeI8AeE8Jel1IvhAAAA",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%40fgA8LeH8AeL8AeI8AeI8AeI8AeE8Jel1IvhAAAA",
+      "officialUrl": "https://fumen.zui.jp/?v115@fgA8LeH8AeL8AeI8AeI8AeI8AeE8Jel1IvhAAAA",
+      "preFieldRowsInternalBottomToTopWithGarbageRowFirst": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          0,
+          0,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "postFieldRowsInternalBottomToTopWithGarbageRowFirst": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "class": "R3",
+      "legacyAlias": null,
+      "actualClear": "TSD",
+      "clearCount": 2,
+      "axisColumnZeroBased": 4,
+      "axisColumnOneBased": 5,
+      "referenceRowZeroBased": 4,
+      "referenceRowOneBased": 5,
+      "rotation": "reverse",
+      "center": [
+        3,
+        5
+      ],
+      "occupiedCornerIndices": [
+        0,
+        1,
+        2
+      ],
+      "p0": [
+        2,
+        0
+      ],
+      "p1": [
+        1,
+        0
+      ],
+      "q0": 2,
+      "q1": 1,
+      "r": 0,
+      "j": 0,
+      "z": [
+        -1,
+        0
+      ],
+      "sigma": 3,
+      "srsFinalRotationPredecessor": {
+        "previousRotation": "right",
+        "previousCenter": [
+          3,
+          5
+        ],
+        "kickIndexZeroBased": 0,
+        "rotationDelta": 1
+      },
+      "fumenCode": "v115@hgA8GeB8CeH8AeJ8AeI8AeI8AeI8AeE8Jel2IvhAAA?A",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%40hgA8GeB8CeH8AeJ8AeI8AeI8AeI8AeE8Jel2IvhAAA%3FA",
+      "officialUrl": "https://fumen.zui.jp/?v115@hgA8GeB8CeH8AeJ8AeI8AeI8AeI8AeE8Jel2IvhAAA?A",
+      "preFieldRowsInternalBottomToTopWithGarbageRowFirst": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          0,
+          0,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          0,
+          0,
+          8,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "postFieldRowsInternalBottomToTopWithGarbageRowFirst": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          0,
+          0,
+          8,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "class": "F0",
+      "legacyAlias": "E",
+      "actualClear": "TSS",
+      "clearCount": 1,
+      "axisColumnZeroBased": 4,
+      "axisColumnOneBased": 5,
+      "referenceRowZeroBased": 4,
+      "referenceRowOneBased": 5,
+      "rotation": "reverse",
+      "center": [
+        5,
+        5
+      ],
+      "occupiedCornerIndices": [
+        0,
+        1,
+        2
+      ],
+      "p0": [
+        0,
+        0
+      ],
+      "p1": [
+        0,
+        0
+      ],
+      "q0": 0,
+      "q1": 0,
+      "r": 1,
+      "j": 0,
+      "z": [
+        0,
+        0
+      ],
+      "sigma": 0,
+      "srsFinalRotationPredecessor": {
+        "previousRotation": "right",
+        "previousCenter": [
+          5,
+          5
+        ],
+        "kickIndexZeroBased": 0,
+        "rotationDelta": 1
+      },
+      "fumenCode": "v115@jgA8OeE8AeH8AeI8AeI8AeI8AeE8Jel3IvhAAAA",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%40jgA8OeE8AeH8AeI8AeI8AeI8AeE8Jel3IvhAAAA",
+      "officialUrl": "https://fumen.zui.jp/?v115@jgA8OeE8AeH8AeI8AeI8AeI8AeE8Jel3IvhAAAA",
+      "preFieldRowsInternalBottomToTopWithGarbageRowFirst": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          8,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "postFieldRowsInternalBottomToTopWithGarbageRowFirst": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          5,
+          5,
+          5,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          8,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "class": "F1",
+      "legacyAlias": "P",
+      "actualClear": "TSS",
+      "clearCount": 1,
+      "axisColumnZeroBased": 4,
+      "axisColumnOneBased": 5,
+      "referenceRowZeroBased": 4,
+      "referenceRowOneBased": 5,
+      "rotation": "spawn",
+      "center": [
+        4,
+        4
+      ],
+      "occupiedCornerIndices": [
+        0,
+        1,
+        2
+      ],
+      "p0": [
+        2,
+        0
+      ],
+      "p1": [
+        -1,
+        0
+      ],
+      "q0": 2,
+      "q1": 3,
+      "r": 1,
+      "j": 0,
+      "z": [
+        1,
+        0
+      ],
+      "sigma": 1,
+      "srsFinalRotationPredecessor": {
+        "previousRotation": "left",
+        "previousCenter": [
+          4,
+          4
+        ],
+        "kickIndexZeroBased": 0,
+        "rotationDelta": 1
+      },
+      "fumenCode": "v115@sgA8FeC8CeH8AeI8AeI8AeI8AeE8JeV8IvhAAAA",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%40sgA8FeC8CeH8AeI8AeI8AeI8AeE8JeV8IvhAAAA",
+      "officialUrl": "https://fumen.zui.jp/?v115@sgA8FeC8CeH8AeI8AeI8AeI8AeE8JeV8IvhAAAA",
+      "preFieldRowsInternalBottomToTopWithGarbageRowFirst": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          0,
+          0,
+          0,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          0,
+          0,
+          0,
+          8,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "postFieldRowsInternalBottomToTopWithGarbageRowFirst": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          0,
+          0,
+          0,
+          8,
+          5,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "class": "F2",
+      "legacyAlias": "O",
+      "actualClear": "TSS",
+      "clearCount": 1,
+      "axisColumnZeroBased": 4,
+      "axisColumnOneBased": 5,
+      "referenceRowZeroBased": 4,
+      "referenceRowOneBased": 5,
+      "rotation": "right",
+      "center": [
+        3,
+        5
+      ],
+      "occupiedCornerIndices": [
+        0,
+        1,
+        2
+      ],
+      "p0": [
+        2,
+        1
+      ],
+      "p1": [
+        -1,
+        0
+      ],
+      "q0": 3,
+      "q1": 3,
+      "r": 1,
+      "j": 0,
+      "z": [
+        1,
+        1
+      ],
+      "sigma": 2,
+      "srsFinalRotationPredecessor": {
+        "previousRotation": "spawn",
+        "previousCenter": [
+          3,
+          5
+        ],
+        "kickIndexZeroBased": 0,
+        "rotationDelta": 1
+      },
+      "fumenCode": "v115@hgA8QeC8AeJ8AeI8AeI8AeI8AeE8Jet2IvhAAAA",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%40hgA8QeC8AeJ8AeI8AeI8AeI8AeE8Jet2IvhAAAA",
+      "officialUrl": "https://fumen.zui.jp/?v115@hgA8QeC8AeJ8AeI8AeI8AeI8AeE8Jet2IvhAAAA",
+      "preFieldRowsInternalBottomToTopWithGarbageRowFirst": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          8,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "postFieldRowsInternalBottomToTopWithGarbageRowFirst": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          0,
+          0,
+          0,
+          5,
+          5,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          8,
+          5,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    {
+      "class": "F3",
+      "legacyAlias": "X",
+      "actualClear": "TSS",
+      "clearCount": 1,
+      "axisColumnZeroBased": 4,
+      "axisColumnOneBased": 5,
+      "referenceRowZeroBased": 4,
+      "referenceRowOneBased": 5,
+      "rotation": "spawn",
+      "center": [
+        1,
+        4
+      ],
+      "occupiedCornerIndices": [
+        0,
+        1,
+        3
+      ],
+      "p0": [
+        -2,
+        1
+      ],
+      "p1": [
+        0,
+        0
+      ],
+      "q0": 3,
+      "q1": 0,
+      "r": 1,
+      "j": 0,
+      "z": [
+        -2,
+        1
+      ],
+      "sigma": 3,
+      "srsFinalRotationPredecessor": {
+        "previousRotation": "right",
+        "previousCenter": [
+          0,
+          5
+        ],
+        "kickIndexZeroBased": 2,
+        "rotationDelta": -1
+      },
+      "fumenCode": "v115@rgA8JeK8AeI8AeI8AeI8AeE8Je16IvhAAAA",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%40rgA8JeK8AeI8AeI8AeI8AeE8Je16IvhAAAA",
+      "officialUrl": "https://fumen.zui.jp/?v115@rgA8JeK8AeI8AeI8AeI8AeE8Je16IvhAAAA",
+      "preFieldRowsInternalBottomToTopWithGarbageRowFirst": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          0,
+          0,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          0,
+          0,
+          8,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "postFieldRowsInternalBottomToTopWithGarbageRowFirst": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          8,
+          8,
+          8,
+          8,
+          0,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        [
+          0,
+          5,
+          8,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    }
+  ],
+  "fullMappingExamples": [
+    {
+      "class": "R0",
+      "legacyAlias": null,
+      "r": 0,
+      "sigma": 0,
+      "preReferenceRowZeroBased": 4,
+      "postReferenceRowZeroBased": 4,
+      "effect": "always-preserve",
+      "mappings": [
+        {
+          "q0": 0,
+          "q1": 0,
+          "beforeProjectedState": "A0",
+          "afterProjectedState": "A0",
+          "p0Representative": [
+            0,
+            0
+          ],
+          "p1Representative": [
+            0,
+            0
+          ]
+        },
+        {
+          "q0": 1,
+          "q1": 1,
+          "beforeProjectedState": "A1",
+          "afterProjectedState": "A1",
+          "p0Representative": [
+            0,
+            1
+          ],
+          "p1Representative": [
+            0,
+            1
+          ]
+        },
+        {
+          "q0": 2,
+          "q1": 2,
+          "beforeProjectedState": "B0",
+          "afterProjectedState": "B0",
+          "p0Representative": [
+            0,
+            2
+          ],
+          "p1Representative": [
+            0,
+            2
+          ]
+        },
+        {
+          "q0": 3,
+          "q1": 3,
+          "beforeProjectedState": "B1",
+          "afterProjectedState": "B1",
+          "p0Representative": [
+            0,
+            -1
+          ],
+          "p1Representative": [
+            0,
+            -1
+          ]
+        }
+      ],
+      "fumenCode": "v115@9gD8AeI8AeI8AeI8AeE8JeAgHvhAAAA8gwhxeAAAmg?whUeQaxeAAAmgQaSewhAewhxeAAAmgwhAewhQeQaAeQaxeA?AAmgQaAeQaReQpyeAAAlgQpUewSyeAAA",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%409gD8AeI8AeI8AeI8AeE8JeAgHvhAAAA8gwhxeAAAmg%3FwhUeQaxeAAAmgQaSewhAewhxeAAAmgwhAewhQeQaAeQaxeA%3FAAmgQaAeQaReQpyeAAAlgQpUewSyeAAA",
+      "officialUrl": "https://fumen.zui.jp/?v115@9gD8AeI8AeI8AeI8AeE8JeAgHvhAAAA8gwhxeAAAmg?whUeQaxeAAAmgQaSewhAewhxeAAAmgwhAewhQeQaAeQaxeA?AAmgQaAeQaReQpyeAAAlgQpUewSyeAAA",
+      "isLegalSpinSequence": false,
+      "purpose": "Abstract 4-input map visualization; pages are representative parity fields, not one continuous play sequence."
+    },
+    {
+      "class": "R1",
+      "legacyAlias": null,
+      "r": 0,
+      "sigma": 1,
+      "preReferenceRowZeroBased": 4,
+      "postReferenceRowZeroBased": 4,
+      "effect": "preserve-on-even-q",
+      "mappings": [
+        {
+          "q0": 0,
+          "q1": 1,
+          "beforeProjectedState": "A0",
+          "afterProjectedState": "A1",
+          "p0Representative": [
+            0,
+            0
+          ],
+          "p1Representative": [
+            0,
+            1
+          ]
+        },
+        {
+          "q0": 1,
+          "q1": 2,
+          "beforeProjectedState": "A1",
+          "afterProjectedState": "B0",
+          "p0Representative": [
+            0,
+            1
+          ],
+          "p1Representative": [
+            0,
+            2
+          ]
+        },
+        {
+          "q0": 2,
+          "q1": 3,
+          "beforeProjectedState": "B0",
+          "afterProjectedState": "B1",
+          "p0Representative": [
+            0,
+            2
+          ],
+          "p1Representative": [
+            0,
+            -1
+          ]
+        },
+        {
+          "q0": 3,
+          "q1": 0,
+          "beforeProjectedState": "B1",
+          "afterProjectedState": "A0",
+          "p0Representative": [
+            0,
+            -1
+          ],
+          "p1Representative": [
+            0,
+            0
+          ]
+        }
+      ],
+      "fumenCode": "v115@9gD8AeI8AeI8AeI8AeE8JeAgHmgwhHfAAAmgQaUewh?xeAAAmgwhAewhSeQaxeAAAmgQaAeQaQewhAewhxeAAAlgQp?TeQaAeQaxeAAAlgwSUeQpyeAAA7gwSyeAAA",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%409gD8AeI8AeI8AeI8AeE8JeAgHmgwhHfAAAmgQaUewh%3FxeAAAmgwhAewhSeQaxeAAAmgQaAeQaQewhAewhxeAAAlgQp%3FTeQaAeQaxeAAAlgwSUeQpyeAAA7gwSyeAAA",
+      "officialUrl": "https://fumen.zui.jp/?v115@9gD8AeI8AeI8AeI8AeE8JeAgHmgwhHfAAAmgQaUewh?xeAAAmgwhAewhSeQaxeAAAmgQaAeQaQewhAewhxeAAAlgQp?TeQaAeQaxeAAAlgwSUeQpyeAAA7gwSyeAAA",
+      "isLegalSpinSequence": false,
+      "purpose": "Abstract 4-input map visualization; pages are representative parity fields, not one continuous play sequence."
+    },
+    {
+      "class": "R2",
+      "legacyAlias": null,
+      "r": 0,
+      "sigma": 2,
+      "preReferenceRowZeroBased": 4,
+      "postReferenceRowZeroBased": 4,
+      "effect": "always-exchange",
+      "mappings": [
+        {
+          "q0": 0,
+          "q1": 2,
+          "beforeProjectedState": "A0",
+          "afterProjectedState": "B0",
+          "p0Representative": [
+            0,
+            0
+          ],
+          "p1Representative": [
+            0,
+            2
+          ]
+        },
+        {
+          "q0": 1,
+          "q1": 3,
+          "beforeProjectedState": "A1",
+          "afterProjectedState": "B1",
+          "p0Representative": [
+            0,
+            1
+          ],
+          "p1Representative": [
+            0,
+            -1
+          ]
+        },
+        {
+          "q0": 2,
+          "q1": 0,
+          "beforeProjectedState": "B0",
+          "afterProjectedState": "A0",
+          "p0Representative": [
+            0,
+            2
+          ],
+          "p1Representative": [
+            0,
+            0
+          ]
+        },
+        {
+          "q0": 3,
+          "q1": 1,
+          "beforeProjectedState": "B1",
+          "afterProjectedState": "A1",
+          "p0Representative": [
+            0,
+            -1
+          ],
+          "p1Representative": [
+            0,
+            1
+          ]
+        }
+      ],
+      "fumenCode": "v115@9gD8AeI8AeI8AeI8AeE8JeAgHmgwhAewhFfAAAmgQa?AeQaSewhxeAAAlgQpVeQaxeAAAlgwSTewhAewhxeAAA6gQa?AeQaxeAAA7gQpyeAAAmgwhTewSyeAAA",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%409gD8AeI8AeI8AeI8AeE8JeAgHmgwhAewhFfAAAmgQa%3FAeQaSewhxeAAAlgQpVeQaxeAAAlgwSTewhAewhxeAAA6gQa%3FAeQaxeAAA7gQpyeAAAmgwhTewSyeAAA",
+      "officialUrl": "https://fumen.zui.jp/?v115@9gD8AeI8AeI8AeI8AeE8JeAgHmgwhAewhFfAAAmgQa?AeQaSewhxeAAAlgQpVeQaxeAAAlgwSTewhAewhxeAAA6gQa?AeQaxeAAA7gQpyeAAAmgwhTewSyeAAA",
+      "isLegalSpinSequence": false,
+      "purpose": "Abstract 4-input map visualization; pages are representative parity fields, not one continuous play sequence."
+    },
+    {
+      "class": "R3",
+      "legacyAlias": null,
+      "r": 0,
+      "sigma": 3,
+      "preReferenceRowZeroBased": 4,
+      "postReferenceRowZeroBased": 4,
+      "effect": "preserve-on-odd-q",
+      "mappings": [
+        {
+          "q0": 0,
+          "q1": 3,
+          "beforeProjectedState": "A0",
+          "afterProjectedState": "B1",
+          "p0Representative": [
+            0,
+            0
+          ],
+          "p1Representative": [
+            0,
+            -1
+          ]
+        },
+        {
+          "q0": 1,
+          "q1": 0,
+          "beforeProjectedState": "A1",
+          "afterProjectedState": "A0",
+          "p0Representative": [
+            0,
+            1
+          ],
+          "p1Representative": [
+            0,
+            0
+          ]
+        },
+        {
+          "q0": 2,
+          "q1": 1,
+          "beforeProjectedState": "B0",
+          "afterProjectedState": "A1",
+          "p0Representative": [
+            0,
+            2
+          ],
+          "p1Representative": [
+            0,
+            1
+          ]
+        },
+        {
+          "q0": 3,
+          "q1": 2,
+          "beforeProjectedState": "B1",
+          "afterProjectedState": "B0",
+          "p0Representative": [
+            0,
+            -1
+          ],
+          "p1Representative": [
+            0,
+            2
+          ]
+        }
+      ],
+      "fumenCode": "v115@9gD8AeI8AeI8AeI8AeE8JeAgHlgQpIfAAAlgwSVewh?xeAAA8gQaxeAAA6gwhAewhxeAAAmgwhSeQaAeQaxeAAAmgQ?aTeQpyeAAAmgwhAewhRewSyeAAA",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%409gD8AeI8AeI8AeI8AeE8JeAgHlgQpIfAAAlgwSVewh%3FxeAAA8gQaxeAAA6gwhAewhxeAAAmgwhSeQaAeQaxeAAAmgQ%3FaTeQpyeAAAmgwhAewhRewSyeAAA",
+      "officialUrl": "https://fumen.zui.jp/?v115@9gD8AeI8AeI8AeI8AeE8JeAgHlgQpIfAAAlgwSVewh?xeAAA8gQaxeAAA6gwhAewhxeAAAmgwhSeQaAeQaxeAAAmgQ?aTeQpyeAAAmgwhAewhRewSyeAAA",
+      "isLegalSpinSequence": false,
+      "purpose": "Abstract 4-input map visualization; pages are representative parity fields, not one continuous play sequence."
+    },
+    {
+      "class": "F0",
+      "legacyAlias": "E",
+      "r": 1,
+      "sigma": 0,
+      "preReferenceRowZeroBased": 4,
+      "postReferenceRowZeroBased": 5,
+      "effect": "preserve-on-even-q",
+      "mappings": [
+        {
+          "q0": 0,
+          "q1": 0,
+          "beforeProjectedState": "A0",
+          "afterProjectedState": "A0",
+          "p0Representative": [
+            0,
+            0
+          ],
+          "p1Representative": [
+            0,
+            0
+          ]
+        },
+        {
+          "q0": 1,
+          "q1": 3,
+          "beforeProjectedState": "A1",
+          "afterProjectedState": "B1",
+          "p0Representative": [
+            0,
+            1
+          ],
+          "p1Representative": [
+            0,
+            -1
+          ]
+        },
+        {
+          "q0": 2,
+          "q1": 2,
+          "beforeProjectedState": "B0",
+          "afterProjectedState": "B0",
+          "p0Representative": [
+            0,
+            2
+          ],
+          "p1Representative": [
+            0,
+            2
+          ]
+        },
+        {
+          "q0": 3,
+          "q1": 1,
+          "beforeProjectedState": "B1",
+          "afterProjectedState": "A1",
+          "p0Representative": [
+            0,
+            -1
+          ],
+          "p1Representative": [
+            0,
+            1
+          ]
+        }
+      ],
+      "fumenCode": "v115@9gD8AeI8AeI8AeI8AeE8JeAgHzgD8AeE8xeAAAzgDA?AeDAwDxeAAAbgQpWeD8AeD8Q4xeAAAbgwSWeDAAeBAwDAAw?DxeAAAcgwhAewhTeD8AeB8Q4A8Q4xeAAAcgQaAeQaTeDAAe?CAQLAAxeAAAcgwhVeD8AeC8wwA8xeAAA",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%409gD8AeI8AeI8AeI8AeE8JeAgHzgD8AeE8xeAAAzgDA%3FAeDAwDxeAAAbgQpWeD8AeD8Q4xeAAAbgwSWeDAAeBAwDAAw%3FDxeAAAcgwhAewhTeD8AeB8Q4A8Q4xeAAAcgQaAeQaTeDAAe%3FCAQLAAxeAAAcgwhVeD8AeC8wwA8xeAAA",
+      "officialUrl": "https://fumen.zui.jp/?v115@9gD8AeI8AeI8AeI8AeE8JeAgHzgD8AeE8xeAAAzgDA?AeDAwDxeAAAbgQpWeD8AeD8Q4xeAAAbgwSWeDAAeBAwDAAw?DxeAAAcgwhAewhTeD8AeB8Q4A8Q4xeAAAcgQaAeQaTeDAAe?CAQLAAxeAAAcgwhVeD8AeC8wwA8xeAAA",
+      "isLegalSpinSequence": false,
+      "purpose": "Abstract 4-input map visualization; pages are representative parity fields, not one continuous play sequence."
+    },
+    {
+      "class": "F1",
+      "legacyAlias": "P",
+      "r": 1,
+      "sigma": 1,
+      "preReferenceRowZeroBased": 4,
+      "postReferenceRowZeroBased": 5,
+      "effect": "always-preserve",
+      "mappings": [
+        {
+          "q0": 0,
+          "q1": 1,
+          "beforeProjectedState": "A0",
+          "afterProjectedState": "A1",
+          "p0Representative": [
+            0,
+            0
+          ],
+          "p1Representative": [
+            0,
+            1
+          ]
+        },
+        {
+          "q0": 1,
+          "q1": 0,
+          "beforeProjectedState": "A1",
+          "afterProjectedState": "A0",
+          "p0Representative": [
+            0,
+            1
+          ],
+          "p1Representative": [
+            0,
+            0
+          ]
+        },
+        {
+          "q0": 2,
+          "q1": 3,
+          "beforeProjectedState": "B0",
+          "afterProjectedState": "B1",
+          "p0Representative": [
+            0,
+            2
+          ],
+          "p1Representative": [
+            0,
+            -1
+          ]
+        },
+        {
+          "q0": 3,
+          "q1": 2,
+          "beforeProjectedState": "B1",
+          "afterProjectedState": "B0",
+          "p0Representative": [
+            0,
+            -1
+          ],
+          "p1Representative": [
+            0,
+            2
+          ]
+        }
+      ],
+      "fumenCode": "v115@9gD8AeI8AeI8AeI8AeE8JeAgHcgwhVeD8AeE8xeAAA?cgQaVeDAAeDAwDxeAAAzgD8AeD8Q4xeAAAzgDAAeBAwDAAw?DxeAAAbgQpWeD8AeB8Q4A8Q4xeAAAbgwSWeDAAeCAQLAAxe?AAAcgwhAewhTeD8AeC8wwA8xeAAA",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%409gD8AeI8AeI8AeI8AeE8JeAgHcgwhVeD8AeE8xeAAA%3FcgQaVeDAAeDAwDxeAAAzgD8AeD8Q4xeAAAzgDAAeBAwDAAw%3FDxeAAAbgQpWeD8AeB8Q4A8Q4xeAAAbgwSWeDAAeCAQLAAxe%3FAAAcgwhAewhTeD8AeC8wwA8xeAAA",
+      "officialUrl": "https://fumen.zui.jp/?v115@9gD8AeI8AeI8AeI8AeE8JeAgHcgwhVeD8AeE8xeAAA?cgQaVeDAAeDAwDxeAAAzgD8AeD8Q4xeAAAzgDAAeBAwDAAw?DxeAAAbgQpWeD8AeB8Q4A8Q4xeAAAbgwSWeDAAeCAQLAAxe?AAAcgwhAewhTeD8AeC8wwA8xeAAA",
+      "isLegalSpinSequence": false,
+      "purpose": "Abstract 4-input map visualization; pages are representative parity fields, not one continuous play sequence."
+    },
+    {
+      "class": "F2",
+      "legacyAlias": "O",
+      "r": 1,
+      "sigma": 2,
+      "preReferenceRowZeroBased": 4,
+      "postReferenceRowZeroBased": 5,
+      "effect": "preserve-on-odd-q",
+      "mappings": [
+        {
+          "q0": 0,
+          "q1": 2,
+          "beforeProjectedState": "A0",
+          "afterProjectedState": "B0",
+          "p0Representative": [
+            0,
+            0
+          ],
+          "p1Representative": [
+            0,
+            2
+          ]
+        },
+        {
+          "q0": 1,
+          "q1": 1,
+          "beforeProjectedState": "A1",
+          "afterProjectedState": "A1",
+          "p0Representative": [
+            0,
+            1
+          ],
+          "p1Representative": [
+            0,
+            1
+          ]
+        },
+        {
+          "q0": 2,
+          "q1": 0,
+          "beforeProjectedState": "B0",
+          "afterProjectedState": "A0",
+          "p0Representative": [
+            0,
+            2
+          ],
+          "p1Representative": [
+            0,
+            0
+          ]
+        },
+        {
+          "q0": 3,
+          "q1": 3,
+          "beforeProjectedState": "B1",
+          "afterProjectedState": "B1",
+          "p0Representative": [
+            0,
+            -1
+          ],
+          "p1Representative": [
+            0,
+            -1
+          ]
+        }
+      ],
+      "fumenCode": "v115@9gD8AeI8AeI8AeI8AeE8JeAgHcgwhAewhTeD8AeE8x?eAAAcgQaAeQaTeDAAeDAwDxeAAAcgwhVeD8AeD8Q4xeAAAc?gQaVeDAAeBAwDAAwDxeAAAzgD8AeB8Q4A8Q4xeAAAzgDAAe?CAQLAAxeAAAbgQpWeD8AeC8wwA8xeAAA",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%409gD8AeI8AeI8AeI8AeE8JeAgHcgwhAewhTeD8AeE8x%3FeAAAcgQaAeQaTeDAAeDAwDxeAAAcgwhVeD8AeD8Q4xeAAAc%3FgQaVeDAAeBAwDAAwDxeAAAzgD8AeB8Q4A8Q4xeAAAzgDAAe%3FCAQLAAxeAAAbgQpWeD8AeC8wwA8xeAAA",
+      "officialUrl": "https://fumen.zui.jp/?v115@9gD8AeI8AeI8AeI8AeE8JeAgHcgwhAewhTeD8AeE8x?eAAAcgQaAeQaTeDAAeDAwDxeAAAcgwhVeD8AeD8Q4xeAAAc?gQaVeDAAeBAwDAAwDxeAAAzgD8AeB8Q4A8Q4xeAAAzgDAAe?CAQLAAxeAAAbgQpWeD8AeC8wwA8xeAAA",
+      "isLegalSpinSequence": false,
+      "purpose": "Abstract 4-input map visualization; pages are representative parity fields, not one continuous play sequence."
+    },
+    {
+      "class": "F3",
+      "legacyAlias": "X",
+      "r": 1,
+      "sigma": 3,
+      "preReferenceRowZeroBased": 4,
+      "postReferenceRowZeroBased": 5,
+      "effect": "always-exchange",
+      "mappings": [
+        {
+          "q0": 0,
+          "q1": 3,
+          "beforeProjectedState": "A0",
+          "afterProjectedState": "B1",
+          "p0Representative": [
+            0,
+            0
+          ],
+          "p1Representative": [
+            0,
+            -1
+          ]
+        },
+        {
+          "q0": 1,
+          "q1": 2,
+          "beforeProjectedState": "A1",
+          "afterProjectedState": "B0",
+          "p0Representative": [
+            0,
+            1
+          ],
+          "p1Representative": [
+            0,
+            2
+          ]
+        },
+        {
+          "q0": 2,
+          "q1": 1,
+          "beforeProjectedState": "B0",
+          "afterProjectedState": "A1",
+          "p0Representative": [
+            0,
+            2
+          ],
+          "p1Representative": [
+            0,
+            1
+          ]
+        },
+        {
+          "q0": 3,
+          "q1": 0,
+          "beforeProjectedState": "B1",
+          "afterProjectedState": "A0",
+          "p0Representative": [
+            0,
+            -1
+          ],
+          "p1Representative": [
+            0,
+            0
+          ]
+        }
+      ],
+      "fumenCode": "v115@9gD8AeI8AeI8AeI8AeE8JeAgHbgQpWeD8AeE8xeAAA?bgwSWeDAAeDAwDxeAAAcgwhAewhTeD8AeD8Q4xeAAAcgQaA?eQaTeDAAeBAwDAAwDxeAAAcgwhVeD8AeB8Q4A8Q4xeAAAcg?QaVeDAAeCAQLAAxeAAAzgD8AeC8wwA8xeAAA",
+      "mobileUrl": "https://knewjade.github.io/fumen-for-mobile/#?d=v115%409gD8AeI8AeI8AeI8AeE8JeAgHbgQpWeD8AeE8xeAAA%3FbgwSWeDAAeDAwDxeAAAcgwhAewhTeD8AeD8Q4xeAAAcgQaA%3FeQaTeDAAeBAwDAAwDxeAAAcgwhVeD8AeB8Q4A8Q4xeAAAcg%3FQaVeDAAeCAQLAAxeAAAzgD8AeC8wwA8xeAAA",
+      "officialUrl": "https://fumen.zui.jp/?v115@9gD8AeI8AeI8AeI8AeE8JeAgHbgQpWeD8AeE8xeAAA?bgwSWeDAAeDAwDxeAAAcgwhAewhTeD8AeD8Q4xeAAAcgQaA?eQaTeDAAeBAwDAAwDxeAAAcgwhVeD8AeB8Q4A8Q4xeAAAcg?QaVeDAAeCAQLAAxeAAAzgD8AeC8wwA8xeAAA",
+      "isLegalSpinSequence": false,
+      "purpose": "Abstract 4-input map visualization; pages are representative parity fields, not one continuous play sequence."
+    }
+  ],
+  "criticalCaveats": [
+    "A class is a transition between framed terrains, not one terrain in isolation.",
+    "Concrete named roofs must be classified from actual placement, cleared rows, frames, and pre/post boards.",
+    "The actual class examples are representatives, not a proof that every visually similar roof has the same class.",
+    "The abstract full-mapping Fumens are not legal continuous T-spin sequences."
+  ]
+}

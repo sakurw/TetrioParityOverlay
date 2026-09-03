@@ -1,4 +1,5 @@
 using TetrioParity.Core.Domain;
+using TetrioParity.Core.ParityTracking;
 
 namespace TetrioParity.Core.Analysis;
 
@@ -7,7 +8,7 @@ namespace TetrioParity.Core.Analysis;
 /// the two outside playfield edges are fixed to the positive (sky) colour.
 /// The signed difference modulo four maps to alpha, beta, gamma and delta.
 /// </summary>
-public sealed class CheckerboardParityAnalyzer
+public sealed class CheckerboardParityAnalyzer : IFrameAwareParityAnalyzer
 {
     private readonly IAxisSelector _axisSelector;
     private readonly IReferenceRowSelector _referenceRowSelector;
@@ -44,6 +45,30 @@ public sealed class CheckerboardParityAnalyzer
     }
 
     public ParityAnalysis? Analyze(BoardSnapshot board) => Evaluate(board).Parity;
+
+    /// <summary>Directly recounts a board in an explicit frame.</summary>
+    public ParityAnalysis Analyze(BoardSnapshot board, ParityFrame frame)
+    {
+        ArgumentNullException.ThrowIfNull(board);
+        ValidateFrame(board, frame);
+        var left = AnalyzeSide(board, BoardSide.Left, 0, frame.AxisColumn - 1, frame.ReferenceRow);
+        var right = AnalyzeSide(board, BoardSide.Right, frame.AxisColumn + 1, board.Width - 1, frame.ReferenceRow);
+        return new ParityAnalysis(
+            frame.AxisColumn,
+            board.GetSurfaceHeight(frame.AxisColumn),
+            frame.ReferenceRow,
+            left,
+            right);
+    }
+
+    /// <summary>Returns raw differences in even-width/odd-width order.</summary>
+    public PtVector AnalyzeRaw(BoardSnapshot board, ParityFrame frame)
+    {
+        var analysis = Analyze(board, frame);
+        return new PtVector(
+            analysis.EvenWidthSide.Difference,
+            analysis.OddWidthSide.Difference);
+    }
 
     private static SideParity AnalyzeSide(
         BoardSnapshot board,
@@ -90,5 +115,17 @@ public sealed class CheckerboardParityAnalyzer
             difference,
             residue,
             (ParityType)residue);
+    }
+
+    private static void ValidateFrame(BoardSnapshot board, ParityFrame frame)
+    {
+        if (frame.AxisColumn < 0 || frame.AxisColumn >= board.Width ||
+            frame.ReferenceRow < 0 || frame.ReferenceRow >= board.Height)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(frame),
+                frame,
+                "The frame axis and reference row must be inside the board.");
+        }
     }
 }
