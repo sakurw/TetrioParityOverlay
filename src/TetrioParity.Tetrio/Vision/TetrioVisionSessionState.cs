@@ -96,6 +96,15 @@ public sealed class TetrioVisionSessionState
         var previous = _layout;
         if (previous is not null && IsEquivalentLayout(previous, layout))
         {
+            // The same playfield can alternate between a board+NEXT detection and
+            // an independently proven board-only detection while NEXT animates.
+            // That is a capability change, not a player/layout change, so keep the
+            // visual lineage and retain (or acquire) the usable NEXT rectangles.
+            if (previous.NextSlots.Count == 0 && layout.NextSlots.Count > 0)
+            {
+                _layout = layout;
+            }
+
             return false;
         }
 
@@ -122,7 +131,8 @@ public sealed class TetrioVisionSessionState
         TetrioScreenLayout right)
     {
         if (!left.MatchesFrame(right.FrameWidth, right.FrameHeight) ||
-            left.NextSlots.Count != right.NextSlots.Count)
+            left.Board.Width <= 0 ||
+            right.Board.Width <= 0)
         {
             return false;
         }
@@ -135,14 +145,10 @@ public sealed class TetrioVisionSessionState
             return false;
         }
 
-        for (var index = 0; index < left.NextSlots.Count; index++)
-        {
-            if (!Near(left.NextSlots[index], right.NextSlots[index], pixelTolerance))
-            {
-                return false;
-            }
-        }
-
+        // NEXT rectangles are deliberately excluded. A board-only locator result
+        // has no NEXT slots, and transient NEXT animation must not make the same
+        // board appear to be a different player. The previously accepted full
+        // layout remains in use unless a board-only layout is upgraded to full.
         return true;
 
         static bool Near(PixelRect a, PixelRect b, float tolerance) =>

@@ -302,6 +302,37 @@ internal static class VisionSessionResetTests
         var sessionId = state.GetSessionId();
         state.SetLayout(CreateLayout(900));
         var oldLayout = state.GetLayoutState();
+        var boardOnlyEquivalent = CreateLayout(900) with
+        {
+            NextSlots = Array.Empty<PixelRect>(),
+            Confidence = 0.72f,
+        };
+        Assert(state.TrySetLayout(
+                boardOnlyEquivalent,
+                sessionId,
+                out var retainedFullLayout,
+                out var equivalentRevision,
+                out var equivalentChanged) &&
+            !equivalentChanged &&
+            equivalentRevision == oldLayout.Revision &&
+            retainedFullLayout.NextSlots.Count == 5,
+            "A board-only detection of the same field reset lineage or discarded NEXT.");
+
+        var boardOnlyState = new TetrioVisionSessionState();
+        var boardOnlySession = boardOnlyState.GetSessionId();
+        boardOnlyState.SetLayout(boardOnlyEquivalent);
+        var boardOnlyRevision = boardOnlyState.GetLayoutState().Revision;
+        Assert(boardOnlyState.TrySetLayout(
+                CreateLayout(900),
+                boardOnlySession,
+                out var upgradedLayout,
+                out var upgradedRevision,
+                out var upgradedChanged) &&
+            !upgradedChanged &&
+            upgradedRevision == boardOnlyRevision &&
+            upgradedLayout.NextSlots.Count == 5,
+            "Acquiring NEXT rectangles for the same board reset visual lineage.");
+
         var oldCells = new CellKind[200];
         SetScreen(oldCells, 2, 19, CellKind.T);
         Assert(state.TryRecordBoardFrameEvidence(
