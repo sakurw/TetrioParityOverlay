@@ -12,6 +12,7 @@ internal static class Program
     [STAThread]
     private static int Main()
     {
+        AssertCaptureFailureRetryPolicy();
         var window = new Window
         {
             Title = "Parity Capture Smoke Fixture",
@@ -77,6 +78,43 @@ internal static class Program
         {
             window.Close();
         }
+    }
+
+    private static void AssertCaptureFailureRetryPolicy()
+    {
+        Assert(
+            GdiWindowFrameSource.ShouldRetryCaptureFailure(
+                1,
+                windowExists: true,
+                windowIsMinimized: false),
+            "A first transient capture failure was not retried.");
+        Assert(
+            GdiWindowFrameSource.ShouldRetryCaptureFailure(
+                GdiWindowFrameSource.MaxConsecutiveCaptureFailures - 1,
+                windowExists: true,
+                windowIsMinimized: false),
+            "The bounded retry window ended one attempt too early.");
+        Assert(
+            !GdiWindowFrameSource.ShouldRetryCaptureFailure(
+                GdiWindowFrameSource.MaxConsecutiveCaptureFailures,
+                windowExists: true,
+                windowIsMinimized: false),
+            "Persistent capture failure retried without a bound.");
+        Assert(
+            !GdiWindowFrameSource.ShouldRetryCaptureFailure(
+                1,
+                windowExists: false,
+                windowIsMinimized: false),
+            "A destroyed target window entered transient retry.");
+        Assert(
+            !GdiWindowFrameSource.ShouldRetryCaptureFailure(
+                1,
+                windowExists: true,
+                windowIsMinimized: true),
+            "A minimized target window entered transient retry.");
+        Console.WriteLine(
+            $"PASS capture transient retry policy max=" +
+            $"{GdiWindowFrameSource.MaxConsecutiveCaptureFailures}");
     }
 
     private static void PumpDispatcher(TimeSpan duration)
