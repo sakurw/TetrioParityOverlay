@@ -1,4 +1,5 @@
 using TetrioParity.Core.Domain;
+using TetrioParity.Core.ParityTracking;
 
 namespace TetrioParity.Engine.Models;
 
@@ -10,6 +11,41 @@ public enum BoardEvidenceKind
     StableConsensus,
     HistoryLost,
     GarbageRise,
+}
+
+/// <summary>
+/// Immutable visual hypothesis for the one tetromino placement represented by
+/// a legal board transition. Several candidates may describe the same observed
+/// post-board; callers must retain the complete set until consensus is resolved.
+/// </summary>
+public sealed class BoardPlacementCandidate
+{
+    public BoardPlacementCandidate(
+        BoardSnapshot beforeBoard,
+        BoardSnapshot afterBoard,
+        CellKind piece,
+        IReadOnlyList<GridPoint> placedCells,
+        IReadOnlyList<int> clearedRowsBeforeCollapse)
+    {
+        BeforeBoard = beforeBoard ?? throw new ArgumentNullException(nameof(beforeBoard));
+        AfterBoard = afterBoard ?? throw new ArgumentNullException(nameof(afterBoard));
+        ArgumentNullException.ThrowIfNull(placedCells);
+        ArgumentNullException.ThrowIfNull(clearedRowsBeforeCollapse);
+        Piece = piece;
+        PlacedCells = Array.AsReadOnly(placedCells.ToArray());
+        ClearedRowsBeforeCollapse = Array.AsReadOnly(
+            clearedRowsBeforeCollapse.ToArray());
+    }
+
+    public BoardSnapshot BeforeBoard { get; }
+
+    public BoardSnapshot AfterBoard { get; }
+
+    public CellKind Piece { get; }
+
+    public IReadOnlyList<GridPoint> PlacedCells { get; }
+
+    public IReadOnlyList<int> ClearedRowsBeforeCollapse { get; }
 }
 
 public sealed record BoardObservation(
@@ -24,7 +60,24 @@ public sealed record BoardObservation(
     long BoardRevision = 0,
     long SessionId = 0,
     int PlacementCount = 1,
-    int GarbageRowsAdded = 0);
+    int GarbageRowsAdded = 0)
+{
+    private IReadOnlyList<BoardPlacementCandidate> _placementCandidates =
+        Array.Empty<BoardPlacementCandidate>();
+
+    /// <summary>
+    /// Gets every visually valid placement hypothesis for this exact board
+    /// transition. The collection is empty unless one non-garbage placement was
+    /// isolated by the board tracker.
+    /// </summary>
+    public IReadOnlyList<BoardPlacementCandidate> PlacementCandidates
+    {
+        get => _placementCandidates;
+        init => _placementCandidates = value is null || value.Count == 0
+            ? Array.Empty<BoardPlacementCandidate>()
+            : Array.AsReadOnly(value.ToArray());
+    }
+}
 
 public sealed record NextObservation(
     IReadOnlyList<CellKind> Pieces,

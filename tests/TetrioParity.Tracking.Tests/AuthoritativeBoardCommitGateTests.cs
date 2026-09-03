@@ -24,6 +24,9 @@ internal static class AuthoritativeBoardCommitGateTests
             MissingVisualClearRowsSuppressesPlacementEvidence,
             MixedGarbageAndMultiPlacementSuppressPlacementEvidence,
             ConsecutiveTPredictionsRetainGenerationSpecificEvidence,
+            VisualTssCandidateFlowsThroughUnifiedEngine,
+            AmbiguousVisualCandidatesArePreservedWithoutFirstSelection,
+            UnsafeVisualCandidatesFailClosed,
             FourRapidLocksCommitInGenerationOrder,
             LegalLineageCommitsOldestOfMultiplePendingLocks,
             MultiPlacementSpanConsumesAllPendingLocks,
@@ -52,7 +55,7 @@ internal static class AuthoritativeBoardCommitGateTests
             throw new AggregateException(failures);
         }
 
-        Console.WriteLine("PASS authoritative board commit gate (22 scenarios)");
+        Console.WriteLine("PASS authoritative board commit gate (25 scenarios)");
     }
 
     private static void HardDropKeepsLastCommittedBoardUntilPixelsCatchUp()
@@ -577,6 +580,170 @@ internal static class AuthoritativeBoardCommitGateTests
         Same(firstPlacement.AfterBoard, secondPending.BoardBeforeLock);
     }
 
+    private static void VisualTssCandidateFlowsThroughUnifiedEngine()
+    {
+        var fixture = CreateTssFixture();
+        var gate = SeedVisualGate(fixture.Before);
+        var placedCells = fixture.PlacedCells.ToList();
+        var clearedRows = fixture.ClearedRows.ToList();
+        var candidate = new BoardPlacementCandidate(
+            fixture.Before,
+            fixture.After,
+            CellKind.T,
+            placedCells,
+            clearedRows);
+        var sourceCandidates = new List<BoardPlacementCandidate> { candidate };
+        var observation = Observed(
+            fixture.After,
+            20,
+            clearedRows: fixture.ClearedRows,
+            evidence: BoardEvidenceKind.LegalPlacement,
+            queueEpoch: 2,
+            parentBoardRevision: 1,
+            boardRevision: 2,
+            placementCandidates: sourceCandidates);
+
+        // Both public boundaries must own immutable snapshots of their source lists.
+        placedCells[0] = new CoreGridPoint(0, 39);
+        clearedRows[0] = 39;
+        sourceCandidates.Clear();
+
+        var committed = gate.Observe(observation, allowRecovery: false);
+        Equal(BoardCommitOutcome.AcceptedLegalRecovery, committed.Outcome);
+        True(committed.IsCommitted);
+        Equal(1, committed.PlacementTransitions.Count);
+        var transition = committed.PlacementTransitions.Single();
+        True(ReferenceEquals(transition, committed.PlacementTransition));
+        Same(fixture.Before, transition.BeforeBoard);
+        Same(fixture.After, transition.AfterBoard);
+        Equal(CellKind.T, transition.Piece);
+        SetEqual(fixture.PlacedCells, transition.PlacedCells);
+        SequenceEqual(fixture.ClearedRows, transition.ClearedRows);
+
+        var analysis = new UnifiedTerrainTransitionEngine().Analyze(
+            new TerrainTransitionRequest(
+                transition,
+                [new ParityFrame(fixture.Axis, fixture.ReferenceRow)]));
+        Equal(TransitionScopeStatus.ExactAffine, analysis.ScopeStatus);
+        Equal(1, analysis.ActualClearCount);
+        Equal(SpinClearDisplayKind.Single, analysis.DisplayKind);
+        True(analysis.EventClass is not null);
+    }
+
+    private static void AmbiguousVisualCandidatesArePreservedWithoutFirstSelection()
+    {
+        var fixture = CreateTssFixture();
+        var gate = SeedVisualGate(fixture.Before);
+        var tCandidate = Candidate(fixture, CellKind.T);
+        // Deliberately advertise the same occupancy under another piece. The
+        // authority gate must retain that ambiguity; exact T geometry belongs
+        // to the unified engine and must not turn a mixed batch into a T-only one.
+        var iCandidate = Candidate(fixture, CellKind.I);
+        var duplicateT = Candidate(fixture, CellKind.T);
+        var committed = gate.Observe(
+            Observed(
+                fixture.After,
+                20,
+                clearedRows: fixture.ClearedRows,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                queueEpoch: 2,
+                parentBoardRevision: 1,
+                boardRevision: 2,
+                placementCandidates:
+                [iCandidate, duplicateT, tCandidate]),
+            allowRecovery: false);
+
+        True(committed.IsCommitted);
+        Equal(2, committed.PlacementTransitions.Count);
+        True(committed.PlacementTransition is null);
+        SetEqual(
+            new[] { CellKind.I, CellKind.T },
+            committed.PlacementTransitions.Select(static transition => transition.Piece));
+        True(committed.PlacementTransitions.All(transition =>
+            transition.PlacedCells.ToHashSet().SetEquals(fixture.PlacedCells)));
+    }
+
+    private static void UnsafeVisualCandidatesFailClosed()
+    {
+        var fixture = CreateTssFixture();
+
+        var wrongClearsGate = SeedVisualGate(fixture.Before);
+        var wrongClears = new BoardPlacementCandidate(
+            fixture.Before,
+            fixture.After,
+            CellKind.T,
+            fixture.PlacedCells,
+            [fixture.ReferenceRow + 1]);
+        var wrongClearsCommit = wrongClearsGate.Observe(
+            Observed(
+                fixture.After,
+                20,
+                clearedRows: fixture.ClearedRows,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                parentBoardRevision: 1,
+                boardRevision: 2,
+                placementCandidates:
+                [Candidate(fixture, CellKind.T), wrongClears]),
+            allowRecovery: false);
+        True(wrongClearsCommit.IsCommitted);
+        Equal(0, wrongClearsCommit.PlacementTransitions.Count);
+        True(wrongClearsCommit.PlacementTransition is null);
+
+        var predicted = BeginTsdScenario();
+        var predictedCells = ToCorePoints(
+            NotNull(predicted.Prediction.Snapshot.LastLock).LockedCells);
+        var malformedAdvertisedCandidate = new BoardPlacementCandidate(
+            predicted.Before,
+            predicted.Prediction.Snapshot.Board,
+            CellKind.T,
+            predictedCells,
+            [3]);
+        var predictedCommit = predicted.Gate.Observe(
+            Observed(
+                predicted.Prediction.Snapshot.Board,
+                101,
+                clearedRows: [4, 5],
+                evidence: BoardEvidenceKind.LegalPlacement,
+                parentBoardRevision: 1,
+                boardRevision: 2,
+                placementCandidates: [malformedAdvertisedCandidate]),
+            allowRecovery: false);
+        Equal(BoardCommitOutcome.ConfirmedPrediction, predictedCommit.Outcome);
+        True(predictedCommit.IsCommitted);
+        Equal(0, predictedCommit.PlacementTransitions.Count);
+        True(predictedCommit.PlacementTransition is null);
+
+        var multiGate = SeedVisualGate(fixture.Before);
+        var multiCommit = multiGate.Observe(
+            Observed(
+                fixture.After,
+                30,
+                clearedRows: fixture.ClearedRows,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                parentBoardRevision: 1,
+                boardRevision: 3,
+                placementCount: 2,
+                placementCandidates: [Candidate(fixture, CellKind.T)]),
+            allowRecovery: false);
+        True(multiCommit.IsCommitted);
+        Equal(0, multiCommit.PlacementTransitions.Count);
+
+        var garbageGate = SeedVisualGate(fixture.Before);
+        var garbageCommit = garbageGate.Observe(
+            Observed(
+                fixture.After,
+                40,
+                clearedRows: fixture.ClearedRows,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                parentBoardRevision: 1,
+                boardRevision: 2,
+                garbageRowsAdded: 1,
+                placementCandidates: [Candidate(fixture, CellKind.T)]),
+            allowRecovery: false);
+        True(garbageCommit.IsCommitted);
+        Equal(0, garbageCommit.PlacementTransitions.Count);
+    }
+
     private static void FourRapidLocksCommitInGenerationOrder()
     {
         var gate = SeedGate(out var tracker, out _);
@@ -986,6 +1153,86 @@ internal static class AuthoritativeBoardCommitGateTests
         return (gate, before, prediction, pending);
     }
 
+    private static VisualTssFixture CreateTssFixture()
+    {
+        const int axis = 4;
+        const int referenceRow = 2;
+        var before = new BoardSnapshot();
+        for (var y = 0; y < referenceRow; y++)
+        {
+            before = FillAllExcept(before, y, axis);
+        }
+
+        before = FillAllExcept(before, referenceRow, 4, 5, 6);
+        CoreGridPoint[] placedCells =
+        [
+            new(4, referenceRow),
+            new(5, referenceRow),
+            new(6, referenceRow),
+            new(5, referenceRow + 1),
+        ];
+        var simulation = new LockedPlacementSimulator().Simulate(
+            before,
+            CellKind.T,
+            placedCells);
+        True(simulation.IsValid);
+        var after = NotNull(simulation.AfterBoard);
+        SequenceEqual(new[] { referenceRow }, simulation.ClearedRows);
+        return new VisualTssFixture(
+            before,
+            after,
+            placedCells,
+            [referenceRow],
+            axis,
+            referenceRow);
+    }
+
+    private static AuthoritativeBoardCommitGate SeedVisualGate(BoardSnapshot before)
+    {
+        var gate = new AuthoritativeBoardCommitGate();
+        var seeded = gate.Observe(
+            Observed(
+                before,
+                10,
+                clearedRows: Array.Empty<int>(),
+                evidence: BoardEvidenceKind.InitialConsensus,
+                queueEpoch: 1,
+                parentBoardRevision: 0,
+                boardRevision: 1,
+                placementCount: 0),
+            allowRecovery: false);
+        Equal(BoardCommitOutcome.InitialSeed, seeded.Outcome);
+        return gate;
+    }
+
+    private static BoardPlacementCandidate Candidate(
+        VisualTssFixture fixture,
+        CellKind piece) =>
+        new(
+            fixture.Before,
+            fixture.After,
+            piece,
+            fixture.PlacedCells,
+            fixture.ClearedRows);
+
+    private static BoardSnapshot FillAllExcept(
+        BoardSnapshot board,
+        int row,
+        params int[] emptyColumns)
+    {
+        var empty = emptyColumns.ToHashSet();
+        var result = board;
+        for (var x = 0; x < board.Width; x++)
+        {
+            if (!empty.Contains(x))
+            {
+                result = result.WithCell(x, row, CellKind.Garbage);
+            }
+        }
+
+        return result;
+    }
+
     private static AuthoritativeBoardCommitGate SeedGate(
         out DeterministicBoardTracker tracker,
         out BoardSnapshot initial)
@@ -1029,8 +1276,10 @@ internal static class AuthoritativeBoardCommitGateTests
         long parentBoardRevision = 0,
         long boardRevision = 0,
         int placementCount = 1,
-        int garbageRowsAdded = 0) =>
-        new(
+        int garbageRowsAdded = 0,
+        IReadOnlyList<BoardPlacementCandidate>? placementCandidates = null)
+    {
+        return new BoardObservation(
             board,
             1.0,
             ticks,
@@ -1042,7 +1291,12 @@ internal static class AuthoritativeBoardCommitGateTests
             boardRevision,
             SessionId: 0,
             PlacementCount: placementCount,
-            GarbageRowsAdded: garbageRowsAdded);
+            GarbageRowsAdded: garbageRowsAdded)
+        {
+            PlacementCandidates = placementCandidates ??
+                Array.Empty<BoardPlacementCandidate>(),
+        };
+    }
 
     private static BoardSnapshot HorizontalI(int startX)
     {
@@ -1155,6 +1409,14 @@ internal static class AuthoritativeBoardCommitGateTests
     private static IReadOnlyList<CoreGridPoint> ToCorePoints(
         IReadOnlyList<TetrioParity.Tracking.GridPoint> points) =>
         points.Select(point => new CoreGridPoint(point.X, point.Y)).ToArray();
+
+    private sealed record VisualTssFixture(
+        BoardSnapshot Before,
+        BoardSnapshot After,
+        CoreGridPoint[] PlacedCells,
+        int[] ClearedRows,
+        int Axis,
+        int ReferenceRow);
 
     private static void Throws<TException>(Action action)
         where TException : Exception

@@ -145,7 +145,7 @@ public sealed record LockedPlacementTransition
     /// <summary>Gets the placed tetromino kind.</summary>
     public CellKind Piece { get; }
 
-    /// <summary>Gets the four final T-cell coordinates.</summary>
+    /// <summary>Gets the four final locked-cell coordinates.</summary>
     public IReadOnlyList<GridPoint> PlacedCells { get; }
 
     /// <summary>Gets the clear rows supplied by the tracker.</summary>

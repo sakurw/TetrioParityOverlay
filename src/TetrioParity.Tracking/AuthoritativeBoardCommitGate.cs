@@ -35,7 +35,23 @@ public sealed record BoardCommitResult(
     IReadOnlyList<int> ClearedRowsBeforeCollapse,
     long Generation,
     string Detail,
-    LockedPlacementTransition? PlacementTransition = null);
+    LockedPlacementTransition? PlacementTransition = null)
+{
+    private IReadOnlyList<LockedPlacementTransition> _placementTransitions =
+        Array.Empty<LockedPlacementTransition>();
+
+    /// <summary>
+    /// Gets every placement interpretation that survived the committed visual
+    /// lineage checks. No candidate is selected merely because it was first.
+    /// </summary>
+    public IReadOnlyList<LockedPlacementTransition> PlacementTransitions
+    {
+        get => _placementTransitions;
+        init => _placementTransitions = value is null || value.Count == 0
+            ? Array.Empty<LockedPlacementTransition>()
+            : Array.AsReadOnly(value.ToArray());
+    }
+}
 
 /// <summary>
 /// Keeps input-derived boards as hypotheses and advances the authoritative board
@@ -226,12 +242,17 @@ public sealed class AuthoritativeBoardCommitGate
             lineage != VisualLineageStatus.Gap &&
             observation.Evidence == BoardEvidenceKind.LegalPlacement)
         {
+            _ = TryCreateVisualPlacementTransitions(
+                observation,
+                observation.ClearedRowsBeforeCollapse ?? Array.Empty<int>(),
+                out var placementTransitions);
             return Commit(
                 observation,
                 observation.ClearedRowsBeforeCollapse ?? Array.Empty<int>(),
                 BoardCommitOutcome.AcceptedLegalRecovery,
                 generation: 0,
-                "A unique legal placement restored authoritative tracking.");
+                "A unique legal placement restored authoritative tracking.",
+                placementTransitions);
         }
 
         if (observation.Evidence == BoardEvidenceKind.LegalPlacement)
@@ -344,7 +365,7 @@ public sealed class AuthoritativeBoardCommitGate
             var clears = visualTransitionIsAuthoritative || observedClears.Count > 0
                 ? observedClears
                 : pending.ClearedRowsBeforeCollapse;
-            var placementTransition = CreateConfirmedPlacementTransition(
+            var confirmedTransitions = CreateConfirmedPlacementTransitions(
                 pending,
                 observation,
                 clears,
@@ -355,7 +376,7 @@ public sealed class AuthoritativeBoardCommitGate
                 BoardCommitOutcome.ConfirmedPrediction,
                 pending.Generation,
                 $"Generation {pending.Generation} matched the predicted post-lock occupancy.",
-                placementTransition);
+                confirmedTransitions);
         }
 
         if (observation.Evidence != BoardEvidenceKind.LegalPlacement)
@@ -368,6 +389,10 @@ public sealed class AuthoritativeBoardCommitGate
 
         // The visual lineage proves that this is exactly one successor of the
         // committed board, so it consumes the oldest outstanding lock intent.
+        _ = TryCreateVisualPlacementTransitions(
+            observation,
+            observation.ClearedRowsBeforeCollapse ?? Array.Empty<int>(),
+            out var recoveryTransitions);
         var consumedGeneration = ConsumePendingForVisualSpan(observation);
         return Commit(
             observation,
@@ -375,7 +400,8 @@ public sealed class AuthoritativeBoardCommitGate
             BoardCommitOutcome.AcceptedLegalRecovery,
             consumedGeneration,
             $"Generation {consumedGeneration} used visual transition " +
-            $"V{observation.ParentBoardRevision}->V{observation.BoardRevision} instead of the input hypothesis.");
+            $"V{observation.ParentBoardRevision}->V{observation.BoardRevision} instead of the input hypothesis.",
+            recoveryTransitions);
     }
 
     private BoardCommitResult Commit(
@@ -384,8 +410,9 @@ public sealed class AuthoritativeBoardCommitGate
         BoardCommitOutcome outcome,
         long generation,
         string detail,
-        LockedPlacementTransition? placementTransition = null)
+        IReadOnlyList<LockedPlacementTransition>? placementTransitions = null)
     {
+        var frozenTransitions = FreezeTransitions(placementTransitions);
         _committedBoard = observation.Board;
         _committedAtTicks = Math.Max(_committedAtTicks, observation.TimestampTicks);
         _missingParentObservationCount = 0;
@@ -406,15 +433,27 @@ public sealed class AuthoritativeBoardCommitGate
             FreezeRows(clearedRows),
             generation,
             detail,
-            placementTransition);
+            frozenTransitions.Count == 1 ? frozenTransitions[0] : null)
+        {
+            PlacementTransitions = frozenTransitions,
+        };
     }
 
-    private LockedPlacementTransition? CreateConfirmedPlacementTransition(
+    private IReadOnlyList<LockedPlacementTransition> CreateConfirmedPlacementTransitions(
         PendingBoardCommit pending,
         BoardObservation observation,
         IReadOnlyList<int> committedClears,
         bool visualTransitionIsAuthoritative)
     {
+        if (!TryCreateVisualPlacementTransitions(
+                observation,
+                committedClears,
+                out var visualTransitions))
+        {
+            return Array.Empty<LockedPlacementTransition>();
+        }
+
+        var transitions = visualTransitions.ToList();
         var predicted = pending.PredictedPlacementTransition;
         var observedClears = observation.ClearedRowsBeforeCollapse;
         if (!visualTransitionIsAuthoritative ||
@@ -428,16 +467,18 @@ public sealed class AuthoritativeBoardCommitGate
             !RowsEqual(observedClears, pending.ClearedRowsBeforeCollapse) ||
             !RowsEqual(committedClears, observedClears))
         {
-            return null;
+            return FreezeTransitions(transitions);
         }
 
-        return new LockedPlacementTransition(
+        var predictedTransition = new LockedPlacementTransition(
             pending.BoardBeforeLock,
             observation.Board,
             CellKind.T,
             predicted.PlacedCells,
             observedClears,
             predicted.SpinEvidence);
+        AddIfDistinct(transitions, predictedTransition);
+        return FreezeTransitions(transitions);
     }
 
     private static LockedPlacementTransition? CreatePredictedPlacementTransition(
@@ -468,6 +509,188 @@ public sealed class AuthoritativeBoardCommitGate
             predictedLock.ClearedRows);
     }
 
+    private bool TryCreateVisualPlacementTransitions(
+        BoardObservation observation,
+        IReadOnlyList<int> committedClears,
+        out IReadOnlyList<LockedPlacementTransition> transitions)
+    {
+        transitions = Array.Empty<LockedPlacementTransition>();
+        if (observation.PlacementCandidates.Count == 0)
+        {
+            return true;
+        }
+
+        if (_committedBoard is null ||
+            observation.Evidence != BoardEvidenceKind.LegalPlacement ||
+            observation.PlacementCount != 1 ||
+            observation.GarbageRowsAdded != 0 ||
+            GetLineageStatus(observation) != VisualLineageStatus.Next ||
+            observation.ClearedRowsBeforeCollapse is not { } observedClears ||
+            !RowsEqual(observedClears, committedClears))
+        {
+            return false;
+        }
+
+        var collected = new List<LockedPlacementTransition>(
+            observation.PlacementCandidates.Count);
+        foreach (var candidate in observation.PlacementCandidates)
+        {
+            if (!IsCandidateConsistentWithCommitBoundary(
+                    candidate,
+                    _committedBoard,
+                    observation.Board,
+                    observedClears))
+            {
+                return false;
+            }
+
+            AddIfDistinct(
+                collected,
+                new LockedPlacementTransition(
+                    _committedBoard,
+                    observation.Board,
+                    candidate.Piece,
+                    candidate.PlacedCells,
+                    candidate.ClearedRowsBeforeCollapse));
+        }
+
+        transitions = FreezeTransitions(collected);
+        return true;
+    }
+
+    private static bool IsCandidateConsistentWithCommitBoundary(
+        BoardPlacementCandidate candidate,
+        BoardSnapshot committedBefore,
+        BoardSnapshot observedAfter,
+        IReadOnlyList<int> observedClears)
+    {
+        // This authority boundary validates the visual lineage, occupancy and
+        // line-clear claim without narrowing alternative piece interpretations.
+        // The unified transition engine performs exact T geometry validation.
+        if (!IsTetromino(candidate.Piece) ||
+            candidate.BeforeBoard.Width != committedBefore.Width ||
+            candidate.BeforeBoard.Height != committedBefore.Height ||
+            candidate.AfterBoard.Width != observedAfter.Width ||
+            candidate.AfterBoard.Height != observedAfter.Height ||
+            !HasSameOccupancy(candidate.BeforeBoard, committedBefore) ||
+            !HasSameOccupancy(candidate.AfterBoard, observedAfter) ||
+            !RowsEqual(candidate.ClearedRowsBeforeCollapse, observedClears) ||
+            candidate.PlacedCells.Count != 4 ||
+            candidate.PlacedCells.Distinct().Count() != 4)
+        {
+            return false;
+        }
+
+        foreach (var cell in candidate.PlacedCells)
+        {
+            if (cell.X < 0 || cell.X >= committedBefore.Width ||
+                cell.Y < 0 || cell.Y >= committedBefore.Height ||
+                committedBefore.IsOccupied(cell.X, cell.Y))
+            {
+                return false;
+            }
+        }
+
+        return SimulatesObservedTransition(candidate, committedBefore, observedAfter);
+    }
+
+    private static bool SimulatesObservedTransition(
+        BoardPlacementCandidate candidate,
+        BoardSnapshot before,
+        BoardSnapshot observedAfter)
+    {
+        for (var y = 0; y < before.Height; y++)
+        {
+            if (IsFullRow(before, y))
+            {
+                return false;
+            }
+        }
+
+        var preClear = before;
+        foreach (var cell in candidate.PlacedCells)
+        {
+            preClear = preClear.WithCell(cell.X, cell.Y, candidate.Piece);
+        }
+
+        var actualClears = new List<int>();
+        for (var y = 0; y < preClear.Height; y++)
+        {
+            if (IsFullRow(preClear, y))
+            {
+                actualClears.Add(y);
+            }
+        }
+
+        if (!RowsEqual(actualClears, candidate.ClearedRowsBeforeCollapse))
+        {
+            return false;
+        }
+
+        var clearSet = actualClears.ToHashSet();
+        var collapsed = new BoardSnapshot(preClear.Width, preClear.Height);
+        var destinationY = 0;
+        for (var sourceY = 0; sourceY < preClear.Height; sourceY++)
+        {
+            if (clearSet.Contains(sourceY))
+            {
+                continue;
+            }
+
+            for (var x = 0; x < preClear.Width; x++)
+            {
+                var kind = preClear[x, sourceY];
+                if (kind != CellKind.Empty)
+                {
+                    collapsed = collapsed.WithCell(x, destinationY, kind);
+                }
+            }
+
+            destinationY++;
+        }
+
+        return HasSameOccupancy(collapsed, candidate.AfterBoard) &&
+               HasSameOccupancy(collapsed, observedAfter);
+    }
+
+    private static bool IsFullRow(BoardSnapshot board, int row)
+    {
+        for (var x = 0; x < board.Width; x++)
+        {
+            if (!board.IsOccupied(x, row))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsTetromino(CellKind kind) => kind is
+        CellKind.I or CellKind.J or CellKind.L or CellKind.O or
+        CellKind.S or CellKind.T or CellKind.Z;
+
+    private static void AddIfDistinct(
+        ICollection<LockedPlacementTransition> transitions,
+        LockedPlacementTransition candidate)
+    {
+        if (!transitions.Any(existing => AreEquivalent(existing, candidate)))
+        {
+            transitions.Add(candidate);
+        }
+    }
+
+    private static bool AreEquivalent(
+        LockedPlacementTransition left,
+        LockedPlacementTransition right) =>
+        left.Piece == right.Piece &&
+        RowsEqual(left.ClearedRows, right.ClearedRows) &&
+        left.PlacedCells.Count == right.PlacedCells.Count &&
+        left.PlacedCells.ToHashSet().SetEquals(right.PlacedCells) &&
+        Equals(left.SpinEvidence, right.SpinEvidence) &&
+        HasSameOccupancy(left.BeforeBoard, right.BeforeBoard) &&
+        HasSameOccupancy(left.AfterBoard, right.AfterBoard);
+
     private static bool RowsEqual(
         IReadOnlyList<int> left,
         IReadOnlyList<int> right) =>
@@ -476,12 +699,17 @@ public sealed class AuthoritativeBoardCommitGate
 
     private BoardCommitResult CommitVisualWithoutIntent(BoardObservation observation)
     {
+        _ = TryCreateVisualPlacementTransitions(
+            observation,
+            observation.ClearedRowsBeforeCollapse ?? Array.Empty<int>(),
+            out var placementTransitions);
         var result = Commit(
             observation,
             observation.ClearedRowsBeforeCollapse ?? Array.Empty<int>(),
             BoardCommitOutcome.AcceptedLegalRecovery,
             generation: 0,
-            $"Visual transition V{observation.ParentBoardRevision}->V{observation.BoardRevision} committed without waiting for input.");
+            $"Visual transition V{observation.ParentBoardRevision}->V{observation.BoardRevision} committed without waiting for input.",
+            placementTransitions);
         EnqueueUnmatchedVisualLocks(observation, observation.PlacementCount);
         return result;
     }
@@ -643,6 +871,12 @@ public sealed class AuthoritativeBoardCommitGate
 
     private static IReadOnlyList<int> FreezeRows(IReadOnlyList<int>? rows) =>
         Array.AsReadOnly(rows?.ToArray() ?? Array.Empty<int>());
+
+    private static IReadOnlyList<LockedPlacementTransition> FreezeTransitions(
+        IReadOnlyList<LockedPlacementTransition>? transitions) =>
+        transitions is null || transitions.Count == 0
+            ? Array.Empty<LockedPlacementTransition>()
+            : Array.AsReadOnly(transitions.ToArray());
 
     private static bool HasSameOccupancy(BoardSnapshot left, BoardSnapshot right)
     {

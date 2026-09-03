@@ -36,6 +36,7 @@ internal static class Program
             FastBoardSamplingTests.Run();
             VisionSessionResetTests.Run();
             LockGenerationContractTests.RunAll();
+            BoardPlacementCandidateTransportTests.RunAll();
             TemporalBoardTrackerTests.RunAll();
 
             var atlas = Decode(Path.Combine(AppContext.BaseDirectory, "assets", "skins", "mino_skin.png"));

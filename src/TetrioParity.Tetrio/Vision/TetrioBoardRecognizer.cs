@@ -306,7 +306,7 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
             (0.20 * tracked.Confidence),
             0,
             1);
-        return ValueTask.FromResult<BoardObservation?>(new BoardObservation(
+        var observation = new BoardObservation(
             board,
             confidence,
             tracked.ObservedAtTicks > 0
@@ -332,7 +332,11 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
             tracked.BoardRevision,
             sessionId,
             tracked.PlacementCount,
-            tracked.GarbageRowsAdded));
+            tracked.GarbageRowsAdded)
+        {
+            PlacementCandidates = ToBoardPlacementCandidates(tracked),
+        };
+        return ValueTask.FromResult<BoardObservation?>(observation);
     }
 
     internal static bool IsKnownEmptyRestartFrame(ReadOnlySpan<CellKind> raw)
@@ -687,6 +691,73 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
                 if (kind != CellKind.Empty)
                 {
                     board = board.WithCell(column, boardY, kind);
+                }
+            }
+        }
+
+        return board;
+    }
+
+    internal static IReadOnlyList<BoardPlacementCandidate>
+        ToBoardPlacementCandidates(TemporalBoardResult tracked)
+    {
+        ArgumentNullException.ThrowIfNull(tracked);
+        if (tracked.PlacementCount != 1 ||
+            tracked.GarbageRowsAdded != 0 ||
+            tracked.PlacementCandidates.Count == 0)
+        {
+            return Array.Empty<BoardPlacementCandidate>();
+        }
+
+        var candidates = new List<BoardPlacementCandidate>(
+            tracked.PlacementCandidates.Count);
+        foreach (var provenance in tracked.PlacementCandidates)
+        {
+            if (provenance.GarbageRowsAdded != 0)
+            {
+                return Array.Empty<BoardPlacementCandidate>();
+            }
+
+            var piece = ToCellKind(provenance.Piece);
+            if (piece == CellKind.Empty)
+            {
+                return Array.Empty<BoardPlacementCandidate>();
+            }
+
+            var cells = provenance.PlacedCells
+                .Select(static cell =>
+                    new TetrioParity.Core.ParityTracking.GridPoint(cell.X, cell.Y))
+                .ToArray();
+            candidates.Add(new BoardPlacementCandidate(
+                ToBottomOriginBoardSnapshot(provenance.BeforeBottomCells),
+                ToBottomOriginBoardSnapshot(provenance.AfterCollapseBottomCells),
+                piece,
+                cells,
+                provenance.ClearedRowsBeforeCollapse));
+        }
+
+        return Array.AsReadOnly(candidates.ToArray());
+    }
+
+    private static BoardSnapshot ToBottomOriginBoardSnapshot(
+        IReadOnlyList<CellKind> bottomCells)
+    {
+        if (bottomCells.Count != Columns * Rows)
+        {
+            throw new ArgumentException(
+                $"A visible bottom-origin board requires {Columns * Rows} cells.",
+                nameof(bottomCells));
+        }
+
+        var board = new BoardSnapshot();
+        for (var y = 0; y < Rows; y++)
+        {
+            for (var x = 0; x < Columns; x++)
+            {
+                var kind = bottomCells[(y * Columns) + x];
+                if (kind != CellKind.Empty)
+                {
+                    board = board.WithCell(x, y, kind);
                 }
             }
         }
