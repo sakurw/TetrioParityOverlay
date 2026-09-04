@@ -7,6 +7,7 @@ Run("fixed Top 5 and no intermediate clears are enforced", FixedModelOptions);
 Run("benchmark harness visits every layer deterministically", HarnessOrder);
 Run("benchmark percentile uses deterministic nearest-rank", Percentiles);
 Phase2Tests.Register(Run);
+Phase3Tests.Register(Run);
 
 if (failures.Count > 0)
 {
