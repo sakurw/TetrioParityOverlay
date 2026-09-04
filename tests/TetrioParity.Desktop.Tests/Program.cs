@@ -768,19 +768,6 @@ internal static class Program
                 "desktop-current",
                 QueueEpoch: 10,
                 SessionId: 7));
-            ordinaryTracker.ApplyCurrentPieceEvidence(new BoardObservation(
-                ordinaryBoard,
-                0.96,
-                22,
-                "desktop-current",
-                QueueEpoch: 10,
-                SessionId: 7)
-            {
-                CurrentPieceEvidence = new CurrentPieceEvidence(
-                    CellKind.Z,
-                    CurrentPieceEvidenceSource.RenderedActiveGhostPair,
-                    0.96),
-            });
             SetPrivateField(window, "_boardTracker", ordinaryTracker);
             SetPrivateField(window, "_liveNextQueue", firstQueue);
             var sameBoardHistory = recoverable with
@@ -924,7 +911,7 @@ internal static class Program
             }
 
             Console.WriteLine(
-                "PASS CURRENT survives same-lineage reseed, rejects identity changes, and ignores visual active-piece proof");
+                "PASS CURRENT survives same-lineage reseed, rejects identity changes, and has no visual active-piece path");
         }
         finally
         {

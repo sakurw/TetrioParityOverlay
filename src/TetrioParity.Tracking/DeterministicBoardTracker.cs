@@ -32,7 +32,6 @@ public sealed class DeterministicBoardTracker
     private TrackerRecoveryProvenance _recoveryProvenance;
     private bool _unknownHoldPending;
     private bool _unknownHoldPendingPoseChanged;
-    private bool _awaitingVisualCurrentAfterUnknownHeldSwap;
     private bool _lastSuccessfulActionWasRotation;
     private RotationState? _lastRotationFrom;
     private CoreGridPoint? _lastRotationEndOrigin;
@@ -48,9 +47,6 @@ public sealed class DeterministicBoardTracker
     private long _nextObservationNotBeforeTicks = long.MinValue;
     private long _lastNextObservedAtTicks = long.MinValue;
     private CellKind? _currentKindWithoutPose;
-    private CurrentPieceEvidence? _visualCurrentPiece;
-    private long _currentPieceEvidenceNotBeforeTicks = long.MinValue;
-    private long _visualCurrentObservedAtTicks = long.MinValue;
     private TrackerSyncState _syncState = TrackerSyncState.AwaitingBoardSeed;
 
     public DeterministicBoardTracker(
@@ -127,10 +123,6 @@ public sealed class DeterministicBoardTracker
                 incrementRevision: false);
         }
 
-        var queueEpochChanged =
-            _nextQueueEpoch > 0 &&
-            observation.QueueEpoch > 0 &&
-            observation.QueueEpoch != _nextQueueEpoch;
         _timestamp = Math.Max(_timestamp, observation.TimestampTicks);
         _lastNextObservedAtTicks = observation.TimestampTicks;
         if (observation.SessionId > 0)
@@ -143,14 +135,6 @@ public sealed class DeterministicBoardTracker
             _nextQueueEpoch = observation.QueueEpoch;
         }
 
-        if (queueEpochChanged)
-        {
-            // CURRENT evidence is scoped to the exact queue epoch. Even if the
-            // five visible kinds happen to repeat, a new epoch can represent
-            // intervening locks and must invalidate the old visual proof.
-            InvalidateVisualCurrent(observation.TimestampTicks);
-        }
-
         if (_awaitingQueueRefresh)
         {
             if (!StartsWith(incoming, _queue))
@@ -158,7 +142,6 @@ public sealed class DeterministicBoardTracker
                 _recoveryProvenance = TrackerRecoveryProvenance.None;
                 _hasAuthoritativeBoard = false;
                 _syncState = TrackerSyncState.Recovering;
-                InvalidateVisualCurrent(observation.TimestampTicks);
                 _currentKindWithoutPose = null;
                 return Update(TrackingEventKind.Desynchronized, "NEXT refresh did not match the internally consumed queue.");
             }
@@ -206,7 +189,6 @@ public sealed class DeterministicBoardTracker
 
                 _recoveryProvenance = TrackerRecoveryProvenance.None;
                 _syncState = TrackerSyncState.Recovering;
-                InvalidateVisualCurrent(observation.TimestampTicks);
                 _currentKindWithoutPose = null;
                 return Update(TrackingEventKind.Desynchronized, "NEXT changed without the expected one-piece shift.");
             }
@@ -218,7 +200,6 @@ public sealed class DeterministicBoardTracker
                 _holdSlotDefinitelyOccupied ||
                 (_holdAvailabilityKnown && !_holdAvailable);
             ReplaceQueue(incoming);
-            InvalidateVisualCurrent(observation.TimestampTicks);
             if (holdReplacementPoseIsUnknown)
             {
                 _currentKindWithoutPose = promoted;
@@ -284,7 +265,6 @@ public sealed class DeterministicBoardTracker
                 _holdSlotDefinitelyOccupied ||
                 (_holdAvailabilityKnown && !_holdAvailable);
             ReplaceQueue(incoming);
-            InvalidateVisualCurrent(observation.TimestampTicks);
             _active = Spawn(promoted);
             ResetSpinAction();
             _recoveryProvenance = lockIsOnlyExplanation
@@ -317,98 +297,8 @@ public sealed class DeterministicBoardTracker
 
         _recoveryProvenance = TrackerRecoveryProvenance.None;
         _syncState = TrackerSyncState.Recovering;
-        InvalidateVisualCurrent(observation.TimestampTicks);
         _currentKindWithoutPose = null;
         return Update(TrackingEventKind.Desynchronized, "Unexpected NEXT transition; board recognition resync is required.");
-    }
-
-    /// <summary>
-    /// Reconciles CURRENT from an exact rendered active/ghost pair. The visual
-    /// proof supplies a kind only; it never fabricates an input pose. Evidence
-    /// from another session, queue epoch, or an older frame is ignored.
-    /// </summary>
-    public TrackingUpdate ApplyCurrentPieceEvidence(BoardObservation observation)
-    {
-        ArgumentNullException.ThrowIfNull(observation);
-        var evidence = observation.CurrentPieceEvidence;
-        if (evidence is null)
-        {
-            return Update(
-                TrackingEventKind.None,
-                "Board observation contains no CURRENT evidence.",
-                incrementRevision: false);
-        }
-
-        if (!TetrominoGeometry.IsTetromino(evidence.Piece) ||
-            evidence.Source != CurrentPieceEvidenceSource.RenderedActiveGhostPair ||
-            !double.IsFinite(evidence.Confidence) ||
-            evidence.Confidence is < 0.90 or > 1.0)
-        {
-            return Update(
-                TrackingEventKind.Ignored,
-                "CURRENT evidence is unsupported or below the exact-pair confidence threshold.",
-                incrementRevision: false);
-        }
-
-        var currentFreshnessBoundary = Math.Max(
-            _currentPieceEvidenceNotBeforeTicks,
-            _visualCurrentObservedAtTicks);
-        if (observation.TimestampTicks < currentFreshnessBoundary ||
-            (_pieceFlowSessionId > 0 &&
-             observation.SessionId != _pieceFlowSessionId) ||
-            (_nextQueueEpoch > 0 &&
-             observation.QueueEpoch != _nextQueueEpoch))
-        {
-            return Update(
-                TrackingEventKind.Ignored,
-                "Stale or foreign CURRENT evidence was ignored.",
-                incrementRevision: false);
-        }
-
-        if (_pieceFlowSessionId == 0 && observation.SessionId > 0)
-        {
-            _pieceFlowSessionId = observation.SessionId;
-        }
-
-        if (_nextQueueEpoch == 0 && observation.QueueEpoch > 0)
-        {
-            _nextQueueEpoch = observation.QueueEpoch;
-        }
-
-        var wasRecovering = _syncState == TrackerSyncState.Recovering;
-        _timestamp = Math.Max(_timestamp, observation.TimestampTicks);
-        _currentKindWithoutPose = null;
-        _visualCurrentPiece = evidence;
-        _visualCurrentObservedAtTicks = observation.TimestampTicks;
-        var conflictsWithTrackedPose =
-            _active is not null && _active.Kind != evidence.Piece;
-        if (conflictsWithTrackedPose)
-        {
-            // The visual kind is exact, but its pose was intentionally not
-            // transported. Discard the contradictory simulated pose and retain
-            // only the proven kind until the next queue promotion.
-            _active = null;
-            ResetSpinAction();
-            _recoveryProvenance = TrackerRecoveryProvenance.None;
-            _syncState = TrackerSyncState.Recovering;
-        }
-        else if (_awaitingVisualCurrentAfterUnknownHeldSwap &&
-                 _hasAuthoritativeBoard &&
-                 _recoveryProvenance == TrackerRecoveryProvenance.None)
-        {
-            // The board and queue never changed during an occupied HOLD. Only
-            // the swapped-in kind was unknown; exact visual evidence resolves
-            // that narrow condition without inventing a pose.
-            _awaitingVisualCurrentAfterUnknownHeldSwap = false;
-            SetBestSyncState();
-        }
-        else if (!wasRecovering)
-        {
-            SetBestSyncState();
-        }
-        return Update(
-            TrackingEventKind.CurrentPieceObserved,
-            $"CURRENT {evidence.Piece} confirmed by an exact rendered active/ghost pair.");
     }
 
     public TrackingUpdate ApplyInput(InputSignal signal)
@@ -581,7 +471,6 @@ public sealed class DeterministicBoardTracker
         else if (!options.PreserveActivePiece || (_active is not null && Collides(_active)))
         {
             _active = null;
-            InvalidateVisualCurrent(timestampTicks);
             _currentKindWithoutPose = null;
             ResetSpinAction();
         }
@@ -596,7 +485,6 @@ public sealed class DeterministicBoardTracker
         AdvanceNextObservationBoundary(_timestamp);
         if (_active is null)
         {
-            InvalidateVisualCurrent(_timestamp);
             _currentKindWithoutPose = null;
             _unknownHoldPending = false;
             _unknownHoldPendingPoseChanged = false;
@@ -676,7 +564,6 @@ public sealed class DeterministicBoardTracker
 
     private TrackingUpdate LockActive()
     {
-        InvalidateVisualCurrent(_timestamp);
         _currentKindWithoutPose = null;
         var locked = _active!;
         var cells = GetAbsoluteCells(locked);
@@ -725,7 +612,6 @@ public sealed class DeterministicBoardTracker
             return Update(TrackingEventKind.Ignored, "Hold was already used for this active piece.");
         }
 
-        InvalidateVisualCurrent(_timestamp);
         _currentKindWithoutPose = null;
         ResetSpinAction();
         var outgoing = _active!.Kind;
@@ -737,7 +623,6 @@ public sealed class DeterministicBoardTracker
             _holdSlotDefinitelyOccupied = true;
             _holdAvailabilityKnown = true;
             _holdAvailable = false;
-            _awaitingVisualCurrentAfterUnknownHeldSwap = true;
             _syncState = TrackerSyncState.Recovering;
             return Update(TrackingEventKind.Desynchronized, "Unknown held piece was swapped in; NEXT/board resync is required.");
         }
@@ -836,7 +721,6 @@ public sealed class DeterministicBoardTracker
         _lastLock = null;
         _unknownHoldPending = false;
         _unknownHoldPendingPoseChanged = false;
-        _awaitingVisualCurrentAfterUnknownHeldSwap = false;
         ResetSpinAction();
         if (!TryConsumeQueueKind(out var promoted))
         {
@@ -1037,9 +921,6 @@ public sealed class DeterministicBoardTracker
         _queue.Clear();
         _active = null;
         _currentKindWithoutPose = null;
-        _visualCurrentPiece = null;
-        _visualCurrentObservedAtTicks = long.MinValue;
-        _currentPieceEvidenceNotBeforeTicks = _timestamp;
         _held = null;
         _holdContainsUnknown = false;
         _holdSlotDefinitelyOccupied = false;
@@ -1050,7 +931,6 @@ public sealed class DeterministicBoardTracker
         _recoveryProvenance = TrackerRecoveryProvenance.None;
         _unknownHoldPending = false;
         _unknownHoldPendingPoseChanged = false;
-        _awaitingVisualCurrentAfterUnknownHeldSwap = false;
         ResetSpinAction();
         _lastLock = null;
         _syncState = TrackerSyncState.AwaitingBoardSeed;
@@ -1075,7 +955,6 @@ public sealed class DeterministicBoardTracker
     private void ResetPieceFlowToUnknown(long timestampTicks)
     {
         _active = null;
-        InvalidateVisualCurrent(timestampTicks);
         _currentKindWithoutPose = null;
         _held = null;
         _holdContainsUnknown = true;
@@ -1091,16 +970,6 @@ public sealed class DeterministicBoardTracker
         _lastNextObservedAtTicks = long.MinValue;
         _nextObservationNotBeforeTicks = timestampTicks;
         ResetSpinAction();
-    }
-
-    private void InvalidateVisualCurrent(long notBeforeTicks)
-    {
-        _visualCurrentPiece = null;
-        _visualCurrentObservedAtTicks = long.MinValue;
-        _awaitingVisualCurrentAfterUnknownHeldSwap = false;
-        _currentPieceEvidenceNotBeforeTicks = Math.Max(
-            _currentPieceEvidenceNotBeforeTicks,
-            notBeforeTicks);
     }
 
     private void AdvanceNextObservationBoundary(long notBeforeTicks)
@@ -1160,8 +1029,7 @@ public sealed class DeterministicBoardTracker
         {
             CurrentPieceKind =
                 _active?.Kind ??
-                _currentKindWithoutPose ??
-                _visualCurrentPiece?.Piece,
+                _currentKindWithoutPose,
             CurrentPieceIsDeterministic =
                 _active is not null ||
                 _currentKindWithoutPose is not null,

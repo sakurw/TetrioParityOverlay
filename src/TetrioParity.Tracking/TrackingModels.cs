@@ -46,7 +46,6 @@ public enum TrackingEventKind
     Retried,
     Ignored,
     Desynchronized,
-    CurrentPieceObserved,
 }
 
 public readonly record struct GridPoint(int X, int Y)

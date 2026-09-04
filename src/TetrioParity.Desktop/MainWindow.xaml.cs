@@ -1826,16 +1826,13 @@ public partial class MainWindow : Window
                 observation.PlacementCandidates.Select(candidate =>
                     $"{candidate.Piece}@{string.Join(',', candidate.PlacedCells.Select(
                         cell => $"{cell.X}:{cell.Y}"))}"));
-        var current = observation.CurrentPieceEvidence is { } currentEvidence
-            ? $"{currentEvidence.Piece}/{currentEvidence.Source}/{currentEvidence.Confidence:F2}"
-            : "-";
         return
             $"BOARD_OBSERVATION source={observation.SourceId} evidence={observation.Evidence} " +
             $"session={observation.SessionId} queue={observation.QueueEpoch} " +
             $"revision={observation.ParentBoardRevision}->{observation.BoardRevision} " +
             $"placements={observation.PlacementCount} garbage={observation.GarbageRowsAdded} " +
             $"confidence={observation.Confidence:F4} occupied={occupied} " +
-            $"current={current} candidates={candidates} rows20_top_down={rows}";
+            $"candidates={candidates} rows20_top_down={rows}";
     }
 
     private static char CellCode(CellKind kind) => kind switch

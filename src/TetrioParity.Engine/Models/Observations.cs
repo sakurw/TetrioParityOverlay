@@ -15,25 +15,6 @@ public enum BoardEvidenceKind
 }
 
 /// <summary>
-/// Describes the visual proof used to identify the currently controllable
-/// tetromino without treating NEXT[0] as CURRENT.
-/// </summary>
-public enum CurrentPieceEvidenceSource
-{
-    RenderedActiveGhostPair,
-}
-
-/// <summary>
-/// Candidate-independent CURRENT evidence captured with a board observation.
-/// Session, queue epoch, and timestamp context are inherited from the owning
-/// <see cref="BoardObservation"/> and must be reconciled before use.
-/// </summary>
-public sealed record CurrentPieceEvidence(
-    CellKind Piece,
-    CurrentPieceEvidenceSource Source,
-    double Confidence);
-
-/// <summary>
 /// Immutable visual hypothesis for the one tetromino placement represented by
 /// a legal board transition. Several candidates may describe the same observed
 /// post-board; callers must retain the complete set until consensus is resolved.
@@ -106,13 +87,6 @@ public sealed record BoardObservation(
             ? Array.Empty<BoardPlacementCandidate>()
             : Array.AsReadOnly(value.ToArray());
     }
-
-    /// <summary>
-    /// Gets CURRENT only when the rendered frame contains a complete active
-    /// tetromino and its exact hard-drop ghost against this structural board.
-    /// Missing evidence means unknown; callers must not fall back to NEXT[0].
-    /// </summary>
-    public CurrentPieceEvidence? CurrentPieceEvidence { get; init; }
 }
 
 public sealed record NextObservation(
