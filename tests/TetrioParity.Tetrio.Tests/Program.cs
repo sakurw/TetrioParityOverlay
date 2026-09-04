@@ -229,17 +229,23 @@ internal static class Program
             Math.Abs(initial.Layout.Board.X - 1050) <= initial.Layout.CellSize,
             "Dynamic scene did not initially select the only right board.");
 
-        var switchedAt = startedAt + TetrioNextQueueRecognizer.LayoutRefreshIntervalTicks;
-        var switchedNext = recognizer.ClassifyNextAsync(
-            new CapturedFrame(
-                leftAndRight.Pixels,
-                leftAndRight.Width,
-                leftAndRight.Height,
-                leftAndRight.Stride,
-                switchedAt),
-            CancellationToken.None).Result;
+        var switchedAt = startedAt;
+        NextObservation? switchedNext = null;
+        for (var confirmation = 1; confirmation <= 3; confirmation++)
+        {
+            switchedAt += TetrioNextQueueRecognizer.LayoutRefreshIntervalTicks;
+            switchedNext = recognizer.ClassifyNextAsync(
+                new CapturedFrame(
+                    leftAndRight.Pixels,
+                    leftAndRight.Width,
+                    leftAndRight.Height,
+                    leftAndRight.Stride,
+                    switchedAt),
+                CancellationToken.None).Result;
+        }
+
         Assert(switchedNext is null && state.GetQueueState().Queue.Length == 0,
-            "A grid-only left board fabricated or retained a NEXT queue.");
+            "A confirmed grid-only left board fabricated or retained a NEXT queue.");
         var switched = state.GetLayoutState();
         Assert(switched.Layout is not null &&
             Math.Abs(switched.Layout.Board.X - 130) <= switched.Layout.CellSize,

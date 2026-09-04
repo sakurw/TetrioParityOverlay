@@ -8,11 +8,15 @@ namespace TetrioParity.Tetrio.Vision;
 
 public sealed class TetrioVisionSessionState
 {
+    private const int LayoutChangeConfirmationCount = 3;
+
     private readonly object _gate = new();
     private readonly Queue<InputBoundary> _inputBoundaries = new();
     private readonly Queue<InputBoundary> _tentativeRestartBoundaries = new();
     private readonly Queue<BoardFrameEvidence> _boardFrameEvidence = new();
     private TetrioScreenLayout? _layout;
+    private TetrioScreenLayout? _pendingLayoutChange;
+    private int _pendingLayoutChangeFrames;
     private long _layoutRevision;
     private long _samplingGeometryRevision;
     private TetrominoKind[] _nextQueue = [];
@@ -67,6 +71,7 @@ public sealed class TetrioVisionSessionState
         ArgumentNullException.ThrowIfNull(layout);
         lock (_gate)
         {
+            ClearPendingLayoutChange();
             SetLayoutCore(layout);
         }
     }
@@ -89,11 +94,48 @@ public sealed class TetrioVisionSessionState
                 return false;
             }
 
-            changed = SetLayoutCore(layout);
+            changed = TrySetObservedLayoutCore(layout);
             effectiveLayout = _layout!;
             layoutRevision = _layoutRevision;
             return true;
         }
+    }
+
+    private bool TrySetObservedLayoutCore(TetrioScreenLayout layout)
+    {
+        if (_layout is null || IsEquivalentLayout(_layout, layout))
+        {
+            ClearPendingLayoutChange();
+            return SetLayoutCore(layout);
+        }
+
+        // A single grid search can momentarily lock on to an internal grid or
+        // another player's field while NEXT is animating. Do not destroy board,
+        // NEXT and CURRENT lineage until the same distinct leftmost field has
+        // been found in three independent layout searches.
+        if (_pendingLayoutChange is null ||
+            !IsEquivalentLayout(_pendingLayoutChange, layout))
+        {
+            _pendingLayoutChange = layout;
+            _pendingLayoutChangeFrames = 1;
+            return false;
+        }
+
+        _pendingLayoutChange = layout;
+        _pendingLayoutChangeFrames++;
+        if (_pendingLayoutChangeFrames < LayoutChangeConfirmationCount)
+        {
+            return false;
+        }
+
+        ClearPendingLayoutChange();
+        return SetLayoutCore(layout);
+    }
+
+    private void ClearPendingLayoutChange()
+    {
+        _pendingLayoutChange = null;
+        _pendingLayoutChangeFrames = 0;
     }
 
     private bool SetLayoutCore(TetrioScreenLayout layout)
@@ -170,8 +212,8 @@ public sealed class TetrioVisionSessionState
         // lineage and repeatedly made CURRENT unknown. A genuinely different
         // side-by-side field is many cells away and remains a hard revision
         // boundary.
-        var positionTolerance = MathF.Max(2f, maximumCellSize * 0.75f);
-        var cellSizeTolerance = MathF.Max(0.75f, maximumCellSize * 0.1875f);
+        var positionTolerance = MathF.Max(2f, maximumCellSize * 2.0f);
+        var cellSizeTolerance = MathF.Max(0.75f, maximumCellSize * 0.25f);
         if (MathF.Abs(left.CellSize - right.CellSize) > cellSizeTolerance ||
             MathF.Abs(left.Board.X - right.Board.X) > positionTolerance ||
             MathF.Abs(left.Board.Y - right.Board.Y) > positionTolerance)
@@ -773,6 +815,7 @@ public sealed class TetrioVisionSessionState
         lock (_gate)
         {
             _layout = null;
+            ClearPendingLayoutChange();
             _layoutRevision++;
             _samplingGeometryRevision++;
             _nextQueue = [];
@@ -802,6 +845,7 @@ public sealed class TetrioVisionSessionState
             // Force a fresh leftmost-board decision at every Retry. A replay can
             // change from a single-board to a multi-board scene without resizing.
             _layout = null;
+            ClearPendingLayoutChange();
             _layoutRevision++;
             _samplingGeometryRevision++;
             _nextQueue = [];

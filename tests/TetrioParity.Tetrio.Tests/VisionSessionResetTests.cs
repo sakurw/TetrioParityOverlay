@@ -478,14 +478,35 @@ internal static class VisionSessionResetTests
                 oldLayout.Revision),
             "Old-layout evidence could not be staged for the revision test.");
 
+        var distantLayout = CreateLayout(120);
         Assert(state.TrySetLayout(
-                CreateLayout(120),
+                distantLayout,
+                sessionId,
+                out var firstPendingEffective,
+                out var firstPendingRevision,
+                out var firstPendingChanged) &&
+            !firstPendingChanged &&
+            firstPendingEffective.Board == jitteredSameBoard.Board &&
+            firstPendingRevision == oldLayout.Revision,
+            "One distant locator result immediately destroyed the active layout lineage.");
+        Assert(state.TrySetLayout(
+                distantLayout,
+                sessionId,
+                out var secondPendingEffective,
+                out var secondPendingRevision,
+                out var secondPendingChanged) &&
+            !secondPendingChanged &&
+            secondPendingEffective.Board == jitteredSameBoard.Board &&
+            secondPendingRevision == oldLayout.Revision,
+            "Two distant locator results prematurely destroyed the active layout lineage.");
+        Assert(state.TrySetLayout(
+                distantLayout,
                 sessionId,
                 out var effective,
                 out var newRevision,
                 out var changed) &&
             changed && effective.Board.X == 120 && newRevision > oldLayout.Revision,
-            "Selecting a different board did not create a new layout revision.");
+            "Three consistent observations of a different board did not create a new layout revision.");
         Assert(!state.TryRecordBoardFrameEvidence(
                 oldCells,
                 0.95,
