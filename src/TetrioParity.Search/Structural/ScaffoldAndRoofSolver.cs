@@ -31,7 +31,19 @@ public sealed class ScaffoldAndRoofSolver : IScaffoldAndRoofSolver
             budget ?? throw new ArgumentNullException(nameof(budget)),
             cancellationToken);
         var results = new Dictionary<string, StructuralConstruction>(StringComparer.Ordinal);
-        SolveCore(board, goal, lineFill, setupPieces, context, results);
+        var catalog = new CanonicalPlacementCatalog(
+            board,
+            goal.Envelope,
+            goal.RequiredEmpty,
+            context);
+        SolveCore(
+            board,
+            goal,
+            lineFill,
+            setupPieces,
+            context,
+            results,
+            catalog);
         return results
             .OrderBy(static pair => pair.Key, StringComparer.Ordinal)
             .Select(static pair => pair.Value)
@@ -44,13 +56,15 @@ public sealed class ScaffoldAndRoofSolver : IScaffoldAndRoofSolver
         PartialConstruction lineFill,
         IReadOnlyList<PieceOccurrence> setupPieces,
         StructuralSearchContext context,
-        Dictionary<string, StructuralConstruction> results)
+        Dictionary<string, StructuralConstruction> results,
+        CanonicalPlacementCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(goal);
         ArgumentNullException.ThrowIfNull(lineFill);
         ArgumentNullException.ThrowIfNull(setupPieces);
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(results);
+        ArgumentNullException.ThrowIfNull(catalog);
         ValidateInputs(board, goal, lineFill, setupPieces);
         context.CheckCancellation();
         if (context.IsStopped ||
@@ -65,11 +79,6 @@ public sealed class ScaffoldAndRoofSolver : IScaffoldAndRoofSolver
             .ToList();
         var added = StructuralPlacementHelpers.Union(selected);
         var remainingCounts = StructuralPieceCounts.From(lineFill.RemainingOccurrences);
-        var catalog = new CanonicalPlacementCatalog(
-            board,
-            goal.Envelope,
-            goal.RequiredEmpty,
-            context);
         var candidatesByPiece = lineFill.RemainingOccurrences
             .Select(static occurrence => occurrence.Piece)
             .Distinct()
@@ -77,6 +86,9 @@ public sealed class ScaffoldAndRoofSolver : IScaffoldAndRoofSolver
             .ToDictionary(
                 static piece => piece,
                 piece => catalog.Get(piece));
+        var baseDependencyAnchor =
+            goal.CoreMask |
+            ConstructionRelevanceValidator.ExpandOrthogonally(goal.RequiredEmpty);
         var seen = new HashSet<ScaffoldStateKey>();
         Search(
             board,
@@ -86,6 +98,7 @@ public sealed class ScaffoldAndRoofSolver : IScaffoldAndRoofSolver
             added,
             remainingCounts,
             selected,
+            baseDependencyAnchor,
             seen,
             results,
             context);
@@ -99,6 +112,7 @@ public sealed class ScaffoldAndRoofSolver : IScaffoldAndRoofSolver
         SearchBitboard addedOccupancy,
         StructuralPieceCounts remainingCounts,
         List<CanonicalPlacement> selected,
+        SearchBitboard baseDependencyAnchor,
         HashSet<ScaffoldStateKey> seen,
         Dictionary<string, StructuralConstruction> results,
         StructuralSearchContext context)
@@ -108,18 +122,15 @@ public sealed class ScaffoldAndRoofSolver : IScaffoldAndRoofSolver
             return;
         }
 
-        var state = new ScaffoldStateKey(
-            remainingCounts.Packed,
-            addedOccupancy,
-            StructuralPlacementHelpers.PlacementSetKey(selected));
-        if (!context.TryEnter(seen, state))
-        {
-            return;
-        }
-
         var currentBoard = new SearchBoard(initialBoard.Occupancy | addedOccupancy);
         if (remainingCounts.Total == 0)
         {
+            var placementSetKey = StructuralPlacementHelpers.PlacementSetKey(selected);
+            if (results.ContainsKey(placementSetKey))
+            {
+                return;
+            }
+
             if (!currentBoard.Occupancy.ContainsAll(goal.RequiredOccupied))
             {
                 return;
@@ -154,6 +165,15 @@ public sealed class ScaffoldAndRoofSolver : IScaffoldAndRoofSolver
             return;
         }
 
+        var state = new ScaffoldStateKey(
+            remainingCounts.Packed,
+            addedOccupancy,
+            StructuralPlacementHelpers.PlacementSetKey(selected));
+        if (!context.TryEnter(seen, state))
+        {
+            return;
+        }
+
         var missingRequired = goal.RequiredOccupied & ~currentBoard.Occupancy;
         if (missingRequired.OccupiedCount > 4 * remainingCounts.Total ||
             !CanCoverEveryMissingCell(
@@ -167,10 +187,7 @@ public sealed class ScaffoldAndRoofSolver : IScaffoldAndRoofSolver
             return;
         }
 
-        var dependencyAnchor =
-            goal.CoreMask |
-            ConstructionRelevanceValidator.ExpandOrthogonally(goal.RequiredEmpty) |
-            addedOccupancy;
+        var dependencyAnchor = baseDependencyAnchor | addedOccupancy;
         foreach (var piece in StructuralPlacementHelpers.PlayablePieces)
         {
             if (remainingCounts.Get(piece) == 0 ||
@@ -188,6 +205,8 @@ public sealed class ScaffoldAndRoofSolver : IScaffoldAndRoofSolver
                 }
 
                 if (placement.Mask.Intersects(addedOccupancy) ||
+                    (remainingCounts.Total == 1 &&
+                     !placement.Mask.ContainsAll(missingRequired)) ||
                     !ConstructionRelevanceValidator.MasksTouch(
                         placement.Mask,
                         dependencyAnchor))
@@ -203,6 +222,15 @@ public sealed class ScaffoldAndRoofSolver : IScaffoldAndRoofSolver
                 }
 
                 selected.Add(placement);
+                if (remainingCounts.Total == 1 &&
+                    !ConstructionRelevanceValidator.HasStaticSupportOrder(
+                        initialBoard,
+                        selected))
+                {
+                    selected.RemoveAt(selected.Count - 1);
+                    continue;
+                }
+
                 Search(
                     initialBoard,
                     goal,
@@ -211,6 +239,7 @@ public sealed class ScaffoldAndRoofSolver : IScaffoldAndRoofSolver
                     nextAdded,
                     remainingCounts.Remove(piece),
                     selected,
+                    baseDependencyAnchor,
                     seen,
                     results,
                     context);

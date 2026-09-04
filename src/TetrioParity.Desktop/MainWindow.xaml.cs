@@ -69,7 +69,12 @@ public partial class MainWindow : Window
     private IReadOnlyList<CellKind> _liveNextQueue = Array.Empty<CellKind>();
     private bool _liveUseConfirmed;
     private bool _historyReseedPending;
+    private bool _historyReseedResetsPieceFlow = true;
+    private readonly object _decisionDispatchGate = new();
     private LatestDecisionAnalysisCoordinator? _decisionCoordinator;
+    private object? _pendingDecisionPublicationSender;
+    private DecisionAnalysisTelemetry? _pendingDecisionPublication;
+    private bool _decisionDispatchScheduled;
     private int _maxTotalPieces = 7;
 
     public MainWindow()
@@ -99,6 +104,7 @@ public partial class MainWindow : Window
         {
             coordinator.Updated -= DecisionCoordinator_Updated;
             _decisionCoordinator = null;
+            ClearPendingDecisionPublication();
             _ = coordinator.DisposeAsync().AsTask();
         }
         _overlay?.Close();
@@ -312,7 +318,7 @@ public partial class MainWindow : Window
                     Text = piece.ToString(),
                     Foreground = Brushes.White,
                     FontFamily = new FontFamily("Segoe UI Black"),
-                    FontSize = index == 0 ? 14 : 11,
+                    FontSize = index == 0 ? 16 : 13,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
                 },
@@ -325,7 +331,7 @@ public partial class MainWindow : Window
                 Text = index == 0 ? "NEXT / detected" : $"+{index}",
                 Margin = new Thickness(10, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
-                FontSize = index == 0 ? 11 : 10,
+                FontSize = index == 0 ? 13 : 12,
                 Foreground = new SolidColorBrush(Color.FromRgb(155, 168, 186)),
             };
             Grid.SetColumn(label, 1);
@@ -337,7 +343,7 @@ public partial class MainWindow : Window
                 {
                     Text = NextConfidenceText.Text,
                     FontFamily = new FontFamily("Cascadia Mono"),
-                    FontSize = 10,
+                    FontSize = 12,
                     Foreground = new SolidColorBrush(Color.FromRgb(110, 242, 198)),
                     VerticalAlignment = VerticalAlignment.Center,
                 };
@@ -840,6 +846,7 @@ public partial class MainWindow : Window
                         CreateHistoryReseedObservation(board),
                         allowRecovery: false);
                     PublishCommittedBoard(reseed);
+                    ApplyVisualCurrentPiece(board);
                     BoardPipelineText.Text = "履歴欠落 / 最新盤面再取得";
                     AddEvent(
                         $"HISTORY commit-gate lineage gap at V{board.BoardRevision}; " +
@@ -867,6 +874,8 @@ public partial class MainWindow : Window
                         _ => "合法配置待ち",
                     };
                 }
+
+                ApplyVisualCurrentPiece(board);
 
                 AddEvent(
                     $"BOARD   {board.SourceId.Split(':')[^1]}  {commit.Outcome}  " +
@@ -898,16 +907,46 @@ public partial class MainWindow : Window
             return;
         }
 
+        var hiddenRowsWereLost = observation.SourceId.EndsWith(
+            ":history-lost-hidden-rows",
+            StringComparison.Ordinal);
+        var identityChanged = observation.SourceId.EndsWith(
+            ":layout-changed-history-lost",
+            StringComparison.Ordinal);
+        var retryBootstrapFailed = observation.SourceId.EndsWith(
+            ":retry-readiness-history-lost",
+            StringComparison.Ordinal);
+        var trackerBeforeRecovery = _boardTracker.Snapshot;
+        var queueLineageMatches = trackerBeforeRecovery.NextQueue
+            .SequenceEqual(_liveNextQueue);
+        var hasProvenBoardOnlyGap =
+            trackerBeforeRecovery.RecoveryProvenance ==
+            TrackerRecoveryProvenance.BoardResyncAfterProvenLockShift;
+        var preservePieceFlow =
+            !hiddenRowsWereLost &&
+            !identityChanged &&
+            !retryBootstrapFailed &&
+            queueLineageMatches &&
+            hasProvenBoardOnlyGap;
+
+        // A generic HistoryLost observation deliberately carries the previous
+        // accepted board while the raw recovery candidate is still unproven.
+        // Comparing those old cells to the deterministic board would therefore
+        // be a self-comparison, not continuity evidence. Preserve piece flow
+        // only when a strict one-entry NEXT shift was independently proven to
+        // be a lock (not an empty HOLD); all ordinary history loss resets.
+
+        var recoveryWasAlreadyPending = _historyReseedPending;
         _boardCommitGate.Reset();
         _historyReseedPending = true;
+        _historyReseedResetsPieceFlow =
+            (recoveryWasAlreadyPending && _historyReseedResetsPieceFlow) ||
+            !preservePieceFlow;
         _liveBoardConfidence = 0;
         _board = observation.Board;
-        _ = _boardTracker.SeedBoard(
-            observation.Board,
+        _ = _boardTracker.BeginBoardRecovery(
             observation.TimestampTicks,
-            new BoardResyncOptions(
-                PreserveActivePiece: false,
-                ResetPieceFlow: true));
+            resetPieceFlow: !preservePieceFlow);
         _snapshot = WithLiveAnalysisContext(new AnalysisSnapshot(
             null,
             _liveNextQueue,
@@ -920,9 +959,6 @@ public partial class MainWindow : Window
                 ? "非表示行の履歴を証明できません。Retryが必要です"
                 : "盤面履歴を再取得中",
             observation.TimestampTicks);
-        var hiddenRowsWereLost = observation.SourceId.EndsWith(
-            ":history-lost-hidden-rows",
-            StringComparison.Ordinal);
         if (hiddenRowsWereLost)
         {
             BoardPipelineText.Text = "上端へ押し出し / Retry必要";
@@ -970,6 +1006,27 @@ public partial class MainWindow : Window
         RenderAll();
     }
 
+    private void ApplyVisualCurrentPiece(BoardObservation observation)
+    {
+        if (_boardTracker is null || observation.CurrentPieceEvidence is null)
+        {
+            return;
+        }
+
+        var update = _boardTracker.ApplyCurrentPieceEvidence(observation);
+        if (update.Kind != TrackingEventKind.CurrentPieceObserved)
+        {
+            return;
+        }
+
+        ScheduleDecisionAnalysis();
+        RenderAll();
+        AddEvent(
+            $"CURRENT {update.Snapshot.CurrentPieceKind} " +
+            $"source={observation.CurrentPieceEvidence.Source} " +
+            $"S{observation.SessionId} Q{observation.QueueEpoch}");
+    }
+
     private void PublishCommittedBoard(BoardCommitResult commit)
     {
         if (!commit.IsCommitted ||
@@ -986,16 +1043,18 @@ public partial class MainWindow : Window
             _boardTracker.Snapshot.TimestampTicks);
         var isHistoryReseed = _historyReseedPending &&
                               commit.Outcome == BoardCommitOutcome.InitialSeed;
+        var resetPieceFlow = isHistoryReseed && _historyReseedResetsPieceFlow;
         _historyReseedPending = false;
+        _historyReseedResetsPieceFlow = true;
         var boardUpdate = _boardTracker.SeedBoard(
             commit.Board,
             trackerTimestamp,
             isHistoryReseed
                 ? new BoardResyncOptions(
-                    PreserveActivePiece: false,
-                    ResetPieceFlow: true)
+                    PreserveActivePiece: !resetPieceFlow,
+                    ResetPieceFlow: resetPieceFlow)
                 : null);
-        if (isHistoryReseed && _liveNextQueue.Count > 0)
+        if (resetPieceFlow && _liveNextQueue.Count > 0)
         {
             boardUpdate = _boardTracker.ApplyNext(new NextObservation(
                 _liveNextQueue,
@@ -1173,6 +1232,7 @@ public partial class MainWindow : Window
         _boardTracker?.ResetForRetry(signal);
         _boardCommitGate?.Reset();
         _historyReseedPending = false;
+        _historyReseedResetsPieceFlow = true;
         _liveBoardConfidence = 1;
         _liveNextConfidence = 0;
         _liveNextQueue = Array.Empty<CellKind>();
@@ -1246,7 +1306,10 @@ public partial class MainWindow : Window
         }
 
         var tracker = _boardTracker.Snapshot;
-        if (!tracker.HasAuthoritativeBoard || tracker.SyncState == TrackerSyncState.Recovering)
+        if (_boardCommitGate.PendingCount > 0 ||
+            _snapshot.SyncState == SyncState.Recovering ||
+            !tracker.HasAuthoritativeBoard ||
+            tracker.SyncState == TrackerSyncState.Recovering)
         {
             InvalidateDecisionAnalysis("確定した盤面履歴を待機中", tracker.TimestampTicks);
             return;
@@ -1259,10 +1322,10 @@ public partial class MainWindow : Window
                 : DecisionHoldKnowledge.KnownPiece;
         var request = new DecisionAnalysisRequest(
             committedBoard,
-            tracker.ActivePiece?.Kind,
+            tracker.CurrentPieceKind,
             tracker.NextQueue,
             holdKnowledge,
-            tracker.HeldPiece,
+            ResolveDecisionHeldPiece(holdKnowledge, tracker.HeldPiece),
             tracker.HoldAvailable,
             _maxTotalPieces,
             Math.Max(0, _boardCommitGate.CommittedVisualRevision),
@@ -1273,10 +1336,17 @@ public partial class MainWindow : Window
         _snapshot = _snapshot with { CurrentDecisionAnalysis = pending };
         DiagnosticLog.Info(
             $"DECISION queued context={pending.ContextId} revision={tracker.Revision} " +
-            $"current={tracker.ActivePiece?.Kind.ToString() ?? "unknown"} " +
+            $"current={tracker.CurrentPieceKind?.ToString() ?? "unknown"} " +
             $"hold={holdKnowledge} next={string.Concat(tracker.NextQueue)} " +
             $"max={_maxTotalPieces}");
     }
+
+    private static CellKind? ResolveDecisionHeldPiece(
+        DecisionHoldKnowledge holdKnowledge,
+        CellKind? heldPiece) =>
+        holdKnowledge == DecisionHoldKnowledge.KnownPiece
+            ? heldPiece
+            : null;
 
     private void InvalidateDecisionAnalysis(string reason, long timestampTicks)
     {
@@ -1298,27 +1368,74 @@ public partial class MainWindow : Window
         object? sender,
         DecisionAnalysisTelemetry telemetry)
     {
+        lock (_decisionDispatchGate)
+        {
+            if (!ReferenceEquals(sender, _decisionCoordinator))
+            {
+                return;
+            }
+
+            if (_pendingDecisionPublication is { } pending &&
+                pending.ContextId > telemetry.ContextId)
+            {
+                return;
+            }
+
+            _pendingDecisionPublicationSender = sender;
+            _pendingDecisionPublication = telemetry;
+            if (_decisionDispatchScheduled)
+            {
+                return;
+            }
+
+            _decisionDispatchScheduled = true;
+        }
+
         _ = Dispatcher.BeginInvoke(
             DispatcherPriority.Background,
-            () =>
-            {
-                if (!ReferenceEquals(sender, _decisionCoordinator) ||
-                    _snapshot?.CurrentDecisionAnalysis?.ContextId != telemetry.ContextId)
-                {
-                    return;
-                }
+            DrainDecisionPublication);
+    }
 
-                _snapshot = _snapshot with { CurrentDecisionAnalysis = telemetry };
-                var result = telemetry.Result;
-                DiagnosticLog.Info(
-                    $"DECISION published context={telemetry.ContextId} " +
-                    $"state={telemetry.State} completion={result?.Completeness.ToString() ?? "none"} " +
-                    $"same={result?.SameCurrentTSpinCount.ToString() ?? "-"} " +
-                    $"first={result?.DistinctFirstMoveCount.ToString() ?? "-"} " +
-                    $"paths={result?.TotalTerminalPathCount.ToString() ?? "-"} " +
-                    $"elapsed={telemetry.Elapsed.TotalMilliseconds:F1}ms");
-                RenderAll();
-            });
+    private void DrainDecisionPublication()
+    {
+        object? sender;
+        DecisionAnalysisTelemetry? telemetry;
+        lock (_decisionDispatchGate)
+        {
+            sender = _pendingDecisionPublicationSender;
+            telemetry = _pendingDecisionPublication;
+            _pendingDecisionPublicationSender = null;
+            _pendingDecisionPublication = null;
+            _decisionDispatchScheduled = false;
+        }
+
+        if (telemetry is null ||
+            !ReferenceEquals(sender, _decisionCoordinator) ||
+            _snapshot?.CurrentDecisionAnalysis?.ContextId != telemetry.ContextId)
+        {
+            return;
+        }
+
+        _snapshot = _snapshot with { CurrentDecisionAnalysis = telemetry };
+        var result = telemetry.Result;
+        DiagnosticLog.Info(
+            $"DECISION published context={telemetry.ContextId} " +
+            $"state={telemetry.State} completion={result?.Completeness.ToString() ?? "none"} " +
+            $"same={result?.SameCurrentTSpinCount.ToString() ?? "-"} " +
+            $"first={result?.DistinctFirstMoveCount.ToString() ?? "-"} " +
+            $"paths={result?.TotalTerminalPathCount.ToString() ?? "-"} " +
+            $"elapsed={telemetry.Elapsed.TotalMilliseconds:F1}ms");
+        RenderAll();
+    }
+
+    private void ClearPendingDecisionPublication()
+    {
+        lock (_decisionDispatchGate)
+        {
+            _pendingDecisionPublicationSender = null;
+            _pendingDecisionPublication = null;
+            _decisionDispatchScheduled = false;
+        }
     }
 
     private void MaxTotalPiecesCombo_SelectionChanged(
@@ -1387,6 +1504,17 @@ public partial class MainWindow : Window
                         else if (inputAccepted)
                         {
                             var trackingUpdate = _boardTracker.ApplyInput(signal);
+                            if (_historyReseedPending &&
+                                signal.Transition == KeyTransition.Down &&
+                                signal.Action is GameAction.HardDrop or GameAction.Hold)
+                            {
+                                // The temporal recognizer still owns this
+                                // boundary. Deterministic piece flow cannot be
+                                // preserved across a piece-changing input until
+                                // the locked board is authoritative again.
+                                _historyReseedResetsPieceFlow = true;
+                            }
+
                             if (signal.Action == GameAction.Hold &&
                                 signal.Transition == KeyTransition.Down)
                             {
@@ -1470,6 +1598,7 @@ public partial class MainWindow : Window
             cancellation.Cancel();
             host.Updated -= LiveHost_Updated;
             decisionCoordinator.Updated -= DecisionCoordinator_Updated;
+            ClearPendingDecisionPublication();
             try
             {
                 await inputTask.ConfigureAwait(false);
@@ -1540,6 +1669,7 @@ public partial class MainWindow : Window
             _boardTracker = null;
             _parityAnalyzer = null;
             _historyReseedPending = false;
+            _historyReseedResetsPieceFlow = true;
             _boardCommitGate = null;
             _visionSessionState = null;
             _liveVisionSessionId = 0;
@@ -1605,6 +1735,11 @@ public partial class MainWindow : Window
     {
         if (_overlay is { IsVisible: true })
         {
+            if (target is not null)
+            {
+                _ = _overlay.PlaceOutsideTarget(target);
+            }
+
             if (activate)
             {
                 _overlay.Activate();
@@ -1616,12 +1751,14 @@ public partial class MainWindow : Window
         _overlay = new OverlayWindow();
         if (target is not null)
         {
-            _overlay.Left = target.ClientScreenX + 12;
-            _overlay.Top = target.ClientScreenY + 12;
+            // Avoid one contaminated capture frame while the native physical-
+            // pixel placement is calculated after HWND creation.
+            _overlay.PrepareForTargetPlacement();
         }
 
         _overlay.Closed += (_, _) => _overlay = null;
         _overlay.Show();
+        var placementSucceeded = target is null || _overlay.PlaceOutsideTarget(target);
         if (activate)
         {
             _overlay.Activate();
@@ -1633,7 +1770,9 @@ public partial class MainWindow : Window
         }
 
         AddEvent(_overlay.IsCaptureAllowed
-            ? "OVERLAY shown / OBS capture enabled"
+            ? placementSucceeded
+                ? "OVERLAY shown outside target / OBS capture enabled"
+                : "OVERLAY shown off target / placement API failed"
             : $"OVERLAY shown / capture affinity error ({_overlay.CaptureAffinityErrorCode})");
     }
 
@@ -1718,13 +1857,16 @@ public partial class MainWindow : Window
                 observation.PlacementCandidates.Select(candidate =>
                     $"{candidate.Piece}@{string.Join(',', candidate.PlacedCells.Select(
                         cell => $"{cell.X}:{cell.Y}"))}"));
+        var current = observation.CurrentPieceEvidence is { } currentEvidence
+            ? $"{currentEvidence.Piece}/{currentEvidence.Source}/{currentEvidence.Confidence:F2}"
+            : "-";
         return
             $"BOARD_OBSERVATION source={observation.SourceId} evidence={observation.Evidence} " +
             $"session={observation.SessionId} queue={observation.QueueEpoch} " +
             $"revision={observation.ParentBoardRevision}->{observation.BoardRevision} " +
             $"placements={observation.PlacementCount} garbage={observation.GarbageRowsAdded} " +
             $"confidence={observation.Confidence:F4} occupied={occupied} " +
-            $"candidates={candidates} rows20_top_down={rows}";
+            $"current={current} candidates={candidates} rows20_top_down={rows}";
     }
 
     private static char CellCode(CellKind kind) => kind switch

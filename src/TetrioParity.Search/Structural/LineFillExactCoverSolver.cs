@@ -21,18 +21,25 @@ public sealed class LineFillExactCoverSolver : ILineFillExactCoverSolver
         var context = new StructuralSearchContext(
             budget ?? throw new ArgumentNullException(nameof(budget)),
             cancellationToken);
-        return SolveCore(board, goal, setupPieces, context);
+        var catalog = new CanonicalPlacementCatalog(
+            board,
+            goal.Envelope,
+            goal.RequiredEmpty,
+            context);
+        return SolveCore(board, goal, setupPieces, context, catalog);
     }
 
     internal IReadOnlyList<PartialConstruction> SolveCore(
         SearchBoard board,
         TSpinGoal goal,
         IReadOnlyList<PieceOccurrence> setupPieces,
-        StructuralSearchContext context)
+        StructuralSearchContext context,
+        CanonicalPlacementCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(goal);
         ArgumentNullException.ThrowIfNull(setupPieces);
         ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(catalog);
         ValidateOccurrences(goal, setupPieces);
         context.CheckCancellation();
 
@@ -59,11 +66,6 @@ public sealed class LineFillExactCoverSolver : ILineFillExactCoverSolver
             ];
         }
 
-        var catalog = new CanonicalPlacementCatalog(
-            board,
-            goal.Envelope,
-            goal.RequiredEmpty,
-            context);
         var candidatesByPiece = setupPieces
             .Select(static occurrence => occurrence.Piece)
             .Distinct()
@@ -110,16 +112,13 @@ public sealed class LineFillExactCoverSolver : ILineFillExactCoverSolver
         HashSet<LineFillStateKey> dead,
         StructuralSearchContext context)
     {
-        if (!context.VisitLineFill())
+        context.CheckCancellation();
+        if (context.IsStopped)
         {
             return false;
         }
 
-        var state = new LineFillStateKey(
-            remainingRequired,
-            remainingCounts.Packed,
-            addedOccupancy);
-        if (context.IsMemoized(dead, state))
+        if (!context.VisitLineFill())
         {
             return false;
         }
@@ -145,6 +144,15 @@ public sealed class LineFillExactCoverSolver : ILineFillExactCoverSolver
             }
 
             return true;
+        }
+
+        var state = new LineFillStateKey(
+            remainingRequired,
+            remainingCounts.Packed,
+            addedOccupancy);
+        if (context.IsMemoized(dead, state))
+        {
+            return false;
         }
 
         if (remainingCounts.Total == 0)

@@ -1,11 +1,13 @@
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using TetrioParity.Core.Domain;
 using TetrioParity.Core.Gameplay;
 using TetrioParity.Core.ParityTracking;
 using TetrioParity.Desktop;
 using TetrioParity.Engine.Models;
+using TetrioParity.Engine.Realtime;
 using TetrioParity.Search.Bitboards;
 using TetrioParity.Search.Evaluation;
 using TetrioParity.Search.Goals;
@@ -29,8 +31,10 @@ internal static class Phase8Tests
         try
         {
             AssertMaxTotalPiecesSetting(window);
+            AssertReadableMainLayout(window);
             AssertCurrentDecisionGuideAndDetail(window);
             AssertCurrentBoardWinsWhileSearching(window);
+            AssertDecisionPublicationsAreCoalesced(window);
             AssertExplicitReasonWinsWithoutCurrentBoard(window);
             AssertSpinRecognitionDiagnosticsAreDetailOnly(window);
             AssertSpinTerminalDistinctions(window);
@@ -54,6 +58,47 @@ internal static class Phase8Tests
             "MaxTotalPieces setting was not exactly 1..7.");
         Assert(combo.SelectedItem is 7,
             "MaxTotalPieces did not default to the complete seven-piece horizon.");
+        Assert(BrushColor(combo.Foreground) == Color.FromRgb(0xF4, 0xF7, 0xFB),
+            "MaxTotalPieces closed control did not use a readable light foreground.");
+        Assert(BrushColor(combo.Background) == Color.FromRgb(0x15, 0x1B, 0x27),
+            "MaxTotalPieces closed control did not use the intended dark background.");
+
+        var itemSetters = combo.ItemContainerStyle.Setters
+            .OfType<Setter>()
+            .ToDictionary(setter => setter.Property, setter => setter.Value);
+        Assert(itemSetters.TryGetValue(Control.ForegroundProperty, out var itemForeground) &&
+               itemForeground is Brush foreground &&
+               BrushColor(foreground) == Color.FromRgb(0xF4, 0xF7, 0xFB),
+            "MaxTotalPieces dropdown items did not use a readable light foreground.");
+        Assert(itemSetters.TryGetValue(Control.BackgroundProperty, out var itemBackground) &&
+               itemBackground is Brush background &&
+               BrushColor(background) == Color.FromRgb(0x15, 0x1B, 0x27),
+            "MaxTotalPieces dropdown items retained the unreadable light background.");
+    }
+
+    private static void AssertReadableMainLayout(MainWindow window)
+    {
+        Assert(RequireElement<TextBlock>(window, "LeftHeadingText").FontSize >= 12 &&
+               RequireElement<TextBlock>(window, "DecisionMoveText").FontSize >= 20 &&
+               RequireElement<TextBlock>(window, "DecisionDetailText").FontSize >= 11,
+            "One or more key MainWindow text surfaces retained the previous small typography.");
+        Assert(
+            RequireElement<ScrollViewer>(window, "ResultRailScrollViewer")
+                .VerticalScrollBarVisibility == ScrollBarVisibility.Auto,
+            "The enlarged result rail is unreachable at the minimum window height.");
+
+        var detail = RequireElement<Expander>(window, "ParityDetailExpander");
+        var ranking = RequireElement<Border>(window, "DecisionRankingPanel");
+        var candidates = RequireElement<ItemsControl>(window, "DecisionCandidatesItems");
+        Assert(!Descendants(detail).Contains(ranking) &&
+               !Descendants(detail).Contains(candidates),
+            "The evaluation ranking is still nested inside the collapsible detail region.");
+        Assert(Ancestors(ranking).OfType<ScrollViewer>().Any(),
+            "The always-on evaluation ranking left the right-side scrolling region.");
+        detail.IsExpanded = false;
+        Assert(ranking.Visibility == Visibility.Visible &&
+               candidates.Visibility == Visibility.Visible,
+            "Collapsing ParityDetail also hid the always-on evaluation ranking.");
     }
 
     private static void AssertCurrentDecisionGuideAndDetail(MainWindow window)
@@ -77,6 +122,16 @@ internal static class Phase8Tests
             "Guide did not show the current-to-post quality transition.");
         Assert(Text(window, "DecisionCompletenessText").Contains("同順位の全件列挙は未実施", StringComparison.Ordinal),
             "CertifiedParityMax5 was presented as complete tie enumeration.");
+        var presentationType = typeof(MainWindow).Assembly.GetType(
+            "TetrioParity.Desktop.DecisionAnalysisPresentation",
+            throwOnError: true)!;
+        Assert(
+            InvokePrivateStaticResult<string>(
+                presentationType,
+                "FormatCompleteness",
+                SearchCompleteness.CertifiedBest,
+                3) == "最善手を確定（2位以下は未探索）",
+            "CertifiedBest was not distinguished from a complete TOP 5 ranking.");
         Assert(Text(window, "DecisionCountsText") == "OBS 2 / SAME 0 / FIRST 1 / PATH 3 / GOAL 7",
             "ParityDetail lost one or more required telemetry counts.");
 
@@ -138,6 +193,46 @@ internal static class Phase8Tests
         AssertRecommendationOverlay(snapshot);
     }
 
+    private static void AssertDecisionPublicationsAreCoalesced(MainWindow window)
+    {
+        var coordinator = new LatestDecisionAnalysisCoordinator();
+        var postedOperations = 0;
+        System.Windows.Threading.DispatcherHookEventHandler posted =
+            (_, _) => postedOperations++;
+        try
+        {
+            SetPrivateField(window, "_decisionCoordinator", coordinator);
+            window.Dispatcher.Hooks.OperationPosted += posted;
+            var template = CreateRecommendation(SearchCompleteness.CertifiedBest);
+            const int publicationCount = 256;
+            for (var index = 0; index < publicationCount; index++)
+            {
+                InvokePrivate(
+                    window,
+                    "DecisionCoordinator_Updated",
+                    coordinator,
+                    template with { ContextId = 10_000 + index });
+            }
+
+            var pending = GetPrivateField<DecisionAnalysisTelemetry>(
+                window,
+                "_pendingDecisionPublication");
+            Assert(postedOperations == 1,
+                $"Decision result burst posted {postedOperations} Dispatcher closures instead of one.");
+            Assert(pending.ContextId == 10_000 + publicationCount - 1,
+                "Decision result coalescing did not retain the newest generation.");
+            Assert(GetPrivateField<bool>(window, "_decisionDispatchScheduled"),
+                "Decision result coalescing lost its pending-dispatch marker.");
+        }
+        finally
+        {
+            window.Dispatcher.Hooks.OperationPosted -= posted;
+            SetPrivateField(window, "_decisionCoordinator", null);
+            InvokePrivate(window, "ClearPendingDecisionPublication");
+            coordinator.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+    }
+
     private static void AssertRecommendationOverlay(AnalysisSnapshot snapshot)
     {
         var overlay = new OverlayWindow();
@@ -166,6 +261,40 @@ internal static class Phase8Tests
             Assert(OverlayText(overlay, "OverlayTransitionCandidateHeading") == "COUNTS" &&
                    OverlayText(overlay, "OverlayTransitionCandidate").Contains("O2/S0/F1/P3/G7", StringComparison.Ordinal),
                 "OBS overlay omitted compact telemetry counts.");
+            Assert(overlay.Width >= 960 && overlay.Height >= 360 &&
+                   overlay.MinWidth >= 960 && overlay.MinHeight >= 360,
+                "OBS overlay did not expand to the information-dense readable layout.");
+            Assert(RequireOverlayElement<TextBlock>(overlay, "OverlayLeftType").FontSize >= 40 &&
+                   RequireOverlayElement<TextBlock>(overlay, "OverlaySpinEventStatus").FontSize >= 11,
+                "OBS overlay retained the previous small typography.");
+
+            var searchState = OverlayText(overlay, "OverlaySearchState");
+            foreach (var token in new[] { "候補あり", "最大3ミノ", "rev 13", "5.0ms" })
+            {
+                Assert(searchState.Contains(token, StringComparison.Ordinal),
+                    $"OBS overlay search state omitted '{token}'.");
+            }
+
+            var budget = OverlayText(overlay, "OverlaySearchBudget");
+            foreach (var token in new[] { "60ms", "states 1,500", "results 40", "memo 100" })
+            {
+                Assert(budget.Contains(token, StringComparison.Ordinal),
+                    $"OBS overlay operational budget omitted '{token}'.");
+            }
+
+            var candidates = OverlayText(overlay, "OverlayTopCandidates");
+            foreach (var token in new[] { "1.", "Oを2列・上向き", "TSD", "合計2ミノ" })
+            {
+                Assert(candidates.Contains(token, StringComparison.Ordinal),
+                    $"OBS overlay top-candidate list omitted '{token}'.");
+            }
+
+            AssertOverlayTopThreeFits(overlay);
+
+            overlay.Present(snapshot with { CurrentDecisionAnalysis = null });
+            Assert(OverlayText(overlay, "OverlaySearchState") == "探索 待機" &&
+                   RequireOverlayElement<TextBlock>(overlay, "OverlaySearchState").ToolTip is null,
+                "OBS overlay retained stale search state or reason after reset.");
         }
         finally
         {
@@ -1181,6 +1310,32 @@ internal static class Phase8Tests
             ? text.Text
             : throw new InvalidOperationException($"{name} was not found on the overlay.");
 
+    private static T RequireOverlayElement<T>(OverlayWindow window, string name)
+        where T : FrameworkElement =>
+        window.FindName(name) as T ??
+        throw new InvalidOperationException($"{name} was not found on the overlay.");
+
+    private static void AssertOverlayTopThreeFits(OverlayWindow overlay)
+    {
+        var candidates = RequireOverlayElement<TextBlock>(overlay, "OverlayTopCandidates");
+        candidates.Text = string.Join(
+            Environment.NewLine,
+            "1. Oを2列・上向き · TSD · 合計2ミノ · αα · △ → ◎ 改善",
+            "2. Iを5列・右向き · TST · 合計3ミノ · βγ · ○ → ◎ 改善",
+            "3. Tを7列・左向き · TSS · 合計4ミノ · γβ · △ → ○ 改善");
+        var content = overlay.Content as FrameworkElement ??
+            throw new InvalidOperationException("Overlay content root was not found.");
+        content.Measure(new Size(overlay.Width, overlay.Height));
+        content.Arrange(new Rect(0, 0, overlay.Width, overlay.Height));
+        content.UpdateLayout();
+
+        var bounds = candidates.TransformToAncestor(content).TransformBounds(
+            new Rect(0, 0, candidates.ActualWidth, candidates.ActualHeight));
+        Assert(candidates.ActualHeight >= candidates.LineHeight * 3 &&
+               bounds.Bottom <= content.ActualHeight + 0.5,
+            "The expanded 360px overlay clipped one or more TOP 3 candidate lines.");
+    }
+
     private static T RequireElement<T>(MainWindow window, string name)
         where T : FrameworkElement =>
         window.FindName(name) as T ??
@@ -1202,11 +1357,14 @@ internal static class Phase8Tests
             : throw new InvalidOperationException($"Private field {name} did not contain {typeof(T).Name}.");
     }
 
-    private static void InvokePrivate(object target, string name)
+    private static void InvokePrivate(
+        object target,
+        string name,
+        params object?[] arguments)
     {
         var method = target.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new InvalidOperationException($"Private method {name} was not found.");
-        _ = method.Invoke(target, null);
+        _ = method.Invoke(target, arguments);
     }
 
     private static T InvokePrivateStaticResult<T>(
@@ -1216,7 +1374,7 @@ internal static class Phase8Tests
     {
         var method = targetType.GetMethod(
             name,
-            BindingFlags.Static | BindingFlags.NonPublic)
+            BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
             ?? throw new InvalidOperationException($"Private static method {name} was not found.");
         return method.Invoke(null, arguments) is T result
             ? result
@@ -1235,6 +1393,21 @@ internal static class Phase8Tests
             }
         }
     }
+
+    private static IEnumerable<DependencyObject> Ancestors(DependencyObject child)
+    {
+        for (var current = LogicalTreeHelper.GetParent(child);
+             current is not null;
+             current = LogicalTreeHelper.GetParent(current))
+        {
+            yield return current;
+        }
+    }
+
+    private static Color BrushColor(Brush brush) =>
+        brush is SolidColorBrush solid
+            ? solid.Color
+            : throw new InvalidOperationException("Expected a solid color brush.");
 
     private static void Assert(bool condition, string message)
     {

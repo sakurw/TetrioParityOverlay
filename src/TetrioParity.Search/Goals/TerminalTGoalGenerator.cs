@@ -36,15 +36,25 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
     private readonly IAutoConstructionEnvelopeBuilder _envelopeBuilder;
     private readonly IFixedWellLowerBandValidator _lowerBandValidator;
     private readonly IPieceSpecificLineFillLowerBound _lineFillLowerBound;
+    private readonly int _lineFillLowerBoundMaxEntries;
 
     public TerminalTGoalGenerator(
         IAutoConstructionEnvelopeBuilder? envelopeBuilder = null,
         IFixedWellLowerBandValidator? lowerBandValidator = null,
-        IPieceSpecificLineFillLowerBound? lineFillLowerBound = null)
+        IPieceSpecificLineFillLowerBound? lineFillLowerBound = null,
+        int lineFillLowerBoundMaxEntries =
+            PieceSpecificLineFillLowerBound.DefaultMaxEntries)
     {
+        if (lineFillLowerBoundMaxEntries <= 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(lineFillLowerBoundMaxEntries));
+        }
+
         _envelopeBuilder = envelopeBuilder ?? new AutoConstructionEnvelopeBuilder();
         _lowerBandValidator = lowerBandValidator ?? new FixedWellLowerBandValidator();
         _lineFillLowerBound = lineFillLowerBound ?? new PieceSpecificLineFillLowerBound();
+        _lineFillLowerBoundMaxEntries = lineFillLowerBoundMaxEntries;
     }
 
     public IEnumerable<TSpinGoal> Generate(
@@ -82,7 +92,28 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
             .Select(static turn => turn.Piece)
             .ToArray();
         var terminalTopExclusive = CalculateTerminalTopExclusive(board, setupPieceCount);
-        var goals = new List<TSpinGoal>();
+        cancellationToken.ThrowIfCancellationRequested();
+        return GenerateCore(
+            board,
+            plan,
+            spinRules,
+            setupPieceCount,
+            setupPieces,
+            terminalTopExclusive,
+            cancellationToken);
+    }
+
+    private IEnumerable<TSpinGoal> GenerateCore(
+        SearchBoard board,
+        PieceFlowPlan plan,
+        SpinRuleProfile spinRules,
+        int setupPieceCount,
+        IReadOnlyList<CellKind> setupPieces,
+        int terminalTopExclusive,
+        CancellationToken cancellationToken)
+    {
+        var lowerBandByFillBottom =
+            new FixedWellLowerBandResult?[SearchBitboard.Height];
 
         foreach (var rotation in Enum.GetValues<RotationState>())
         {
@@ -133,7 +164,15 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
                         var targetRows = distinctTRows
                             .Where((_, index) => (subset & (1 << index)) != 0)
                             .ToArray();
-                        var lowerBand = _lowerBandValidator.Validate(board, targetRows[0]);
+                        var fillBottom = targetRows[0];
+                        var cachedLowerBand = lowerBandByFillBottom[fillBottom];
+                        if (cachedLowerBand is null)
+                        {
+                            cachedLowerBand = _lowerBandValidator.Validate(board, fillBottom);
+                            lowerBandByFillBottom[fillBottom] = cachedLowerBand;
+                        }
+
+                        var lowerBand = cachedLowerBand.Value;
                         if (!lowerBand.IsValid)
                         {
                             continue;
@@ -160,11 +199,27 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
 
                             if (!lineFillBoundCalculated)
                             {
-                                minLineFillPieces = _lineFillLowerBound.Calculate(
+                                var lineFillBound = CalculateLineFillBound(
                                     board,
                                     lineRequired,
                                     terminalMask,
-                                    setupPieces);
+                                    setupPieces,
+                                    cancellationToken);
+                                minLineFillPieces = lineFillBound.Status switch
+                                {
+                                    PieceSpecificLineFillLowerBoundStatus.Exact =>
+                                        lineFillBound.MinimumPieces ??
+                                        throw new InvalidOperationException(
+                                            "An exact line-fill bound must include its minimum."),
+                                    PieceSpecificLineFillLowerBoundStatus.ProvenImpossible =>
+                                        null,
+                                    PieceSpecificLineFillLowerBoundStatus.InconclusiveBudget =>
+                                        DivideRoundUp(
+                                            (lineRequired & ~board.Occupancy).OccupiedCount,
+                                            4),
+                                    _ => throw new InvalidOperationException(
+                                        $"Unsupported line-fill lower-bound status {lineFillBound.Status}."),
+                                };
                                 lineFillBoundCalculated = true;
                             }
 
@@ -182,19 +237,18 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
                                 terminalMask,
                                 cornerRequirement,
                                 targetRowsMask | terminalMask | allCorners);
-                            goals.Add(new TSpinGoal(
+                            yield return new TSpinGoal(
                                 core,
                                 _envelopeBuilder.Build(board, core, setupPieceCount),
                                 plan,
                                 minLineFillPieces.Value,
-                                lowerBand.AxisColumn));
+                                lowerBand.AxisColumn);
                         }
                     }
                 }
             }
         }
 
-        return goals;
     }
 
     /// <summary>
@@ -312,4 +366,37 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
     private static bool IsInBoard(GameplayGridPoint point) =>
         (uint)point.X < SearchBitboard.Width &&
         (uint)point.Y < SearchBitboard.Height;
+
+    private static int DivideRoundUp(int value, int divisor) =>
+        (value + divisor - 1) / divisor;
+
+    private PieceSpecificLineFillLowerBoundResult CalculateLineFillBound(
+        SearchBoard board,
+        SearchBitboard lineRequired,
+        SearchBitboard terminalMask,
+        IReadOnlyList<CellKind> setupPieces,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_lineFillLowerBound is IBoundedPieceSpecificLineFillLowerBound bounded)
+        {
+            return bounded.CalculateBounded(
+                board,
+                lineRequired,
+                terminalMask,
+                setupPieces,
+                _lineFillLowerBoundMaxEntries,
+                cancellationToken);
+        }
+
+        var minimum = _lineFillLowerBound.Calculate(
+            board,
+            lineRequired,
+            terminalMask,
+            setupPieces);
+        cancellationToken.ThrowIfCancellationRequested();
+        return minimum is { } value
+            ? PieceSpecificLineFillLowerBoundResult.Exact(value, 0)
+            : PieceSpecificLineFillLowerBoundResult.ProvenImpossible(0);
+    }
 }

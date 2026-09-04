@@ -31,11 +31,17 @@ public sealed class StructuralExactSolver : IStructuralExactSolver
             .Take(request.Goal.SetupPieceCount)
             .Select((turn, index) => new PieceOccurrence(index, turn.Piece))
             .ToArray();
+        var catalog = new CanonicalPlacementCatalog(
+            request.Board,
+            request.Goal.Envelope,
+            request.Goal.RequiredEmpty,
+            context);
         var lineFills = _lineFillSolver.SolveCore(
             request.Board,
             request.Goal,
             setupPieces,
-            context);
+            context,
+            catalog);
         var results = new Dictionary<string, StructuralConstruction>(StringComparer.Ordinal);
         foreach (var lineFill in lineFills)
         {
@@ -51,7 +57,8 @@ public sealed class StructuralExactSolver : IStructuralExactSolver
                 lineFill,
                 setupPieces,
                 context,
-                results);
+                results,
+                catalog);
         }
 
         return new StructuralSearchResult(

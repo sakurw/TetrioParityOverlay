@@ -25,6 +25,8 @@ internal static class Phase5Tests
         run("memo cache on and off preserve every geometry and partition", CacheEquivalenceAndProvenance);
         run("same-kind occurrence exchange is canonical without losing tilings", SameKindCanonicalization);
         run("state result memory budgets and cancellation are explicit", BudgetAndCancellation);
+        run("terminal line-fill outcomes consume state but not memo capacity", TerminalLineFillOutcomesConsumeStateButNotMemo);
+        run("terminal structural outcomes do not consume memo capacity", TerminalOutcomesDoNotConsumeMemoCapacity);
         run("structural output is deterministic and does not mutate the input board", DeterminismAndInputOwnership);
     }
 
@@ -171,10 +173,11 @@ internal static class Phase5Tests
     private static void BudgetAndCancellation()
     {
         var line = CreateLineFixture(clearCount: 1);
+        var stateFixture = CreateCornerScaffoldFixture();
         var stateLimited = new StructuralExactSolver().Solve(
             new StructuralSearchRequest(
-                line.Board,
-                line.Goal,
+                stateFixture.Board,
+                stateFixture.Goal,
                 new SearchBudget(
                     MaxVisitedStates: 1,
                     MaxResults: 10,
@@ -214,6 +217,71 @@ internal static class Phase5Tests
         Throws<ArgumentOutOfRangeException>(() =>
             new SearchBudget(MaxMemoEntries: 0, EnableMemoization: true).Validate());
         new SearchBudget(MaxMemoEntries: 0, EnableMemoization: false).Validate();
+    }
+
+    private static void TerminalOutcomesDoNotConsumeMemoCapacity()
+    {
+        var fixture = CreateCornerScaffoldFixture();
+        var result = new StructuralExactSolver().Solve(
+            new StructuralSearchRequest(
+                fixture.Board,
+                fixture.Goal,
+                new SearchBudget(
+                    MaxVisitedStates: 50_000,
+                    MaxResults: 1_000,
+                    MaxMemoEntries: 2,
+                    EnableMemoization: true)));
+
+        True(result.IsComplete);
+        True(result.Constructions.Any(construction =>
+            construction.Placements.Count == 2 &&
+            construction.Placements.Any(placement =>
+                placement.Mask == fixture.LinePlacement) &&
+            construction.Placements.Any(placement =>
+                placement.Mask == fixture.RoofPlacement)));
+        Equal(2L, result.Diagnostics.MemoEntries);
+    }
+
+    private static void TerminalLineFillOutcomesConsumeStateButNotMemo()
+    {
+        var fixture = CreateLineFixture(clearCount: 1);
+        var recursiveTerminal = new StructuralExactSolver().Solve(
+            new StructuralSearchRequest(
+                fixture.Board,
+                fixture.Goal,
+                new SearchBudget(
+                    MaxVisitedStates: 1,
+                    MaxResults: 100,
+                    MaxMemoEntries: 100,
+                    EnableMemoization: true)));
+
+        False(recursiveTerminal.IsComplete);
+        Equal(StructuralSearchStopReason.StateBudgetExceeded, recursiveTerminal.StopReason);
+        Equal(1L, recursiveTerminal.Diagnostics.LineFillStates);
+        Equal(0L, recursiveTerminal.Diagnostics.LineFillPartials);
+        Equal(0L, recursiveTerminal.Diagnostics.MemoEntries);
+        True(
+            recursiveTerminal.Diagnostics.LineFillPartials <=
+            recursiveTerminal.Diagnostics.LineFillStates);
+
+        var alreadyFilledBoard = new SearchBoard(
+            fixture.Board.Occupancy | fixture.ExpectedPlacement);
+        var topLevelTerminal = new StructuralExactSolver().Solve(
+            new StructuralSearchRequest(
+                alreadyFilledBoard,
+                fixture.Goal,
+                new SearchBudget(
+                    MaxVisitedStates: 1,
+                    MaxResults: 100,
+                    MaxMemoEntries: 100,
+                    EnableMemoization: true)));
+
+        True(topLevelTerminal.IsComplete);
+        Equal(StructuralSearchStopReason.Complete, topLevelTerminal.StopReason);
+        Equal(1L, topLevelTerminal.Diagnostics.LineFillStates);
+        Equal(1L, topLevelTerminal.Diagnostics.LineFillPartials);
+        Equal(0L, topLevelTerminal.Diagnostics.ScaffoldStates);
+        Equal(0L, topLevelTerminal.Diagnostics.MemoEntries);
     }
 
     private static void DeterminismAndInputOwnership()

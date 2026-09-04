@@ -19,11 +19,14 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
     private readonly ITSpinRuleEvaluator _spinRuleEvaluator;
     private readonly ILockedPlacementSimulator _placementSimulator;
 
+    internal bool UsesDefaultReachability { get; }
+
     public OrderedConstructionVerifier(
         ISearchReachableLockEnumerator? reachability = null,
         ITSpinRuleEvaluator? spinRuleEvaluator = null,
         ILockedPlacementSimulator? placementSimulator = null)
     {
+        UsesDefaultReachability = reachability is null;
         _reachability = reachability ?? new SearchBoardReachableLockEnumerator();
         _spinRuleEvaluator = spinRuleEvaluator ?? new TSpinRuleEvaluator();
         _placementSimulator = placementSimulator ?? new LockedPlacementSimulator();
@@ -36,7 +39,45 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
         PieceFlowPlan pieceFlowPlan,
         MovementRuleProfile movementRules,
         SpinRuleProfile spinRules,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        VerifyCore(
+            initialBoard,
+            goal,
+            selectedPlacements,
+            pieceFlowPlan,
+            movementRules,
+            spinRules,
+            sharedReachabilityCache: null,
+            cancellationToken);
+
+    internal OrderedConstructionResult Verify(
+        SearchBoard initialBoard,
+        TSpinGoal goal,
+        IReadOnlyList<PlacedPieceTemplate> selectedPlacements,
+        PieceFlowPlan pieceFlowPlan,
+        MovementRuleProfile movementRules,
+        SpinRuleProfile spinRules,
+        SearchReachabilityCache sharedReachabilityCache,
+        CancellationToken cancellationToken = default) =>
+        VerifyCore(
+            initialBoard,
+            goal,
+            selectedPlacements,
+            pieceFlowPlan,
+            movementRules,
+            spinRules,
+            sharedReachabilityCache,
+            cancellationToken);
+
+    private OrderedConstructionResult VerifyCore(
+        SearchBoard initialBoard,
+        TSpinGoal goal,
+        IReadOnlyList<PlacedPieceTemplate> selectedPlacements,
+        PieceFlowPlan pieceFlowPlan,
+        MovementRuleProfile movementRules,
+        SpinRuleProfile spinRules,
+        SearchReachabilityCache? sharedReachabilityCache,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(goal);
         ArgumentNullException.ThrowIfNull(selectedPlacements);
@@ -55,6 +96,7 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
             _placementSimulator,
             movementRules,
             spinRules,
+            sharedReachabilityCache,
             cancellationToken);
         var accepted = new Dictionary<string, VerifiedOrderedConstruction>(StringComparer.Ordinal);
 
@@ -731,6 +773,7 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
         private readonly ILockedPlacementSimulator _placementSimulator;
         private readonly MovementRuleProfile _movementRules;
         private readonly SpinRuleProfile _spinRules;
+        private readonly SearchReachabilityCache? _sharedReachabilityCache;
         private readonly CancellationToken _cancellationToken;
         private readonly Dictionary<ReachabilityCacheKey, ReachabilityEnumeration> _reachabilityCache = [];
 
@@ -740,6 +783,7 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
             ILockedPlacementSimulator placementSimulator,
             MovementRuleProfile movementRules,
             SpinRuleProfile spinRules,
+            SearchReachabilityCache? sharedReachabilityCache,
             CancellationToken cancellationToken)
         {
             _reachability = reachability;
@@ -747,6 +791,7 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
             _placementSimulator = placementSimulator;
             _movementRules = movementRules;
             _spinRules = spinRules;
+            _sharedReachabilityCache = sharedReachabilityCache;
             _cancellationToken = cancellationToken;
         }
 
@@ -785,6 +830,28 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
             {
                 ReachabilityCacheHits++;
                 return cached;
+            }
+
+            if (_sharedReachabilityCache is not null)
+            {
+                var shared = _sharedReachabilityCache.GetOrEnumerate(
+                    board,
+                    piece,
+                    _movementRules,
+                    _reachability,
+                    _cancellationToken,
+                    out var sharedCacheHit);
+                _reachabilityCache.Add(key, shared);
+                if (sharedCacheHit)
+                {
+                    ReachabilityCacheHits++;
+                }
+                else
+                {
+                    ReachabilityEnumerations++;
+                }
+
+                return shared;
             }
 
             var result = _reachability.Enumerate(

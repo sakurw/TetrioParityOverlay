@@ -22,8 +22,11 @@ internal static class Phase4Tests
         run("construction envelope is goal-specific, clamped, and deterministic", ConstructionEnvelope);
         run("fixed lower band requires nine cells on one shared hole axis", FixedLowerBand);
         run("piece-specific line-fill lower bound uses concrete piece occurrences", PieceSpecificLineBound);
+        run("piece-specific line-fill bound caps entries and observes cancellation", PieceSpecificLineBoundBudgetAndCancellation);
+        run("line-fill bound budget exhaustion is fail-open for goal generation", LineFillBoundBudgetFallback);
         run("goal roof budget comes from the line-fill lower bound", AutomaticRoofBound);
         run("goal generation is deterministic and retains fixtures for layers 1..7", DeterminismAndLayers);
+        run("goal generation is lazy and cancellation-aware between yields", LazyGenerationAndCancellation);
     }
 
     private static void EnumeratesRotationsWallsAndFloor()
@@ -214,35 +217,107 @@ internal static class Phase4Tests
     {
         var solver = new PieceSpecificLineFillLowerBound();
         var fourAdjacent = ToMask([(0, 0), (1, 0), (2, 0), (3, 0)]);
-        Equal(1, solver.Calculate(
+        var adjacentResult = solver.CalculateBounded(
             SearchBoard.Empty,
             fourAdjacent,
             SearchBitboard.Empty,
-            [CellKind.I]));
+            [CellKind.I],
+            PieceSpecificLineFillLowerBound.DefaultMaxEntries);
+        Equal(PieceSpecificLineFillLowerBoundStatus.Exact, adjacentResult.Status);
+        Equal<int?>(1, adjacentResult.MinimumPieces);
 
         var separated = ToMask([(0, 0), (9, 0)]);
-        Equal<int?>(null, solver.Calculate(
+        var impossible = solver.CalculateBounded(
             SearchBoard.Empty,
             separated,
             SearchBitboard.Empty,
-            [CellKind.O]));
-        Equal(2, solver.Calculate(
+            [CellKind.O],
+            PieceSpecificLineFillLowerBound.DefaultMaxEntries);
+        Equal(PieceSpecificLineFillLowerBoundStatus.ProvenImpossible, impossible.Status);
+        Equal<int?>(null, impossible.MinimumPieces);
+
+        var twoPieces = solver.CalculateBounded(
             SearchBoard.Empty,
             separated,
             SearchBitboard.Empty,
-            [CellKind.O, CellKind.O]));
+            [CellKind.O, CellKind.O],
+            PieceSpecificLineFillLowerBound.DefaultMaxEntries);
+        Equal(PieceSpecificLineFillLowerBoundStatus.Exact, twoPieces.Status);
+        Equal<int?>(2, twoPieces.MinimumPieces);
 
         var alreadyFilled = SearchBoard.Empty.WithCell(0, 0).WithCell(9, 0);
-        Equal(0, solver.Calculate(
+        var filledResult = solver.CalculateBounded(
             alreadyFilled,
             separated,
             SearchBitboard.Empty,
-            []));
-        Throws<ArgumentOutOfRangeException>(() => solver.Calculate(
+            [],
+            PieceSpecificLineFillLowerBound.DefaultMaxEntries);
+        Equal(PieceSpecificLineFillLowerBoundStatus.Exact, filledResult.Status);
+        Equal<int?>(0, filledResult.MinimumPieces);
+        Throws<ArgumentOutOfRangeException>(() => solver.CalculateBounded(
             SearchBoard.Empty,
             fourAdjacent,
             SearchBitboard.Empty,
-            [CellKind.Garbage]));
+            [CellKind.Garbage],
+            PieceSpecificLineFillLowerBound.DefaultMaxEntries));
+        Throws<ArgumentOutOfRangeException>(() => solver.CalculateBounded(
+            SearchBoard.Empty,
+            fourAdjacent,
+            SearchBitboard.Empty,
+            [CellKind.I],
+            maxEntries: 0));
+    }
+
+    private static void PieceSpecificLineBoundBudgetAndCancellation()
+    {
+        var solver = new PieceSpecificLineFillLowerBound();
+        var required = ToMask([(0, 0), (1, 0), (2, 0), (3, 0)]);
+        var first = solver.CalculateBounded(
+            SearchBoard.Empty,
+            required,
+            SearchBitboard.Empty,
+            [CellKind.I],
+            maxEntries: 1);
+        var repeated = solver.CalculateBounded(
+            SearchBoard.Empty,
+            required,
+            SearchBitboard.Empty,
+            [CellKind.I],
+            maxEntries: 1);
+
+        Equal(PieceSpecificLineFillLowerBoundStatus.InconclusiveBudget, first.Status);
+        Equal<int?>(null, first.MinimumPieces);
+        Equal(1, first.ConsumedEntries);
+        Equal(first, repeated);
+
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        Throws<OperationCanceledException>(() => solver.CalculateBounded(
+            SearchBoard.Empty,
+            required,
+            SearchBitboard.Empty,
+            [CellKind.I],
+            maxEntries: 32,
+            cancellation.Token));
+    }
+
+    private static void LineFillBoundBudgetFallback()
+    {
+        var generator = new TerminalTGoalGenerator(
+            lowerBandValidator: new AlwaysValidLowerBand(),
+            lineFillLowerBound: new PieceSpecificLineFillLowerBound(),
+            lineFillLowerBoundMaxEntries: 1);
+        var goal = generator.Generate(
+                SearchBoard.Empty,
+                CreatePlan(CellKind.I, CellKind.J, CellKind.L, CellKind.T),
+                MovementRuleProfile.TetrioSrsPlus,
+                SpinRuleProfile.TetrioTSpins)
+            .First();
+        var missingLineCells = goal.Core.LineRequiredMask.OccupiedCount;
+
+        True(missingLineCells > 0);
+        Equal((missingLineCells + 3) / 4, goal.MinLineFillPieces);
+        True(goal.MinLineFillPieces <= goal.SetupPieceCount);
     }
 
     private static void AutomaticRoofBound()
@@ -303,6 +378,29 @@ internal static class Phase4Tests
         }
 
         NotNull(reference);
+    }
+
+    private static void LazyGenerationAndCancellation()
+    {
+        var lowerBound = new CountingLineFillLowerBound();
+        var generator = new TerminalTGoalGenerator(
+            lowerBandValidator: new AlwaysValidLowerBand(),
+            lineFillLowerBound: lowerBound);
+        using var cancellation = new CancellationTokenSource();
+        var goals = generator.Generate(
+            SearchBoard.Empty,
+            CreatePlan(CellKind.I, CellKind.J, CellKind.T),
+            MovementRuleProfile.TetrioSrsPlus,
+            SpinRuleProfile.TetrioTSpins,
+            cancellation.Token);
+
+        Equal(0, lowerBound.CallCount);
+        using var enumerator = goals.GetEnumerator();
+        True(enumerator.MoveNext());
+        Equal(1, lowerBound.CallCount);
+        cancellation.Cancel();
+        Throws<OperationCanceledException>(() => enumerator.MoveNext());
+        Equal(1, lowerBound.CallCount);
     }
 
     private static TerminalTGoalGenerator CreatePermissiveGenerator() => new(
@@ -504,6 +602,21 @@ internal static class Phase4Tests
             SearchBitboard forbiddenMask,
             IReadOnlyList<CellKind> setupPieces) =>
             value;
+    }
+
+    private sealed class CountingLineFillLowerBound : IPieceSpecificLineFillLowerBound
+    {
+        public int CallCount { get; private set; }
+
+        public int? Calculate(
+            SearchBoard board,
+            SearchBitboard requiredLineMask,
+            SearchBitboard forbiddenMask,
+            IReadOnlyList<CellKind> setupPieces)
+        {
+            CallCount++;
+            return 0;
+        }
     }
 
     private sealed class ThrowingLineFillLowerBound : IPieceSpecificLineFillLowerBound

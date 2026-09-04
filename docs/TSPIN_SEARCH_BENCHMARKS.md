@@ -147,7 +147,9 @@ process peakはtimed sample別/N別のpeakではありません。process開始�
 
 nearest-rankのP95/P99は30 sampleでは上位2番目/最大付近、scene別10 sampleでは実質最大値です。統計的なtail保証ではありません。回帰比較では、同一hardware、同一power状態、同一build、同一protocolでraw分布とstop reasonの双方を比較してください。
 
-## production候補の比較実測
+## production候補の比較実測（2026-09-04、履歴）
+
+この節はcommit `b8c32f6` 時点の選定履歴です。50 resultsは現在の既定値ではありません。
 
 上の記録runからbudget候補を選ぶため、同じ3 sceneと `MaxTotalPieces=1..7` を使い、次の36条件を
 各scene/Nにつき1 sampleでscreeningしました。
@@ -166,7 +168,7 @@ single-sample screeningはtimeoutとの競合でFIRSTが大きく揺れたため
 
 | profile (ms/states/results/memo) | P50 ms | P95 | P99 | max | alloc P50 MiB | P95 | P99 | max | FIRST保持 | PATH保持 | Top5保持 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| **60 / 1,500 / 50 / 100（採用）** | 15.364 | 69.228 | 74.264 | 74.891 | 47.217 | 212.145 | 223.476 | 227.996 | 56.18% | 21.96% | 62.16% |
+| **60 / 1,500 / 50 / 100（当時採用・履歴）** | 15.364 | 69.228 | 74.264 | 74.891 | 47.217 | 212.145 | 223.476 | 227.996 | 56.18% | 21.96% | 62.16% |
 | 80 / 1,500 / 100 / 100 | 15.005 | 87.676 | 92.206 | 93.578 | 47.217 | 267.360 | 267.381 | 267.382 | 60.59% | 23.90% | 68.92% |
 | 60 / 1,500 / 100 / 500 | 21.343 | 72.514 | 75.133 | 75.185 | 64.269 | 234.823 | 242.315 | 244.723 | 55.29% | 21.58% | 61.89% |
 
@@ -178,37 +180,133 @@ bounded searchの観測値であり、完全解に対するrecallではありま
 
 | profile | Complete | No target T | Memory limit | Node limit | Time limit |
 |---|---:|---:|---:|---:|---:|
-| **60 / 1,500 / 50 / 100** | 31 | 50 | 70 | 0 | 59 |
+| **60 / 1,500 / 50 / 100（当時採用・履歴）** | 31 | 50 | 70 | 0 | 59 |
 | 80 / 1,500 / 100 / 100 | 37 | 50 | 107 | 0 | 16 |
 | 60 / 1,500 / 100 / 500 | 32 | 50 | 70 | 0 | 58 |
 
 80 ms候補はFIRST/PATH/Top5をより多く保持しましたが、協調的cancellation確認までを含む実時間は
-P95=87.676 ms、max=93.578 msで80 msを超え、allocation P95も267.360 MiBでした。採用profileは
+P95=87.676 ms、max=93.578 msで80 msを超え、allocation P95も267.360 MiBでした。当時の採用profileは
 今回の210 callsでmax=74.891 ms、allocation P95=212.145 MiBへ下がる代わりに、Top5観測保持率が
-68.92%から62.16%へ下がります。memo=500候補は同じ60 msでも採用profileよりelapsed、allocation、
+68.92%から62.16%へ下がります。memo=500候補は同じ60 msでも当時の採用profileよりelapsed、allocation、
 FIRST/PATH/Top5保持の全観測値で優位にならなかったため採用していません。
 
 `NodeLimitReached`、`MemoryLimitReached`、`TimeLimitReached` はすべて**暫定**です。完了済みlayerの
 候補は返せますが、未探索範囲に候補がないことは証明しません。特にtimeout sampleのwork counterは
 進行中layerを含まない観測下限です。stop reasonを候補数やlatencyから切り離して成功扱いしません。
 
+## MaxResults再比較（2026-09-05、現行working tree）
+
+測定日時は2026-09-05 00:59:40～01:00:05 JSTです。
+探索終端もstate予算へ含める最終修正後のSearch assembly
+`D46EDB5934803424F4204FD74114AC0B3E45B9CB27AB811ED46DDFDED0874044` とbenchmark assembly
+`4465FB8AB68560758A6D029E7A11E2BECBC3287D8BB3D76D31C66D046992FBC1` について、同じ固定3 sceneと
+`MaxTotalPieces=1..7` を使い、`60 ms / 1,500 states / 100 memo entries` のままrequest-wide
+`MaxResults` だけを50と40で比較しました。各profileは210 timed callsを2回、合計420 callsです。
+1回目はsceneごとにN=7を1回、再測定は3回warm-upし、いずれもwarm-upを集計から除外しました。
+raw JSONは `E:\phase9-results-budget-compare-20260905-terminal-state` の `results50.json`、`results50b.json`、
+`results40.json`、`results40b.json` です。次のpercentileは各profileの420 raw samplesをまとめて
+nearest-rankで再集計した値です。
+
+| MaxResults | calls | elapsed P50 ms | P95 | max | alloc P50 MiB | P95 | max | FIRST保持 | PATH保持 | Top5保持 |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 50 | 420 | 25.587 | 55.444 | 71.447 | 45.787 | 88.807 | 88.829 | 61.91% | 24.48% | 70.95% |
+| **40（現行）** | 420 | 22.166 | 39.851 | 69.427 | 45.786 | 64.480 | 64.502 | 61.91% | 24.48% | 70.95% |
+
+保持率は上記2026-09-04比較と同じ250 ms reference、同じ候補keyで計算しています。420 callsの分母は
+FIRST=1,360、PATH=7,740、Top5 key=740です。21個のscene/N群をそれぞれ2 run分まとめた比較でも、
+40はFIRST/PATH/Top5のどの保持率にも50からの退行がありませんでした。このreferenceも完全解ではなく
+bounded searchの最大観測sampleなので、未観測盤面でのrecall保証ではありません。
+
+| MaxResults | Complete | No target T | Memory limit | Node limit | Time limit |
+|---:|---:|---:|---:|---:|---:|
+| 50 | 77 | 100 | 40 | 189 | 14 |
+| **40（現行）** | 77 | 100 | 40 | 200 | 3 |
+
+40では50に対してelapsed P50が13.4%、P95が28.1%、maxが2.8%、allocation P95/maxが27.4%下がり、
+timeoutも14件から3件へ減りました。allocation P50は45.787 MiBと45.786 MiBで実質同じです。
+FIRST/PATH/Top5保持率は全体でも21個のscene/N群ごとでも一致し、このcorpusでは結果品質の低下を
+観測しませんでした。Node limit停止は189件から200件へ増えるため、暫定結果である点は変わりません。
+
+### 実ログ盤面N=3
+
+context 163のcommitted board、`CURRENT=T`、known-empty HOLD、`NEXT=LJSIJ`、
+`MaxTotalPieces=3` を固定し、各profileを3回warm-up後、順序を交互にして30 timed callsずつ測定しました。
+planner/request構築はtiming外、time limitはproductionと同じ60 msです。
+
+| MaxResults | calls | elapsed P50/P95/max ms | alloc P50/P95/max MiB | stop counts | SAME/FIRST/PATH/Top | layers / completed | states* | goals* | structural results* |
+|---:|---:|---:|---:|---|---|---|---:|---:|---:|
+| 50 | 30 | 41.194 / 63.667 / 63.713 | 65.345 / 65.352 / 65.353 | `NodeLimitReached=22`, `TimeLimitReached=8` | 1 / 1 / 1 / 1 | 2–3 / 2 | 121–1,063 | 36–76 | 19–50 |
+| **40（現行）** | 30 | 35.092 / 63.575 / 65.311 | 56.863 / 56.867 / 56.868 | `NodeLimitReached=22`, `TimeLimitReached=8` | 1 / 1 / 1 / 1 | 2–3 / 2 | 121–952 | 36–67 | 19–40 |
+
+この盤面では40もSAME候補とFIRST/PATHを全callで保持し、elapsed P50を14.8%、allocationを約13.0%
+削減しました。P95はほぼ同じで、maxは40の方が1.598 ms大きいため、tail改善の根拠にはしません。
+両profileとも完了layerは2までで、最大3手範囲全体の完了証明はありません。
+`states*`、`goals*`、`structural results*` の範囲にはtimeout sampleの返却済みlayerだけを数えた観測下限を
+含みます。transposition hitは両profileの全callで0でした。
+
+### MaxResults=30/20を採用しない理由
+
+同じ最終binaryと固定corpusで各210 timed callsをscreeningしました。終端state計上後は30/20も
+line-fillを含む公式benchmarkの全stage exercise検証を通過したため、stage未到達は不採用理由ではありません。
+
+| MaxResults | calls | elapsed P50/P95/max ms | alloc P50/P95/max MiB | FIRST/PATH/Top5保持 | line-fill states |
+|---:|---:|---:|---:|---:|---:|
+| 30 | 210 | 13.738 / 57.771 / 64.857 | 38.492 / 45.806 / 45.828 | 45.59% / 21.96% / 70.27% | 1,348 |
+| 20 | 210 | 11.242 / 41.571 / 62.403 | 30.292 / 41.830 / 41.851 | 36.76% / 15.76% / 54.05% | 1,006 |
+
+raw JSONは同じ結果ディレクトリの `results30-official.json` / `results20-official.json` です。30は40より
+elapsed P50とallocationを下げますが、FIRST保持が61.91%から45.59%へ大きく低下します。20は
+FIRST/PATH/Top5すべてがさらに低下します。Top 5表示だけでなく異なる初手の探索幅を維持するため、
+この品質差に対して30/20の軽量化は優位と判断せず採用しません。
+
+## piece-specific line-fill上限の比較（2026-09-05）
+
+`PieceSpecificLineFillLowerBound` のcollection entry上限を `8,192` / `4,096` /
+`2,048` の3候補で比較しました。対象は実ログ由来の同じ盤面から作った
+`one-move` と `logged-n3` の2 sceneです。各候補をsceneごとに3回warm-up後、
+交互順で10 timed callsずつ測定しました。requestは
+`MaxTotalPieces=3 / 60 ms / 1,500 states / 40 results / 100 memo entries` で固定しています。
+raw JSONは
+`E:\phase9-lower-bound-cap-compare-20260905\cap8192.json`、
+`cap4096.json`、`cap2048.json` です。
+
+| entry上限 | scene | calls | elapsed P50/max ms | alloc P50/max MiB | stop counts |
+|---:|---|---:|---:|---:|---|
+| 8,192 | one-move | 10 | 3.561 / 13.385 | 2.730 / 2.730 | `CertifiedBest=10` |
+| **4,096（現行）** | one-move | 10 | 2.356 / 11.729 | 2.730 / 2.732 | `CertifiedBest=10` |
+| 2,048 | one-move | 10 | 3.394 / 4.412 | 2.730 / 2.731 | `CertifiedBest=10` |
+| 8,192 | logged-n3 | 10 | 72.926 / 74.902 | 45.493 / 51.774 | `NodeLimitReached=2, TimeLimitReached=8` |
+| **4,096（現行）** | logged-n3 | 10 | 61.079 / 74.724 | 32.977 / 44.105 | `TimeLimitReached=10` |
+| 2,048 | logged-n3 | 10 | 64.839 / 74.919 | 36.241 / 51.775 | `NodeLimitReached=3, TimeLimitReached=7` |
+
+全callで `SAME=1 / FIRST=1 / PATH=1 / Top=1`、Top候補keyはsceneごとに一致しました。
+`one-move` は全候補でlayer 1の `CertifiedBest` となり、1手詰めで深いlayerへ進まないことも
+確認しています。`logged-n3` では4,096が8,192に対してelapsed P50を16.2%、
+allocation P50を27.5%、allocation maxを14.8%削減しました。
+
+2,048はDP単体の上限は小さいものの、`InconclusiveBudget` からadmissibleな粗い下限へ
+fail-openする回数が増え、後段の構造探索が広がります。このcorpusでは4,096よりelapsed P50、
+allocation P50/maxのすべてが悪化したため採用しません。sample数は各scene 10と小さく、
+tailや別盤面の保証ではありません。三値結果のうち `ProvenImpossible` だけを枝刈りに使い、
+予算切れを構築不能として扱わない正当性条件は、上限選択にかかわらず維持します。
+
 ## production設定との関係
 
 現行の実時間requestは `DecisionAnalysisExecutionProfiles` で
-`60 ms / 1,500 states / 50 results / 100 memo entries` を既定にし、
+`60 ms / 1,500 states / 40 results / 100 memo entries` を既定にし、
 `DecisionAnalysisRequest` から `LatestDecisionAnalysisCoordinator` の
 `GoalDirectedSearchRequest` まで明示的に伝播します。budgetとtime limitはdecision fingerprintにも
 含むため、異なるprofileを同一contextとして再利用しません。
 
 60 msは固定待機や表示delayではなく、探索を直ちに開始した上での**計算上限**です。cancellationは
-協調的なので、wall-clockが60 ms以内になる保証ではありません。静穏比較の採用profileでは
-search max=74.891 msでした。この値はこのマシン・corpusのsearch呼び出しだけの観測であり、
+協調的なので、wall-clockが60 ms以内になる保証ではありません。2026-09-05再比較の現行profileでは
+search max=69.427 msでした。この値はこのマシン・corpusのsearch呼び出しだけの観測であり、
 captureから表示までのend-to-end測定、別盤面、別マシン、または将来版への保証ではありません。
 盤面更新とsearchはlatest-only workerで非同期化されているため、別々に測った最大値の単純加算も
 end-to-end latencyとして扱いません。
 
 capacity-one/latest-only coordinatorは古い結果の公開とqueue滞留を防ぎ、明示profileは安定した
-1 contextの探索workを制限します。ただし、今回も最大227.996 MiB/sampleのmanaged allocationを
+1 contextの探索workを制限します。ただし、今回も最大64.502 MiB/sampleのmanaged allocationを
 観測しており、CPU/GC/latencyが一般に安全だとは証明していません。corpus拡張とlive stressで
 raw分布、候補保持、provisional stopの比率を継続監視する必要があります。
 

@@ -3,6 +3,7 @@ using TetrioParity.Search.Goals;
 using TetrioParity.Search.Ordering;
 using TetrioParity.Search.PieceFlow;
 using TetrioParity.Search.Ranking;
+using TetrioParity.Search.Reachability;
 using TetrioParity.Search.Structural;
 
 namespace TetrioParity.Search.Planning;
@@ -10,10 +11,17 @@ namespace TetrioParity.Search.Planning;
 /// <summary>Composes goal generation, exact structure, ordering, SRS, and parity for one layer.</summary>
 public sealed class GoalDirectedSearchLayerExplorer : IGoalDirectedSearchLayerExplorer
 {
+    private const int SharedReachabilityCacheCapacity = 16;
     private readonly ITerminalTGoalGenerator _goalGenerator;
     private readonly IStructuralExactSolver _structuralSolver;
     private readonly IOrderedConstructionVerifier _orderedVerifier;
     private readonly IOrderedParityEvaluator _parityEvaluator;
+
+    internal bool UsesDefaultReachability =>
+        _orderedVerifier is OrderedConstructionVerifier
+        {
+            UsesDefaultReachability: true,
+        };
 
     public GoalDirectedSearchLayerExplorer(
         ITerminalTGoalGenerator? goalGenerator = null,
@@ -33,7 +41,44 @@ public sealed class GoalDirectedSearchLayerExplorer : IGoalDirectedSearchLayerEx
         IReadOnlyList<PieceFlowPlan> plans,
         ISet<string> evaluatedGameplayPathKeys,
         SearchBudgetLedger budgetLedger,
+        CancellationToken cancellationToken = default) =>
+        ExploreCore(
+            request,
+            totalPieceCount,
+            plans,
+            evaluatedGameplayPathKeys,
+            budgetLedger,
+            requestReachabilityCache: null,
+            cancellationToken);
+
+    internal SearchLayerExploration ExploreWithCache(
+        GoalDirectedSearchRequest request,
+        int totalPieceCount,
+        IReadOnlyList<PieceFlowPlan> plans,
+        ISet<string> evaluatedGameplayPathKeys,
+        SearchBudgetLedger budgetLedger,
+        SearchReachabilityCache requestReachabilityCache,
         CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(requestReachabilityCache);
+        return ExploreCore(
+            request,
+            totalPieceCount,
+            plans,
+            evaluatedGameplayPathKeys,
+            budgetLedger,
+            requestReachabilityCache,
+            cancellationToken);
+    }
+
+    private SearchLayerExploration ExploreCore(
+        GoalDirectedSearchRequest request,
+        int totalPieceCount,
+        IReadOnlyList<PieceFlowPlan> plans,
+        ISet<string> evaluatedGameplayPathKeys,
+        SearchBudgetLedger budgetLedger,
+        SearchReachabilityCache? requestReachabilityCache,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(plans);
@@ -58,6 +103,11 @@ public sealed class GoalDirectedSearchLayerExplorer : IGoalDirectedSearchLayerEx
         long transpositionHits = 0;
         SearchCompleteness? stopReason = null;
         string? diagnostic = null;
+        var concreteOrderedVerifier = _orderedVerifier as OrderedConstructionVerifier;
+        var sharedReachabilityCache = concreteOrderedVerifier is null
+            ? null
+            : requestReachabilityCache ??
+                new SearchReachabilityCache(SharedReachabilityCacheCapacity);
 
         foreach (var plan in plans)
         {
@@ -97,14 +147,25 @@ public sealed class GoalDirectedSearchLayerExplorer : IGoalDirectedSearchLayerEx
                 foreach (var construction in structural.Constructions)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var ordered = _orderedVerifier.Verify(
-                        request.InitialBoard,
-                        goal,
-                        construction.Placements,
-                        plan,
-                        request.MovementRules,
-                        request.SpinRules,
-                        cancellationToken);
+                    var ordered = concreteOrderedVerifier is not null &&
+                        sharedReachabilityCache is not null
+                            ? concreteOrderedVerifier.Verify(
+                                request.InitialBoard,
+                                goal,
+                                construction.Placements,
+                                plan,
+                                request.MovementRules,
+                                request.SpinRules,
+                                sharedReachabilityCache,
+                                cancellationToken)
+                            : _orderedVerifier.Verify(
+                                request.InitialBoard,
+                                goal,
+                                construction.Placements,
+                                plan,
+                                request.MovementRules,
+                                request.SpinRules,
+                                cancellationToken);
                     orderedCandidates = SaturatingAdd(
                         orderedCandidates,
                         ordered.Constructions.Count);

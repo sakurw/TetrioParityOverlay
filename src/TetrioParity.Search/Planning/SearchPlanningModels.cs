@@ -12,6 +12,7 @@ public enum SearchCompleteness
 {
     NoReachableTargetT,
     CompleteAutoScope,
+    CertifiedBest,
     CertifiedTopK,
     CertifiedParityMax5,
     UnknownCurrentPiece,
@@ -295,6 +296,28 @@ public sealed class GoalDirectedTSpinSearchResult
         static (sum, item) => SaturatingAdd(sum, item.GeneratedGoals));
 
     public bool TieSetFullyEnumerated => Completeness == SearchCompleteness.CompleteAutoScope;
+
+    /// <summary>
+    /// True only when the first ranked move is globally optimal inside the
+    /// configured automatic-search scope.
+    /// </summary>
+    public bool IsBestCertified =>
+        _topCandidates.Count > 0 &&
+        Completeness is
+            SearchCompleteness.CompleteAutoScope or
+            SearchCompleteness.CertifiedBest or
+            SearchCompleteness.CertifiedTopK or
+            SearchCompleteness.CertifiedParityMax5;
+
+    /// <summary>
+    /// True when the returned set of up to five moves is final inside the
+    /// configured scope. CertifiedBest deliberately does not satisfy this.
+    /// </summary>
+    public bool IsTopFiveCertified =>
+        _topCandidates.Count > 0 &&
+        Completeness is
+            SearchCompleteness.CompleteAutoScope or
+            SearchCompleteness.CertifiedTopK;
 
     public bool IsProvisional => Completeness is
         SearchCompleteness.UnknownCurrentPiece or

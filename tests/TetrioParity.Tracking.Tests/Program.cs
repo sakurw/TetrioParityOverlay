@@ -1,14 +1,27 @@
 using TetrioParity.Core.Domain;
 using TetrioParity.Engine.Models;
 using TetrioParity.Tracking;
+using System.Reflection;
 
 var tests = new (string Name, Action Body)[]
 {
     ("Initial queue requires a shift and board resync", InitialSynchronization),
-    ("Initial unknown hold preserves the seeded board", InitialUnknownHold),
+    ("Exact visual CURRENT is context-bound and does not invent a pose", VisualCurrentEvidence),
+    ("Visual CURRENT freshness follows piece-changing boundaries", VisualCurrentCausalFreshness),
+    ("Recovery provenance distinguishes locks from empty hold", RecoveryProvenance),
+    ("Unknown hold attribution expires at a later hard drop", UnknownHoldExpiresAtHardDrop),
+    ("Unknown held swap resumes from exact visual CURRENT", UnknownHeldSwapVisualRecovery),
+    ("Only proven-empty unknown-current HOLD preserves the board", UnknownCurrentHoldAttribution),
+    ("Movement during unknown-current HOLD keeps only proven CURRENT kind", UnknownCurrentHoldMovementKeepsKindOnly),
+    ("Unexpected NEXT cancels unknown-current HOLD authority", UnexpectedNextCancelsUnknownCurrentHold),
+    ("Only Retry initializes HOLD as known empty", HoldKnowledgeInitialization),
+    ("Recoverable board reseed preserves proven CURRENT lineage", VisualCurrentSurvivesBoardReseed),
+    ("Board recovery never simulates input against stale terrain", BoardRecoverySuspendsInput),
+    ("Initial unknown hold keeps board authority fail-closed", InitialUnknownHold),
     ("Hard drop locks and promotes NEXT", HardDropLocks),
     ("Pre-drop board observation cannot roll back a hard drop", StaleBoardCannotRollbackHardDrop),
     ("Pre-drop NEXT observation cannot desynchronize a hard drop", StaleNextCannotDesynchronizeHardDrop),
+    ("Delayed NEXT after movement uses NEXT causal freshness", DelayedNextAfterMovement),
     ("Delayed input cannot mutate a newer authoritative frame", StaleInputCannotMutateNewerBoard),
     ("Repeated key-down moves one cell per event", RepeatedKeyDown),
     ("All seven tetromino geometries rotate and lock", AllTetrominoes),
@@ -21,6 +34,7 @@ var tests = new (string Name, Action Body)[]
     ("Soft drop does not infer lock delay", SoftDropDoesNotLock),
     ("Authoritative resync removes colliding active", ResyncCollision),
     ("Unexpected NEXT transition enters recovery", UnexpectedNext),
+    ("Single NEXT shift recovers CURRENT after a missed lock input", NaturalQueueShiftRecoversCurrent),
     ("Retry resets all flow state", Retry),
     ("Retry hard reset bypasses stale timestamp", RetryBypassesStaleTimestamp),
     ("Non-tetromino NEXT is rejected", InvalidQueue),
@@ -53,6 +67,7 @@ static void InitialSynchronization()
     var first = tracker.ApplyNext(Next([CellKind.T, CellKind.I, CellKind.J, CellKind.L, CellKind.O], 1));
     Equal(TrackingEventKind.QueueObserved, first.Kind);
     Null(first.Snapshot.ActivePiece);
+    Null(first.Snapshot.CurrentPieceKind);
 
     var shifted = tracker.ApplyNext(Next([CellKind.I, CellKind.J, CellKind.L, CellKind.O, CellKind.S], 2));
     Equal(TrackingEventKind.Synchronized, shifted.Kind);
@@ -62,6 +77,424 @@ static void InitialSynchronization()
     var seeded = tracker.SeedBoard(new BoardSnapshot(), 3);
     Equal(TrackerSyncState.Tracking, seeded.Snapshot.SyncState);
     True(seeded.Snapshot.HasAuthoritativeBoard);
+}
+
+static void VisualCurrentEvidence()
+{
+    var tracker = new DeterministicBoardTracker();
+    tracker.SeedBoard(new BoardSnapshot(), 1);
+    tracker.ApplyNext(new NextObservation(
+        [CellKind.I, CellKind.J, CellKind.L, CellKind.O, CellKind.S],
+        1,
+        2,
+        "test",
+        QueueEpoch: 10,
+        SessionId: 7));
+
+    var accepted = tracker.ApplyCurrentPieceEvidence(Current(
+        CellKind.T,
+        ticks: 3,
+        queueEpoch: 10,
+        sessionId: 7));
+
+    Equal(TrackingEventKind.CurrentPieceObserved, accepted.Kind);
+    Equal(CellKind.T, accepted.Snapshot.CurrentPieceKind);
+    Null(accepted.Snapshot.ActivePiece);
+    Equal(TrackerSyncState.AwaitingNextShift, accepted.Snapshot.SyncState);
+
+    var foreignSession = tracker.ApplyCurrentPieceEvidence(Current(
+        CellKind.Z,
+        ticks: 4,
+        queueEpoch: 10,
+        sessionId: 8));
+    Equal(TrackingEventKind.Ignored, foreignSession.Kind);
+    Equal(CellKind.T, foreignSession.Snapshot.CurrentPieceKind);
+
+    var foreignEpoch = tracker.ApplyCurrentPieceEvidence(Current(
+        CellKind.Z,
+        ticks: 4,
+        queueEpoch: 11,
+        sessionId: 7));
+    Equal(TrackingEventKind.Ignored, foreignEpoch.Kind);
+    Equal(CellKind.T, foreignEpoch.Snapshot.CurrentPieceKind);
+
+    var stale = tracker.ApplyCurrentPieceEvidence(Current(
+        CellKind.Z,
+        ticks: 1,
+        queueEpoch: 10,
+        sessionId: 7));
+    Equal(TrackingEventKind.Ignored, stale.Kind);
+    Equal(CellKind.T, stale.Snapshot.CurrentPieceKind);
+
+    foreach (var invalidConfidence in new[]
+             {
+                 double.NaN,
+                 double.PositiveInfinity,
+                 0.89,
+                 1.01,
+             })
+    {
+        var invalid = tracker.ApplyCurrentPieceEvidence(Current(
+            CellKind.Z,
+            ticks: 4,
+            queueEpoch: 10,
+            sessionId: 7,
+            confidence: invalidConfidence));
+        Equal(TrackingEventKind.Ignored, invalid.Kind);
+        Equal(CellKind.T, invalid.Snapshot.CurrentPieceKind);
+    }
+
+    var repeatedKindsNewEpoch = tracker.ApplyNext(new NextObservation(
+        [CellKind.I, CellKind.J, CellKind.L, CellKind.O, CellKind.S],
+        1,
+        4,
+        "test",
+        QueueEpoch: 11,
+        SessionId: 7));
+    Equal(TrackingEventKind.None, repeatedKindsNewEpoch.Kind);
+    Null(repeatedKindsNewEpoch.Snapshot.CurrentPieceKind);
+
+    var sameFrameCurrent = tracker.ApplyCurrentPieceEvidence(Current(
+        CellKind.T,
+        ticks: 4,
+        queueEpoch: 11,
+        sessionId: 7));
+    Equal(TrackingEventKind.CurrentPieceObserved, sameFrameCurrent.Kind);
+    Equal(CellKind.T, sameFrameCurrent.Snapshot.CurrentPieceKind);
+
+    var hardDrop = tracker.ApplyInput(Down(GameAction.HardDrop, 5));
+    Equal(TrackingEventKind.Ignored, hardDrop.Kind);
+    Null(hardDrop.Snapshot.CurrentPieceKind);
+}
+
+static void VisualCurrentCausalFreshness()
+{
+    var moved = Synchronized(CellKind.T);
+    Equal(TrackingEventKind.CurrentPieceObserved, moved.ApplyCurrentPieceEvidence(
+        Current(CellKind.T, 4, 0, 0)).Kind);
+    Equal(TrackingEventKind.Moved, moved.ApplyInput(
+        Down(GameAction.MoveLeft, 10)).Kind);
+    var delayedAfterMove = moved.ApplyCurrentPieceEvidence(
+        Current(CellKind.T, 9, 0, 0));
+    Equal(TrackingEventKind.CurrentPieceObserved, delayedAfterMove.Kind);
+    Equal(10L, delayedAfterMove.Snapshot.TimestampTicks);
+    Equal(TrackingEventKind.Rotated, moved.ApplyInput(
+        Down(GameAction.RotateClockwise, 12)).Kind);
+    Equal(TrackingEventKind.CurrentPieceObserved, moved.ApplyCurrentPieceEvidence(
+        Current(CellKind.T, 11, 0, 0)).Kind);
+
+    foreach (var boundary in new[]
+             {
+                 GameAction.HardDrop,
+                 GameAction.Hold,
+             })
+    {
+        var tracker = Synchronized(CellKind.T);
+        MakeHoldKnownEmptyForInputMechanics(tracker);
+        tracker.ApplyCurrentPieceEvidence(Current(CellKind.T, 5, 0, 0));
+        tracker.ApplyInput(Down(boundary, 10));
+        Equal(TrackingEventKind.Ignored, tracker.ApplyCurrentPieceEvidence(
+            Current(CellKind.T, 9, 0, 0)).Kind);
+    }
+
+    var retried = Synchronized(CellKind.T);
+    retried.ApplyCurrentPieceEvidence(Current(CellKind.T, 5, 0, 0));
+    retried.ResetForRetry(Down(GameAction.Retry, 10));
+    Equal(TrackingEventKind.Ignored, retried.ApplyCurrentPieceEvidence(
+        Current(CellKind.T, 9, 0, 0)).Kind);
+
+    var forceLocked = Synchronized(CellKind.T);
+    forceLocked.ApplyCurrentPieceEvidence(Current(CellKind.T, 5, 0, 0));
+    forceLocked.ForceLock(10);
+    Equal(TrackingEventKind.Ignored, forceLocked.ApplyCurrentPieceEvidence(
+        Current(CellKind.T, 9, 0, 0)).Kind);
+}
+
+static void RecoveryProvenance()
+{
+    var unattributed = Synchronized(CellKind.I);
+    var ambiguousShift = unattributed.ApplyNext(Next(
+        [CellKind.L, CellKind.O, CellKind.S, CellKind.Z, CellKind.T],
+        10));
+    Equal(
+        TrackerRecoveryProvenance.BoardResyncAfterUnattributedCurrentShift,
+        ambiguousShift.Snapshot.RecoveryProvenance);
+    True(ambiguousShift.Snapshot.HoldContainsUnknownPiece);
+    False(ambiguousShift.Snapshot.HoldAvailable);
+
+    var proven = new DeterministicBoardTracker();
+    proven.ResetForRetry(Down(GameAction.Retry, 1));
+    proven.SeedBoard(new BoardSnapshot(), 2);
+    proven.ApplyNext(Next(
+        [CellKind.T, CellKind.I, CellKind.J, CellKind.L, CellKind.O],
+        3));
+    Equal(TrackingEventKind.Held, proven.ApplyInput(
+        Down(GameAction.Hold, 4)).Kind);
+    proven.ApplyNext(Next(
+        [CellKind.I, CellKind.J, CellKind.L, CellKind.O, CellKind.S],
+        5));
+    var lockOnlyShift = proven.ApplyNext(Next(
+        [CellKind.J, CellKind.L, CellKind.O, CellKind.S, CellKind.Z],
+        6));
+    Equal(
+        TrackerRecoveryProvenance.BoardResyncAfterProvenLockShift,
+        lockOnlyShift.Snapshot.RecoveryProvenance);
+    False(lockOnlyShift.Snapshot.HasAuthoritativeBoard);
+    Equal(CellKind.I, lockOnlyShift.Snapshot.CurrentPieceKind);
+}
+
+static void UnknownHoldExpiresAtHardDrop()
+{
+    var tracker = new DeterministicBoardTracker();
+    tracker.ApplyNext(Next(
+        [CellKind.T, CellKind.I, CellKind.J, CellKind.L, CellKind.O],
+        1));
+    tracker.SeedBoard(new BoardSnapshot(), 2);
+    Equal(TrackingEventKind.Held, tracker.ApplyInput(
+        Down(GameAction.Hold, 3)).Kind);
+    Equal(TrackingEventKind.Ignored, tracker.ApplyInput(
+        Down(GameAction.HardDrop, 4)).Kind);
+
+    var shifted = tracker.ApplyNext(Next(
+        [CellKind.I, CellKind.J, CellKind.L, CellKind.O, CellKind.S],
+        5));
+    Equal(
+        TrackerRecoveryProvenance.BoardResyncAfterUnattributedCurrentShift,
+        shifted.Snapshot.RecoveryProvenance);
+    False(shifted.Snapshot.HasAuthoritativeBoard);
+    Equal(TrackerSyncState.Recovering, shifted.Snapshot.SyncState);
+}
+
+static void UnknownHeldSwapVisualRecovery()
+{
+    var tracker = Synchronized(CellKind.T);
+    MakeUnknownHoldAvailableForInputMechanics(tracker);
+    var held = tracker.ApplyInput(Down(GameAction.Hold, 10));
+    Equal(TrackingEventKind.Desynchronized, held.Kind);
+    Equal(TrackerSyncState.Recovering, held.Snapshot.SyncState);
+    Null(held.Snapshot.CurrentPieceKind);
+    Equal(CellKind.T, held.Snapshot.HeldPiece);
+
+    var observed = tracker.ApplyCurrentPieceEvidence(
+        Current(CellKind.J, 11, 0, 0));
+    Equal(TrackingEventKind.CurrentPieceObserved, observed.Kind);
+    Equal(CellKind.J, observed.Snapshot.CurrentPieceKind);
+    Null(observed.Snapshot.ActivePiece);
+    Equal(TrackerSyncState.AwaitingNextShift, observed.Snapshot.SyncState);
+    True(observed.Snapshot.HasAuthoritativeBoard);
+    False(observed.Snapshot.HoldAvailable);
+
+    var unrelated = Synchronized(CellKind.T);
+    unrelated.ApplyNext(Next(
+        [CellKind.O, CellKind.S, CellKind.Z, CellKind.T, CellKind.I],
+        10));
+    var stillRecovering = unrelated.ApplyCurrentPieceEvidence(
+        Current(CellKind.J, 11, 0, 0));
+    Equal(TrackerSyncState.Recovering, stillRecovering.Snapshot.SyncState);
+}
+
+static void UnknownCurrentHoldAttribution()
+{
+    var unknown = new DeterministicBoardTracker();
+    unknown.ApplyNext(Next(
+        [CellKind.T, CellKind.I, CellKind.J, CellKind.L, CellKind.O],
+        1));
+    unknown.SeedBoard(
+        new BoardSnapshot().WithCell(0, 0, CellKind.Garbage),
+        2);
+    unknown.ApplyInput(Down(GameAction.Hold, 3));
+    var unattributed = unknown.ApplyNext(Next(
+        [CellKind.I, CellKind.J, CellKind.L, CellKind.O, CellKind.S],
+        4));
+    Equal(
+        TrackerRecoveryProvenance.BoardResyncAfterUnattributedCurrentShift,
+        unattributed.Snapshot.RecoveryProvenance);
+    False(unattributed.Snapshot.HasAuthoritativeBoard);
+
+    var provenEmpty = new DeterministicBoardTracker();
+    provenEmpty.ResetForRetry(Down(GameAction.Retry, 10));
+    provenEmpty.SeedBoard(new BoardSnapshot(), 11);
+    provenEmpty.ApplyNext(Next(
+        [CellKind.T, CellKind.I, CellKind.J, CellKind.L, CellKind.O],
+        12));
+    Equal(TrackingEventKind.Held, provenEmpty.ApplyInput(
+        Down(GameAction.Hold, 13)).Kind);
+    var promoted = provenEmpty.ApplyNext(Next(
+        [CellKind.I, CellKind.J, CellKind.L, CellKind.O, CellKind.S],
+        14));
+    Equal(CellKind.T, promoted.Snapshot.CurrentPieceKind);
+    True(promoted.Snapshot.HasAuthoritativeBoard);
+    Equal(TrackerSyncState.Tracking, promoted.Snapshot.SyncState);
+}
+
+static void UnknownCurrentHoldMovementKeepsKindOnly()
+{
+    foreach (var action in new[]
+             {
+                 GameAction.MoveLeft,
+                 GameAction.MoveRight,
+                 GameAction.SoftDrop,
+                 GameAction.RotateClockwise,
+                 GameAction.RotateCounterClockwise,
+                 GameAction.Rotate180,
+             })
+    {
+        var tracker = new DeterministicBoardTracker();
+        tracker.ResetForRetry(Down(GameAction.Retry, 1));
+        tracker.SeedBoard(new BoardSnapshot(), 2);
+        tracker.ApplyNext(Next(
+            [CellKind.T, CellKind.I, CellKind.J, CellKind.L, CellKind.O],
+            3));
+        Equal(TrackingEventKind.Held, tracker.ApplyInput(
+            Down(GameAction.Hold, 4)).Kind);
+        Equal(TrackingEventKind.Ignored, tracker.ApplyInput(
+            Down(action, 5)).Kind);
+
+        var shifted = tracker.ApplyNext(Next(
+            [CellKind.I, CellKind.J, CellKind.L, CellKind.O, CellKind.S],
+            6));
+
+        Equal(TrackingEventKind.Synchronized, shifted.Kind);
+        True(shifted.Snapshot.HasAuthoritativeBoard);
+        Equal(TrackerSyncState.AwaitingNextShift, shifted.Snapshot.SyncState);
+        Equal(CellKind.T, shifted.Snapshot.CurrentPieceKind);
+        Null(shifted.Snapshot.ActivePiece);
+        Equal(0, OccupiedCount(shifted.Snapshot.Board));
+    }
+}
+
+static void UnexpectedNextCancelsUnknownCurrentHold()
+{
+    var tracker = new DeterministicBoardTracker();
+    tracker.ResetForRetry(Down(GameAction.Retry, 1));
+    tracker.SeedBoard(new BoardSnapshot(), 2);
+    tracker.ApplyNext(Next(
+        [CellKind.T, CellKind.I, CellKind.J, CellKind.L, CellKind.O],
+        3));
+    tracker.ApplyInput(Down(GameAction.Hold, 4));
+
+    var unexpected = tracker.ApplyNext(Next(
+        [CellKind.J, CellKind.L, CellKind.O, CellKind.S, CellKind.Z],
+        5));
+    Equal(TrackingEventKind.Desynchronized, unexpected.Kind);
+    False(unexpected.Snapshot.HasAuthoritativeBoard);
+    Equal(TrackerSyncState.Recovering, unexpected.Snapshot.SyncState);
+
+    var laterSingleShift = tracker.ApplyNext(Next(
+        [CellKind.I, CellKind.J, CellKind.L, CellKind.O, CellKind.S],
+        6));
+    False(laterSingleShift.Snapshot.HasAuthoritativeBoard);
+    Equal(TrackerSyncState.Recovering, laterSingleShift.Snapshot.SyncState);
+}
+
+static void HoldKnowledgeInitialization()
+{
+    var tracker = new DeterministicBoardTracker();
+    True(tracker.Snapshot.HoldContainsUnknownPiece);
+    False(tracker.Snapshot.HoldAvailable);
+
+    var genericReset = tracker.SeedBoard(
+        new BoardSnapshot(),
+        1,
+        new BoardResyncOptions(
+            PreserveActivePiece: false,
+            ResetPieceFlow: true));
+    True(genericReset.Snapshot.HoldContainsUnknownPiece);
+    False(genericReset.Snapshot.HoldAvailable);
+
+    var retry = tracker.ResetForRetry(Down(GameAction.Retry, 2));
+    False(retry.Snapshot.HoldContainsUnknownPiece);
+    False(retry.Snapshot.HoldAvailable);
+}
+
+static void VisualCurrentSurvivesBoardReseed()
+{
+    var tracker = new DeterministicBoardTracker();
+    tracker.SeedBoard(new BoardSnapshot(), 1);
+    tracker.ApplyNext(new NextObservation(
+        [CellKind.I, CellKind.J, CellKind.L, CellKind.O, CellKind.S],
+        1,
+        2,
+        "test",
+        QueueEpoch: 20,
+        SessionId: 9));
+    tracker.ApplyCurrentPieceEvidence(Current(
+        CellKind.O,
+        ticks: 3,
+        queueEpoch: 20,
+        sessionId: 9));
+
+    var reseeded = tracker.SeedBoard(
+        new BoardSnapshot().WithCell(0, 0, CellKind.Garbage),
+        4,
+        new BoardResyncOptions(
+            PreserveActivePiece: true,
+            ResetPieceFlow: false));
+    Equal(CellKind.O, reseeded.Snapshot.CurrentPieceKind);
+    SequenceEqual(
+        new[] { CellKind.I, CellKind.J, CellKind.L, CellKind.O, CellKind.S },
+        reseeded.Snapshot.NextQueue);
+
+    var hardReset = tracker.SeedBoard(
+        new BoardSnapshot(),
+        5,
+        new BoardResyncOptions(
+            PreserveActivePiece: false,
+            ResetPieceFlow: true));
+    Null(hardReset.Snapshot.CurrentPieceKind);
+    Equal(0, hardReset.Snapshot.NextQueue.Count);
+
+    var newSession = tracker.ApplyNext(new NextObservation(
+        [CellKind.Z, CellKind.S, CellKind.T, CellKind.L, CellKind.J],
+        1,
+        6,
+        "test-new-session",
+        QueueEpoch: 1,
+        SessionId: 10));
+    Equal(TrackingEventKind.QueueObserved, newSession.Kind);
+    SequenceEqual(
+        new[] { CellKind.Z, CellKind.S, CellKind.T, CellKind.L, CellKind.J },
+        newSession.Snapshot.NextQueue);
+}
+
+static void BoardRecoverySuspendsInput()
+{
+    var retained = Synchronized(CellKind.I);
+    var before = retained.Snapshot;
+    var recovering = retained.BeginBoardRecovery(10, resetPieceFlow: false);
+    False(recovering.Snapshot.HasAuthoritativeBoard);
+    Equal(TrackerSyncState.Recovering, recovering.Snapshot.SyncState);
+    Equal(CellKind.I, recovering.Snapshot.CurrentPieceKind);
+    SequenceEqual(before.NextQueue, recovering.Snapshot.NextQueue);
+
+    var moved = retained.ApplyInput(Down(GameAction.MoveLeft, 11));
+    Equal(TrackingEventKind.Ignored, moved.Kind);
+    False(moved.Snapshot.HasAuthoritativeBoard);
+    Null(moved.Snapshot.ActivePiece);
+    Equal(CellKind.I, moved.Snapshot.CurrentPieceKind);
+    SequenceEqual(before.NextQueue, moved.Snapshot.NextQueue);
+    Equal(0, OccupiedCount(moved.Snapshot.Board));
+
+    var reseeded = retained.SeedBoard(
+        new BoardSnapshot(),
+        12,
+        new BoardResyncOptions(
+            PreserveActivePiece: true,
+            ResetPieceFlow: false));
+    True(reseeded.Snapshot.HasAuthoritativeBoard);
+    Equal(TrackerSyncState.AwaitingNextShift, reseeded.Snapshot.SyncState);
+    Equal(CellKind.I, reseeded.Snapshot.CurrentPieceKind);
+    Null(reseeded.Snapshot.ActivePiece);
+
+    var changed = Synchronized(CellKind.T);
+    changed.BeginBoardRecovery(20, resetPieceFlow: false);
+    var dropped = changed.ApplyInput(Down(GameAction.HardDrop, 21));
+    Equal(TrackingEventKind.Ignored, dropped.Kind);
+    Null(dropped.Snapshot.CurrentPieceKind);
+    Equal(0, dropped.Snapshot.NextQueue.Count);
+    True(dropped.Snapshot.HoldContainsUnknownPiece);
+    False(dropped.Snapshot.HasAuthoritativeBoard);
+    Equal(0, OccupiedCount(dropped.Snapshot.Board));
 }
 
 static void InitialUnknownHold()
@@ -78,7 +511,11 @@ static void InitialUnknownHold()
     False(shifted.Snapshot.HoldAvailable);
     True(shifted.Snapshot.HoldContainsUnknownPiece);
     Equal(CellKind.Garbage, shifted.Snapshot.Board[0, 0]);
-    Equal(TrackerSyncState.Tracking, shifted.Snapshot.SyncState);
+    False(shifted.Snapshot.HasAuthoritativeBoard);
+    Equal(TrackerSyncState.Recovering, shifted.Snapshot.SyncState);
+    Equal(
+        TrackerRecoveryProvenance.BoardResyncAfterUnattributedCurrentShift,
+        shifted.Snapshot.RecoveryProvenance);
 }
 static void HardDropLocks()
 {
@@ -127,6 +564,28 @@ static void StaleNextCannotDesynchronizeHardDrop()
     Equal(100L, stale.Snapshot.TimestampTicks);
     Equal(4, OccupiedCount(stale.Snapshot.Board));
 }
+
+static void DelayedNextAfterMovement()
+{
+    var tracker = Synchronized(CellKind.I);
+    tracker.ApplyInput(Down(GameAction.MoveLeft, 20));
+
+    var shifted = tracker.ApplyNext(Next(
+        [CellKind.L, CellKind.O, CellKind.S, CellKind.Z, CellKind.T],
+        10));
+
+    Equal(TrackingEventKind.Synchronized, shifted.Kind);
+    Equal(CellKind.J, shifted.Snapshot.CurrentPieceKind);
+    Equal(TrackerSyncState.Recovering, shifted.Snapshot.SyncState);
+    Equal(20L, shifted.Snapshot.TimestampTicks);
+
+    var older = tracker.ApplyNext(Next(
+        [CellKind.O, CellKind.S, CellKind.Z, CellKind.T, CellKind.I],
+        9));
+    Equal(TrackingEventKind.Ignored, older.Kind);
+    Equal(CellKind.J, older.Snapshot.CurrentPieceKind);
+}
+
 static void StaleInputCannotMutateNewerBoard()
 {
     var tracker = Synchronized(CellKind.I);
@@ -287,6 +746,7 @@ static void TSpinInputEvidence()
 static void EmptyHold()
 {
     var tracker = Synchronized(CellKind.T);
+    MakeHoldKnownEmptyForInputMechanics(tracker);
     var held = tracker.ApplyInput(Down(GameAction.Hold, 10));
     Equal(TrackingEventKind.Held, held.Kind);
     Equal(CellKind.T, held.Snapshot.HeldPiece);
@@ -301,6 +761,7 @@ static void EmptyHold()
 static void OccupiedHoldSwap()
 {
     var tracker = Synchronized(CellKind.T);
+    MakeHoldKnownEmptyForInputMechanics(tracker);
     tracker.ApplyInput(Down(GameAction.Hold, 10));
     tracker.ApplyNext(Next([CellKind.L, CellKind.O, CellKind.S, CellKind.Z, CellKind.I], 11));
     tracker.ApplyInput(Down(GameAction.HardDrop, 12));
@@ -393,6 +854,34 @@ static void InvalidQueue()
     Throws<ArgumentException>(() => tracker.ApplyNext(Next([CellKind.I, CellKind.Empty], 1)));
 }
 
+static void NaturalQueueShiftRecoversCurrent()
+{
+    var tracker = Synchronized(CellKind.I);
+    var before = tracker.Snapshot;
+    SequenceEqual(
+        new[] { CellKind.J, CellKind.L, CellKind.O, CellKind.S, CellKind.Z },
+        before.NextQueue);
+
+    var shifted = tracker.ApplyNext(Next(
+        [CellKind.L, CellKind.O, CellKind.S, CellKind.Z, CellKind.T],
+        10));
+
+    Equal(TrackingEventKind.Synchronized, shifted.Kind);
+    Equal(CellKind.J, shifted.Snapshot.CurrentPieceKind);
+    Equal(CellKind.J, shifted.Snapshot.ActivePiece!.Kind);
+    Equal(TrackerSyncState.Recovering, shifted.Snapshot.SyncState);
+    Equal(
+        TrackerRecoveryProvenance.BoardResyncAfterUnattributedCurrentShift,
+        shifted.Snapshot.RecoveryProvenance);
+    False(shifted.Snapshot.HasAuthoritativeBoard);
+    Equal(0, OccupiedCount(shifted.Snapshot.Board));
+
+    var reseeded = tracker.SeedBoard(new BoardSnapshot(), 11);
+    Equal(CellKind.J, reseeded.Snapshot.CurrentPieceKind);
+    Equal(TrackerSyncState.Tracking, reseeded.Snapshot.SyncState);
+    True(reseeded.Snapshot.HasAuthoritativeBoard);
+}
+
 static void DeterministicReplay()
 {
     var left = Synchronized(CellKind.L);
@@ -429,8 +918,65 @@ static DeterministicBoardTracker Synchronized(CellKind active, IRotationKickProv
     return tracker;
 }
 
+static void MakeHoldKnownEmptyForInputMechanics(DeterministicBoardTracker tracker)
+{
+    SetTrackerField("_holdContainsUnknown", false);
+    SetTrackerField("_holdSlotDefinitelyOccupied", false);
+    SetTrackerField("_holdAvailabilityKnown", true);
+    SetTrackerField("_holdAvailable", true);
+    return;
+
+    void SetTrackerField(string name, object value)
+    {
+        var field = typeof(DeterministicBoardTracker).GetField(
+            name,
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException($"Tracker field {name} was not found.");
+        field.SetValue(tracker, value);
+    }
+}
+
+static void MakeUnknownHoldAvailableForInputMechanics(
+    DeterministicBoardTracker tracker)
+{
+    SetTrackerField("_holdContainsUnknown", true);
+    SetTrackerField("_holdAvailabilityKnown", true);
+    SetTrackerField("_holdAvailable", true);
+    return;
+
+    void SetTrackerField(string name, object value)
+    {
+        var field = typeof(DeterministicBoardTracker).GetField(
+            name,
+            BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException($"Tracker field {name} was not found.");
+        field.SetValue(tracker, value);
+    }
+}
+
 static NextObservation Next(IReadOnlyList<CellKind> queue, long ticks) =>
     new(queue, 1.0, ticks, "test");
+
+static BoardObservation Current(
+    CellKind piece,
+    long ticks,
+    long queueEpoch,
+    long sessionId,
+    double confidence = 0.96) =>
+    new(
+        new BoardSnapshot(),
+        1,
+        ticks,
+        "test-current",
+        QueueEpoch: queueEpoch,
+        SessionId: sessionId,
+        PlacementCount: 0)
+    {
+        CurrentPieceEvidence = new CurrentPieceEvidence(
+            piece,
+            CurrentPieceEvidenceSource.RenderedActiveGhostPair,
+            confidence),
+    };
 
 static InputSignal Down(GameAction action, long ticks) => new(action, KeyTransition.Down, ticks);
 

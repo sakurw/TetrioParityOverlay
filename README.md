@@ -30,7 +30,9 @@ TETR.IO の表示と設定済み操作キーをリアルタイムに観測し、
   盤面枠がない候補や、内部格子のない長方形UIは除外し、手動ROI設定を不要化
 - 同じ解像度のままリプレイ表示が変わる場合にも、重い全幅探索を毎frame実行せず
   最大20 Hz（約50 ms間隔）で再検証し、後から現れた左側の有効盤面へ切り替える。
-  `LayoutRevision`で切替前後のNEXT、盤面evidence、内部盤面を分離し、切替時は
+  NEXT由来と格子由来の同じ盤面はlocatorの重複除外と同じ位置0.75セル・cell size
+  0.1875セルの許容差で同一視し、sub-cellの測定揺れだけでrevisionを進めない。
+  `LayoutRevision`で真の切替前後のNEXT、盤面evidence、内部盤面を分離し、切替時は
   `HistoryLost`を一度通知してvisual lineageを安全に再seed。Retry時もlayoutを破棄して再探索
 - 同梱の `assets/skins/mino_skin.png` から7種それぞれの暗部・基調色・ハイライト
   色を学習し、OKLab距離と勝者マージンで色を判別
@@ -41,6 +43,14 @@ TETR.IO の表示と設定済み操作キーをリアルタイムに観測し、
 - NEXTとキー入力によるSRS盤面は候補に限定し、入力予測からパリティを公開しない
 - NEXTシフトでは旧NEXT先頭を新activeとして追跡し、固定ミノは前回確定盤面から
   全7種の合法配置を画像差分へ照合して一意に復元
+- NEXTシフト前でも、確定盤面に対する同色8セルが、互いに重ならない同じ姿勢・同じXの
+  active/ghostで、下側が上側の厳密なhard-drop投影になる場合は、その種類をCURRENTとして
+  採用する。activeとghostが同じ着地位置へ重なる4セル状態は、初期化・履歴reseed中に
+  「固定済み地形」と「CURRENTを除いた地形」の両仮説を保持し、時系列frameの交差で一意になり、
+  移動またはLock/NEXT境界でも因果関係が証明された場合だけ確定する。静止画だけで一意に
+  ならない間は待機する。session、QueueEpoch、CURRENTを変更し得るHard Drop/HOLD/Retry等の
+  専用時刻境界をtracker contextへ照合し、Move/Rotate後に遅着した同一CURRENT frameは捨てず、
+  NEXT[0]もCURRENTへ代用しない
 - `QueueEpoch`、Hard Drop入力世代、合法画像の`BoardRevision`を別IDで管理し、
   visual lineageが一意な次盤面を証明した時点で入力到着順に依存せず原子的に確定
 - commit gateで親`BoardRevision`が欠けた合法観測は順序回復のためbufferするが、4件目でも
@@ -74,7 +84,12 @@ TETR.IO の表示と設定済み操作キーをリアルタイムに観測し、
 - 合法配置を有限回復元できない場合は`HistoryLost`を明示し、永続的な確定待ちにせず、
   同じ向き・同じXに整列したactive/ghostを除外したlocked-field候補が3枚の連続frameで
   一致した時点で盤面を再seed。失われたライン消去履歴は盤面同期へ流用せず、reseed盤面の
-  隣接列条件が成立すれば直ちにパリティを再開する
+  隣接列条件が成立すれば直ちにパリティを再開する。通常のvisual-history断絶が渡す盤面は
+  直前のaccepted盤面なので、同一盤面との比較は連続性の証拠に使わず、CURRENT/NEXT/HOLDを
+  hard resetする。piece-flowを保持できる唯一の例外は、同じsessionのNEXTが一致し、
+  HOLDでは説明できない厳密な1件NEXT lock shiftによって盤面だけがRecoveringになった場合。
+  HOLDとの帰属が曖昧なshift、盤面identity変更、非表示行損失、Retry準備失敗、NEXT不一致では
+  不完全なpiece-flowを持ち越さない
 - Retryを時刻順に依存しないhard barrierとして扱い、既知の空盤面を即時確定。入力受付は
   `confidence >= 0.70`の準備候補を異なるtimestampで2枚連続確認してから開く。同じtimestampの
   重複frameは数えず、activeとghostを認める場合も同じ向き・同じX位置への整列を必須とする
@@ -102,23 +117,31 @@ TETR.IO の表示と設定済み操作キーをリアルタイムに観測し、
   反復深化するgoal-first exact searchをcapture/vision/UI thread外で実行。途中line clearを
   許可せず、固定井戸goal、自動construction envelope、structural MRV、厳密なNEXT/HOLD順、
   SRS+到達性、共通T-Spin rule、統一地形遷移、発火後direct recountを一つのpipelineで扱う
+- goalは決定順を保った遅延列挙とし、lower-band結果および1 goal内のplacement catalogを共有する。
+  成功leafを不要にmemo化せず、最後の1ミノでrequired cellを覆えない枝などをleaf生成前に除外して、
+  構造探索の一時割当を抑える。1ミノlayerの最善が品質確定済み`Balanced`なら、その1位だけを
+  `CertifiedBest`として確定して後続layerを省略する
 - decision searchは容量1・`DropOldest`で最新contextだけを保持し、新しい盤面では実行中探索を
   cancel。publish時にも`ContextId`を照合するため、古い盤面の候補で現在表示を上書きしない。
-  `PARITY BEST`は異なる`FirstMoveKey`を最大5件返し、`CompleteAutoScope`、証明済みTop 5、
+  `PARITY BEST`は異なる`FirstMoveKey`を最大5件返し、`CompleteAutoScope`、証明済み最善手、証明済みTop 5、
   未知情報、node/time/memory上限を区別する。探索ミノ数はUIで1～7を選択できるが、
   pivot/fill/roof範囲はgoalごとに自動算出し、手入力設定を追加しない。latest-onlyは
   stale結果の公開を防ぐ仕組みであり、それ単体はCPU/GC/latency上限ではない。実時間requestは
-  `60 ms / 1,500 states / 50 results / 100 memo entries` の明示profileを使う。60 msは表示を
+  `60 ms / 1,500 states / 40 results / 100 memo entries` の明示profileを使う。60 msは表示を
   待たせるdelayではなく、探索を直ちに開始した上で打ち切る計算上限である。cancellationは
   協調的なので実経過時間を60 ms以内に保証する値ではなく、比較実測と制約は
-  Architectureとbenchmark文書に明記する
+  Architectureとbenchmark文書に明記する。`CertifiedBest`はTop 1だけの証明でTop 5は未確定。
+  また軽量化後も複雑な3ミノ盤面は既定budgetでresource stopし得る
 - 主表示は現在のdecision contextを最優先する。推薦があれば`PARITY BEST`と最善発火後品質を表示し、
   探索中・条件未確定・候補なしでは現在盤面の左右屋根を表示しつつ探索状態を併記する。これと
   独立した`検知`行には、直近の確定T境界のTSS/TSD/TST、R/F、A/B状態、イベント軸/基準段、
   候補数を次のT境界または明示resetまで保持するため、探索開始で結果が一瞬で消えない。
-  地形評価が得られない境界も認識保証水準を表示し、独立した「前回結果」panelや次の一手欄は追加しない
+  地形評価が得られない境界も認識保証水準を表示する。評価順Top 5は`ParityDetail`を開かなくても
+  読める常設panelに表示し、詳細欄には自動領域・stage metrics・停止理由だけを置く
+- OBS向けoverlayは960 x 360を既定サイズとし、左右/最善手、軸、発火イベントに加えて、探索状態、
+  最大ミノ数、盤面revision、経過時間、実時間budget、評価順Top 3を同時表示する
 - 表面が最も深い列を軸に選び、同じ深さなら最も左の列を選択
-- 通常は物理的な `LEFT 屋根`、`RIGHT 屋根`、`軸 n 列目` を常時手前の小窓に表示。
+- 通常は物理的な `LEFT 屋根`、`RIGHT 屋根`、`軸 n 列目` を常時手前の独立ウィンドウに表示。
   T配置の統一遷移が確定すると、同じ欄を直接再計数した発火後の左右状態とイベント軸へ
   切り替え、下部へ `TSS/TSD/TST · Rk/Fk · A0/A1/B0/B1 · 軸/段 · 候補数` を表示する。盤面がまだ
   確定していない間は`盤面確定待ち`、確定盤面の軸が端列、左右隣接列に共通occupied段がない、
@@ -175,16 +198,17 @@ dotnet run --project .\src\TetrioParity.Desktop\TetrioParity.Desktop.csproj -c R
 されます。通常の設定項目は各操作のキー割り当てだけで、ROI座標、色閾値、
 DAS/ARR等の入力処理値をユーザーに要求しません。
 
-接続後は、対象ウィンドウと同じモニターのクライアント左上に小型HUDを非アクティブ
-表示し、メイン画面を自動で最小化します。HUDはWindowsのキャプチャ許可状態
-`WDA_NONE`に固定されるため、OBSの画面キャプチャにも表示されます。
+接続後は、独立HUDを対象クライアントと重ならない位置へ非アクティブ表示し、
+メイン画面を自動で最小化します。同じモニターの空き、別モニター、仮想画面外の順に
+安全な配置先を選び、表示済みのHUDも接続時に再配置します。HUDはWindowsの
+キャプチャ許可状態`WDA_NONE`に固定されるため、OBSの画面キャプチャにも表示されます。
 
 OBSでHUDだけを合成する場合は、ソースに「ウィンドウキャプチャ」を追加し、固定タイトル
 `TETR.IO Parity Overlay`を選択します。キャプチャ方式は「Windows Graphics Capture」
 （環境によっては「Windows 10 (1903以降)」表記）を明示してください。「自動」はWPF窓を
 BitBltへ振り分ける場合があり、環境によって黒画面になります。HUDはOBSから選択しやすい
 独立した不透明ウィンドウとして表示されます。現在のGDI認識もデスクトップ上の可視画素を
-取得するため、HUDをTETR.IOの盤面とNEXT領域へ重ねないでください。
+取得するため、自動配置後にHUDを手動で動かす場合もTETR.IOクライアントへ重ねないでください。
 
 モックだけを確認する場合は、盤面セルのクリック編集、`自動デモ`、`オーバーレイ`
 を利用できます。

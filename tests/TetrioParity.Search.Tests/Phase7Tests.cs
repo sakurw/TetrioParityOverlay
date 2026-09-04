@@ -3,12 +3,14 @@ using TetrioParity.Core.Domain;
 using TetrioParity.Core.Gameplay;
 using TetrioParity.Core.ParityTracking;
 using TetrioParity.Search.Bitboards;
+using TetrioParity.Search.Evaluation;
 using TetrioParity.Search.Goals;
 using TetrioParity.Search.Models;
 using TetrioParity.Search.Ordering;
 using TetrioParity.Search.PieceFlow;
 using TetrioParity.Search.Planning;
 using TetrioParity.Search.Ranking;
+using TetrioParity.Search.Reachability;
 using TetrioParity.Search.Structural;
 
 internal static class Phase7Tests
@@ -33,6 +35,12 @@ internal static class Phase7Tests
         run("structural budget ledger is shared across the whole request", RequestWideBudgetLedger);
         run("piece-flow NoReachableTargetT exits before board exploration", NoReachableTargetTPrepass);
         run("layer-boundary Top K uses only an admissible semantic upper bound", LayerBoundaryTopKCertification);
+        run("layer-boundary best certificate requires strict semantic dominance", LayerBoundaryBestCertification);
+        run("real current-T Balanced one-move spin certifies before deeper search", RealCurrentTBalancedOneMoveStopsEarly);
+        run("logged max-three search retains SAME while bounding structural work", LoggedMaxThreeRetainsSameCandidate);
+        run("request reachability cache is bounded and avoids duplicate BFS calls", RequestReachabilityCacheCallCount);
+        run("default top-level search shares SAME and layer-one BFS once per request", DefaultTopLevelSharesSameAndLayerOneReachability);
+        run("different custom reachability implementations never share results", CustomReachabilityImplementationsAreIsolated);
     }
 
     private static void QualityAcceptanceSets()
@@ -219,6 +227,8 @@ internal static class Phase7Tests
         SequenceEqual([1, 2], explorer.VisitedLayers);
         True(result.LayerMetrics.Single(metrics => metrics.TotalPieceCount == 1).Completed);
         False(result.TieSetFullyEnumerated);
+        True(result.IsBestCertified);
+        False(result.IsTopFiveCertified);
     }
 
     private static void CrossLayerEarlyTerminalDeduplication()
@@ -249,6 +259,8 @@ internal static class Phase7Tests
         Equal(1, result.DistinctFirstMoveCount);
         Equal(1L, result.TotalTerminalPathCount);
         Equal(1, explorer.DistinctRegistryInstances.Count);
+        True(result.IsBestCertified);
+        True(result.IsTopFiveCertified);
     }
 
     private static void CrossLayerDeduplicatesBeforeParity()
@@ -318,6 +330,8 @@ internal static class Phase7Tests
         True(result.LayerMetrics.All(static metrics => metrics.Completed));
         True(result.TieSetFullyEnumerated);
         False(result.HasAdmissibleTopKFrontierBound);
+        False(result.IsBestCertified);
+        False(result.IsTopFiveCertified);
     }
 
     private static void ResourceAndCancellation()
@@ -419,6 +433,210 @@ internal static class Phase7Tests
         True(transition.Requests.All(static item => item.TargetFrames.Count == 0));
     }
 
+    private static void RealCurrentTBalancedOneMoveStopsEarly()
+    {
+        var request = CreateLoggedCurrentTRequest(
+            CreateLoggedCurrentTBoard().WithCell(6, 2));
+        var result = new GoalDirectedTSpinSearch().Search(request);
+
+        Equal(1, result.SameCurrentTSpinCount);
+        Equal(1, result.TopCandidates.Count);
+        True(result.TopCandidates[0].Rank.IsQualityConfirmed);
+        Equal(TerrainQuality.Balanced, result.TopCandidates[0].Rank.Quality);
+        Equal(SearchCompleteness.CertifiedBest, result.Completeness);
+        Equal(1, result.LayerMetrics.Count);
+        True(result.LayerMetrics[0].Completed);
+        Equal(
+            new ParityRank(true, TerrainQuality.Balanced, 2),
+            result.FrontierUpperBound);
+        False(result.IsProvisional);
+        False(result.TieSetFullyEnumerated);
+        True(result.IsBestCertified);
+        False(result.IsTopFiveCertified);
+    }
+
+    private static void LoggedMaxThreeRetainsSameCandidate()
+    {
+        var result = new GoalDirectedTSpinSearch().Search(
+            CreateLoggedCurrentTRequest(CreateLoggedCurrentTBoard()));
+
+        Equal(1, result.SameCurrentTSpinCount);
+        Equal(1, result.TopCandidates.Count);
+        Equal(TerrainQuality.OneSideDisturbed, result.TopCandidates[0].Rank.Quality);
+        Equal(SearchCompleteness.NodeLimitReached, result.Completeness);
+        Equal(3, result.LayerMetrics.Count);
+        True(result.LayerMetrics.Take(2).All(static layer => layer.Completed));
+        Equal(40L, result.LayerMetrics.Sum(static layer => layer.StructuralCandidates));
+        True(result.LayerMetrics.Sum(static layer =>
+            layer.LineFillStates + layer.RoofStates) < 1_000);
+    }
+
+    private static void RequestReachabilityCacheCallCount()
+    {
+        var reachability = new CountingSearchReachability(
+            new EmptySearchReachability());
+        var cache = new SearchReachabilityCache(capacity: 2);
+        var firstBoard = SearchBoard.Empty;
+        var secondBoard = SearchBoard.Empty.WithCell(0, 0);
+        var overflowBoard = SearchBoard.Empty.WithCell(1, 0);
+
+        var first = cache.GetOrEnumerate(
+            firstBoard,
+            CellKind.T,
+            MovementRuleProfile.TetrioSrsPlus,
+            reachability,
+            CancellationToken.None,
+            out var firstHit);
+        var repeated = cache.GetOrEnumerate(
+            firstBoard,
+            CellKind.T,
+            MovementRuleProfile.TetrioSrsPlus,
+            reachability,
+            CancellationToken.None,
+            out var repeatedHit);
+        cache.GetOrEnumerate(
+            secondBoard,
+            CellKind.T,
+            MovementRuleProfile.TetrioSrsPlus,
+            reachability,
+            CancellationToken.None,
+            out var secondHit);
+        cache.GetOrEnumerate(
+            overflowBoard,
+            CellKind.T,
+            MovementRuleProfile.TetrioSrsPlus,
+            reachability,
+            CancellationToken.None,
+            out var overflowFirstHit);
+        cache.GetOrEnumerate(
+            overflowBoard,
+            CellKind.T,
+            MovementRuleProfile.TetrioSrsPlus,
+            reachability,
+            CancellationToken.None,
+            out var overflowRepeatedHit);
+
+        False(firstHit);
+        True(repeatedHit);
+        Same(first, repeated);
+        False(secondHit);
+        False(overflowFirstHit);
+        False(overflowRepeatedHit);
+        Equal(1, reachability.GetCallCount(firstBoard, CellKind.T));
+        Equal(1, reachability.GetCallCount(secondBoard, CellKind.T));
+        Equal(2, reachability.GetCallCount(overflowBoard, CellKind.T));
+        Equal(4, reachability.TotalCalls);
+
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        Throws<OperationCanceledException>(() => cache.GetOrEnumerate(
+            firstBoard,
+            CellKind.T,
+            MovementRuleProfile.TetrioSrsPlus,
+            reachability,
+            cancellation.Token,
+            out _));
+        Equal(4, reachability.TotalCalls);
+    }
+
+    private static void CustomReachabilityImplementationsAreIsolated()
+    {
+        var sameReachability = new EmptySearchReachability();
+        var layerReachability = new CountingSearchReachability(
+            new SearchBoardReachableLockEnumerator());
+        var sameAnalyzer = new SameCurrentTSpinAnalyzer(
+            new SameCurrentTSpinSearch(reachability: sameReachability));
+        var layerExplorer = new GoalDirectedSearchLayerExplorer(
+            orderedVerifier: new OrderedConstructionVerifier(
+                reachability: layerReachability));
+        False(sameAnalyzer.UsesDefaultReachability);
+        False(layerExplorer.UsesDefaultReachability);
+
+        var request = CreateLoggedCurrentTRequest(
+            CreateLoggedCurrentTBoard().WithCell(6, 2));
+        var result = new GoalDirectedTSpinSearch(
+                layerExplorer: layerExplorer,
+                sameCurrentAnalyzer: sameAnalyzer)
+            .Search(request);
+
+        Equal(0, result.SameCurrentTSpinCount);
+        Equal(1, result.TopCandidates.Count);
+        Equal(TerrainQuality.Balanced, result.TopCandidates[0].Rank.Quality);
+        Equal(
+            1,
+            layerReachability.GetCallCount(
+                request.InitialBoard,
+                CellKind.T));
+    }
+
+    private static void DefaultTopLevelSharesSameAndLayerOneReachability()
+    {
+        True(new SameCurrentTSpinAnalyzer().UsesDefaultReachability);
+        True(new GoalDirectedSearchLayerExplorer().UsesDefaultReachability);
+        var reachability = new CountingSearchReachability(
+            new SearchBoardReachableLockEnumerator());
+        var search = new GoalDirectedTSpinSearch(reachability);
+        var request = CreateLoggedCurrentTRequest(
+            CreateLoggedCurrentTBoard().WithCell(6, 2));
+
+        var first = search.Search(request);
+        Equal(SearchCompleteness.CertifiedBest, first.Completeness);
+        Equal(1, first.SameCurrentTSpinCount);
+        Equal(1, first.TopCandidates.Count);
+        Equal(
+            1,
+            reachability.GetCallCount(
+                request.InitialBoard,
+                CellKind.T));
+
+        var repeated = search.Search(request);
+        Equal(SearchCompleteness.CertifiedBest, repeated.Completeness);
+        SequenceEqual(
+            first.TopCandidates.Select(static candidate => candidate.Key),
+            repeated.TopCandidates.Select(static candidate => candidate.Key));
+        Equal(
+            2,
+            reachability.GetCallCount(
+                request.InitialBoard,
+                CellKind.T));
+    }
+
+    private static GoalDirectedSearchRequest CreateLoggedCurrentTRequest(SearchBoard board) =>
+        new(
+            board,
+            new PieceFlowInput(
+                CellKind.T,
+                [CellKind.L, CellKind.J, CellKind.S, CellKind.I, CellKind.J],
+                HoldKnowledge.KnownEmpty),
+            MovementRuleProfile.TetrioSrsPlus,
+            SpinRuleProfile.TetrioAllMiniPlus,
+            new TSpinSearchOptions(MaxTotalPieces: 3),
+            structuralBudget: new SearchBudget(
+                MaxVisitedStates: 1_500,
+                MaxResults: 40,
+                MaxMemoEntries: 100));
+
+    private static SearchBoard CreateLoggedCurrentTBoard()
+    {
+        const string rowsTopDown =
+            "..........................................................................................................................................................................................................................................................................................................................................OOI.......OOI.....SSOOI....SSIOOI.....ZIZZLL...ZZIJZZL...ZJISSLJJJ.OOI";
+        Equal(SearchBitboard.Width * SearchBitboard.Height, rowsTopDown.Length);
+        var board = SearchBoard.Empty;
+        for (var index = 0; index < rowsTopDown.Length; index++)
+        {
+            if (rowsTopDown[index] == '.')
+            {
+                continue;
+            }
+
+            var x = index % SearchBitboard.Width;
+            var y = SearchBitboard.Height - 1 - (index / SearchBitboard.Width);
+            board = board.WithCell(x, y);
+        }
+
+        return board;
+    }
+
     private static void RequestWideBudgetLedger()
     {
         var ledger = new SearchBudgetLedger(new SearchBudget(
@@ -500,6 +718,54 @@ internal static class Phase7Tests
             maxTotalPieces: 2,
             enableLayerBoundaryTopKCertification: false));
         Equal(SearchCompleteness.CertifiedParityMax5, disabled.Completeness);
+    }
+
+    private static void LayerBoundaryBestCertification()
+    {
+        var flow = CreateCompleteFlow(maxTotalPieces: 2);
+        var balanced = CreateRankedPath(1, 0, 0, TerrainQuality.Balanced);
+        var certifiedExplorer = new RecordingLayerExplorer(layer =>
+            layer == 1
+                ? CompletedLayer(1, [balanced])
+                : throw new InvalidOperationException(
+                    "CertifiedBest did not stop at the completed first layer."));
+        var certified = CreateSearch(flow, certifiedExplorer).Search(
+            CreateRequest(maxTotalPieces: 2));
+
+        Equal(SearchCompleteness.CertifiedBest, certified.Completeness);
+        Equal(1, certified.TopCandidates.Count);
+        Equal(balanced.FirstMove, certified.TopCandidates[0].Key);
+        Equal(
+            new ParityRank(true, TerrainQuality.Balanced, 2),
+            certified.FrontierUpperBound);
+        SequenceEqual([1], certifiedExplorer.VisitedLayers);
+        False(certified.TieSetFullyEnumerated);
+        True(certified.IsBestCertified);
+        False(certified.IsTopFiveCertified);
+
+        var disturbed = CreateRankedPath(
+            1,
+            0,
+            0,
+            TerrainQuality.OneSideDisturbed);
+        var nonDominatingExplorer = new RecordingLayerExplorer(layer =>
+            layer == 1
+                ? CompletedLayer(1, [disturbed])
+                : StoppedLayer(2, SearchCompleteness.NodeLimitReached));
+        var nonDominating = CreateSearch(flow, nonDominatingExplorer).Search(
+            CreateRequest(maxTotalPieces: 2));
+        Equal(SearchCompleteness.NodeLimitReached, nonDominating.Completeness);
+        SequenceEqual([1, 2], nonDominatingExplorer.VisitedLayers);
+        False(nonDominating.IsBestCertified);
+        False(nonDominating.IsTopFiveCertified);
+
+        var disabledExplorer = new RecordingLayerExplorer(layer =>
+            CompletedLayer(layer, layer == 1 ? [balanced] : []));
+        var disabled = CreateSearch(flow, disabledExplorer).Search(CreateRequest(
+            maxTotalPieces: 2,
+            enableLayerBoundaryTopKCertification: false));
+        Equal(SearchCompleteness.CompleteAutoScope, disabled.Completeness);
+        SequenceEqual([1, 2], disabledExplorer.VisitedLayers);
     }
 
     private static GoalDirectedTSpinSearch CreateSearch(
@@ -892,6 +1158,22 @@ internal static class Phase7Tests
         }
     }
 
+    private static void Throws<TException>(Action action)
+        where TException : Exception
+    {
+        try
+        {
+            action();
+        }
+        catch (TException)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException(
+            $"Expected {typeof(TException).Name}.");
+    }
+
     private static void SequenceEqual<T>(IEnumerable<T> expected, IEnumerable<T> actual)
     {
         if (!expected.SequenceEqual(actual))
@@ -989,6 +1271,49 @@ internal static class Phase7Tests
             PieceFlowPlan plan,
             MovementRuleProfile movementRules,
             SpinRuleProfile spinRules) => [goal];
+    }
+
+    private sealed class EmptySearchReachability : ISearchReachableLockEnumerator
+    {
+        public ReachabilityEnumeration Enumerate(
+            SearchBoard board,
+            CellKind piece,
+            MovementRuleProfile movementRules,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return new ReachabilityEnumeration(piece, [], reachableStateCount: 0);
+        }
+    }
+
+    private sealed class CountingSearchReachability(
+        ISearchReachableLockEnumerator inner)
+        : ISearchReachableLockEnumerator
+    {
+        private readonly Dictionary<(SearchBoard Board, CellKind Piece), int>
+            _calls = [];
+
+        public int TotalCalls { get; private set; }
+
+        public int GetCallCount(SearchBoard board, CellKind piece) =>
+            _calls.GetValueOrDefault((board, piece));
+
+        public ReachabilityEnumeration Enumerate(
+            SearchBoard board,
+            CellKind piece,
+            MovementRuleProfile movementRules,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            TotalCalls++;
+            var key = (board, piece);
+            _calls[key] = _calls.GetValueOrDefault(key) + 1;
+            return inner.Enumerate(
+                board,
+                piece,
+                movementRules,
+                cancellationToken);
+        }
     }
 
     private sealed class FixedStructuralSolver : IStructuralExactSolver

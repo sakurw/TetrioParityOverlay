@@ -42,8 +42,11 @@ The tool's own HUD is intentionally capturable. On source initialization it rese
 window display affinity to `WDA_NONE`, and uses a stable titled, opaque top-level
 window so OBS can select it as a separate Window Capture source. A GDI regression
 verifies that the HUD pixels remain visible in display-style capture. Because this
-fallback also sees occluding desktop windows, the HUD must not cover the board or NEXT
-regions used by recognition.
+fallback also sees occluding desktop windows, live connection places the HUD outside
+the complete target client: first on free space of the same monitor, then another
+monitor, and finally outside the virtual desktop. Placement uses native physical pixels
+and rechecks the resulting rectangle after mixed-DPI moves. A manually moved HUD must
+also remain outside the target client.
 
 Layout location scans the usable client height across the full image width and merges
 two fail-closed candidate sources. The first forms five-component vertical NEXT
@@ -79,6 +82,15 @@ grid-only board that passes the stricter independent lattice proof. A grid-only 
 stores no synthetic NEXT slots: unrelated coloured UI can never be accepted as its
 queue.
 
+Layout identity uses the same geometric tolerance as locator duplicate suppression:
+board X/Y drift may be at most `max(2 px, 0.75 * maxCellSize)`, and cell-size drift at
+most `max(0.75 px, 0.1875 * maxCellSize)`. NEXT rectangles do not participate in
+identity. This lets a coherent NEXT-derived/grid-only refinement refresh sampling
+rectangles without clearing queue/CURRENT lineage, while a genuinely separate
+side-by-side field still advances `LayoutRevision`. The purpose is to remove false
+`HistoryLost` transitions caused only by sub-cell locator jitter, not to merge nearby
+boards.
+
 With no readable NEXT, the board path remains useful but deliberately narrower. Two
 stable images can establish an initial locked field, and an explicit `HistoryLost` can
 later re-seed only after the existing multi-frame stable consensus. From an already
@@ -87,6 +99,36 @@ without a queue. A placement-bearing difference still needs a known piece/bounda
 the recognizer does not guess one of seven tetrominoes from an arbitrary image delta.
 If that lineage cannot be proven it enters finite `HistoryLost` recovery rather than
 publishing parity from an unverified placement or clear history.
+
+## Exact visual CURRENT evidence
+
+NEXT colour alone never identifies CURRENT: in particular, `NEXT[0]` is not used as a
+fallback. The temporal board path can instead publish a current-piece kind when the raw
+frame differs from the accepted settled board by exactly eight non-garbage cells of one
+tetromino colour. Those cells must decompose into two disjoint four-cell poses with the
+same orientation and X origin; the upper unsupported pose is active, and the lower
+supported pose must be its exact hard-drop projection against the accepted board.
+Misaligned, overlapping, mixed-colour, or merely similar stacked shapes produce no
+CURRENT evidence.
+
+When active and ghost coincide at the landing position, only four rendered cells remain.
+That frame alone cannot distinguish CURRENT from old terrain. Initial/reseed recovery
+therefore keeps every legal locked-board hypothesis: the raw field itself, plus each
+field obtained by removing one grounded tetromino of the rendered kind. The set is
+bounded at 256 and fails closed on overflow. Chronological frames intersect the set;
+CURRENT is published only when one locked field remains and movement changed the
+removed-cell indices. A Lock/NEXT boundary instead proves that the former four cells
+became terrain. A stationary ambiguous four-cell frame remains pending.
+
+Only the kind is transported—no simulated pose or input history is fabricated. The
+deterministic tracker accepts it at confidence `>= 0.90` only when its `SessionId` and
+`QueueEpoch` match and it is not older than the dedicated CURRENT causal boundary.
+Hard Drop, HOLD, Retry, Force Lock, and queue promotion advance that boundary; Move and
+Rotate do not, so an asynchronously delivered frame of the same current piece is not
+discarded merely because a movement input arrived first. After an occupied HOLD whose
+held kind was unknown, exact evidence may resolve that kind and leave the tracker in
+kind-only `AwaitingNextShift`; it still does not invent a pose. These paths reduce
+`UnknownCurrentPiece` without weakening the fail-closed boundary.
 
 ## Why the classifier differs from the Zenn Random Forest
 
@@ -264,11 +306,11 @@ An unresolved fail-closed state is finite. With at most three pending placements
 rebootstrap requires eight failed processed frames and a minimum 50 ms evidence window;
 when more than three placements are pending, the frame requirement is two but the 50 ms
 minimum remains. The tracker then emits `HistoryLost` instead of remaining permanently
-pending. Each frame is first normalized by removing a geometrically valid active/ghost
-pair only when both pieces have the same kind, orientation, and X origin, the active is
-unsupported, and the ghost is supported. A `StableConsensus` seed requires the same
-normalized locked-field candidate in three chronological frames; different candidates
-are never combined into a seed. A queue/input causal change resets that consensus count.
+pending. Each frame enumerates the exact active/ghost normalization plus every bounded
+collapsed four-cell locked-board hypothesis described above. A `StableConsensus` seed
+requires one locked-field hypothesis to remain across three chronological frames;
+different candidates are never combined, and a collapsed CURRENT additionally needs
+motion proof. A queue/input causal change resets that consensus count.
 
 Desktop clears the commit gate on `HistoryLost`. During visual rebootstrap the main UI
 shows `盤面確定待ち` and no axis, reference row, or parity. Once a board has been
@@ -279,6 +321,22 @@ out-of-bounds two-row offset instead shows `盤面確定 / 基準段なし`: LEF
 type and the main-only reference-row field are `—`, while the reseeded-board axis is
 shown. Each later confirmed board repeats the same calculation; a line clear has no
 special reference-row transition.
+
+An ordinary `HistoryLost` observation carries the previous accepted board while its raw
+recovery candidate is still unproven. Comparing those cells with the deterministic board
+would be a self-comparison, so Desktop resets CURRENT/NEXT/HOLD even when the two arrays
+match. Piece flow is preserved only for the narrow board-only gap where an independently
+proven strict one-entry NEXT shift has `BoardResyncAfterProvenLockShift` provenance,
+the latest NEXT still matches, and no layout, hidden-row, or Retry boundary occurred.
+An unattributed or HOLD-ambiguous shift always resets.
+
+NEXT freshness is also source-specific. Its last accepted observation and a causal
+not-before boundary are checked instead of the global input timestamp. Move/Rotate
+therefore cannot make a valid delayed NEXT frame disappear forever through producer
+deduplication, while Hard Drop, HOLD, Force Lock, and Retry still reject pre-boundary
+frames. With active kind unknown, a HOLD is attributed as an empty-HOLD queue
+consumption only when the slot is proven known-empty and available; otherwise a later
+shift is unattributed and the locked board must be re-synchronized.
 
 The desktop commit gate has a second finite-loss guard for callback ordering. A legal
 observation whose parent `BoardRevision` is still missing is buffered so a normal

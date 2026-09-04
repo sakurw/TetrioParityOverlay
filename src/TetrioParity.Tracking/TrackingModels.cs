@@ -21,6 +21,17 @@ public enum TrackerSyncState
     Recovering,
 }
 
+/// <summary>
+/// Identifies the narrow recovery state in which CURRENT and NEXT remain
+/// proven while only the locked board awaits a visual resync.
+/// </summary>
+public enum TrackerRecoveryProvenance
+{
+    None,
+    BoardResyncAfterUnattributedCurrentShift,
+    BoardResyncAfterProvenLockShift,
+}
+
 public enum TrackingEventKind
 {
     None,
@@ -35,6 +46,7 @@ public enum TrackingEventKind
     Retried,
     Ignored,
     Desynchronized,
+    CurrentPieceObserved,
 }
 
 public readonly record struct GridPoint(int X, int Y)
@@ -68,7 +80,21 @@ public sealed record BoardTrackerSnapshot(
     InputSignal? LastInput,
     LockResult? LastLock,
     long Revision,
-    long TimestampTicks);
+    long TimestampTicks)
+{
+    /// <summary>
+    /// Gets CURRENT from deterministic active-piece tracking, or from a
+    /// context-reconciled visual active/ghost proof when pose tracking is not
+    /// available. It never falls back to NEXT[0].
+    /// </summary>
+    public CellKind? CurrentPieceKind { get; init; }
+
+    /// <summary>
+    /// Explains whether a Recovering snapshot has a strict piece-flow proof
+    /// that may safely survive a board-only history reseed.
+    /// </summary>
+    public TrackerRecoveryProvenance RecoveryProvenance { get; init; }
+}
 
 public sealed record TrackingUpdate(
     TrackingEventKind Kind,

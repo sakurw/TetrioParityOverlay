@@ -14,6 +14,7 @@ public sealed class TetrioVisionSessionState
     private readonly Queue<BoardFrameEvidence> _boardFrameEvidence = new();
     private TetrioScreenLayout? _layout;
     private long _layoutRevision;
+    private long _samplingGeometryRevision;
     private TetrominoKind[] _nextQueue = [];
     private long _queueRevision;
     private long _sessionId = 1;
@@ -53,7 +54,11 @@ public sealed class TetrioVisionSessionState
     {
         lock (_gate)
         {
-            return new VisionLayoutState(_layout, _layoutRevision, _sessionId);
+            return new VisionLayoutState(
+                _layout,
+                _layoutRevision,
+                _samplingGeometryRevision,
+                _sessionId);
         }
     }
 
@@ -100,9 +105,27 @@ public sealed class TetrioVisionSessionState
             // an independently proven board-only detection while NEXT animates.
             // That is a capability change, not a player/layout change, so keep the
             // visual lineage and retain (or acquire) the usable NEXT rectangles.
-            if (previous.NextSlots.Count == 0 && layout.NextSlots.Count > 0)
+            var hasCompleteNextGeometry = layout.NextSlots.Count == 5;
+            var upgradesBoardOnlyLayout = previous.NextSlots.Count == 0;
+            if (hasCompleteNextGeometry &&
+                (upgradesBoardOnlyLayout || layout.Confidence >= previous.Confidence))
             {
+                // A complete re-detection carries a coherent board+NEXT geometry.
+                // Refresh the sampling rectangles without advancing the identity
+                // revision or clearing queue lineage. Keeping the old rectangles
+                // after accepting up to sub-cell refinement drift can otherwise
+                // sample grid boundaries instead of cell centres.
+                var boardSamplingGeometryChanged =
+                    previous.Board != layout.Board;
                 _layout = layout;
+                if (boardSamplingGeometryChanged)
+                {
+                    // Identity remains stable, but cells sampled with the old
+                    // rectangles cannot be consumed under the refined geometry.
+                    _samplingGeometryRevision++;
+                    _boardFrameEvidence.Clear();
+                    _latestVisibleCells = null;
+                }
             }
 
             return false;
@@ -110,6 +133,7 @@ public sealed class TetrioVisionSessionState
 
         _layout = layout;
         _layoutRevision++;
+        _samplingGeometryRevision++;
         _boardFrameEvidence.Clear();
         _latestVisibleCells = null;
 
@@ -137,10 +161,20 @@ public sealed class TetrioVisionSessionState
             return false;
         }
 
-        var pixelTolerance = MathF.Max(2f, MathF.Max(left.CellSize, right.CellSize) * 0.18f);
-        var cellTolerance = MathF.Max(0.75f, MathF.Max(left.CellSize, right.CellSize) * 0.08f);
-        if (MathF.Abs(left.CellSize - right.CellSize) > cellTolerance ||
-            !Near(left.Board, right.Board, pixelTolerance))
+        var maximumCellSize = MathF.Max(left.CellSize, right.CellSize);
+
+        // Keep this identity threshold aligned with TetrioLayoutLocator's
+        // duplicate suppression. NEXT-derived and grid-only refinements of the
+        // same 10x20 field can legitimately disagree by a fraction of one cell.
+        // Treating that measurement jitter as a player switch cleared the queue
+        // lineage and repeatedly made CURRENT unknown. A genuinely different
+        // side-by-side field is many cells away and remains a hard revision
+        // boundary.
+        var positionTolerance = MathF.Max(2f, maximumCellSize * 0.75f);
+        var cellSizeTolerance = MathF.Max(0.75f, maximumCellSize * 0.1875f);
+        if (MathF.Abs(left.CellSize - right.CellSize) > cellSizeTolerance ||
+            MathF.Abs(left.Board.X - right.Board.X) > positionTolerance ||
+            MathF.Abs(left.Board.Y - right.Board.Y) > positionTolerance)
         {
             return false;
         }
@@ -150,12 +184,6 @@ public sealed class TetrioVisionSessionState
         // board appear to be a different player. The previously accepted full
         // layout remains in use unless a board-only layout is upgraded to full.
         return true;
-
-        static bool Near(PixelRect a, PixelRect b, float tolerance) =>
-            Math.Abs(a.X - b.X) <= tolerance &&
-            Math.Abs(a.Y - b.Y) <= tolerance &&
-            Math.Abs(a.Width - b.Width) <= tolerance &&
-            Math.Abs(a.Height - b.Height) <= tolerance;
     }
 
     public (TetrominoKind[] Queue, long Revision, long SessionId) GetQueueState()
@@ -324,6 +352,22 @@ public sealed class TetrioVisionSessionState
         long frameTimestampTicks,
         long expectedSessionId)
     {
+        var layoutState = GetLayoutState();
+        return TryUpdateRestartInputReadiness(
+            cells,
+            confidence,
+            frameTimestampTicks,
+            expectedSessionId,
+            layoutState.SamplingGeometryRevision);
+    }
+
+    internal bool TryUpdateRestartInputReadiness(
+        ReadOnlySpan<CellKind> cells,
+        double confidence,
+        long frameTimestampTicks,
+        long expectedSessionId,
+        long expectedSamplingGeometryRevision)
+    {
         if (cells.Length != 200)
         {
             throw new ArgumentException("Expected 200 visible board cells.", nameof(cells));
@@ -343,6 +387,11 @@ public sealed class TetrioVisionSessionState
 
         lock (_gate)
         {
+            if (_samplingGeometryRevision != expectedSamplingGeometryRevision)
+            {
+                return false;
+            }
+
             var differsFromPreRestart = _preRestartVisibleCells is null ||
                 !_preRestartVisibleCells.AsSpan().SequenceEqual(cells);
             return UpdateRestartInputReadinessCore(
@@ -549,14 +598,18 @@ public sealed class TetrioVisionSessionState
         double confidence,
         long captureStartedAtTicks,
         long captureCompletedAtTicks,
-        long expectedSessionId) =>
-        TryRecordBoardFrameEvidence(
+        long expectedSessionId)
+    {
+        var layoutState = GetLayoutState();
+        return TryRecordBoardFrameEvidence(
             cells,
             confidence,
             captureStartedAtTicks,
             captureCompletedAtTicks,
             expectedSessionId,
-            GetLayoutState().Revision);
+            layoutState.Revision,
+            layoutState.SamplingGeometryRevision);
+    }
 
     internal bool TryRecordBoardFrameEvidence(
         ReadOnlySpan<CellKind> cells,
@@ -565,6 +618,26 @@ public sealed class TetrioVisionSessionState
         long captureCompletedAtTicks,
         long expectedSessionId,
         long expectedLayoutRevision)
+    {
+        var layoutState = GetLayoutState();
+        return TryRecordBoardFrameEvidence(
+            cells,
+            confidence,
+            captureStartedAtTicks,
+            captureCompletedAtTicks,
+            expectedSessionId,
+            expectedLayoutRevision,
+            layoutState.SamplingGeometryRevision);
+    }
+
+    internal bool TryRecordBoardFrameEvidence(
+        ReadOnlySpan<CellKind> cells,
+        double confidence,
+        long captureStartedAtTicks,
+        long captureCompletedAtTicks,
+        long expectedSessionId,
+        long expectedLayoutRevision,
+        long expectedSamplingGeometryRevision)
     {
         if (cells.Length != 200)
         {
@@ -575,6 +648,7 @@ public sealed class TetrioVisionSessionState
         {
             if (_sessionId != expectedSessionId ||
                 _layoutRevision != expectedLayoutRevision ||
+                _samplingGeometryRevision != expectedSamplingGeometryRevision ||
                 captureStartedAtTicks < _restartAtTicks)
             {
                 return false;
@@ -587,6 +661,7 @@ public sealed class TetrioVisionSessionState
                 captureStartedAtTicks,
                 captureCompletedAtTicks,
                 _layoutRevision,
+                _samplingGeometryRevision,
                 snapshot,
                 confidence));
             while (_boardFrameEvidence.Count > 360)
@@ -600,21 +675,40 @@ public sealed class TetrioVisionSessionState
 
     internal BoardFrameEvidence[] TakeBoardFrameEvidence(
         long upToCaptureStartedAtTicks,
-        long expectedSessionId) =>
-        TakeBoardFrameEvidence(
+        long expectedSessionId)
+    {
+        var layoutState = GetLayoutState();
+        return TakeBoardFrameEvidence(
             upToCaptureStartedAtTicks,
             expectedSessionId,
-            GetLayoutState().Revision);
+            layoutState.Revision,
+            layoutState.SamplingGeometryRevision);
+    }
 
     internal BoardFrameEvidence[] TakeBoardFrameEvidence(
         long upToCaptureStartedAtTicks,
         long expectedSessionId,
         long expectedLayoutRevision)
     {
+        var layoutState = GetLayoutState();
+        return TakeBoardFrameEvidence(
+            upToCaptureStartedAtTicks,
+            expectedSessionId,
+            expectedLayoutRevision,
+            layoutState.SamplingGeometryRevision);
+    }
+
+    internal BoardFrameEvidence[] TakeBoardFrameEvidence(
+        long upToCaptureStartedAtTicks,
+        long expectedSessionId,
+        long expectedLayoutRevision,
+        long expectedSamplingGeometryRevision)
+    {
         lock (_gate)
         {
             if (_sessionId != expectedSessionId ||
-                _layoutRevision != expectedLayoutRevision)
+                _layoutRevision != expectedLayoutRevision ||
+                _samplingGeometryRevision != expectedSamplingGeometryRevision)
             {
                 return [];
             }
@@ -625,7 +719,9 @@ public sealed class TetrioVisionSessionState
                    upToCaptureStartedAtTicks)
             {
                 var evidence = _boardFrameEvidence.Dequeue();
-                if (evidence.LayoutRevision == expectedLayoutRevision)
+                if (evidence.LayoutRevision == expectedLayoutRevision &&
+                    evidence.SamplingGeometryRevision ==
+                    expectedSamplingGeometryRevision)
                 {
                     result.Add(evidence);
                 }
@@ -678,6 +774,7 @@ public sealed class TetrioVisionSessionState
         {
             _layout = null;
             _layoutRevision++;
+            _samplingGeometryRevision++;
             _nextQueue = [];
             _queueRevision = 0;
             _inputBoundaries.Clear();
@@ -706,6 +803,7 @@ public sealed class TetrioVisionSessionState
             // change from a single-board to a multi-board scene without resizing.
             _layout = null;
             _layoutRevision++;
+            _samplingGeometryRevision++;
             _nextQueue = [];
             _queueRevision = 0;
             _inputBoundaries.Clear();
@@ -880,11 +978,13 @@ internal sealed record BoardFrameEvidence(
     long CaptureStartedAtTicks,
     long CaptureCompletedAtTicks,
     long LayoutRevision,
+    long SamplingGeometryRevision,
     CellKind[] Cells,
     double Confidence);
 internal readonly record struct VisionLayoutState(
     TetrioScreenLayout? Layout,
     long Revision,
+    long SamplingGeometryRevision,
     long SessionId);
 internal readonly record struct VisualBoundaryEvent(
     long Id,

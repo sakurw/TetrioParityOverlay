@@ -63,6 +63,12 @@ current-board direct assessment
 
 探索開始時に現在盤面の地形を直接評価します。現在ミノが T の場合は、同じ reachability と spin rule で即時に成立する T-Spin 候補も列挙し、`SAME` として本探索の経路数とは分けて保持します。
 
+1ミノlayerを完了し、その最善候補が品質確定済みの`Balanced`なら、2ミノ以上を使う未探索
+frontierより「少ない総使用ミノ数」で厳密に上位になるため`CertifiedBest`で停止できます。
+これは即時T-Spinの最善手1件だけの証明であり、2位以下やTop 5集合の列挙完了を意味しません。
+即時候補が`OneSideDisturbed`以下、同順位の可能性が残る、または1ミノlayer自体が未完なら
+この短絡は使わず、設定した上限までの探索またはresource stopへ進みます。
+
 ### 2. exact piece-flow
 
 `PieceFlowAnalyzer` は盤面候補を作る前に、CURRENT、既知 NEXT、既知 HOLD と1ターン1回までの HOLD を状態遷移させます。
@@ -150,6 +156,7 @@ HOLD 回数、input cost、座標と stable key は同じ `ParityRank` の表示
 |---|---|
 | `NoReachableTargetT` | exact な既知 piece-flow prefix に terminal T がない |
 | `CompleteAutoScope` | 設定した1..N layer の全 plan、goal、構造、順序を自動構築モデル内で完了 |
+| `CertifiedBest` | 完了した layer 境界で、現在の1位が未探索 layer の admissible optimistic rank を厳密に上回る。最善手だけを証明し、Top 5全体は未確定 |
 | `CertifiedTopK` | 完了した layer 境界で、現在の5位が未探索 layer の admissible optimistic rank を厳密に上回る |
 | `CertifiedParityMax5` | 5つの異なる確定 `Balanced` first move があり、各勝者より浅い layer が完了。未列挙の同順位候補は残り得る |
 | `UnknownCurrentPiece / UnknownHold / UnknownQueueSuffix` | 未知情報を推測せず、既知 prefix だけを扱った |
@@ -157,15 +164,17 @@ HOLD 回数、input cost、座標と stable key は同じ `ParityRank` の表示
 | `NodeLimitReached / MemoryLimitReached / TimeLimitReached` | resource limit により暫定終了 |
 | `CancelledByNewerContext` | 新しい decision context に置換された |
 
-現在の一般 `CertifiedTopK` bound は layer 境界だけで作ります。exact piece-flow の layer `d` が完全終了したとき、未探索の物理経路は `d+1` 個以上を使うため、未探索 frontier 全体を楽観的に
+現在の一般 `CertifiedBest` / `CertifiedTopK` bound は layer 境界だけで作ります。exact piece-flow の layer `d` が完全終了したとき、未探索の物理経路は `d+1` 個以上を使うため、未探索 frontier 全体を楽観的に
 
 ```text
 quality confirmed + Balanced + total pieces (d + 1)
 ```
 
-と評価します。5位の `ParityRank` がこの上限を**厳密に上回る**場合だけ確定します。同順位の可能性がある場合は確定しません。incomplete layer、unknown piece-flow、resource stop ではこの証明を出しません。beam score、HOLD、input、座標は bound に混ぜません。
+と評価します。1位がこの上限を**厳密に上回る**場合は `CertifiedBest`、5位が厳密に上回る場合は `CertifiedTopK` です。同順位の可能性がある場合は確定しません。incomplete layer、unknown piece-flow、resource stop ではこの証明を出しません。beam score、HOLD、input、座標は bound に混ぜません。
 
-`CertifiedParityMax5` は最高品質の5件だけを安全に確定する条件です。これは `CompleteAutoScope` ではなく、同率候補の全件列挙を保証しません。
+`IsBestCertified` は候補が1件以上あり、自動探索範囲内でその候補の最高 `ParityRank` が確定した場合だけtrueです。`IsTopFiveCertified` は候補が1件以上あり、返却された最大5件の順序付き集合が確定した場合だけtrueです。`CertifiedBest` は前者だけを満たし、`TieSetFullyEnumerated` もfalseのままです。候補0件の `CompleteAutoScope` は探索完了ではあっても、存在しない最善手・Top 5を確定済みとは扱いません。
+
+`CertifiedParityMax5` は最高品質 `Balanced` の異なる初手を5件確認した条件です。同率候補の全件列挙や表示tie-break後の順序付きTop 5は保証しないため、`IsBestCertified=true` でも `IsTopFiveCertified=false` です。
 
 `FrontierUpperBound` は結果へ残り、証明の再検証に使えます。`GoalsPrunedByBounds` と `PeakFrontier` は未計測なら `null` であり、0件を意味しません。
 
@@ -175,7 +184,16 @@ quality confirmed + Balanced + total pieces (d + 1)
 - `OperationCanceledException` を処理する時点で、timeout token が要求済みかつ呼び出し元 token が未要求なら `TimeLimitReached`、それ以外は `CancelledByNewerContext` です。両 token の「どちらが先だったか」という時系列は記録しません。
 - request-wide structural state/result budget を使い切ると `NodeLimitReached` です。
 - structural memo 上限到達は `MemoryLimitReached` です。
+- goal は決定的な順序のまま遅延列挙し、停止後に使わない goal を先行生成しません。lower-band 判定は同じ盤面・fill-bottom 行ごとに再利用します。
+- piece-specific line-fill lower bound は1回の計算につきcollection entryを累計4,096件までに制限し、各piece・signature・DP stateの反復で同じcancellation tokenを確認します。結果は `Exact` / `ProvenImpossible` / `InconclusiveBudget` の三値です。`ProvenImpossible` だけがgoalを除外し、`InconclusiveBudget` は `ceil(未充足line cell数 / 4)` という常にadmissibleな下限へfail-openします。このためDP予算切れを「構築不能」の証明として誤用しません。従来のnullable interfaceを実装するcustom lower boundは従来経路のままです。
+- structural placement catalog と goal 固定の dependency anchor は1 solve内で再利用します。line-fill と scaffold の成功leafはいずれもstate予算へ数える一方、transposition memoへは追加しません。これにより中間partialだけが無制限に蓄積される経路をなくしつつ、成功leafでmemo上限を消費しません。最後の1ミノで全required cellを覆えない、または最終static-support条件を満たせない分岐はterminal state生成前に除外します。
+- 既定concrete pipelineではSAME-currentとordered verificationが到達性結果をrequest単位で最大16件だけ共有します。特にCURRENT=Tの同一初期盤面をlayer 1で再度BFSしません。上限到達後は新規entryを保存せず再計算するため、cache容量は固定され、hitの有無は探索結果と完全性を変えません。constructorへ独自reachabilityを渡したconcrete componentを含め、custom component間では共有せず、異なる列挙意味論を混在させません。
 - Node/Memory stop は停止した structural invocation の diagnostics を含めて返します。timeout/caller cancellation では進行中 layer が結果へ戻らないため、返却済み layer の候補と作業量だけが観測下限として残ります。いずれも完全探索済みとは表示しません。
+
+これらは一時割当と不要な枝を減らす最適化であり、3ミノ以内の全局面を既定budgetで完了する
+保証ではありません。回帰用の複雑な`MaxTotalPieces=3`盤面では、即時`SAME`候補を保持し、
+構造状態を1,000未満に抑えても`NodeLimitReached`で暫定終了します。候補が表示されていても、
+`CompleteAutoScope`または該当certificateがない限り未探索範囲は残ります。
 
 ## ベンチマーク
 

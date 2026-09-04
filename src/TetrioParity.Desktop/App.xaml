@@ -15,11 +15,13 @@
 
         <Style TargetType="TextBlock">
             <Setter Property="FontFamily" Value="Segoe UI" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
         </Style>
 
         <Style TargetType="Button">
             <Setter Property="FontFamily" Value="Segoe UI Semibold" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
             <Setter Property="Background" Value="#1B2230" />
             <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
@@ -52,6 +54,7 @@
 
         <Style TargetType="TextBox">
             <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
             <Setter Property="Background" Value="#0B0E15" />
             <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
@@ -62,6 +65,7 @@
 
         <Style TargetType="ComboBox">
             <Setter Property="FontFamily" Value="Segoe UI" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="Foreground" Value="#151922" />
             <Setter Property="Background" Value="#E7ECF3" />
             <Setter Property="Padding" Value="8,6" />

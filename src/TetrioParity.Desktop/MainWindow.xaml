@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework"
         Title="TETR.IO Parity Lab — Realtime"
-        Width="1320"
-        Height="900"
+        Width="1440"
+        Height="940"
         MinWidth="1120"
         MinHeight="760"
         WindowStartupLocation="CenterScreen"
@@ -25,13 +25,13 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="PARITY" FontFamily="Segoe UI Black" FontSize="22" />
-                        <TextBlock Text=" LAB" FontFamily="Segoe UI Light" FontSize="22" Foreground="{StaticResource AccentBrush}" />
+                        <TextBlock Text="PARITY" FontFamily="Segoe UI Black" FontSize="24" />
+                        <TextBlock Text=" LAB" FontFamily="Segoe UI Light" FontSize="24" Foreground="{StaticResource AccentBrush}" />
                         <Border Margin="12,1,0,0" Padding="9,3" CornerRadius="10" Background="#31275B">
-                            <TextBlock Text="REALTIME 60 FPS" FontSize="10" FontWeight="Bold" Foreground="#C9BDFF" />
+                            <TextBlock Text="REALTIME 60 FPS" FontSize="12" FontWeight="Bold" Foreground="#C9BDFF" />
                         </Border>
                     </StackPanel>
-                    <TextBlock Margin="0,4,0,0" Text="TETR.IO画面を自動検出し、NEXT色認識・盤面復元・左右パリティを最新フレームで更新" FontSize="12" Foreground="{StaticResource MutedBrush}" />
+                    <TextBlock Margin="0,4,0,0" Text="TETR.IO画面を自動検出し、NEXT色認識・盤面復元・左右パリティを最新フレームで更新" FontSize="13" Foreground="{StaticResource MutedBrush}" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="LiveButton" Margin="0,0,10,0" Background="#31275B" BorderBrush="#7160B8" Content="● 実時間接続" Click="LiveButton_Click" />
@@ -43,21 +43,25 @@
 
         <Grid Grid.Row="1" Margin="24,20">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="278" />
+                <ColumnDefinition Width="300" />
                 <ColumnDefinition Width="18" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="18" />
-                <ColumnDefinition Width="326" />
+                <ColumnDefinition Width="370" />
             </Grid.ColumnDefinitions>
 
             <!-- Result rail -->
-            <StackPanel Grid.Column="0">
+            <ScrollViewer x:Name="ResultRailScrollViewer"
+                          Grid.Column="0"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
                 <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="18">
                     <StackPanel>
                         <Grid>
-                            <TextBlock Text="判定結果" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
+                            <TextBlock Text="判定結果" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" />
                             <Border x:Name="StatusPill" HorizontalAlignment="Right" Background="{StaticResource AccentDimBrush}" Padding="8,3" CornerRadius="10">
-                                <TextBlock x:Name="StatusText" Text="待機" FontSize="10" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
+                                <TextBlock x:Name="StatusText" Text="待機" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
                             </Border>
                         </Grid>
 
@@ -69,16 +73,16 @@
                             </Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Background="#0B0F17" BorderBrush="#2D3A4F" BorderThickness="1" CornerRadius="12" Padding="12">
                                 <StackPanel HorizontalAlignment="Center">
-                                    <TextBlock x:Name="LeftHeadingText" Text="LEFT 屋根" FontSize="10" Foreground="{StaticResource MutedBrush}" />
+                                    <TextBlock x:Name="LeftHeadingText" Text="LEFT 屋根" FontSize="12" Foreground="{StaticResource MutedBrush}" />
                                     <TextBlock x:Name="LeftTypeText" Text="α" Margin="0,-2,0,-3" FontFamily="Cambria Math" FontSize="52" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
-                                    <TextBlock x:Name="LeftRoleText" Text="偶数列側" FontSize="10" Foreground="#AAB5C6" />
+                                    <TextBlock x:Name="LeftRoleText" Text="偶数列側" FontSize="12" Foreground="#AAB5C6" />
                                 </StackPanel>
                             </Border>
                             <Border Grid.Column="2" Background="#0B0F17" BorderBrush="#3A315A" BorderThickness="1" CornerRadius="12" Padding="12">
                                 <StackPanel HorizontalAlignment="Center">
-                                    <TextBlock x:Name="RightHeadingText" Text="RIGHT 屋根" FontSize="10" Foreground="{StaticResource MutedBrush}" />
+                                    <TextBlock x:Name="RightHeadingText" Text="RIGHT 屋根" FontSize="12" Foreground="{StaticResource MutedBrush}" />
                                     <TextBlock x:Name="RightTypeText" Text="α" Margin="0,-2,0,-3" FontFamily="Cambria Math" FontSize="52" FontWeight="Bold" Foreground="{StaticResource PurpleBrush}" />
-                                    <TextBlock x:Name="RightRoleText" Text="奇数列側" FontSize="10" Foreground="#AAB5C6" />
+                                    <TextBlock x:Name="RightRoleText" Text="奇数列側" FontSize="12" Foreground="#AAB5C6" />
                                 </StackPanel>
                             </Border>
                         </Grid>
@@ -90,10 +94,10 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock x:Name="AxisHeadingText" Text="AXIS / 基準列" FontSize="10" Foreground="{StaticResource MutedBrush}" />
+                                    <TextBlock x:Name="AxisHeadingText" Text="AXIS / 基準列" FontSize="12" Foreground="{StaticResource MutedBrush}" />
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock x:Name="AxisText" Text="5" FontFamily="Cascadia Mono" FontSize="34" FontWeight="Bold" />
-                                        <TextBlock Text=" 列目" Margin="3,12,0,0" FontSize="12" Foreground="#B6C0CF" />
+                                        <TextBlock Text=" 列目" Margin="3,12,0,0" FontSize="14" Foreground="#B6C0CF" />
                                     </StackPanel>
                                 </StackPanel>
                                 <Border Grid.Column="1" Width="58" Height="58" CornerRadius="29" BorderBrush="{StaticResource AccentBrush}" BorderThickness="2" Background="#12322D">
@@ -107,10 +111,10 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="ReferenceHeadingText" Text="REFERENCE / 基準段" FontSize="11" Foreground="{StaticResource MutedBrush}" />
+                            <TextBlock x:Name="ReferenceHeadingText" Text="REFERENCE / 基準段" FontSize="13" Foreground="{StaticResource MutedBrush}" />
                             <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                <TextBlock x:Name="ReferenceRowText" Text="—" FontFamily="Cascadia Mono" FontSize="15" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
-                                <TextBlock Text=" 段目" Margin="2,2,0,0" FontSize="10" Foreground="#B6C0CF" />
+                                <TextBlock x:Name="ReferenceRowText" Text="—" FontFamily="Cascadia Mono" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
+                                <TextBlock Text=" 段目" Margin="2,2,0,0" FontSize="12" Foreground="#B6C0CF" />
                             </StackPanel>
                         </Grid>
                         <Grid Margin="0,8,0,0">
@@ -118,16 +122,16 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="StateLabelText" Text="偶→奇 state" FontSize="11" Foreground="{StaticResource MutedBrush}" />
-                            <TextBlock x:Name="StateNameText" Grid.Column="1" Text="αα" FontFamily="Cambria Math" FontSize="17" FontWeight="Bold" />
+                            <TextBlock x:Name="StateLabelText" Text="偶→奇 state" FontSize="13" Foreground="{StaticResource MutedBrush}" />
+                            <TextBlock x:Name="StateNameText" Grid.Column="1" Text="αα" FontFamily="Cambria Math" FontSize="19" FontWeight="Bold" />
                         </Grid>
                         <Grid Margin="0,5,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="統合信頼度" FontSize="11" Foreground="{StaticResource MutedBrush}" />
-                            <TextBlock x:Name="ConfidenceText" Grid.Column="1" Text="98.7%" FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource AccentBrush}" />
+                            <TextBlock Text="統合信頼度" FontSize="13" Foreground="{StaticResource MutedBrush}" />
+                            <TextBlock x:Name="ConfidenceText" Grid.Column="1" Text="98.7%" FontFamily="Cascadia Mono" FontSize="14" Foreground="{StaticResource AccentBrush}" />
                         </Grid>
                         <Border Margin="0,10,0,0"
                                 Background="#111525"
@@ -137,13 +141,13 @@
                                 Padding="8">
                             <StackPanel>
                                 <TextBlock Text="UNIFIED T-SPIN TRANSITION"
-                                           FontSize="9"
+                                           FontSize="11"
                                            FontWeight="Bold"
                                            Foreground="#C9BDFF" />
                                 <TextBlock x:Name="SpinEventStatusText"
                                            Margin="0,3,0,0"
                                            Text="検知 —"
-                                           FontSize="9"
+                                           FontSize="11"
                                            FontWeight="Bold"
                                            Foreground="#E8B968"
                                            TextWrapping="Wrap" />
@@ -156,30 +160,30 @@
                                         <ColumnDefinition Width="0.75*" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock Text="CLEAR" FontSize="7" Foreground="{StaticResource MutedBrush}" />
-                                        <TextBlock x:Name="TransitionClearText" Text="—" FontFamily="Cascadia Mono" FontSize="11" FontWeight="Bold" />
+                                        <TextBlock Text="CLEAR" FontSize="9" Foreground="{StaticResource MutedBrush}" />
+                                        <TextBlock x:Name="TransitionClearText" Text="—" FontFamily="Cascadia Mono" FontSize="13" FontWeight="Bold" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="1">
-                                        <TextBlock Text="CLASS" FontSize="7" Foreground="{StaticResource MutedBrush}" />
-                                        <TextBlock x:Name="TransitionClassText" Text="—" FontFamily="Cascadia Mono" FontSize="11" FontWeight="Bold" />
+                                        <TextBlock Text="CLASS" FontSize="9" Foreground="{StaticResource MutedBrush}" />
+                                        <TextBlock x:Name="TransitionClassText" Text="—" FontFamily="Cascadia Mono" FontSize="13" FontWeight="Bold" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
-                                        <TextBlock Text="STATE" FontSize="7" Foreground="{StaticResource MutedBrush}" />
-                                        <TextBlock x:Name="TransitionResultText" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="10" FontWeight="Bold" />
+                                        <TextBlock Text="STATE" FontSize="9" Foreground="{StaticResource MutedBrush}" />
+                                        <TextBlock x:Name="TransitionResultText" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="12" FontWeight="Bold" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="3">
-                                        <TextBlock Text="FRAME" FontSize="7" Foreground="{StaticResource MutedBrush}" />
-                                        <TextBlock x:Name="TransitionFrameText" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="9" FontWeight="Bold" />
+                                        <TextBlock Text="FRAME" FontSize="9" Foreground="{StaticResource MutedBrush}" />
+                                        <TextBlock x:Name="TransitionFrameText" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="11" FontWeight="Bold" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="4">
-                                        <TextBlock Text="CAND." FontSize="7" Foreground="{StaticResource MutedBrush}" />
-                                        <TextBlock x:Name="TransitionCandidateText" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="9" FontWeight="Bold" />
+                                        <TextBlock Text="CAND." FontSize="9" Foreground="{StaticResource MutedBrush}" />
+                                        <TextBlock x:Name="TransitionCandidateText" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="11" FontWeight="Bold" />
                                     </StackPanel>
                                 </Grid>
                                 <TextBlock x:Name="TransitionSummaryText"
                                            Margin="0,5,0,0"
                                            Text="T配置確定待ち"
-                                           FontSize="9"
+                                           FontSize="11"
                                            Foreground="#96A1B3"
                                            TextWrapping="Wrap" />
                             </StackPanel>
@@ -189,27 +193,28 @@
 
                 <Border Margin="0,14,0,0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="18">
                     <StackPanel>
-                        <TextBlock Text="PIPELINE" FontSize="11" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock Text="PIPELINE" FontSize="13" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" />
                         <Grid Margin="0,14,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <TextBlock Text="盤面" FontSize="12" />
-                            <TextBlock x:Name="BoardPipelineText" Grid.Column="1" Text="待機" FontSize="11" Foreground="{StaticResource AccentBrush}" />
+                            <TextBlock x:Name="BoardPipelineText" Grid.Column="1" Text="待機" FontSize="13" Foreground="{StaticResource AccentBrush}" />
                         </Grid>
                         <Grid Margin="0,9,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <TextBlock Text="NEXT" FontSize="12" />
-                            <TextBlock x:Name="NextPipelineText" Grid.Column="1" Text="Skin OKLab + LUT" FontSize="11" Foreground="{StaticResource AccentBrush}" />
+                            <TextBlock x:Name="NextPipelineText" Grid.Column="1" Text="Skin OKLab + LUT" FontSize="13" Foreground="{StaticResource AccentBrush}" />
                         </Grid>
                         <Grid Margin="0,9,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <TextBlock Text="操作入力" FontSize="12" />
-                            <TextBlock x:Name="InputPipelineText" Grid.Column="1" Text="未接続" FontSize="11" Foreground="#FFCD70" />
+                            <TextBlock x:Name="InputPipelineText" Grid.Column="1" Text="未接続" FontSize="13" Foreground="#FFCD70" />
                         </Grid>
                         <Separator Margin="0,14" Background="{StaticResource LineBrush}" />
-                        <TextBlock Text="キャプチャ・NEXT・盤面認識を独立アダプター化。容量1の最新フレーム方式で滞留せず、人工待機はありません。" TextWrapping="Wrap" FontSize="11" LineHeight="17" Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock Text="キャプチャ・NEXT・盤面認識を独立アダプター化。容量1の最新フレーム方式で滞留せず、人工待機はありません。" TextWrapping="Wrap" FontSize="13" LineHeight="19" Foreground="{StaticResource MutedBrush}" />
                     </StackPanel>
                 </Border>
             </StackPanel>
+            </ScrollViewer>
 
             <!-- Board -->
             <Border Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="18">
@@ -223,7 +228,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                         <StackPanel>
                             <TextBlock x:Name="ScenarioNameText" Text="中央井戸" FontSize="16" FontWeight="SemiBold" />
-                            <TextBlock x:Name="ScenarioDescriptionText" Margin="0,4,0,0" Text="盤面から直接再計数" FontSize="11" Foreground="{StaticResource MutedBrush}" />
+                            <TextBlock x:Name="ScenarioDescriptionText" Margin="0,4,0,0" Text="盤面から直接再計数" FontSize="13" Foreground="{StaticResource MutedBrush}" />
                         </StackPanel>
                         <ComboBox x:Name="ScenarioCombo" Grid.Column="1" Width="150" SelectionChanged="ScenarioCombo_SelectionChanged">
                             <ComboBox.ItemTemplate>
@@ -305,7 +310,7 @@
                         <Button Content="↺ シナリオ復元" Click="ResetButton_Click" />
                         <Button Grid.Column="2" Content="盤面クリア" Click="ClearButton_Click" />
                         <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="クリック描画:" Margin="0,0,8,0" VerticalAlignment="Center" FontSize="11" Foreground="{StaticResource MutedBrush}" />
+                            <TextBlock Text="クリック描画:" Margin="0,0,8,0" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource MutedBrush}" />
                             <ComboBox x:Name="PaintPieceCombo" Width="88">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate><TextBlock Text="{Binding}" Foreground="#151922" /></DataTemplate>
@@ -323,43 +328,114 @@
                         <StackPanel>
                             <Grid>
                                 <StackPanel>
-                                    <TextBlock Text="PARITY BEST" FontSize="11" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
-                                    <TextBlock Text="現在の最善手" Margin="0,2,0,0" FontSize="15" FontWeight="SemiBold" />
+                                     <TextBlock Text="PARITY BEST" FontSize="13" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
+                                     <TextBlock Text="現在の最善手" Margin="0,2,0,0" FontSize="17" FontWeight="SemiBold" />
                                 </StackPanel>
                                 <Border HorizontalAlignment="Right" VerticalAlignment="Top" Background="#12322D" Padding="8,3" CornerRadius="9">
-                                    <TextBlock x:Name="DecisionSearchStateText" Text="待機" FontSize="9" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
+                                     <TextBlock x:Name="DecisionSearchStateText" Text="待機" FontSize="11" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
                                 </Border>
                             </Grid>
-                            <TextBlock x:Name="DecisionMoveText" Margin="0,14,0,0" Text="探索開始待ち" FontSize="17" FontWeight="Bold" TextWrapping="Wrap" />
+                             <TextBlock x:Name="DecisionMoveText" Margin="0,14,0,0" Text="探索開始待ち" FontSize="20" FontWeight="Bold" TextWrapping="Wrap" />
                             <Grid Margin="0,10,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
-                                    <TextBlock Text="評価先" FontSize="8" Foreground="{StaticResource MutedBrush}" />
-                                    <TextBlock x:Name="DecisionTerminalText" Text="—" FontSize="12" FontWeight="SemiBold" />
+                                     <TextBlock Text="評価先" FontSize="12" Foreground="{StaticResource MutedBrush}" />
+                                     <TextBlock x:Name="DecisionTerminalText" Text="—" FontSize="14" FontWeight="SemiBold" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1">
-                                    <TextBlock Text="総使用ミノ数" FontSize="8" Foreground="{StaticResource MutedBrush}" />
-                                    <TextBlock x:Name="DecisionTotalPiecesText" Text="—" FontSize="12" FontWeight="SemiBold" />
+                                     <TextBlock Text="総使用ミノ数" FontSize="12" Foreground="{StaticResource MutedBrush}" />
+                                     <TextBlock x:Name="DecisionTotalPiecesText" Text="—" FontSize="14" FontWeight="SemiBold" />
                                 </StackPanel>
                             </Grid>
-                            <TextBlock x:Name="DecisionQualityText" Margin="0,10,0,0" Text="品質 —" FontSize="14" FontWeight="Bold" Foreground="#E8B968" />
-                            <TextBlock x:Name="DecisionCompletenessText" Margin="0,5,0,0" Text="探索結果待ち" FontSize="10" Foreground="#B7C2D2" TextWrapping="Wrap" />
+                             <TextBlock x:Name="DecisionQualityText" Margin="0,10,0,0" Text="品質 —" FontSize="16" FontWeight="Bold" Foreground="#E8B968" />
+                             <TextBlock x:Name="DecisionCompletenessText" Margin="0,5,0,0" Text="探索結果待ち" FontSize="12" Foreground="#B7C2D2" TextWrapping="Wrap" />
                             <Separator Margin="0,13,0,10" Background="{StaticResource LineBrush}" />
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="58" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="T-Spinまでの最大使用ミノ数（Tを含む）" VerticalAlignment="Center" FontSize="9" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
-                                <ComboBox x:Name="MaxTotalPiecesCombo" Grid.Column="1" Height="28" SelectionChanged="MaxTotalPiecesCombo_SelectionChanged" />
-                            </Grid>
-                        </StackPanel>
-                    </Border>
+                                 <TextBlock Text="T-Spinまでの最大使用ミノ数（Tを含む）" VerticalAlignment="Center" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
+                                 <ComboBox x:Name="MaxTotalPiecesCombo"
+                                           Grid.Column="1"
+                                           Height="32"
+                                           Foreground="#F4F7FB"
+                                           Background="#151B27"
+                                           BorderBrush="#526EF2C6"
+                                           FontSize="13"
+                                           SelectionChanged="MaxTotalPiecesCombo_SelectionChanged">
+                                     <ComboBox.ItemContainerStyle>
+                                         <Style TargetType="ComboBoxItem">
+                                             <Setter Property="Foreground" Value="#F4F7FB" />
+                                             <Setter Property="Background" Value="#151B27" />
+                                             <Setter Property="Padding" Value="10,7" />
+                                             <Setter Property="HorizontalContentAlignment" Value="Center" />
+                                             <Style.Triggers>
+                                                 <Trigger Property="IsMouseOver" Value="True">
+                                                     <Setter Property="Background" Value="#263145" />
+                                                 </Trigger>
+                                                 <Trigger Property="IsSelected" Value="True">
+                                                     <Setter Property="Background" Value="#245A4C" />
+                                                     <Setter Property="Foreground" Value="#FFFFFF" />
+                                                 </Trigger>
+                                             </Style.Triggers>
+                                         </Style>
+                                     </ComboBox.ItemContainerStyle>
+                                 </ComboBox>
+                             </Grid>
+                         </StackPanel>
+                     </Border>
 
-                    <Expander x:Name="ParityDetailExpander"
+                     <Border x:Name="DecisionRankingPanel"
+                             Margin="0,14,0,0"
+                             Background="{StaticResource PanelBrush}"
+                             BorderBrush="#4D416F"
+                             BorderThickness="1"
+                             CornerRadius="14"
+                             Padding="16">
+                         <StackPanel>
+                             <Grid>
+                                 <TextBlock Text="評価順ランキング"
+                                            FontSize="15"
+                                            FontWeight="SemiBold" />
+                                 <TextBlock HorizontalAlignment="Right"
+                                            Text="TOP 5"
+                                            FontSize="11"
+                                            FontWeight="Bold"
+                                            Foreground="{StaticResource PurpleBrush}" />
+                             </Grid>
+                             <TextBlock x:Name="DecisionCountsText"
+                                        Margin="0,7,0,0"
+                                        Text="OBS — / SAME — / FIRST — / PATH — / GOAL —"
+                                        FontFamily="Cascadia Mono"
+                                        FontSize="12"
+                                        Foreground="{StaticResource AccentBrush}"
+                                        TextWrapping="Wrap" />
+                             <ItemsControl x:Name="DecisionCandidatesItems" Margin="0,10,0,0">
+                                 <ItemsControl.ItemTemplate>
+                                     <DataTemplate>
+                                         <Border Margin="0,0,0,7"
+                                                 Padding="9,7"
+                                                 Background="#0B0F17"
+                                                 BorderBrush="#273043"
+                                                 BorderThickness="1"
+                                                 CornerRadius="7">
+                                             <TextBlock Text="{Binding Summary}"
+                                                        FontFamily="Cascadia Mono, Yu Gothic UI"
+                                                        FontSize="13"
+                                                        Foreground="#D5DCEA"
+                                                        TextWrapping="Wrap" />
+                                         </Border>
+                                     </DataTemplate>
+                                 </ItemsControl.ItemTemplate>
+                             </ItemsControl>
+                         </StackPanel>
+                     </Border>
+
+                     <Expander x:Name="ParityDetailExpander"
                               Margin="0,14,0,0"
                               Header="ParityDetail"
                               Background="{StaticResource PanelBrush}"
@@ -367,25 +443,16 @@
                               BorderThickness="1"
                               Foreground="#F4F7FB"
                               Padding="12">
-                        <StackPanel Margin="4,8,4,4">
-                            <TextBlock x:Name="DecisionCountsText" Text="OBS — / SAME — / FIRST — / PATH — / GOAL —" FontFamily="Cascadia Mono" FontSize="9" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" />
-                            <ItemsControl x:Name="DecisionCandidatesItems" Margin="0,10,0,0">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Margin="0,0,0,7" Text="{Binding Summary}" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="9" Foreground="#D5DCEA" TextWrapping="Wrap" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <Separator Margin="0,5,0,8" Background="{StaticResource LineBrush}" />
-                            <TextBlock x:Name="DecisionDetailText" Text="auto region / stage metrics / stop reason" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="9" LineHeight="15" Foreground="#96A1B3" TextWrapping="Wrap" />
-                        </StackPanel>
+                         <StackPanel Margin="4,8,4,4">
+                             <TextBlock x:Name="DecisionDetailText" Text="auto region / stage metrics / stop reason" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="12" LineHeight="19" Foreground="#AAB5C6" TextWrapping="Wrap" />
+                         </StackPanel>
                     </Expander>
 
                     <Border Margin="0,14,0,0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="18">
                         <StackPanel>
                             <Grid>
                                 <TextBlock Text="NEXT 認識" FontSize="13" FontWeight="SemiBold" />
-                                <TextBlock x:Name="NextConfidenceText" HorizontalAlignment="Right" Text="98.7%" FontFamily="Cascadia Mono" FontSize="11" Foreground="{StaticResource AccentBrush}" />
+                                <TextBlock x:Name="NextConfidenceText" HorizontalAlignment="Right" Text="98.7%" FontFamily="Cascadia Mono" FontSize="13" Foreground="{StaticResource AccentBrush}" />
                             </Grid>
                             <StackPanel x:Name="NextQueuePanel" Margin="0,14,0,0" />
                         </StackPanel>
@@ -394,7 +461,7 @@
                     <Border Margin="0,14,0,0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="18">
                         <StackPanel>
                             <TextBlock Text="操作キー" FontSize="13" FontWeight="SemiBold" />
-                            <TextBlock Margin="0,4,0,12" Text="欄を選んでキーを押すと変更できます" FontSize="10" Foreground="{StaticResource MutedBrush}" />
+                            <TextBlock Margin="0,4,0,12" Text="欄を選んでキーを押すと変更できます" FontSize="12" Foreground="{StaticResource MutedBrush}" />
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -419,8 +486,8 @@
 
                     <Border Margin="0,14,0,0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="14" Padding="18">
                         <StackPanel>
-                            <TextBlock Text="EVENT STREAM" FontSize="11" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" />
-                            <TextBlock x:Name="EventLogText" Margin="0,10,0,0" Text="READY   real-time adapters loaded" FontFamily="Cascadia Mono, Consolas" FontSize="10" LineHeight="17" Foreground="#B7C2D2" TextWrapping="Wrap" />
+                            <TextBlock Text="EVENT STREAM" FontSize="13" FontWeight="Bold" Foreground="{StaticResource MutedBrush}" />
+                            <TextBlock x:Name="EventLogText" Margin="0,10,0,0" Text="READY   real-time adapters loaded" FontFamily="Cascadia Mono, Consolas" FontSize="12" LineHeight="19" Foreground="#B7C2D2" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -429,8 +496,8 @@
 
         <Border Grid.Row="2" Background="#0D1119" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0">
             <Grid Margin="24,0">
-                <TextBlock VerticalAlignment="Center" Text="⚠ 許可されたソロ／リプレイ専用。対戦中は使用禁止。人工0.1秒待機なし。" FontSize="11" Foreground="#E8B968" />
-                <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" Text="latest-frame-60hz  •  skin-oklab-rgb555-v1  •  unified-tspin-v1" FontFamily="Cascadia Mono" FontSize="9" Foreground="#697588" />
+                <TextBlock VerticalAlignment="Center" Text="⚠ 許可されたソロ／リプレイ専用。対戦中は使用禁止。人工0.1秒待機なし。" FontSize="12" Foreground="#E8B968" />
+                <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" Text="latest-frame-60hz  •  skin-oklab-rgb555-v1  •  unified-tspin-v1" FontFamily="Cascadia Mono" FontSize="11" Foreground="#697588" />
             </Grid>
         </Border>
     </Grid>

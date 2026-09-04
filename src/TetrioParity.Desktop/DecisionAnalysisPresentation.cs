@@ -151,6 +151,7 @@ internal sealed class DecisionAnalysisPresentation
         {
             SearchCompleteness.NoReachableTargetT => $"最大{maxTotalPieces}ミノ内にTなし",
             SearchCompleteness.CompleteAutoScope => "自動範囲を完全探索",
+            SearchCompleteness.CertifiedBest => "最善手を確定（2位以下は未探索）",
             SearchCompleteness.CertifiedTopK => "最高評価5件を確定",
             SearchCompleteness.CertifiedParityMax5 => "最高評価候補5件を確定（同順位の全件列挙は未実施）",
             SearchCompleteness.UnknownCurrentPiece => "CURRENT未確定（推測なし）",
@@ -160,7 +161,7 @@ internal sealed class DecisionAnalysisPresentation
             SearchCompleteness.UnsupportedSpinRules => "T-Spin規則が未対応",
             SearchCompleteness.NodeLimitReached => "暫定（ノード上限）",
             SearchCompleteness.TimeLimitReached => "暫定（時間上限）",
-            SearchCompleteness.MemoryLimitReached => "暫定（メモリ上限）",
+            SearchCompleteness.MemoryLimitReached => "暫定（探索メモ上限）",
             SearchCompleteness.CancelledByNewerContext => "新しい盤面へ更新",
             _ => "探索状態不明",
         };

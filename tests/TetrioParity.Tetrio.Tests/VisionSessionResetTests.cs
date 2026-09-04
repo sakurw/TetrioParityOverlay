@@ -290,6 +290,7 @@ internal static class VisionSessionResetTests
                evidenceState.TakeBoardFrameEvidence(500, resetEvidenceSession).Length == 0,
             "Board evidence crossed a Retry session boundary.");
         LayoutRevisionRejectsOldEvidence();
+        SamplingGenerationRejectsOldRestartReadiness();
         IgnoredRetryInputOldAnimation();
         MovingGhostTerminates();
         FastFirstLock();
@@ -317,6 +318,139 @@ internal static class VisionSessionResetTests
             equivalentRevision == oldLayout.Revision &&
             retainedFullLayout.NextSlots.Count == 5,
             "A board-only detection of the same field reset lineage or discarded NEXT.");
+
+        var queueBeforeRefinement = new[]
+        {
+            TetrominoKind.T,
+            TetrominoKind.I,
+            TetrominoKind.O,
+            TetrominoKind.S,
+            TetrominoKind.Z,
+        };
+        var queueRevisionBeforeRefinement = state.AcceptQueue(queueBeforeRefinement);
+        var preRefinementLayoutState = state.GetLayoutState();
+        var preRefinementCells = new CellKind[200];
+        SetScreen(preRefinementCells, 1, 19, CellKind.J);
+        Assert(state.TryRecordBoardFrameEvidence(
+                preRefinementCells,
+                0.95,
+                40,
+                41,
+                sessionId,
+                preRefinementLayoutState.Revision,
+                preRefinementLayoutState.SamplingGeometryRevision),
+            "Pre-refinement board evidence could not be staged.");
+        var jitteredSameBoard = CreateLayout(908) with
+        {
+            CellSize = 15.5f,
+            Board = new PixelRect(908, 219, 155, 310),
+        };
+        Assert(state.TrySetLayout(
+                jitteredSameBoard,
+                sessionId,
+                out var refinedLayout,
+                out var refinementRevision,
+                out var refinementChanged) &&
+            !refinementChanged &&
+            refinementRevision == oldLayout.Revision &&
+            refinedLayout.Board == jitteredSameBoard.Board &&
+            refinedLayout.NextSlots.Count == 5,
+            "Sub-cell NEXT/grid refinement jitter created a false layout revision.");
+        var queueAfterRefinement = state.GetQueueState();
+        Assert(queueAfterRefinement.Revision == queueRevisionBeforeRefinement &&
+               queueAfterRefinement.Queue.AsSpan().SequenceEqual(queueBeforeRefinement),
+            "Equivalent layout refinement cleared the NEXT/CURRENT lineage.");
+        var postRefinementLayoutState = state.GetLayoutState();
+        Assert(postRefinementLayoutState.Revision == preRefinementLayoutState.Revision &&
+               postRefinementLayoutState.SamplingGeometryRevision >
+               preRefinementLayoutState.SamplingGeometryRevision,
+            "Equivalent board refinement did not advance sampling geometry.");
+        Assert(state.TakeBoardFrameEvidence(
+                   100,
+                   sessionId,
+                   postRefinementLayoutState.Revision,
+                   postRefinementLayoutState.SamplingGeometryRevision).Length == 0,
+            "Cells sampled with old rectangles crossed a geometry refinement.");
+        Assert(!state.TryRecordBoardFrameEvidence(
+                preRefinementCells,
+                0.95,
+                42,
+                43,
+                sessionId,
+                preRefinementLayoutState.Revision,
+                preRefinementLayoutState.SamplingGeometryRevision),
+            "A late old-geometry producer was accepted after refinement.");
+        Assert(state.TryRecordBoardFrameEvidence(
+                preRefinementCells,
+                0.95,
+                44,
+                45,
+                sessionId,
+                postRefinementLayoutState.Revision,
+                postRefinementLayoutState.SamplingGeometryRevision),
+            "Current-geometry board evidence was rejected.");
+        var postRefinementEvidence = state.TakeBoardFrameEvidence(
+            100,
+            sessionId,
+            postRefinementLayoutState.Revision,
+            postRefinementLayoutState.SamplingGeometryRevision);
+        Assert(postRefinementEvidence.Length == 1 &&
+               postRefinementEvidence[0].SamplingGeometryRevision ==
+               postRefinementLayoutState.SamplingGeometryRevision,
+            "Current-geometry board evidence did not retain its generation.");
+
+        Assert(state.TryRecordBoardFrameEvidence(
+                preRefinementCells,
+                0.95,
+                46,
+                47,
+                sessionId,
+                postRefinementLayoutState.Revision,
+                postRefinementLayoutState.SamplingGeometryRevision),
+            "Metadata-only refinement control could not stage evidence.");
+        var metadataOnlyRefinement = refinedLayout with
+        {
+            CellSize = refinedLayout.CellSize + 0.25f,
+            NextSlots = refinedLayout.NextSlots
+                .Select(static slot => slot with { X = slot.X + 1 })
+                .ToArray(),
+            Confidence = Math.Min(1.0f, refinedLayout.Confidence + 0.01f),
+        };
+        Assert(state.TrySetLayout(
+                metadataOnlyRefinement,
+                sessionId,
+                out _,
+                out _,
+                out var metadataIdentityChanged) &&
+               !metadataIdentityChanged,
+            "NEXT/cell-size-only refinement changed board identity.");
+        var metadataLayoutState = state.GetLayoutState();
+        Assert(metadataLayoutState.SamplingGeometryRevision ==
+               postRefinementLayoutState.SamplingGeometryRevision,
+            "Board sampling generation changed without a board rectangle change.");
+        Assert(state.TakeBoardFrameEvidence(
+                   100,
+                   sessionId,
+                   metadataLayoutState.Revision,
+                   metadataLayoutState.SamplingGeometryRevision).Length == 1,
+            "NEXT/cell-size-only refinement discarded valid board evidence.");
+
+        var weakJitter = CreateLayout(902) with
+        {
+            CellSize = 15.4f,
+            Board = new PixelRect(902, 216, 154, 308),
+            Confidence = 0.40f,
+        };
+        Assert(state.TrySetLayout(
+                weakJitter,
+                sessionId,
+                out var retainedRefinement,
+                out var weakRevision,
+                out var weakChanged) &&
+            !weakChanged &&
+            weakRevision == oldLayout.Revision &&
+            retainedRefinement.Board == jitteredSameBoard.Board,
+            "A lower-confidence equivalent detection replaced proven sampling geometry.");
 
         var boardOnlyState = new TetrioVisionSessionState();
         var boardOnlySession = boardOnlyState.GetSessionId();
@@ -396,6 +530,67 @@ internal static class VisionSessionResetTests
                 slots,
                 0.95f);
         }
+    }
+
+    private static void SamplingGenerationRejectsOldRestartReadiness()
+    {
+        var state = new TetrioVisionSessionState();
+        var sessionId = state.ResetForRetry(100);
+        state.SetLayout(new TetrioScreenLayout(
+            1600,
+            720,
+            14,
+            new PixelRect(900, 212, 140, 280),
+            Enumerable.Range(0, 5)
+                .Select(index => new PixelRect(1080, 220 + (index * 42), 70, 36))
+                .ToArray(),
+            0.95f));
+        var oldGeometry = state.GetLayoutState();
+        Assert(state.TrySetLayout(
+                oldGeometry.Layout! with
+                {
+                    Board = new PixelRect(908, 219, 155, 310),
+                    CellSize = 15.5f,
+                    Confidence = 0.96f,
+                },
+                sessionId,
+                out _,
+                out _,
+                out var identityChanged) &&
+               !identityChanged,
+            "Equivalent Retry layout refinement unexpectedly changed identity.");
+        var currentGeometry = state.GetLayoutState();
+        Assert(currentGeometry.SamplingGeometryRevision >
+               oldGeometry.SamplingGeometryRevision,
+            "Retry geometry refinement did not advance sampling generation.");
+
+        var empty = new CellKind[200];
+        Assert(!state.TryUpdateRestartInputReadiness(
+                empty,
+                1.0,
+                101,
+                sessionId,
+                oldGeometry.SamplingGeometryRevision) &&
+               !state.TryUpdateRestartInputReadiness(
+                empty,
+                1.0,
+                102,
+                sessionId,
+                oldGeometry.SamplingGeometryRevision),
+            "Old-geometry frames advanced Retry input readiness.");
+        Assert(!state.TryUpdateRestartInputReadiness(
+                empty,
+                1.0,
+                103,
+                sessionId,
+                currentGeometry.SamplingGeometryRevision) &&
+               state.TryUpdateRestartInputReadiness(
+                empty,
+                1.0,
+                104,
+                sessionId,
+                currentGeometry.SamplingGeometryRevision),
+            "Current-geometry readiness did not require two fresh frames.");
     }
 
     private static void IgnoredRetryInputOldAnimation()

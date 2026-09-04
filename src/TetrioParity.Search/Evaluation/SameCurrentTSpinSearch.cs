@@ -28,12 +28,15 @@ public sealed class SameCurrentTSpinSearch : ISameCurrentTSpinSearch
     private readonly ILockedPlacementSimulator _placementSimulator;
     private readonly IUnifiedTerrainTransitionEngine _transitionEngine;
 
+    internal bool UsesDefaultReachability { get; }
+
     public SameCurrentTSpinSearch(
         ISearchReachableLockEnumerator? reachability = null,
         ITSpinRuleEvaluator? spinRuleEvaluator = null,
         ILockedPlacementSimulator? placementSimulator = null,
         IUnifiedTerrainTransitionEngine? transitionEngine = null)
     {
+        UsesDefaultReachability = reachability is null;
         _reachability = reachability ?? new SearchBoardReachableLockEnumerator();
         _spinRuleEvaluator = spinRuleEvaluator ?? new TSpinRuleEvaluator();
         _placementSimulator = placementSimulator ?? new LockedPlacementSimulator();
@@ -45,17 +48,60 @@ public sealed class SameCurrentTSpinSearch : ISameCurrentTSpinSearch
         MovementRuleProfile movementRules,
         SpinRuleProfile spinRules,
         IReadOnlyList<ParityFrame>? targetFrames = null,
+        CancellationToken cancellationToken = default) =>
+        SearchCore(
+            board,
+            movementRules,
+            spinRules,
+            targetFrames,
+            sharedReachabilityCache: null,
+            cancellationToken);
+
+    internal SameCurrentTSpinSearchResult SearchWithCache(
+        SearchBoard board,
+        MovementRuleProfile movementRules,
+        SpinRuleProfile spinRules,
+        IReadOnlyList<ParityFrame>? targetFrames,
+        SearchReachabilityCache sharedReachabilityCache,
         CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(sharedReachabilityCache);
+        return SearchCore(
+            board,
+            movementRules,
+            spinRules,
+            targetFrames,
+            sharedReachabilityCache,
+            cancellationToken);
+    }
+
+    private SameCurrentTSpinSearchResult SearchCore(
+        SearchBoard board,
+        MovementRuleProfile movementRules,
+        SpinRuleProfile spinRules,
+        IReadOnlyList<ParityFrame>? targetFrames,
+        SearchReachabilityCache? sharedReachabilityCache,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(movementRules);
         ArgumentNullException.ThrowIfNull(spinRules);
+        cancellationToken.ThrowIfCancellationRequested();
         var requestedFrames = targetFrames?.ToArray() ?? [];
         var beforeBoard = board.ToBoardSnapshot();
-        var reachable = _reachability.Enumerate(
-            board,
-            CellKind.T,
-            movementRules,
-            cancellationToken);
+        var reachable = sharedReachabilityCache is null
+            ? _reachability.Enumerate(
+                board,
+                CellKind.T,
+                movementRules,
+                cancellationToken)
+            : sharedReachabilityCache.GetOrEnumerate(
+                board,
+                CellKind.T,
+                movementRules,
+                _reachability,
+                cancellationToken,
+                out _);
+
         var candidates = new List<SameCurrentTSpinCandidate>();
         var rotationEndedPoseCount = 0;
 

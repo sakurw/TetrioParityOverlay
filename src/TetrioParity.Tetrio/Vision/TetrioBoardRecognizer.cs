@@ -67,7 +67,8 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
                     ? frame.CaptureCompletedAtTicks
                     : frame.TimestampTicks,
                 sessionId,
-                layoutState.Revision))
+                layoutState.Revision,
+                layoutState.SamplingGeometryRevision))
         {
             return;
         }
@@ -78,7 +79,8 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
                 cells,
                 confidence,
                 frame.TimestampTicks,
-                sessionId);
+                sessionId,
+                layoutState.SamplingGeometryRevision);
         }
     }
 
@@ -105,7 +107,8 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
         var evidence = _state.TakeBoardFrameEvidence(
             frame.TimestampTicks,
             sessionId,
-            layoutState.Revision);
+            layoutState.Revision,
+            layoutState.SamplingGeometryRevision);
         var currentEvidence = evidence.LastOrDefault(sample =>
             sample.CaptureStartedAtTicks == frame.TimestampTicks);
         CellKind[] raw;
@@ -186,7 +189,8 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
                     raw,
                     colorConfidence,
                     frame.TimestampTicks,
-                    sessionId);
+                    sessionId,
+                    layoutState.SamplingGeometryRevision);
                 if (restartInputReady)
                 {
                     if (!_state.TryCompleteRestartBootstrap(sessionId))
@@ -295,7 +299,9 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
 
         var finalLayoutState = _state.GetLayoutState();
         if (finalLayoutState.SessionId != sessionId ||
-            finalLayoutState.Revision != layoutState.Revision)
+            finalLayoutState.Revision != layoutState.Revision ||
+            finalLayoutState.SamplingGeometryRevision !=
+                layoutState.SamplingGeometryRevision)
         {
             return ValueTask.FromResult<BoardObservation?>(null);
         }
@@ -336,6 +342,12 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
             tracked.GarbageRowsAdded)
         {
             PlacementCandidates = ToBoardPlacementCandidates(tracked),
+            CurrentPieceEvidence = tracked.CurrentPieceKind == TetrominoKind.Unknown
+                ? null
+                : new CurrentPieceEvidence(
+                    ToCellKind(tracked.CurrentPieceKind),
+                    CurrentPieceEvidenceSource.RenderedActiveGhostPair,
+                    0.96),
         };
         return ValueTask.FromResult<BoardObservation?>(observation);
     }

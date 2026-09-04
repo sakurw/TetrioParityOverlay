@@ -14,11 +14,20 @@ internal static class TemporalBoardTrackerTests
     internal static void RunAll()
     {
         InitialConsensusRejectsMovingActivePiece();
+        InitialConsensusRequiresMotionBeforePublishingExactCurrent();
+        CollapsedFloorPieceWaitsForMotion();
+        MovingCollapsedPieceSeedsOnlyStructuralBoard();
+        StackConnectedCollapsedPieceWaitsDuringHistoryReseed();
+        LockBoundaryKeepsFormerCollapsedPieceAsTerrain();
+        ExactActiveGhostPublishesCurrentWithoutQueueShift();
+        QueueEpochChangeRepublishesUnchangedCurrent();
+        HoldBoundaryRepublishesSameKindCurrent();
+        MisalignedGhostDoesNotPublishCurrent();
         NormalLockIsAcceptedOnFirstCompleteFrame();
         NonTetrominoFourCellExtrasFailClosed();
         SameColorConsecutiveLockKeepsCanonicalActiveGhostPairOutOfBoard();
         OneRowWrongGhostFailsClosed();
-        StableSameColorLockedShapesAreNotRemovedAsGhosts();
+        StationaryAlignedSameColorShapesRemainUncommitted();
         TstPublishesCompleteImmutablePlacementProvenance();
         SamePostGroupingRetainsDistinctProvenance();
         GarbageRiseWithEdgeHolesIsReconciledImmediately();
@@ -78,7 +87,7 @@ internal static class TemporalBoardTrackerTests
         MovingActiveAndFloorGhostHistoryResyncs();
         RecoveryBudgetExhaustionFailsClosed();
         BenchmarkPlacementReconciliation();
-        Console.WriteLine("PASS temporal board tracker (64 scenarios)");
+        Console.WriteLine("PASS temporal board tracker (73 scenarios)");
     }
 
     private static void InitialConsensusRejectsMovingActivePiece()
@@ -103,6 +112,235 @@ internal static class TemporalBoardTrackerTests
         Assert(result!.Cells.AsSpan().SequenceEqual(settled), "Moving active cells entered initial board.");
         Assert(result.PlacementCandidates.Count == 0,
             "Initial consensus exposed placement provenance.");
+    }
+
+    private static void ExactActiveGhostPublishesCurrentWithoutQueueShift()
+    {
+        var tracker = SeedTracker(out var settled);
+        var raw = (CellKind[])settled.Clone();
+        AddT(raw, 5, 0, CellKind.T);
+        AddT(raw, 5, 12, CellKind.T);
+        var queue = Queue(TetrominoKind.T, TetrominoKind.I, TetrominoKind.O,
+            TetrominoKind.S, TetrominoKind.Z);
+
+        var current = tracker.Observe(raw, queue, 1);
+
+        Assert(current?.Mode == "current-piece-observed",
+            "An exact active/ghost pair was not published before the first NEXT shift.");
+        Assert(current!.CurrentPieceKind == TetrominoKind.T,
+            "Exact active/ghost evidence reported the wrong CURRENT kind.");
+        Assert(current.ParentBoardRevision == current.BoardRevision &&
+               current.PlacementCount == 0,
+            "CURRENT-only evidence invented a board transition.");
+        Same(settled, current.Cells,
+            "CURRENT-only evidence changed the structural board.");
+        Assert(tracker.Observe(raw, queue, 1) is null,
+            "Unchanged CURRENT evidence was published on every capture frame.");
+    }
+
+    private static void QueueEpochChangeRepublishesUnchangedCurrent()
+    {
+        var tracker = SeedTracker(out var settled);
+        var raw = (CellKind[])settled.Clone();
+        AddT(raw, 5, 0, CellKind.T);
+        AddT(raw, 5, 12, CellKind.T);
+        var queue = Queue(TetrominoKind.T, TetrominoKind.I, TetrominoKind.O,
+            TetrominoKind.S, TetrominoKind.Z);
+
+        Assert(tracker.Observe(raw, queue, 1)?.Mode == "current-piece-observed",
+            "Initial exact CURRENT was not published.");
+        var newEpoch = tracker.Observe(raw, queue, 2);
+
+        Assert(newEpoch?.Mode == "current-piece-observed" &&
+               newEpoch.CurrentPieceKind == TetrominoKind.T,
+            "A new NEXT epoch suppressed unchanged exact CURRENT evidence.");
+        Assert(Math.Abs(newEpoch!.Confidence - 0.96) < 0.000001,
+            "Exact active/ghost structural evidence changed confidence class.");
+        Same(settled, newEpoch.Cells,
+            "Epoch-only CURRENT publication changed the structural board.");
+    }
+
+    private static void CollapsedFloorPieceWaitsForMotion()
+    {
+        var tracker = new TemporalBoardTracker();
+        var collapsed = Empty();
+        AddO(collapsed, 4, bottomY: 0);
+        var queue = Queue(TetrominoKind.I, TetrominoKind.T, TetrominoKind.S,
+            TetrominoKind.Z, TetrominoKind.J);
+
+        for (var frame = 0; frame < 4; frame++)
+        {
+            Assert(tracker.Observe(collapsed, queue, 1) is null,
+                "A stationary active==ghost O was committed as locked terrain.");
+        }
+    }
+
+    private static void MovingCollapsedPieceSeedsOnlyStructuralBoard()
+    {
+        var tracker = new TemporalBoardTracker();
+        var first = Empty();
+        AddO(first, 2, bottomY: 0);
+        var second = Empty();
+        AddO(second, 6, bottomY: 0);
+        var queue = Queue(TetrominoKind.I, TetrominoKind.T, TetrominoKind.S,
+            TetrominoKind.Z, TetrominoKind.J);
+
+        Assert(tracker.Observe(first, queue, 1) is null,
+            "Collapsed CURRENT committed on its first frame.");
+        var resolved = tracker.Observe(second, queue, 1);
+        Assert(resolved?.Mode == "initial-consensus" &&
+               resolved.CurrentPieceKind == TetrominoKind.O,
+            "A moving collapsed CURRENT did not resolve its structural board.");
+        Same(Empty(), resolved!.Cells,
+            "A moving collapsed CURRENT entered the structural board.");
+    }
+
+    private static void StackConnectedCollapsedPieceWaitsDuringHistoryReseed()
+    {
+        var structural = Empty();
+        for (var x = 3; x <= 8; x++)
+        {
+            Set(structural, x, 0, CellKind.Garbage);
+        }
+
+        var collapsed = (CellKind[])structural.Clone();
+        AddO(collapsed, 4, bottomY: 1);
+        var tracker = new TemporalBoardTracker(
+            startsInHistoryRebootstrap: true,
+            historyRebootstrapSeed: collapsed);
+
+        for (var frame = 0; frame < 4; frame++)
+        {
+            Assert(tracker.Observe(collapsed, [], 0) is null,
+                "A stationary stack-connected active==ghost O entered history terrain.");
+        }
+
+        var moved = (CellKind[])structural.Clone();
+        AddO(moved, 7, bottomY: 1);
+        var resolved = tracker.Observe(moved, [], 0);
+        Assert(resolved?.Mode == "history-resync-consensus" &&
+               resolved.CurrentPieceKind == TetrominoKind.O,
+            "Moved stack-connected CURRENT did not finish history reseed.");
+        Same(structural, resolved!.Cells,
+            "History reseed retained the moved collapsed CURRENT.");
+    }
+
+    private static void LockBoundaryKeepsFormerCollapsedPieceAsTerrain()
+    {
+        var locked = Empty();
+        AddO(locked, 0, bottomY: 0);
+        var tracker = new TemporalBoardTracker(
+            startsInHistoryRebootstrap: true,
+            historyRebootstrapSeed: locked);
+        var beforeQueue = Queue(TetrominoKind.O, TetrominoKind.T,
+            TetrominoKind.I, TetrominoKind.S, TetrominoKind.Z);
+        Assert(tracker.Observe(locked, beforeQueue, 1) is null,
+            "Collapsed pre-lock board resolved without causal evidence.");
+
+        CellKind[] WithNextT(int activeBottomY)
+        {
+            var frame = (CellKind[])locked.Clone();
+            AddT(frame, 4, 0, CellKind.T);
+            AddT(frame, 4, activeBottomY, CellKind.T);
+            return frame;
+        }
+
+        var afterQueue = Queue(TetrominoKind.T, TetrominoKind.I,
+            TetrominoKind.S, TetrominoKind.Z, TetrominoKind.J);
+        Assert(tracker.Observe(
+            WithNextT(10),
+            afterQueue,
+            2,
+            [new VisualBoundaryEvent(1, VisualBoundaryHint.Lock, 100)],
+            frameTimestampTicks: 101) is null,
+            "Post-lock history accepted before temporal proof.");
+        Assert(tracker.Observe(
+            WithNextT(9),
+            afterQueue,
+            2,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 102) is null,
+            "Post-lock history accepted with fewer than three frames.");
+        var resolved = tracker.Observe(
+            WithNextT(8),
+            afterQueue,
+            2,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 103);
+        Assert(resolved?.Mode == "history-resync-consensus",
+            "A causal lock did not resolve the former collapsed piece as terrain.");
+        Same(locked, resolved!.Cells,
+            "A causal lock incorrectly removed the former collapsed piece.");
+    }
+
+    private static void HoldBoundaryRepublishesSameKindCurrent()
+    {
+        var tracker = SeedTracker(out var settled);
+        var raw = (CellKind[])settled.Clone();
+        AddT(raw, 5, 0, CellKind.T);
+        AddT(raw, 5, 12, CellKind.T);
+        var queue = Queue(TetrominoKind.T, TetrominoKind.I, TetrominoKind.O,
+            TetrominoKind.S, TetrominoKind.Z);
+        Assert(tracker.Observe(raw, queue, 1)?.Mode == "current-piece-observed",
+            "Initial exact CURRENT was not published.");
+        Assert(tracker.Observe(raw, queue, 1) is null,
+            "CURRENT dedup did not suppress an identical frame.");
+
+        var afterHold = tracker.Observe(
+            raw,
+            queue,
+            1,
+            [new VisualBoundaryEvent(2, VisualBoundaryHint.Hold, 200)],
+            frameTimestampTicks: 201);
+        Assert(afterHold?.Mode == "current-piece-observed" &&
+               afterHold.CurrentPieceKind == TetrominoKind.T,
+            "A same-kind occupied HOLD could not republish post-boundary CURRENT.");
+    }
+
+    private static void InitialConsensusRequiresMotionBeforePublishingExactCurrent()
+    {
+        var tracker = new TemporalBoardTracker();
+        var settled = Empty();
+        Set(settled, 0, 0, CellKind.L);
+        Set(settled, 1, 0, CellKind.L);
+        Set(settled, 0, 1, CellKind.L);
+        var raw = (CellKind[])settled.Clone();
+        AddT(raw, 5, 0, CellKind.T);
+        AddT(raw, 5, 12, CellKind.T);
+        var queue = Queue(TetrominoKind.I, TetrominoKind.O, TetrominoKind.S,
+            TetrominoKind.Z, TetrominoKind.J);
+
+        Assert(tracker.Observe(raw, queue, 1) is null,
+            "Initial active/ghost frame committed before consensus.");
+        Assert(tracker.Observe(raw, queue, 1) is null,
+            "A stationary aligned pair was guessed to be active/ghost pixels.");
+
+        var moved = (CellKind[])settled.Clone();
+        AddT(moved, 5, 0, CellKind.T);
+        AddT(moved, 5, 11, CellKind.T);
+        var initial = tracker.Observe(moved, queue, 1);
+
+        Assert(initial?.Mode == "initial-consensus" &&
+               initial.CurrentPieceKind == TetrominoKind.T,
+            "Motion-proven initial consensus did not expose exact CURRENT evidence.");
+        Same(settled, initial!.Cells,
+            "A motion-proven initial active/ghost pair entered the locked board.");
+    }
+
+    private static void MisalignedGhostDoesNotPublishCurrent()
+    {
+        var tracker = SeedTracker(out var settled);
+        var raw = (CellKind[])settled.Clone();
+        AddT(raw, 5, 1, CellKind.T);
+        AddT(raw, 5, 12, CellKind.T);
+        var queue = Queue(TetrominoKind.T, TetrominoKind.I, TetrominoKind.O,
+            TetrominoKind.S, TetrominoKind.Z);
+
+        var current = tracker.Observe(raw, queue, 1);
+
+        Assert(current is null ||
+               current.CurrentPieceKind == TetrominoKind.Unknown,
+            "A one-row-wrong ghost was promoted to CURRENT evidence.");
     }
 
     private static void NormalLockIsAcceptedOnFirstCompleteFrame()
@@ -180,25 +418,21 @@ internal static class TemporalBoardTrackerTests
             "A one-row-wrong ghost was stripped as an exact hard-drop projection.");
     }
 
-    private static void StableSameColorLockedShapesAreNotRemovedAsGhosts()
+    private static void StationaryAlignedSameColorShapesRemainUncommitted()
     {
         var stacked = Empty();
-        AddO(stacked, 4);
-        Set(stacked, 4, 2, CellKind.O);
-        Set(stacked, 5, 2, CellKind.O);
-        Set(stacked, 4, 3, CellKind.O);
-        Set(stacked, 5, 3, CellKind.O);
+        AddO(stacked, 4, bottomY: 0);
+        AddO(stacked, 4, bottomY: 4);
         var tracker = new TemporalBoardTracker(
             startsInHistoryRebootstrap: true,
             historyRebootstrapSeed: stacked);
 
         Assert(tracker.Observe(stacked, [], 0) is null,
             "Stable same-colour locks committed before temporal consensus.");
-        var recovered = tracker.Observe(stacked, [], 0);
-        Assert(recovered is not null,
-            "Stable same-colour locks did not finish temporal recovery.");
-        Same(stacked, recovered!.Cells,
-            "Two stable same-colour locked shapes were removed as active/ghost pixels.");
+        Assert(tracker.Observe(stacked, [], 0) is null,
+            "Two stationary aligned shapes were removed as active/ghost pixels.");
+        Assert(tracker.Observe(stacked, [], 0) is null,
+            "Repeated identical frames invented CURRENT from an ambiguous pair.");
     }
 
     private static void NonTetrominoFourCellExtrasFailClosed()
@@ -269,9 +503,15 @@ internal static class TemporalBoardTrackerTests
         var afterExpected = ToBottomOrigin(after);
         var queue = Queue(TetrominoKind.T, TetrominoKind.I, TetrominoKind.O,
             TetrominoKind.S, TetrominoKind.Z);
-        Assert(tracker.Observe(before, queue, 1) is null,
+        var beforeFirst = (CellKind[])before.Clone();
+        AddT(beforeFirst, 0, 7, CellKind.T);
+        AddT(beforeFirst, 0, 14, CellKind.T);
+        var beforeSecond = (CellKind[])before.Clone();
+        AddT(beforeSecond, 0, 7, CellKind.T);
+        AddT(beforeSecond, 0, 13, CellKind.T);
+        Assert(tracker.Observe(beforeFirst, queue, 1) is null,
             "TST seed first frame failed.");
-        Assert(tracker.Observe(before, queue, 1) is not null,
+        Assert(tracker.Observe(beforeSecond, queue, 1) is not null,
             "TST seed consensus failed.");
 
         var shifted = Queue(TetrominoKind.I, TetrominoKind.O, TetrominoKind.S,
@@ -670,9 +910,15 @@ internal static class TemporalBoardTrackerTests
 
         var queue = Queue(TetrominoKind.T, TetrominoKind.I, TetrominoKind.O,
             TetrominoKind.S, TetrominoKind.Z);
-        Assert(tracker.Observe(tallStack, queue, 1) is null,
+        var seedFirst = (CellKind[])tallStack.Clone();
+        AddT(seedFirst, 0, 0, CellKind.T);
+        AddT(seedFirst, 0, 10, CellKind.T);
+        var seedSecond = (CellKind[])tallStack.Clone();
+        AddT(seedSecond, 0, 0, CellKind.T);
+        AddT(seedSecond, 0, 9, CellKind.T);
+        Assert(tracker.Observe(seedFirst, queue, 1) is null,
             "Grounded-spawn fixture did not seed its first frame.");
-        Assert(tracker.Observe(tallStack, queue, 1)?.Mode == "initial-consensus",
+        Assert(tracker.Observe(seedSecond, queue, 1)?.Mode == "initial-consensus",
             "Grounded-spawn fixture did not establish its parent board.");
 
         var raw = RiseWithGarbage(tallStack, 9);
@@ -847,10 +1093,16 @@ internal static class TemporalBoardTrackerTests
         Set(raw, 4, 1, CellKind.T);
         AddT(raw, 3, 11, CellKind.T);
 
-        Assert(tracker.Observe(raw, shifted, 2, VisualBoundaryHint.Hold) is null,
-            "A Hold queue shift must not commit same-color ghost cells.");
+        var current = tracker.Observe(raw, shifted, 2, VisualBoundaryHint.Hold);
+        Assert(current?.Mode == "current-piece-observed" &&
+               current.PlacementCount == 0 &&
+               current.ParentBoardRevision == current.BoardRevision &&
+               current.CurrentPieceKind == TetrominoKind.T,
+            "A Hold queue shift did not isolate exact CURRENT-only evidence.");
+        Same(settled, current!.Cells,
+            "A Hold queue shift committed same-color active or ghost cells.");
         Assert(tracker.Observe(raw, shifted, 2) is null,
-            "Hold transition must not publish active or ghost cells.");
+            "Hold transition repeatedly published unchanged CURRENT evidence.");
     }
 
     private static void LineClearIsReconciledImmediately()
@@ -2504,12 +2756,34 @@ internal static class TemporalBoardTrackerTests
             [],
             start + (Stopwatch.Frequency * 9 / 10)) is null,
             "History recovery committed before three causal consensus frames.");
-        var reseeded = tracker.Observe(
-            lockedOnly,
+        CellKind[] WithMovingCurrent(int activeBottomY)
+        {
+            var frame = (CellKind[])lockedOnly.Clone();
+            AddT(frame, 6, 0, CellKind.T);
+            AddT(frame, 6, activeBottomY, CellKind.T);
+            return frame;
+        }
+
+        Assert(tracker.Observe(
+            WithMovingCurrent(10),
             [],
             0,
             [],
-            start + Stopwatch.Frequency);
+            start + Stopwatch.Frequency) is null,
+            "History recovery accepted before active/ghost motion was proved.");
+        Assert(tracker.Observe(
+            WithMovingCurrent(9),
+            [],
+            0,
+            [],
+            start + (Stopwatch.Frequency * 11 / 10)) is null,
+            "History recovery accepted with fewer than three coherent frames.");
+        var reseeded = tracker.Observe(
+            WithMovingCurrent(8),
+            [],
+            0,
+            [],
+            start + (Stopwatch.Frequency * 12 / 10));
         Assert(reseeded?.Mode == "history-resync-consensus" &&
                reseeded.PlacementCount == 0 &&
                reseeded.BoardRevision == 1,
@@ -2675,12 +2949,30 @@ internal static class TemporalBoardTrackerTests
             Array.Empty<VisualBoundaryEvent>(),
             frameTimestampTicks: historyLostAt + 3) is null,
             "Changed history reseed accepted fewer than three B frames.");
-        var reseeded = tracker.Observe(
+        Assert(tracker.Observe(
             changed,
             [],
             0,
             Array.Empty<VisualBoundaryEvent>(),
-            frameTimestampTicks: historyLostAt + 4);
+            frameTimestampTicks: historyLostAt + 4) is null,
+            "A static tetromino-shaped B was guessed to be entirely structural.");
+
+        CellKind[] WithMovingCurrent(int activeBottomY)
+        {
+            var frame = (CellKind[])changed.Clone();
+            AddT(frame, 0, 1, CellKind.T);
+            AddT(frame, 0, activeBottomY, CellKind.T);
+            return frame;
+        }
+
+        Assert(tracker.Observe(
+            WithMovingCurrent(10), [], 0, [], historyLostAt + 5) is null,
+            "Changed history accepted a newly appearing rendered pair in one frame.");
+        Assert(tracker.Observe(
+            WithMovingCurrent(9), [], 0, [], historyLostAt + 6) is null,
+            "Changed history accepted fewer than three coherent pair frames.");
+        var reseeded = tracker.Observe(
+            WithMovingCurrent(8), [], 0, [], historyLostAt + 7);
         Assert(reseeded?.Mode == "history-resync-consensus" &&
                reseeded.BoardRevision == 1 &&
                reseeded.PlacementCount == 0,
@@ -2734,23 +3026,25 @@ internal static class TemporalBoardTrackerTests
 
         var lockedO = Empty();
         AddO(lockedO, 4);
-        var sameColourRaw = (CellKind[])lockedO.Clone();
-        Set(sameColourRaw, 4, 2, CellKind.O);
-        Set(sameColourRaw, 5, 2, CellKind.O);
-        Set(sameColourRaw, 4, 3, CellKind.O);
-        Set(sameColourRaw, 5, 3, CellKind.O);
-        Set(sameColourRaw, 4, 12, CellKind.O);
-        Set(sameColourRaw, 5, 12, CellKind.O);
-        Set(sameColourRaw, 4, 13, CellKind.O);
-        Set(sameColourRaw, 5, 13, CellKind.O);
+        CellKind[] WithSameColourActive(int activeBottomY)
+        {
+            var raw = (CellKind[])lockedO.Clone();
+            AddO(raw, 4, bottomY: 2);
+            AddO(raw, 4, activeBottomY);
+            return raw;
+        }
+
         var sameColourTracker = new TemporalBoardTracker(
             startsInHistoryRebootstrap: true,
-            historyRebootstrapSeed: sameColourRaw);
-        Assert(sameColourTracker.Observe(sameColourRaw, [], 0) is null,
+            historyRebootstrapSeed: WithSameColourActive(12));
+        Assert(sameColourTracker.Observe(WithSameColourActive(11), [], 0) is null,
             "Same-colour recovery committed before consensus.");
-        var sameColourRecovered = sameColourTracker.Observe(sameColourRaw, [], 0);
+        var sameColourRecovered = sameColourTracker.Observe(
+            WithSameColourActive(10),
+            [],
+            0);
         Assert(sameColourRecovered is not null,
-            "Same-colour active/ghost recovery did not converge.");
+            "Motion-proven same-colour active/ghost recovery did not converge.");
         Same(lockedO, sameColourRecovered!.Cells,
             "The locked same-colour support was removed instead of its nearer ghost.");
         var stacked = Empty();
@@ -2764,11 +3058,10 @@ internal static class TemporalBoardTrackerTests
             historyRebootstrapSeed: stacked);
         Assert(stackedTracker.Observe(stacked, [], 0) is null,
             "Stacked locked pieces committed before consensus.");
-        var stackedRecovered = stackedTracker.Observe(stacked, [], 0);
-        Assert(stackedRecovered is not null,
-            "Stable stacked locked pieces did not finish history recovery.");
-        Same(stacked, stackedRecovered!.Cells,
-            "Aligned locked pieces were mistaken for active/ghost pixels.");
+        Assert(stackedTracker.Observe(stacked, [], 0) is null,
+            "Stable stacked locked pieces were guessed to be active/ghost pixels.");
+        Assert(stackedTracker.Observe(stacked, [], 0) is null,
+            "Elapsed frames resolved an information-theoretically ambiguous stacked O.");
     }
     private static void RecoveryBudgetExhaustionFailsClosed()
     {
@@ -2981,6 +3274,7 @@ internal static class TemporalBoardTrackerTests
         Set(cells, x + 2, y, kind);
         Set(cells, x + 1, y + 1, kind);
     }
+
 
     private static int Occupied(CellKind[] cells) => cells.Count(cell => cell != CellKind.Empty);
 

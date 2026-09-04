@@ -78,6 +78,8 @@ configured input ─► exact foreground HWND ─► SRS prediction
                                       │
                          confirmed settled-board snapshot
                                       │
+                    exact rendered active/ghost CURRENT proof
+                                      │
                                       ▼
           axis + downward-TSD d+2 reference + parity recount
                                       │
@@ -142,8 +144,8 @@ only when it is not cancelled and its `ContextId` is still latest; the Desktop d
 checks the same identity again.
 
 Latest-only publication is not a production cost bound by itself. Live requests therefore
-default to `DecisionAnalysisExecutionProfiles`: a 60 ms time limit and a request-wide
-structural budget of 1,500 visited states, 50 results, and 100 memo entries per structural
+default to `DecisionAnalysisExecutionProfiles`: a 60 ms time limit, request-wide limits of
+1,500 visited states and 40 results, plus a 100-entry memo limit for each structural solver
 invocation. `DecisionAnalysisRequest` owns the resolved values,
 `LatestDecisionAnalysisCoordinator.BuildSearchRequest` forwards them without replacing
 them, and the decision fingerprint includes both the time limit and budget. A caller may
@@ -166,6 +168,16 @@ profile bounds stable-context work independently. Full measurements and the 80 m
 alternative are recorded in
 [TSPIN_SEARCH_BENCHMARKS.md](TSPIN_SEARCH_BENCHMARKS.md).
 
+Goal production is a deterministic lazy enumeration, so cancellation or an earlier
+certificate does not materialize later unused goals. Fixed-lower-band validation is
+cached per fill-bottom row, and line-fill/scaffold stages share one canonical placement
+catalog and a goal-fixed dependency anchor per structural solve. Successful terminal
+leaves are bounded separately from transposition memo state, and impossible final-piece
+branches are rejected before leaf construction. These changes reduce temporary work;
+they do not guarantee that every three-piece position completes under the live profile.
+A complex three-piece regression still returns its retained `SAME` candidate with
+`NodeLimitReached`, which remains provisional.
+
 `DecisionAnalysisRequest` copies the authoritative board and known piece-flow prefix.
 Unknown CURRENT/HOLD/NEXT values remain unknown. The request carries the movement/spin
 profile, an independently known event axis when available, and total-piece limit 1..7.
@@ -182,8 +194,9 @@ quality is authoritative only from a separate recount of `Simulation.AfterBoard`
 Results are grouped by distinct `FirstMoveKey`. Semantic rank is quality certainty,
 `Balanced > OneSideDisturbed > BothSidesDisturbed`, then fewer total pieces. HOLD count,
 optional input cost, and coordinates are presentation-only tie-breaks. Completeness keeps
-`CompleteAutoScope`, certified Top 5 conditions, unknown input, and resource/cancellation
-stops distinct.
+`CompleteAutoScope`, certified best-only and certified Top 5 conditions, unknown input,
+and resource/cancellation stops distinct. `CertifiedBest` proves only the first semantic
+rank and does not imply that the remaining Top 5 or its tie set was enumerated.
 
 The current decision boundary has primary-display priority:
 
@@ -195,6 +208,10 @@ The current decision boundary has primary-display priority:
    and OBS window. It remains readable across Searching/Completed decision states and
    following non-T locks, then clears at the next T boundary or explicit reset. This latch
    never replaces current parity or `PARITY BEST` and is not a separate previous-result panel.
+4. The main application keeps the ranked Top 5 in an always-visible panel outside
+   `ParityDetail`; the expander is reserved for region, stage, and stop diagnostics.
+   The 960 x 360 default OBS overlay adds search state, max-piece bound, board revision,
+   elapsed time, live budget, and the first three ranked moves to the parity/event fields.
 
 Detailed algorithms and measured limits are documented in
 [TSPIN_GOAL_DIRECTED_SEARCH.md](TSPIN_GOAL_DIRECTED_SEARCH.md),
@@ -208,6 +225,7 @@ recognition, evidence freshness, and structured diagnostics are documented in
 | Observation | Role | Commit policy |
 |---|---|---|
 | Settled-board image | Authoritative state and drift recovery | Seeds/resynchronizes the visible locked field into the 10 x 40 domain |
+| Rendered active + ghost | Candidate-independent CURRENT kind | Accept only an exact same-kind, same-orientation, same-X hard-drop projection in the current session/queue/time context |
 | NEXT image | Piece identity and spawn/lock transition | Accept high confidence immediately; validate ambiguous or unexpected shifts |
 | Configured key action | Placement hypothesis and lock boundary | Never publish its predicted board or parity before visual commit |
 
@@ -216,11 +234,23 @@ queue shifts. `TetrioBoardRecognizer` and its temporal tracker compare successiv
 frames, queue transitions, and valid tetromino placements so a moving/ghost
 piece is not accepted as settled merely because it appears in one image.
 
-`DeterministicBoardTracker` consumes serialized NEXT and logical input events. It
-models spawn, movement, soft/hard drop, HOLD, lock, clear, Retry, and 90° SRS
-kicks. The first NEXT snapshot does not reveal the current active piece, so a
-queue shift is required to synchronize piece flow. A board image is then used to
-recover the settled cells that preceded that first known shift.
+`DeterministicBoardTracker` consumes serialized NEXT, logical input events, and exact
+visual CURRENT evidence. It models spawn, movement, soft/hard drop, HOLD, lock, clear,
+Retry, and 90° SRS kicks. The first NEXT snapshot by itself does not reveal the current
+active piece. Before the first queue shift, however, the board path can identify CURRENT
+when the raw-minus-settled cells are exactly two disjoint four-cell poses of one colour,
+with the same orientation and X origin, and the lower pose is the upper pose's exact
+hard-drop projection against the settled board.
+
+If active and ghost coincide into four cells during initial/reseed recovery, the temporal
+tracker retains the raw locked field plus every field produced by removing one grounded
+tetromino of that kind, capped at 256 hypotheses. Chronological intersection must leave
+one field and prove motion before it publishes CURRENT; Lock/NEXT instead makes the old
+four cells terrain. The deterministic tracker accepts confidence `>= 0.90` only in the
+matching `SessionId`/`QueueEpoch` and dedicated CURRENT causal-time context. Hard Drop,
+HOLD, Retry, Force Lock, and queue promotion advance this boundary, while Move/Rotate do
+not. It transports the proven kind, not an invented input pose, and never substitutes
+`NEXT[0]`. Missing or contradictory evidence therefore remains unknown.
 
 Physical Down/Up events cannot uniquely reconstruct TETR.IO's internal DAS, ARR,
 SDF, gravity, natural lock delay, or every room-specific behavior. Prediction is
@@ -239,6 +269,14 @@ and existing pending locks are accounted for before pixels select a lineage. Eac
 hypothesis element retains its queue-revision timestamp and explicit-input status, so a
 late callback is applied to the correct revision segment. Partial commits consume only
 the proven prefix and preserve the remaining hypothesis suffix.
+
+The deterministic tracker does not compare NEXT against the timestamp of unrelated
+inputs. It keeps a source-specific last-accepted time plus a causal not-before boundary:
+Move/Rotate do not advance it, while Hard Drop, HOLD, Force Lock, Retry, and explicit
+queue generations do. This prevents a valid delayed NEXT frame from being rejected once
+and then permanently hidden by recognizer deduplication. If active kind is unknown, a
+HOLD may account for a queue shift only when the hold slot is proven known-empty and
+available; every other shift is unattributed and invalidates board authority.
 
 `TemporalBoardTracker` retains at most 360 chronological raw board samples, including
 capture-side evidence from full frames discarded by the latest-only channel. Each
@@ -285,13 +323,14 @@ Fail-closed does not mean waiting forever. With at most three pending placements
 rebootstrap requires eight processed failure frames and at least 50 ms for new causal
 evidence. If more than the three-placement search depth is pending, the frame
 requirement drops to two, while the 50 ms minimum remains. The tracker then emits
-`HistoryLost` and resets visual lineage. Each recovery frame is normalized by removing
-only a geometrically valid same-kind/same-orientation/same-X active/ghost pair. A new
-`StableConsensus` seed requires the same normalized locked-field candidate in three
-chronological frames; different candidates are never combined. A queue/input causal
-change restarts the consensus. Desktop clears the commit gate, so no axis, reference
-row, or parity is published while the settled board is unresolved. Once the recovered
-board is authoritative, axis and reference are derived from that board immediately.
+`HistoryLost` and resets visual lineage. Each recovery frame enumerates the exact
+same-kind/same-orientation/same-X active/ghost normalization plus the bounded collapsed
+four-cell locked-board hypotheses described above. A new `StableConsensus` seed requires
+one hypothesis to remain consistent across three chronological frames; different
+candidates are never combined, and a collapsed CURRENT additionally needs motion proof.
+A queue/input causal change restarts the consensus. Desktop clears the commit gate, so
+no axis, reference row, or parity is published while the settled board is unresolved.
+Once the recovered board is authoritative, axis and reference are derived immediately.
 Parity resumes when the axis is interior and its two adjacent columns have an occupied
 cell on the same row.
 
@@ -315,6 +354,14 @@ as a fresh `InitialSeed`, and discards its clear metadata because the missing li
 cannot prove it. Its visual revision becomes the new parent for subsequent observations.
 The new seed's axis and downward-TSD `d + 2` reference are recalculated immediately;
 parity is available when that reference resolves.
+
+An ordinary visual-history-loss observation deliberately carries the previous accepted
+board while the raw recovery candidate is unproven. Desktop never treats equality with
+that old board as continuity evidence and resets CURRENT/NEXT/HOLD. The only preserving
+path is a board-only gap with independent
+`BoardResyncAfterProvenLockShift` provenance, an exactly matching live NEXT queue, and
+no hidden-row, layout-identity, or Retry boundary. Unattributed or HOLD-ambiguous queue
+shifts reset piece flow.
 
 Retry is a hard barrier rather than an ordinary timestamped input. It increments the
 vision `SessionId` on the input-consumer thread, clears queue/input/visual lineage, and
@@ -363,14 +410,18 @@ adapter constraint, not a recognizer requirement: a future Windows Graphics
 Capture implementation can replace `IFrameSource` without changing tracking or
 parity.
 
-On live connection the main window minimizes and the non-activating HUD opens near
-the target client's top-left corner on the same monitor. The HUD explicitly applies
-`WDA_NONE`, uses the stable title `TETR.IO Parity Overlay`, and is an opaque application
-window rather than a hidden tool window. It is therefore visible to Display Capture and
-can be selected independently as an OBS Window Capture source. A real GDI regression
-confirms that HUD pixels remain present in display-style capture. The current target
-capture sees occluding desktop pixels too, so the HUD must stay outside the board/NEXT
-regions.
+On live connection the main window minimizes and the non-activating HUD is placed so
+its native rectangle does not intersect the target client. Placement tries free space
+on the target monitor, then another monitor, and finally outside the virtual desktop;
+an already-visible HUD is repositioned as well. `GetWindowRect` and `SetWindowPos` keep
+this calculation in physical pixels, and placement is rechecked after a move because
+WPF can resize the 960 x 360 DIP window across mixed-DPI monitors. The HUD explicitly
+applies `WDA_NONE`, uses the stable title `TETR.IO Parity Overlay`, and is an opaque
+application window rather than a hidden tool window. It is therefore visible to Display
+Capture and can be selected independently as an OBS Window Capture source. A real GDI
+regression confirms that HUD pixels remain present in display-style capture. The current
+target capture sees occluding desktop pixels too, so a manually moved HUD must remain
+outside the target client.
 
 ## Vision boundary
 
@@ -405,6 +456,14 @@ recognition fails closed while board sampling continues. It can establish/re-see
 stable visible field and prove a unique garbage-only rise. Without a known piece or
 input boundary, it cannot prove a placement-bearing transition; unresolved lineage
 enters the existing bounded `HistoryLost` and stable-consensus recovery path.
+
+Identity comparison uses the same tolerance as locator duplicate suppression:
+board X/Y may differ by at most `max(2 px, 0.75 * maxCellSize)`, and cell size by at
+most `max(0.75 px, 0.1875 * maxCellSize)`. NEXT rectangles are excluded from identity,
+so a NEXT-derived and grid-only refinement of the same field, or transient NEXT
+animation, does not create a false player switch. A coherent full re-detection may
+refresh the cached sampling rectangles without advancing `LayoutRevision`; a genuinely
+different side-by-side board remains a hard boundary.
 
 ## Input boundary
 
@@ -472,7 +531,7 @@ The complete formula is in [PARITY_SPEC.md](PARITY_SPEC.md).
   If that reference is absent or outside the board, the UI shows
   `盤面確定 / 基準段なし`: LEFT/RIGHT type and reference row remain `—`,
   while the confirmed-board axis is displayed. The main application has the dedicated
-  reference-row field; the compact overlay does not.
+  normal-board reference-row field; the OBS overlay does not add a separate one.
 
 ## Extension points
 
@@ -499,7 +558,8 @@ boundary; Core and Tracking remain unchanged.
 - Add a Windows Graphics Capture `IFrameSource` while retaining the current GDI
   implementation as a visible-client fallback.
 - Supply room-specific 180° kick data through `IRotationKickProvider`.
-- Add HOLD/active-piece image observations if future skins expose them reliably.
+- Add HOLD image observations, or an alternative CURRENT evidence provider for skins
+  that cannot expose an exact active/ghost pair reliably.
 
 ## User-visible configuration
 

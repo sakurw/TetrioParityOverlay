@@ -30,7 +30,7 @@ public static class DecisionAnalysisExecutionProfiles
 {
     public static SearchBudget RealtimeStructuralBudget { get; } = new(
         MaxVisitedStates: 1_500,
-        MaxResults: 50,
+        MaxResults: 40,
         MaxMemoEntries: 100);
 
     public static TimeSpan RealtimeTimeLimit { get; } = TimeSpan.FromMilliseconds(60);

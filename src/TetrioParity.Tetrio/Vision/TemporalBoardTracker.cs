@@ -24,6 +24,7 @@ internal sealed class TemporalBoardTracker
     private const int MaxRebootstrapPendingLocks = 16;
     private const int MaxGarbageRiseRows = Rows - 1;
     private const int TransientSinglePieceTopBandRows = 6;
+    private const int MaxBootstrapBoardHypotheses = 256;
 
     private static readonly IReadOnlyDictionary<TetrominoKind, (int X, int Y)[][]> Orientations =
         CreateOrientations();
@@ -59,13 +60,19 @@ internal sealed class TemporalBoardTracker
     private int _ambiguousSyntheticLockStartIndex;
     private bool _historyRebootstrap;
     private CellKind[]? _rebootstrapCandidate;
+    private List<BootstrapBoardHypothesis>? _rebootstrapHypotheses;
     private int _rebootstrapCandidateFrames;
+    private TetrominoKind _rebootstrapCurrentKind = TetrominoKind.Unknown;
+    private bool _rebootstrapCurrentKindConsistent;
+    private bool _rebootstrapCurrentMotionObserved;
     private bool _resetRebootstrapCandidateForCausalChange;
     private int _unresolvedFrames;
     private long _firstUnresolvedAtTicks = long.MinValue;
     private CellKind[]? _persistentUnresolvedAdditions;
     private bool _hiddenRowsUnrecoverable;
     private long _acceptedAtTicks = long.MinValue;
+    private TetrominoKind _publishedCurrentKind = TetrominoKind.Unknown;
+    private long _publishedCurrentQueueRevision = -1;
 
     internal TemporalBoardTracker(
         bool startsFromKnownEmpty = false,
@@ -100,7 +107,15 @@ internal sealed class TemporalBoardTracker
         else if (historyRebootstrapSeed is not null)
         {
             _previousRaw = (CellKind[])historyRebootstrapSeed.Clone();
-            _rebootstrapCandidate = NormalizeHistoryCandidate(historyRebootstrapSeed);
+            _rebootstrapCandidate = NormalizeHistoryCandidate(
+                historyRebootstrapSeed,
+                out _rebootstrapCurrentKind);
+            _rebootstrapHypotheses = BuildBootstrapBoardHypotheses(
+                _rebootstrapCandidate,
+                allowCollapsedCurrent: _rebootstrapCurrentKind ==
+                    TetrominoKind.Unknown);
+            _rebootstrapCurrentKindConsistent =
+                _rebootstrapCurrentKind != TetrominoKind.Unknown;
             _rebootstrapCandidateFrames = 1;
         }
     }
@@ -283,12 +298,17 @@ internal sealed class TemporalBoardTracker
         {
             var wasHistoryRebootstrap = _historyRebootstrap;
             CellKind[] initial;
+            var consensusCurrentKind = TetrominoKind.Unknown;
             if (wasHistoryRebootstrap)
             {
                 if (_resetRebootstrapCandidateForCausalChange)
                 {
                     _rebootstrapCandidate = null;
+                    _rebootstrapHypotheses = null;
                     _rebootstrapCandidateFrames = 0;
+                    _rebootstrapCurrentKind = TetrominoKind.Unknown;
+                    _rebootstrapCurrentKindConsistent = false;
+                    _rebootstrapCurrentMotionObserved = false;
                     _resetRebootstrapCandidateForCausalChange = false;
                 }
 
@@ -296,17 +316,58 @@ internal sealed class TemporalBoardTracker
                 // The active piece and its aligned ghost can move every capture even
                 // while the locked field is unchanged. Geometry normalization removes
                 // that pair before the three-frame causal consensus is counted.
-                initial = NormalizeHistoryCandidate(raw);
+                initial = NormalizeHistoryCandidate(
+                    raw,
+                    out var frameCurrentKind);
+                var previousRaw = _previousRaw;
                 _previousRaw = raw;
-                if (_rebootstrapCandidate is not null &&
-                    _rebootstrapCandidate.AsSpan().SequenceEqual(initial))
+                var frameHypotheses = BuildBootstrapBoardHypotheses(
+                    initial,
+                    allowCollapsedCurrent: frameCurrentKind ==
+                        TetrominoKind.Unknown);
+                var startsNewRenderedPairEpoch =
+                    frameCurrentKind != TetrominoKind.Unknown &&
+                    (!_rebootstrapCurrentKindConsistent ||
+                     frameCurrentKind != _rebootstrapCurrentKind);
+                var intersected = _rebootstrapHypotheses is null ||
+                                  startsNewRenderedPairEpoch
+                    ? null
+                    : IntersectBootstrapBoardHypotheses(
+                        _rebootstrapHypotheses,
+                        frameHypotheses);
+                if (intersected is { Count: > 0 })
                 {
+                    _rebootstrapHypotheses = intersected;
                     _rebootstrapCandidateFrames++;
+                    if (_rebootstrapCurrentKindConsistent &&
+                        frameCurrentKind == _rebootstrapCurrentKind &&
+                        previousRaw is not null &&
+                        !previousRaw.AsSpan().SequenceEqual(raw))
+                    {
+                        // The normalized locked field stayed identical while
+                        // rendered pixels moved. This temporal change proves
+                        // that the stripped upper pose was not another stable
+                        // locked tetromino.
+                        _rebootstrapCurrentMotionObserved = true;
+                    }
+
+                    if (!_rebootstrapCurrentKindConsistent ||
+                        frameCurrentKind == TetrominoKind.Unknown ||
+                        frameCurrentKind != _rebootstrapCurrentKind)
+                    {
+                        _rebootstrapCurrentKind = TetrominoKind.Unknown;
+                        _rebootstrapCurrentKindConsistent = false;
+                    }
                 }
                 else
                 {
                     _rebootstrapCandidate = initial;
+                    _rebootstrapHypotheses = frameHypotheses;
                     _rebootstrapCandidateFrames = 1;
+                    _rebootstrapCurrentKind = frameCurrentKind;
+                    _rebootstrapCurrentKindConsistent =
+                        frameCurrentKind != TetrominoKind.Unknown;
+                    _rebootstrapCurrentMotionObserved = false;
                 }
 
                 if (_pendingLocks.Count > MaxRebootstrapPendingLocks)
@@ -316,12 +377,40 @@ internal sealed class TemporalBoardTracker
                         _pendingLocks.Count - MaxRebootstrapPendingLocks);
                 }
 
-                if (_rebootstrapCandidateFrames < RebootstrapConsensusFrames)
+                if (_rebootstrapCandidateFrames < RebootstrapConsensusFrames ||
+                    _rebootstrapHypotheses is not { Count: 1 })
                 {
                     return null;
                 }
 
-                initial = (CellKind[])_rebootstrapCandidate.Clone();
+                // A stationary aligned pair is observationally identical to
+                // two same-colour locked shapes in a single/repeated frame.
+                // Do not erase either pose or publish CURRENT until movement
+                // has proved the active/ghost interpretation.
+                if (_rebootstrapCurrentKindConsistent &&
+                    !_rebootstrapCurrentMotionObserved)
+                {
+                    return null;
+                }
+
+                var selectedBootstrap = _rebootstrapHypotheses[0];
+                if (selectedBootstrap.CurrentKindConsistent &&
+                    !selectedBootstrap.MotionObserved)
+                {
+                    // A stationary four-cell grounded pose is equally compatible
+                    // with locked terrain and an active piece whose ghost overlaps
+                    // it. Never resolve that ambiguity by elapsed frame count.
+                    return null;
+                }
+
+                initial = (CellKind[])selectedBootstrap.Cells.Clone();
+                consensusCurrentKind = _rebootstrapCurrentKindConsistent &&
+                                       _rebootstrapCurrentMotionObserved
+                    ? _rebootstrapCurrentKind
+                    : selectedBootstrap.CurrentKindConsistent &&
+                      selectedBootstrap.MotionObserved
+                        ? selectedBootstrap.CurrentKind
+                        : TetrominoKind.Unknown;
                 _pendingLocks.Clear();
                 _inferredQueueJournal.Clear();
                 _rawHistory.Clear();
@@ -336,7 +425,11 @@ internal sealed class TemporalBoardTracker
                 ClearPendingFirstHold();
                 _historyRebootstrap = false;
                 _rebootstrapCandidate = null;
+                _rebootstrapHypotheses = null;
                 _rebootstrapCandidateFrames = 0;
+                _rebootstrapCurrentKind = TetrominoKind.Unknown;
+                _rebootstrapCurrentKindConsistent = false;
+                _rebootstrapCurrentMotionObserved = false;
                 _resetRebootstrapCandidateForCausalChange = false;
                 ResetUnresolvedFailureTracking();
             }
@@ -348,9 +441,59 @@ internal sealed class TemporalBoardTracker
                     return null;
                 }
 
-                initial = IntersectStableCells(_previousRaw, raw);
+                // Normalize the same exact active/ghost proof on both seed
+                // frames before intersecting them. Otherwise an unmoved ghost
+                // is stable across both captures and can be mistaken for locked
+                // terrain, which also prevents CURRENT from being recovered.
+                var previousNormalized = NormalizeHistoryCandidate(
+                    _previousRaw,
+                    out var previousCurrentKind);
+                var currentNormalized = NormalizeHistoryCandidate(
+                    raw,
+                    out var currentFrameKind);
+
+                var currentWasProvedByMotion =
+                    previousCurrentKind != TetrominoKind.Unknown &&
+                    previousCurrentKind == currentFrameKind &&
+                    previousNormalized.AsSpan().SequenceEqual(currentNormalized) &&
+                    !_previousRaw.AsSpan().SequenceEqual(raw);
+                if ((previousCurrentKind != TetrominoKind.Unknown ||
+                     currentFrameKind != TetrominoKind.Unknown) &&
+                    !currentWasProvedByMotion)
+                {
+                    // Repeated identical pixels cannot distinguish a rendered
+                    // active/ghost pair from two stable locked shapes. Keep
+                    // waiting instead of deleting cells from the seed board.
+                    _previousRaw = raw;
+                    return null;
+                }
+
+                if (currentWasProvedByMotion)
+                {
+                    initial = IntersectStableCells(
+                        previousNormalized,
+                        currentNormalized);
+                }
+                else if (!TryResolveBootstrapBoardConsensus(
+                             previousNormalized,
+                             currentNormalized,
+                             out initial,
+                             out var collapsedCurrentKind))
+                {
+                    _previousRaw = raw;
+                    return null;
+                }
+                else if (collapsedCurrentKind != TetrominoKind.Unknown)
+                {
+                    consensusCurrentKind = collapsedCurrentKind;
+                }
+
                 StripObviousFloatingTetromino(initial);
                 _previousRaw = raw;
+                if (currentWasProvedByMotion)
+                {
+                    consensusCurrentKind = currentFrameKind;
+                }
             }
 
             _accepted = initial;
@@ -358,6 +501,7 @@ internal sealed class TemporalBoardTracker
             _transitionFrames = _pendingLocks.Count > 0 ? 1 : 0;
             var parentRevision = _boardRevision;
             _boardRevision++;
+            RememberPublishedCurrent(consensusCurrentKind, queueRevision);
             return new TemporalBoardResult(
                 (CellKind[])initial.Clone(),
                 wasHistoryRebootstrap ? 0.72 : 0.82,
@@ -368,7 +512,10 @@ internal sealed class TemporalBoardTracker
                 parentRevision,
                 _boardRevision,
                 PlacementCount: 0,
-                ObservedAtTicks: frameTimestampTicks);
+                ObservedAtTicks: frameTimestampTicks)
+            {
+                CurrentPieceKind = consensusCurrentKind,
+            };
         }
         var definiteDivergence = HasDefiniteBoardDivergence(_accepted, raw);
         var rawDiffersFromAccepted = !_accepted.AsSpan().SequenceEqual(raw);
@@ -506,7 +653,10 @@ internal sealed class TemporalBoardTracker
                 }
 
                 ResetUnresolvedFailureTracking();
-                return null;
+                return TryPublishCurrentPieceObservation(
+                    raw,
+                    queueRevision,
+                    frameTimestampTicks);
             }
 
             _ = TrackPersistentUnresolvedAdditions(_accepted, raw);
@@ -778,7 +928,16 @@ internal sealed class TemporalBoardTracker
         _previousRaw = raw;
         _boardRevision = 0;
         _historyRebootstrap = true;
-        _rebootstrapCandidate = NormalizeHistoryCandidate(raw);
+        _rebootstrapCandidate = NormalizeHistoryCandidate(
+            raw,
+            out _rebootstrapCurrentKind);
+        _rebootstrapHypotheses = BuildBootstrapBoardHypotheses(
+            _rebootstrapCandidate,
+            allowCollapsedCurrent: _rebootstrapCurrentKind ==
+                TetrominoKind.Unknown);
+        _rebootstrapCurrentKindConsistent =
+            _rebootstrapCurrentKind != TetrominoKind.Unknown;
+        _rebootstrapCurrentMotionObserved = false;
         _rebootstrapCandidateFrames = 1;
         _resetRebootstrapCandidateForCausalChange = false;
         // These boundaries belong to the lost lineage and are already reflected in
@@ -1278,6 +1437,15 @@ internal sealed class TemporalBoardTracker
             return;
         }
 
+        if (boundary.Hint is VisualBoundaryHint.Lock or VisualBoundaryHint.Hold)
+        {
+            // CURRENT can change without a visible queue-epoch change (notably
+            // an occupied HOLD, including same-kind swaps). Allow the first
+            // post-boundary exact frame to be published again. The consumer''s
+            // CURRENT not-before timestamp rejects any pre-boundary capture.
+            ForgetPublishedCurrent();
+        }
+
         if (boundary.Hint == VisualBoundaryHint.Lock)
         {
             _queueInferenceArmed = true;
@@ -1568,7 +1736,8 @@ internal sealed class TemporalBoardTracker
                 placementCount: 1,
                 sample.TimestampTicks,
                 garbageRowsAdded,
-                placementCandidates);
+                placementCandidates,
+                allowCurrentEvidence: false);
         }
 
         return null;
@@ -1618,7 +1787,8 @@ internal sealed class TemporalBoardTracker
                     sample.Cells,
                     quality,
                     garbageRowsAdded,
-                    sample.TimestampTicks);
+                    sample.TimestampTicks,
+                    allowCurrentEvidence: false);
             }
 
             if (hiddenRowsLost)
@@ -1651,7 +1821,8 @@ internal sealed class TemporalBoardTracker
         int placementCount,
         long observedAtTicks,
         int garbageRowsAdded = 0,
-        IReadOnlyList<VisualPlacementProvenance>? placementCandidates = null)
+        IReadOnlyList<VisualPlacementProvenance>? placementCandidates = null,
+        bool allowCurrentEvidence = true)
     {
         if (placementCount <= 0 || placementCount > _pendingLocks.Count)
         {
@@ -1738,6 +1909,18 @@ internal sealed class TemporalBoardTracker
             placementCount == 1 && garbageRowsAdded == 0
                 ? FreezePlacementCandidates(placementCandidates)
                 : Array.Empty<VisualPlacementProvenance>();
+        var currentKind = allowCurrentEvidence &&
+                          TryResolveRenderedActiveGhostKind(
+                              reconciled,
+                              raw,
+                              out var resolvedCurrent)
+            ? resolvedCurrent
+            : TetrominoKind.Unknown;
+        if (currentKind != TetrominoKind.Unknown)
+        {
+            RememberPublishedCurrent(currentKind, _observedRevision);
+        }
+
         return new TemporalBoardResult(
             (CellKind[])reconciled.Clone(),
             quality,
@@ -1754,6 +1937,7 @@ internal sealed class TemporalBoardTracker
             garbageRowsAdded)
         {
             PlacementCandidates = publishPlacementCandidates,
+            CurrentPieceKind = currentKind,
         };
     }
 
@@ -1762,7 +1946,8 @@ internal sealed class TemporalBoardTracker
         CellKind[] raw,
         double quality,
         int garbageRowsAdded,
-        long observedAtTicks)
+        long observedAtTicks,
+        bool allowCurrentEvidence = true)
     {
         if (garbageRowsAdded <= 0)
         {
@@ -1777,6 +1962,18 @@ internal sealed class TemporalBoardTracker
         _previousRaw = raw;
         _transitionFrames = _pendingLocks.Count > 0 ? 1 : 0;
         _boardRevision++;
+        var currentKind = allowCurrentEvidence &&
+                          TryResolveRenderedActiveGhostKind(
+                              reconciled,
+                              raw,
+                              out var resolvedCurrent)
+            ? resolvedCurrent
+            : TetrominoKind.Unknown;
+        if (currentKind != TetrominoKind.Unknown)
+        {
+            RememberPublishedCurrent(currentKind, _observedRevision);
+        }
+
         return new TemporalBoardResult(
             (CellKind[])reconciled.Clone(),
             quality,
@@ -1786,7 +1983,10 @@ internal sealed class TemporalBoardTracker
             _boardRevision,
             PlacementCount: 0,
             observedAtTicks,
-            garbageRowsAdded);
+            garbageRowsAdded)
+        {
+            CurrentPieceKind = currentKind,
+        };
     }
 
     private static IReadOnlyList<VisualPlacementProvenance> FreezePlacementCandidates(
@@ -2784,6 +2984,127 @@ internal sealed class TemporalBoardTracker
         return true;
     }
 
+    private TemporalBoardResult? TryPublishCurrentPieceObservation(
+        ReadOnlySpan<CellKind> raw,
+        long queueRevision,
+        long observedAtTicks)
+    {
+        if (_accepted is null ||
+            !TryResolveRenderedActiveGhostKind(
+                _accepted,
+                raw,
+                out var currentKind) ||
+            (_publishedCurrentKind == currentKind &&
+             _publishedCurrentQueueRevision == queueRevision))
+        {
+            return null;
+        }
+
+        RememberPublishedCurrent(currentKind, queueRevision);
+        return new TemporalBoardResult(
+            (CellKind[])_accepted.Clone(),
+            0.96,
+            "current-piece-observed",
+            [],
+            _boardRevision,
+            _boardRevision,
+            PlacementCount: 0,
+            ObservedAtTicks: observedAtTicks)
+        {
+            CurrentPieceKind = currentKind,
+        };
+    }
+
+    private void RememberPublishedCurrent(
+        TetrominoKind kind,
+        long queueRevision)
+    {
+        _publishedCurrentKind = kind;
+        _publishedCurrentQueueRevision = queueRevision;
+    }
+
+    private void ForgetPublishedCurrent()
+    {
+        _publishedCurrentKind = TetrominoKind.Unknown;
+        _publishedCurrentQueueRevision = -1;
+    }
+
+    private static bool TryResolveRenderedActiveGhostKind(
+        ReadOnlySpan<CellKind> candidate,
+        ReadOnlySpan<CellKind> raw,
+        out TetrominoKind kind)
+    {
+        var extras = new CellKind[CellCount];
+        var extraCount = 0;
+        var onlyKind = CellKind.Empty;
+        for (var index = 0; index < CellCount; index++)
+        {
+            if (candidate[index] != CellKind.Empty)
+            {
+                if (raw[index] != candidate[index])
+                {
+                    kind = TetrominoKind.Unknown;
+                    return false;
+                }
+
+                continue;
+            }
+
+            if (raw[index] == CellKind.Empty)
+            {
+                continue;
+            }
+
+            var observed = raw[index];
+            if (observed == CellKind.Garbage ||
+                (onlyKind != CellKind.Empty && onlyKind != observed))
+            {
+                kind = TetrominoKind.Unknown;
+                return false;
+            }
+
+            extras[index] = observed;
+            onlyKind = observed;
+            extraCount++;
+        }
+
+        kind = TetrominoKind.Unknown;
+        foreach (var candidateKind in TetrominoKindExtensions.All)
+        {
+            if (ToCellKind(candidateKind) == onlyKind)
+            {
+                kind = candidateKind;
+                break;
+            }
+        }
+        if (extraCount != 8 ||
+            kind == TetrominoKind.Unknown ||
+            !Orientations.ContainsKey(kind))
+        {
+            kind = TetrominoKind.Unknown;
+            return false;
+        }
+
+        var placements = FindRenderedExtraPlacements(extras, kind);
+        foreach (var active in placements)
+        {
+            foreach (var ghost in placements)
+            {
+                if (active.OrientationIndex == ghost.OrientationIndex &&
+                    active.OriginX == ghost.OriginX &&
+                    active.OriginY < ghost.OriginY &&
+                    !active.Indices.Any(ghost.Indices.Contains) &&
+                    IsExactHardDropProjection(candidate, active, ghost))
+                {
+                    return true;
+                }
+            }
+        }
+
+        kind = TetrominoKind.Unknown;
+        return false;
+    }
+
     private static bool HasOnlyTransientRenderedExtras(
         ReadOnlySpan<CellKind> candidate,
         ReadOnlySpan<CellKind> raw,
@@ -2868,29 +3189,11 @@ internal sealed class TemporalBoardTracker
             return false;
         }
 
-        foreach (var active in placements)
-        {
-            foreach (var ghost in placements)
-            {
-                if (active.OrientationIndex != ghost.OrientationIndex ||
-                    active.OriginX != ghost.OriginX ||
-                    active.OriginY >= ghost.OriginY ||
-                    active.Indices.Any(ghost.Indices.Contains) ||
-                    !IsExactHardDropProjection(candidate, active, ghost))
-                {
-                    continue;
-                }
-
-                // Each candidate contains four of the eight same-colour extras;
-                // disjoint matching placements therefore cover the set exactly.
-                // Exact projection above also prevents an arbitrary aligned pose
-                // from being accepted as the ghost. Unlike restart bootstrap,
-                // the falling active may already have left the spawn band.
-                return true;
-            }
-        }
-
-        return false;
+        // Each candidate contains four of the eight same-colour extras;
+        // disjoint matching placements therefore cover the set exactly. The
+        // shared resolver also supplies CURRENT to callers without weakening
+        // the board-normalization proof.
+        return TryResolveRenderedActiveGhostKind(candidate, raw, out _);
     }
 
     /// <summary>
@@ -3078,11 +3381,18 @@ internal sealed class TemporalBoardTracker
             {
                 for (var originX = 0; originX <= Columns - width; originX++)
                 {
-                    var indices = screenOrientation
-                        .Select(point =>
+                    // Keep this hot bootstrap path allocation-predictable and
+                    // avoid allocating one selector closure per board origin.
+                    var indices = new int[screenOrientation.Length];
+                    for (var pointIndex = 0;
+                         pointIndex < screenOrientation.Length;
+                         pointIndex++)
+                    {
+                        var point = screenOrientation[pointIndex];
+                        indices[pointIndex] =
                             ((originY + point.Item2) * Columns) +
-                            originX + point.Item1)
-                        .ToArray();
+                            originX + point.Item1;
+                    }
                     var allMatch = true;
                     foreach (var index in indices)
                     {
@@ -3312,7 +3622,6 @@ internal sealed class TemporalBoardTracker
         ReadOnlySpan<CellKind> accepted,
         ReadOnlySpan<CellKind> raw)
     {
-        var extraCells = new CellKind[CellCount];
         var extras = 0;
         for (var index = 0; index < CellCount; index++)
         {
@@ -3323,7 +3632,6 @@ internal sealed class TemporalBoardTracker
 
             if (accepted[index] == CellKind.Empty && raw[index] != CellKind.Empty)
             {
-                extraCells[index] = raw[index];
                 extras++;
                 if (extras > 8)
                 {
@@ -3337,11 +3645,11 @@ internal sealed class TemporalBoardTracker
             return false;
         }
 
-        // Up to eight extras are plausible only when they form one aligned spawned
-        // tetromino and its same-colour ghost. A locked piece plus the next ghost is
-        // normally eight mixed-colour/misaligned cells and therefore a real missed
-        // boundary, not harmless active-piece rendering.
-        return !TetrioBoardRecognizer.IsKnownEmptyRestartFrame(extraCells);
+        // Eight extras are harmless only when the upper pose's exact hard-drop
+        // projection against the accepted structural board is the lower pose.
+        // Unlike the Retry bootstrap helper this remains valid after the active
+        // piece has fallen below the spawn band.
+        return !TryResolveRenderedActiveGhostKind(accepted, raw, out _);
     }
     private static CandidateMatch ScoreCandidate(
         CellKind[] candidate,
@@ -3484,14 +3792,211 @@ internal sealed class TemporalBoardTracker
 
     private static CellKind[] NormalizeHistoryCandidate(ReadOnlySpan<CellKind> raw)
     {
+        return NormalizeHistoryCandidate(raw, out _);
+    }
+
+    private static CellKind[] NormalizeHistoryCandidate(
+        ReadOnlySpan<CellKind> raw,
+        out TetrominoKind currentKind)
+    {
         var normalized = raw.ToArray();
-        StripAlignedActiveAndGhost(normalized);
+        currentKind = StripAlignedActiveAndGhost(normalized);
         return normalized;
     }
 
-    private static void StripAlignedActiveAndGhost(CellKind[] cells)
+    private static bool TryResolveBootstrapBoardConsensus(
+        ReadOnlySpan<CellKind> previous,
+        ReadOnlySpan<CellKind> current,
+        out CellKind[] board,
+        out TetrominoKind currentKind)
+    {
+        var previousHypotheses = BuildBootstrapBoardHypotheses(
+            previous,
+            allowCollapsedCurrent: true);
+        var currentHypotheses = BuildBootstrapBoardHypotheses(
+            current,
+            allowCollapsedCurrent: true);
+        var intersection = IntersectBootstrapBoardHypotheses(
+            previousHypotheses,
+            currentHypotheses);
+        if (intersection.Count == 0 &&
+            previousHypotheses.Count == 1 &&
+            currentHypotheses.Count == 1)
+        {
+            // Neither frame contains a grounded four-cell ambiguity. Preserve
+            // the established moving/flickering-pixel bootstrap behavior by
+            // retaining only stable pixels; the caller subsequently strips a
+            // complete floating tetromino component.
+            board = IntersectStableCells(previous.ToArray(), current.ToArray());
+            currentKind = TetrominoKind.Unknown;
+            return true;
+        }
+
+        if (intersection.Count != 1)
+        {
+            board = [];
+            currentKind = TetrominoKind.Unknown;
+            return false;
+        }
+
+        var selected = intersection[0];
+        if (selected.CurrentKindConsistent && !selected.MotionObserved)
+        {
+            board = [];
+            currentKind = TetrominoKind.Unknown;
+            return false;
+        }
+
+        board = (CellKind[])selected.Cells.Clone();
+        currentKind = selected.CurrentKindConsistent && selected.MotionObserved
+            ? selected.CurrentKind
+            : TetrominoKind.Unknown;
+        return true;
+    }
+
+    private static List<BootstrapBoardHypothesis> BuildBootstrapBoardHypotheses(
+        ReadOnlySpan<CellKind> cells,
+        bool allowCollapsedCurrent)
+    {
+        var hypotheses = new Dictionary<string, BootstrapBoardHypothesis>(
+            StringComparer.Ordinal);
+        AddBootstrapHypothesis(
+            hypotheses,
+            new BootstrapBoardHypothesis(
+                cells.ToArray(),
+                TetrominoKind.Unknown,
+                [],
+                CurrentKindConsistent: false,
+                MotionObserved: false));
+        if (!allowCollapsedCurrent)
+        {
+            return hypotheses.Values.ToList();
+        }
+
+        foreach (var kind in TetrominoKindExtensions.All)
+        {
+            foreach (var placement in FindRenderedExtraPlacements(cells, kind))
+            {
+                var withoutPlacement = cells.ToArray();
+                foreach (var index in placement.Indices)
+                {
+                    withoutPlacement[index] = CellKind.Empty;
+                }
+
+                // active==ghost can only occur at the exact hard-drop resting
+                // pose. A complete tetromino that can still fall is ordinary
+                // rendered motion and is handled by stable-frame filtering.
+                if (CanRenderedPlacementFall(withoutPlacement, placement))
+                {
+                    continue;
+                }
+
+                AddBootstrapHypothesis(
+                    hypotheses,
+                    new BootstrapBoardHypothesis(
+                        withoutPlacement,
+                        kind,
+                        placement.Indices,
+                        CurrentKindConsistent: true,
+                        MotionObserved: false));
+                if (hypotheses.Count > MaxBootstrapBoardHypotheses)
+                {
+                    // An incomplete candidate set must never be intersected as
+                    // though it were exhaustive: an omitted board might also
+                    // survive the next frame. Empty is the explicit fail-closed
+                    // overflow marker and can never satisfy the one-candidate
+                    // acceptance condition.
+                    return [];
+                }
+            }
+        }
+
+        return hypotheses.Values.ToList();
+    }
+
+    private static List<BootstrapBoardHypothesis> IntersectBootstrapBoardHypotheses(
+        IReadOnlyList<BootstrapBoardHypothesis> previous,
+        IReadOnlyList<BootstrapBoardHypothesis> current)
+    {
+        var previousByKey = previous.ToDictionary(
+            static hypothesis => CreateBoardKey(hypothesis.Cells, []),
+            StringComparer.Ordinal);
+        var intersection = new Dictionary<string, BootstrapBoardHypothesis>(
+            StringComparer.Ordinal);
+        foreach (var currentHypothesis in current)
+        {
+            var key = CreateBoardKey(currentHypothesis.Cells, []);
+            if (!previousByKey.TryGetValue(key, out var previousHypothesis))
+            {
+                continue;
+            }
+
+            if (previousHypothesis.CurrentKindConsistent !=
+                    currentHypothesis.CurrentKindConsistent ||
+                (previousHypothesis.CurrentKindConsistent &&
+                 previousHypothesis.CurrentKind != currentHypothesis.CurrentKind))
+            {
+                // A board that only stays equal by reinterpreting newly appeared
+                // cells as CURRENT is not a continuing consensus hypothesis. It
+                // starts a new temporal epoch; otherwise A,A,B could commit A by
+                // silently deleting B''s newly visible tetromino.
+                continue;
+            }
+
+            var kindIsConsistent =
+                previousHypothesis.CurrentKindConsistent &&
+                currentHypothesis.CurrentKindConsistent &&
+                previousHypothesis.CurrentKind == currentHypothesis.CurrentKind;
+            var motionWasObserved = kindIsConsistent &&
+                (previousHypothesis.MotionObserved ||
+                 !previousHypothesis.RemovedIndices.AsSpan().SequenceEqual(
+                     currentHypothesis.RemovedIndices));
+            AddBootstrapHypothesis(
+                intersection,
+                currentHypothesis with
+                {
+                    CurrentKind = kindIsConsistent
+                        ? currentHypothesis.CurrentKind
+                        : TetrominoKind.Unknown,
+                    CurrentKindConsistent = kindIsConsistent,
+                    MotionObserved = motionWasObserved,
+                });
+        }
+
+        return intersection.Values.ToList();
+    }
+
+    private static void AddBootstrapHypothesis(
+        IDictionary<string, BootstrapBoardHypothesis> hypotheses,
+        BootstrapBoardHypothesis candidate)
+    {
+        var key = CreateBoardKey(candidate.Cells, []);
+        if (!hypotheses.TryGetValue(key, out var existing))
+        {
+            hypotheses.Add(key, candidate);
+            return;
+        }
+
+        var sameCurrent = existing.CurrentKindConsistent &&
+                          candidate.CurrentKindConsistent &&
+                          existing.CurrentKind == candidate.CurrentKind;
+        hypotheses[key] = candidate with
+        {
+            CurrentKind = sameCurrent
+                ? candidate.CurrentKind
+                : TetrominoKind.Unknown,
+            CurrentKindConsistent = sameCurrent,
+            MotionObserved = sameCurrent &&
+                             existing.MotionObserved &&
+                             candidate.MotionObserved,
+        };
+    }
+
+    private static TetrominoKind StripAlignedActiveAndGhost(CellKind[] cells)
     {
         RenderedActiveGhostPair? best = null;
+        var bestKind = TetrominoKind.Unknown;
+        var ambiguousBestKind = false;
         foreach (var kind in TetrominoKindExtensions.All)
         {
             var cellKind = ToCellKind(kind);
@@ -3568,14 +4073,25 @@ internal sealed class TemporalBoardTracker
                             active,
                             ghost,
                             separation);
+                        bestKind = kind;
+                        ambiguousBestKind = false;
+                    }
+                    else if (separation == best.Value.VerticalSeparation &&
+                             (bestKind != kind ||
+                              !best.Value.Active.Indices.AsSpan().SequenceEqual(
+                                  active.Indices) ||
+                              !best.Value.Ghost.Indices.AsSpan().SequenceEqual(
+                                  ghost.Indices)))
+                    {
+                        ambiguousBestKind = true;
                     }
                 }
             }
         }
 
-        if (best is null)
+        if (best is null || ambiguousBestKind)
         {
-            return;
+            return TetrominoKind.Unknown;
         }
 
         foreach (var index in best.Value.Active.Indices)
@@ -3587,6 +4103,8 @@ internal sealed class TemporalBoardTracker
         {
             cells[index] = CellKind.Empty;
         }
+
+        return bestKind;
     }
 
     private static bool HasExternalVerticalSupport(
@@ -3787,6 +4305,12 @@ internal sealed class TemporalBoardTracker
         RenderedPiecePixels Active,
         RenderedPiecePixels Ghost,
         int VerticalSeparation);
+    private readonly record struct BootstrapBoardHypothesis(
+        CellKind[] Cells,
+        TetrominoKind CurrentKind,
+        int[] RemovedIndices,
+        bool CurrentKindConsistent,
+        bool MotionObserved);
     private readonly record struct PlacementOutcome(
         CellKind[] Cells,
         int[] ClearedRows);
@@ -4174,4 +4698,10 @@ internal sealed record TemporalBoardResult(
             ? Array.Empty<VisualPlacementProvenance>()
             : Array.AsReadOnly(value.ToArray());
     }
+
+    /// <summary>
+    /// Gets the current piece only when this raw frame proved a complete
+    /// active/ghost pair against the published structural board.
+    /// </summary>
+    internal TetrominoKind CurrentPieceKind { get; init; } = TetrominoKind.Unknown;
 }

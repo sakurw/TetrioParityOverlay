@@ -1,6 +1,8 @@
 using TetrioParity.Search.Evaluation;
+using TetrioParity.Search.Ordering;
 using TetrioParity.Search.PieceFlow;
 using TetrioParity.Search.Ranking;
+using TetrioParity.Search.Reachability;
 
 namespace TetrioParity.Search.Planning;
 
@@ -18,11 +20,14 @@ public interface IGoalDirectedTSpinSearch
 /// </summary>
 public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
 {
+    private const int RequestReachabilityCacheCapacity = 16;
     private readonly IPieceFlowAnalyzer _pieceFlowAnalyzer;
     private readonly IGoalDirectedSearchLayerExplorer _layerExplorer;
     private readonly IFirstMoveAggregator _aggregator;
     private readonly IDirectTerrainEvaluator _currentTerrainEvaluator;
     private readonly ISameCurrentTSpinAnalyzer _sameCurrentAnalyzer;
+    private readonly GoalDirectedSearchLayerExplorer? _cacheAwareLayerExplorer;
+    private readonly SameCurrentTSpinAnalyzer? _cacheAwareSameCurrentAnalyzer;
 
     public GoalDirectedTSpinSearch(
         IPieceFlowAnalyzer? pieceFlowAnalyzer = null,
@@ -35,7 +40,43 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
         _layerExplorer = layerExplorer ?? new GoalDirectedSearchLayerExplorer();
         _aggregator = aggregator ?? new FirstMoveAggregator();
         _currentTerrainEvaluator = currentTerrainEvaluator ?? new DirectTerrainEvaluator();
-        _sameCurrentAnalyzer = sameCurrentAnalyzer ?? new SameCurrentTSpinAnalyzer();
+        _sameCurrentAnalyzer =
+            sameCurrentAnalyzer ?? new SameCurrentTSpinAnalyzer();
+
+        if (_layerExplorer is GoalDirectedSearchLayerExplorer
+            {
+                UsesDefaultReachability: true,
+            } concreteLayerExplorer &&
+            _sameCurrentAnalyzer is SameCurrentTSpinAnalyzer
+            {
+                UsesDefaultReachability: true,
+            } concreteSameCurrentAnalyzer)
+        {
+            _cacheAwareLayerExplorer = concreteLayerExplorer;
+            _cacheAwareSameCurrentAnalyzer = concreteSameCurrentAnalyzer;
+        }
+    }
+
+    /// <summary>
+    /// Internal integration-test seam. Both concrete consumers receive the
+    /// same enumerator instance, so sharing remains safe while BFS calls can
+    /// be counted without adding a production-global diagnostic hook.
+    /// </summary>
+    internal GoalDirectedTSpinSearch(
+        ISearchReachableLockEnumerator sharedDefaultReachabilityProbe)
+    {
+        ArgumentNullException.ThrowIfNull(sharedDefaultReachabilityProbe);
+        _pieceFlowAnalyzer = new PieceFlowAnalyzer();
+        _aggregator = new FirstMoveAggregator();
+        _currentTerrainEvaluator = new DirectTerrainEvaluator();
+        _cacheAwareLayerExplorer = new GoalDirectedSearchLayerExplorer(
+            orderedVerifier: new OrderedConstructionVerifier(
+                reachability: sharedDefaultReachabilityProbe));
+        _cacheAwareSameCurrentAnalyzer = new SameCurrentTSpinAnalyzer(
+            new SameCurrentTSpinSearch(
+                reachability: sharedDefaultReachabilityProbe));
+        _layerExplorer = _cacheAwareLayerExplorer;
+        _sameCurrentAnalyzer = _cacheAwareSameCurrentAnalyzer;
     }
 
     public GoalDirectedTSpinSearchResult Search(
@@ -52,6 +93,11 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
         var currentTerrain = _currentTerrainEvaluator.Evaluate(
             request.InitialBoard.ToBoardSnapshot());
         var sameCurrent = SameCurrentTSpinAnalyzer.Empty();
+        var requestReachabilityCache =
+            _cacheAwareLayerExplorer is not null &&
+            _cacheAwareSameCurrentAnalyzer is not null
+                ? new SearchReachabilityCache(RequestReachabilityCacheCapacity)
+                : null;
         using var timeoutSource = request.TimeLimit is { } timeLimit
             ? new CancellationTokenSource(timeLimit)
             : null;
@@ -65,7 +111,13 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
         try
         {
             workToken.ThrowIfCancellationRequested();
-            sameCurrent = _sameCurrentAnalyzer.Analyze(request, currentTerrain, workToken);
+            sameCurrent = requestReachabilityCache is null
+                ? _sameCurrentAnalyzer.Analyze(request, currentTerrain, workToken)
+                : _cacheAwareSameCurrentAnalyzer!.AnalyzeWithCache(
+                    request,
+                    currentTerrain,
+                    requestReachabilityCache,
+                    workToken);
             workToken.ThrowIfCancellationRequested();
             pieceFlow = _pieceFlowAnalyzer.Analyze(
                 request.PieceFlow,
@@ -88,13 +140,22 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                 var plans = pieceFlow.Plans
                     .Where(plan => plan.TotalPieceCount == totalPieceCount)
                     .ToArray();
-                var layer = _layerExplorer.Explore(
-                    request,
-                    totalPieceCount,
-                    plans,
-                    evaluatedGameplayPathKeys,
-                    budgetLedger,
-                    workToken);
+                var layer = requestReachabilityCache is null
+                    ? _layerExplorer.Explore(
+                        request,
+                        totalPieceCount,
+                        plans,
+                        evaluatedGameplayPathKeys,
+                        budgetLedger,
+                        workToken)
+                    : _cacheAwareLayerExplorer!.ExploreWithCache(
+                        request,
+                        totalPieceCount,
+                        plans,
+                        evaluatedGameplayPathKeys,
+                        budgetLedger,
+                        requestReachabilityCache,
+                        workToken);
                 foreach (var path in layer.Paths)
                 {
                     paths.TryAdd(path.GameplayPathKey, path);
@@ -131,6 +192,16 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                     return BuildResult(
                         SearchCompleteness.CertifiedTopK,
                         "Five distinct first moves strictly outrank the optimistic later-layer frontier.",
+                        aggregation);
+                }
+
+                if (request.TopKOptions.EnableLayerBoundaryTopKCertification &&
+                    frontierUpperBound is { } bestUpperBound &&
+                    CanCertifyBest(aggregation, bestUpperBound))
+                {
+                    return BuildResult(
+                        SearchCompleteness.CertifiedBest,
+                        "The best first move strictly outranks the optimistic later-layer frontier; lower ranks were not fully enumerated.",
                         aggregation);
                 }
 
@@ -215,6 +286,26 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
 
         var fifth = aggregation.RankedFirstMoves[resultLimit - 1].Rank;
         return ParityRankComparer.Instance.Compare(fifth, frontierUpperBound) < 0;
+    }
+
+    private static bool CanCertifyBest(
+        FirstMoveAggregationResult aggregation,
+        ParityRank frontierUpperBound)
+    {
+        if (aggregation.RankedFirstMoves.Count == 0)
+        {
+            return false;
+        }
+
+        var best = aggregation.RankedFirstMoves[0].Rank;
+        if (!best.IsQualityConfirmed || best.Quality != TerrainQuality.Balanced)
+        {
+            return false;
+        }
+
+        return ParityRankComparer.Instance.Compare(
+            best,
+            frontierUpperBound) < 0;
     }
 
     private static bool CanCertifyParityMaxFive(
