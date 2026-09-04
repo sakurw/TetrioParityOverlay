@@ -8,6 +8,7 @@ Run("benchmark harness visits every layer deterministically", HarnessOrder);
 Run("benchmark percentile uses deterministic nearest-rank", Percentiles);
 Phase2Tests.Register(Run);
 Phase3Tests.Register(Run);
+Phase4Tests.Register(Run);
 
 if (failures.Count > 0)
 {
