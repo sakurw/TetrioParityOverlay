@@ -11,6 +11,7 @@ Phase3Tests.Register(Run);
 Phase4Tests.Register(Run);
 Phase5Tests.Register(Run);
 Phase5OracleTests.Register(Run);
+Phase6Tests.Register(Run);
 
 if (failures.Count > 0)
 {
