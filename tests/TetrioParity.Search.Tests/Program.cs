@@ -6,6 +6,7 @@ Run("options accept only total-piece bounds 1..7", OptionsBounds);
 Run("fixed Top 5 and no intermediate clears are enforced", FixedModelOptions);
 Run("benchmark harness visits every layer deterministically", HarnessOrder);
 Run("benchmark percentile uses deterministic nearest-rank", Percentiles);
+Phase2Tests.Register(Run);
 
 if (failures.Count > 0)
 {
@@ -14,7 +15,7 @@ if (failures.Count > 0)
     return;
 }
 
-Console.WriteLine("4/4 search scaffold tests passed.");
+Console.WriteLine("All search tests passed.");
 return;
 
 void Run(string name, Action test)
