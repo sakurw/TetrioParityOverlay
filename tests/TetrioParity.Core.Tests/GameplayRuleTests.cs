@@ -16,6 +16,7 @@ internal static class GameplayRuleTests
         suite.Run("wrong profile or offset cannot promote Mini", ExactUpgradeRule);
         suite.Run("standard rules reject non-rotation T locks", StandardRejectsNonRotation);
         suite.Run("all-mini plus keeps official immobility fallback", ImmobilityFallback);
+        suite.Run("invalid spin profile values fail closed", InvalidSpinProfile);
         suite.Run("final rotation resolver finds an incoming edge", IncomingEdge);
         suite.Run("shared reachability exhausts empty-board T locks", EmptyBoardReachableLocks);
         suite.Run("shared reachability rejects a sealed static SRS pose", SealedStaticPoseIsUnreachable);
@@ -164,6 +165,8 @@ internal static class GameplayRuleTests
             false,
             SpinRuleProfile.TetrioTSpins);
         Assert.Equal(TSpinClassification.NotSpin, result.Classification);
+        Assert.True(result.IsRuleSupported);
+        Assert.Equal(TSpinRuleEvaluationStatus.Evaluated, result.EvaluationStatus);
         Assert.True(result.IsGrounded);
     }
 
@@ -180,6 +183,91 @@ internal static class GameplayRuleTests
         Assert.Equal(2, plus.OccupiedCornerCount);
         Assert.Equal(TSpinClassification.Mini, plus.Classification);
         Assert.Equal(TSpinClassification.NotSpin, standard.Classification);
+    }
+
+    private static void InvalidSpinProfile()
+    {
+        var pose = TetrominoGeometry.CreatePose(
+            CellKind.T,
+            RotationState.Spawn,
+            3,
+            0);
+        SpinRuleProfile[] invalidProfiles =
+        [
+            new(
+                "invalid-recognition-enum",
+                (SpinRecognitionRule)byte.MaxValue,
+                MiniPolicy.FrontCorners),
+            new(
+                "invalid-mini-enum",
+                SpinRecognitionRule.ThreeCorner,
+                (MiniPolicy)byte.MaxValue),
+            new(
+                "empty-upgrade-profile",
+                SpinRecognitionRule.ThreeCorner,
+                MiniPolicy.FrontCorners,
+                [
+                    new SpinUpgradeRule(
+                        string.Empty,
+                        new RotationTransition(RotationState.Spawn, RotationState.Right),
+                        3,
+                        new KickOffset(-1, -2)),
+                ]),
+            new(
+                "invalid-upgrade-transition",
+                SpinRecognitionRule.ThreeCorner,
+                MiniPolicy.FrontCorners,
+                [
+                    new SpinUpgradeRule(
+                        SrsKickProvider.TetrioSrsPlusProfileId,
+                        new RotationTransition(RotationState.Spawn, RotationState.Spawn),
+                        -1,
+                        KickOffset.Zero),
+                ]),
+            new(
+                "null-upgrade-rule",
+                SpinRecognitionRule.ThreeCorner,
+                MiniPolicy.FrontCorners,
+                [null!]),
+        ];
+
+        foreach (var invalid in invalidProfiles)
+        {
+            Assert.False(invalid.IsSupported);
+            var result = new TSpinRuleEvaluator().Evaluate(
+                Board((3, 2), (5, 2), (3, 0), (5, 0)),
+                pose,
+                true,
+                invalid);
+            Assert.Equal(TSpinClassification.NotSpin, result.Classification);
+            Assert.False(result.IsRuleSupported);
+            Assert.Equal(
+                TSpinRuleEvaluationStatus.UnsupportedRule,
+                result.EvaluationStatus);
+            Assert.True(result.Diagnostic?.Contains(
+                "unsupported",
+                StringComparison.OrdinalIgnoreCase) == true);
+        }
+
+        Assert.True(MovementRuleProfile.TetrioSrs.IsSupportedTetrioRecognitionProfile);
+        Assert.True(MovementRuleProfile.TetrioSrsPlus.IsSupportedTetrioRecognitionProfile);
+        Assert.False(new MovementRuleProfile(
+            "renamed-profile",
+            new SrsKickProvider()).IsSupportedTetrioRecognitionProfile);
+        Assert.False(new MovementRuleProfile(
+            "renamed-opt-in",
+            new SrsKickProvider(),
+            supportsTetrioSpinRecognition: true).IsSupportedTetrioRecognitionProfile);
+        var invalidSrs = new SrsKickProvider((SrsKickVariant)byte.MaxValue);
+        Assert.False(new MovementRuleProfile(
+            invalidSrs.ProfileId,
+            invalidSrs,
+            supportsTetrioSpinRecognition: true).IsSupportedTetrioRecognitionProfile);
+        var custom = new DirectOnlyKickProvider("custom:TETR.IO-room");
+        Assert.True(new MovementRuleProfile(
+            custom.ProfileId,
+            custom,
+            supportsTetrioSpinRecognition: true).IsSupportedTetrioRecognitionProfile);
     }
 
     private static void IncomingEdge()
@@ -254,5 +342,24 @@ internal static class GameplayRuleTests
         }
 
         return board;
+    }
+
+    private sealed class DirectOnlyKickProvider(string profileId) : IRotationKickProvider
+    {
+        private static readonly IReadOnlyList<RotationKickAttempt> Direct =
+            [new RotationKickAttempt(KickOffset.Zero, 0, null)];
+
+        public string ProfileId { get; } = profileId;
+
+        public IReadOnlyList<RotationKickAttempt> GetKickAttempts(
+            CellKind piece,
+            RotationState from,
+            RotationState to)
+        {
+            _ = piece;
+            _ = from;
+            _ = to;
+            return Direct;
+        }
     }
 }

@@ -259,6 +259,29 @@ static void TSpinInputEvidence()
     Equal(highRotationOrigin, preserved.RotationEndOrigin);
     False(Equals(preserved.FinalOrigin, preserved.RotationEndOrigin));
     NotNull(preserved.FinalRotationKick);
+
+    var movedAfterRotation = Synchronized(CellKind.T);
+    Equal(TrackingEventKind.Rotated, movedAfterRotation.ApplyInput(
+        Down(GameAction.RotateClockwise, 10)).Kind);
+    Equal(TrackingEventKind.Moved, movedAfterRotation.ApplyInput(
+        Down(GameAction.MoveLeft, 11)).Kind);
+    var movedLock = movedAfterRotation.ApplyInput(Down(GameAction.HardDrop, 12));
+    NotNull(movedLock.Snapshot.LastLock!.SpinEvidence);
+    var movedEvidence = movedLock.Snapshot.LastLock.SpinEvidence!;
+    False(movedEvidence.LastSuccessfulActionWasRotation);
+    True(movedEvidence.FinalRotationKick is null);
+
+    var softDroppedAfterRotation = Synchronized(CellKind.T);
+    Equal(TrackingEventKind.Rotated, softDroppedAfterRotation.ApplyInput(
+        Down(GameAction.RotateClockwise, 10)).Kind);
+    Equal(TrackingEventKind.Moved, softDroppedAfterRotation.ApplyInput(
+        Down(GameAction.SoftDrop, 11)).Kind);
+    var softDropLock = softDroppedAfterRotation.ApplyInput(
+        Down(GameAction.HardDrop, 12));
+    NotNull(softDropLock.Snapshot.LastLock!.SpinEvidence);
+    var softDropEvidence = softDropLock.Snapshot.LastLock.SpinEvidence!;
+    False(softDropEvidence.LastSuccessfulActionWasRotation);
+    True(softDropEvidence.FinalRotationKick is null);
 }
 
 static void EmptyHold()

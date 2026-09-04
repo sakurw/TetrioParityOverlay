@@ -62,6 +62,7 @@ public enum SpinRecognitionFailureReason
     GarbageCombinedWithLock,
     MissingRotationEvidence,
     PoseEvidenceMismatch,
+    EvidenceContextMismatch,
     UnsupportedMovementProfile,
     UnsupportedSpinRuleProfile,
     StaticPlacementUnreachable,

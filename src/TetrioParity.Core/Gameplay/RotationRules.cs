@@ -249,7 +249,8 @@ public sealed record MovementRuleProfile
     public MovementRuleProfile(
         string id,
         IRotationKickProvider kickProvider,
-        bool allow180 = true)
+        bool allow180 = true,
+        bool supportsTetrioSpinRecognition = false)
     {
         if (string.IsNullOrWhiteSpace(id))
         {
@@ -259,6 +260,7 @@ public sealed record MovementRuleProfile
         Id = id;
         KickProvider = kickProvider ?? throw new ArgumentNullException(nameof(kickProvider));
         Allow180 = allow180;
+        SupportsTetrioSpinRecognition = supportsTetrioSpinRecognition;
     }
 
     public string Id { get; }
@@ -267,13 +269,33 @@ public sealed record MovementRuleProfile
 
     public bool Allow180 { get; }
 
+    /// <summary>
+    /// Gets whether this provider explicitly opts into TETR.IO spin
+    /// recognition. Generic movement profiles remain usable without being
+    /// silently interpreted as TETR.IO.
+    /// </summary>
+    public bool SupportsTetrioSpinRecognition { get; }
+
+    /// <summary>
+    /// Gets whether recognition can make TETR.IO-specific claims from this
+    /// explicitly opted-in kick table. Built-in SRS providers also require a
+    /// valid variant; generic providers are never silently treated as TETR.IO.
+    /// </summary>
+    public bool IsSupportedTetrioRecognitionProfile =>
+        SupportsTetrioSpinRecognition &&
+        string.Equals(Id, KickProvider.ProfileId, StringComparison.Ordinal) &&
+        (KickProvider is not SrsKickProvider provider ||
+         Enum.IsDefined(provider.Variant));
+
     public static MovementRuleProfile TetrioSrs { get; } = new(
         SrsKickProvider.TetrioSrsProfileId,
         new SrsKickProvider(SrsKickVariant.Srs),
-        allow180: true);
+        allow180: true,
+        supportsTetrioSpinRecognition: true);
 
     public static MovementRuleProfile TetrioSrsPlus { get; } = new(
         SrsKickProvider.TetrioSrsPlusProfileId,
         new SrsKickProvider(SrsKickVariant.SrsPlus),
-        allow180: true);
+        allow180: true,
+        supportsTetrioSpinRecognition: true);
 }

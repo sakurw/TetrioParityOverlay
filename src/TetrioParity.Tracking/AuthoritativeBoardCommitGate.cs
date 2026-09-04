@@ -2,12 +2,13 @@ using System.Diagnostics;
 using TetrioParity.Core.Domain;
 using TetrioParity.Core.Gameplay;
 using TetrioParity.Engine.Models;
-using GameplayRotationTransition = TetrioParity.Core.Gameplay.RotationTransition;
-using GameplaySrsKickProvider = TetrioParity.Core.Gameplay.SrsKickProvider;
 using GameplayTetrominoGeometry = TetrioParity.Core.Gameplay.TetrominoGeometry;
 using CoreGridPoint = TetrioParity.Core.ParityTracking.GridPoint;
 using LockedPlacementTransition = TetrioParity.Core.ParityTracking.LockedPlacementTransition;
+using RejectedSpinEvidence = TetrioParity.Core.ParityTracking.RejectedSpinEvidence;
 using SpinEvidence = TetrioParity.Core.ParityTracking.SpinEvidence;
+using SpinEvidenceContext = TetrioParity.Core.ParityTracking.SpinEvidenceContext;
+using SpinEvidenceRejectionReason = TetrioParity.Core.ParityTracking.SpinEvidenceRejectionReason;
 
 namespace TetrioParity.Tracking;
 
@@ -58,6 +59,37 @@ public sealed record BoardCommitResult(
             ? Array.Empty<LockedPlacementTransition>()
             : Array.AsReadOnly(value.ToArray());
     }
+
+    /// <summary>Visual lineage metadata used for structured diagnostics.</summary>
+    public long SessionId { get; init; }
+
+    public long ParentBoardRevision { get; init; }
+
+    public long BoardRevision { get; init; }
+
+    public long VisualTimestampTicks { get; init; }
+
+    public int PlacementCount { get; init; }
+
+    public int GarbageRowsAdded { get; init; }
+}
+
+/// <summary>A structured external maneuver claim with its freshness context.</summary>
+public sealed record CandidateSpinEvidenceEnvelope(
+    SpinEvidence Evidence,
+    SpinEvidenceContext Context);
+
+/// <summary>
+/// Supplies candidate-scoped maneuver evidence for visual-only locks, such as
+/// replay metadata or a future active-piece trajectory recognizer.
+/// </summary>
+public interface ICandidateSpinEvidenceProvider
+{
+    CandidateSpinEvidenceEnvelope? Resolve(
+        BoardObservation observation,
+        BoardPlacementCandidate candidate,
+        PlacementPoseEvidence visualPose,
+        SpinEvidenceContext expectedContext);
 }
 
 /// <summary>
@@ -71,6 +103,8 @@ public sealed class AuthoritativeBoardCommitGate
     private static readonly IFinalRotationEdgeResolver FinalRotationEdges =
         new FinalRotationEdgeResolver();
 
+    private readonly MovementRuleProfile _movementRules;
+    private readonly IReadOnlyList<ICandidateSpinEvidenceProvider> _spinEvidenceProviders;
     private readonly Queue<PendingBoardCommit> _pending = new();
     private readonly List<BoardObservation> _bufferedLegalObservations = [];
     private readonly Queue<UnmatchedVisualLock> _unmatchedVisualLocks = new();
@@ -80,6 +114,16 @@ public sealed class AuthoritativeBoardCommitGate
     private long _nextGeneration;
     private int _missingParentObservationCount;
     private bool _requiresHistoryRecovery;
+
+    public AuthoritativeBoardCommitGate(
+        MovementRuleProfile? movementRules = null,
+        IEnumerable<ICandidateSpinEvidenceProvider>? spinEvidenceProviders = null)
+    {
+        _movementRules = movementRules ?? MovementRuleProfile.TetrioSrsPlus;
+        _spinEvidenceProviders = Array.AsReadOnly(
+            spinEvidenceProviders?.ToArray() ??
+            Array.Empty<ICandidateSpinEvidenceProvider>());
+    }
 
     public BoardSnapshot? CommittedBoard => _committedBoard;
 
@@ -405,7 +449,8 @@ public sealed class AuthoritativeBoardCommitGate
             observation,
             observation.ClearedRowsBeforeCollapse ?? Array.Empty<int>(),
             out var recoveryTransitions,
-            pending.SpinEvidence);
+            pending.SpinEvidence,
+            pending.Generation);
         var consumedGeneration = ConsumePendingForVisualSpan(observation);
         return Commit(
             observation,
@@ -459,6 +504,12 @@ public sealed class AuthoritativeBoardCommitGate
             lockedPiece)
         {
             PlacementTransitions = frozenTransitions,
+            SessionId = observation.SessionId,
+            ParentBoardRevision = observation.ParentBoardRevision,
+            BoardRevision = observation.BoardRevision,
+            VisualTimestampTicks = observation.TimestampTicks,
+            PlacementCount = observation.PlacementCount,
+            GarbageRowsAdded = observation.GarbageRowsAdded,
         };
     }
 
@@ -472,7 +523,8 @@ public sealed class AuthoritativeBoardCommitGate
                 observation,
                 committedClears,
                 out var visualTransitions,
-                pending.SpinEvidence))
+                pending.SpinEvidence,
+                pending.Generation))
         {
             return Array.Empty<LockedPlacementTransition>();
         }
@@ -502,23 +554,27 @@ public sealed class AuthoritativeBoardCommitGate
             return FreezeTransitions(transitions);
         }
 
+        var evidenceResolution = ResolveInputEvidence(
+            pending.BoardBeforeLock,
+            CellKind.T,
+            predicted.PoseEvidence,
+            pending.SpinEvidence);
         var predictedTransition = new LockedPlacementTransition(
             pending.BoardBeforeLock,
             observation.Board,
             CellKind.T,
             predicted.PlacedCells,
             observedClears,
-            ReconcileSpinEvidence(
-                pending.BoardBeforeLock,
-                CellKind.T,
-                predicted.PoseEvidence,
-                predicted.SpinEvidence),
-            predicted.PoseEvidence);
+            evidenceResolution.TrustedEvidence,
+            predicted.PoseEvidence)
+        {
+            RejectedSpinEvidence = evidenceResolution.RejectedEvidence,
+        };
         AddIfDistinct(transitions, predictedTransition);
         return FreezeTransitions(transitions);
     }
 
-    private static LockedPlacementTransition? CreatePredictedPlacementTransition(
+    private LockedPlacementTransition? CreatePredictedPlacementTransition(
         BoardSnapshot boardBeforeLock,
         BoardSnapshot? expectedBoard,
         LockResult? predictedLock)
@@ -542,25 +598,30 @@ public sealed class AuthoritativeBoardCommitGate
             predictedLock.Piece,
             cells,
             EvidenceConfidence.GeometryDerived);
+        var evidenceResolution = ResolveInputEvidence(
+            boardBeforeLock,
+            predictedLock.Piece,
+            poseEvidence,
+            predictedLock.SpinEvidence);
         return new LockedPlacementTransition(
             boardBeforeLock,
             expectedBoard,
             predictedLock.Piece,
             cells,
             predictedLock.ClearedRows,
-            ReconcileSpinEvidence(
-                boardBeforeLock,
-                predictedLock.Piece,
-                poseEvidence,
-                predictedLock.SpinEvidence),
-            poseEvidence);
+            evidenceResolution.TrustedEvidence,
+            poseEvidence)
+        {
+            RejectedSpinEvidence = evidenceResolution.RejectedEvidence,
+        };
     }
 
     private bool TryCreateVisualPlacementTransitions(
         BoardObservation observation,
         IReadOnlyList<int> committedClears,
         out IReadOnlyList<LockedPlacementTransition> transitions,
-        SpinEvidence? spinEvidence = null)
+        SpinEvidence? spinEvidence = null,
+        long generation = 0)
     {
         transitions = Array.Empty<LockedPlacementTransition>();
         if (observation.PlacementCandidates.Count == 0)
@@ -599,6 +660,14 @@ public sealed class AuthoritativeBoardCommitGate
                 candidate.Piece,
                 candidate.PlacedCells,
                 EvidenceConfidence.VisualExact);
+            var evidenceResolution = ResolveCandidateSpinEvidence(
+                observation,
+                candidate,
+                _committedBoard,
+                candidate.Piece,
+                poseEvidence,
+                spinEvidence,
+                generation);
             AddIfDistinct(
                 collected,
                 new LockedPlacementTransition(
@@ -607,16 +676,119 @@ public sealed class AuthoritativeBoardCommitGate
                     candidate.Piece,
                     candidate.PlacedCells,
                     candidate.ClearedRowsBeforeCollapse,
-                    ReconcileSpinEvidence(
-                        _committedBoard,
-                        candidate.Piece,
-                        poseEvidence,
-                        spinEvidence),
-                    poseEvidence));
+                    evidenceResolution.TrustedEvidence,
+                    poseEvidence)
+                {
+                    RejectedSpinEvidence = evidenceResolution.RejectedEvidence,
+                });
         }
 
         transitions = FreezeTransitions(collected);
         return true;
+    }
+
+    private CandidateEvidenceResolution ResolveCandidateSpinEvidence(
+        BoardObservation observation,
+        BoardPlacementCandidate candidate,
+        BoardSnapshot beforeBoard,
+        CellKind piece,
+        PlacementPoseEvidence? pose,
+        SpinEvidence? inputEvidence,
+        long generation)
+    {
+        if (piece != CellKind.T || pose is null)
+        {
+            return CandidateEvidenceResolution.Empty;
+        }
+
+        var rejected = new List<RejectedSpinEvidence>();
+        var reconciledInput = ReconcileSpinEvidence(
+            beforeBoard,
+            piece,
+            pose,
+            inputEvidence);
+        if (reconciledInput.Evidence is not null)
+        {
+            return new CandidateEvidenceResolution(
+                reconciledInput.Evidence,
+                rejected);
+        }
+
+        AddRejectedEvidence(rejected, inputEvidence, reconciledInput.Status);
+
+        var expectedContext = new SpinEvidenceContext(
+            observation.SessionId,
+            observation.ParentBoardRevision,
+            observation.BoardRevision,
+            generation,
+            observation.TimestampTicks);
+        foreach (var provider in _spinEvidenceProviders)
+        {
+            var envelope = provider.Resolve(
+                observation,
+                candidate,
+                pose,
+                expectedContext);
+            if (envelope is null)
+            {
+                continue;
+            }
+
+            if (envelope.Context != expectedContext)
+            {
+                rejected.Add(new RejectedSpinEvidence(
+                    envelope.Evidence,
+                    SpinEvidenceRejectionReason.ContextMismatch,
+                    envelope.Context,
+                    expectedContext));
+                continue;
+            }
+
+            var supplied = envelope.Evidence;
+            var reconciled = ReconcileSpinEvidence(
+                beforeBoard,
+                piece,
+                pose,
+                supplied);
+            if (reconciled.Evidence is not null)
+            {
+                return new CandidateEvidenceResolution(
+                    reconciled.Evidence,
+                    rejected);
+            }
+
+            AddRejectedEvidence(
+                rejected,
+                supplied,
+                reconciled.Status,
+                envelope.Context,
+                expectedContext);
+        }
+
+        return new CandidateEvidenceResolution(null, rejected);
+    }
+
+    private CandidateEvidenceResolution ResolveInputEvidence(
+        BoardSnapshot beforeBoard,
+        CellKind piece,
+        PlacementPoseEvidence? pose,
+        SpinEvidence? inputEvidence)
+    {
+        var reconciliation = ReconcileSpinEvidence(
+            beforeBoard,
+            piece,
+            pose,
+            inputEvidence);
+        if (reconciliation.Evidence is not null)
+        {
+            return new CandidateEvidenceResolution(
+                reconciliation.Evidence,
+                Array.Empty<RejectedSpinEvidence>());
+        }
+
+        var rejected = new List<RejectedSpinEvidence>();
+        AddRejectedEvidence(rejected, inputEvidence, reconciliation.Status);
+        return new CandidateEvidenceResolution(null, rejected);
     }
 
     private static bool IsCandidateConsistentWithCommitBoundary(
@@ -744,7 +916,7 @@ public sealed class AuthoritativeBoardCommitGate
         return pose;
     }
 
-    private static SpinEvidence? ReconcileSpinEvidence(
+    private CandidateRotationEvidenceReconciliation ReconcileSpinEvidence(
         BoardSnapshot beforeBoard,
         CellKind piece,
         PlacementPoseEvidence? suppliedPose,
@@ -754,155 +926,57 @@ public sealed class AuthoritativeBoardCommitGate
             suppliedPose is null ||
             suppliedPose.Piece != piece)
         {
-            return null;
+            return new CandidateRotationEvidenceReconciliation(
+                CandidateRotationEvidenceStatus.Missing,
+                null,
+                null);
         }
 
-        if (inputEvidence is null)
+        if (!_movementRules.IsSupportedTetrioRecognitionProfile)
         {
-            return null;
+            return new CandidateRotationEvidenceReconciliation(
+                CandidateRotationEvidenceStatus.UnsupportedMovementProfile,
+                null,
+                null);
         }
 
-        if (!inputEvidence.LastSuccessfulActionWasRotation)
-        {
-            return CreateNegativeRotationEvidence(suppliedPose);
-        }
-
-        if (
-            inputEvidence.FinalRotationQuarterTurns is not int finalRotation ||
-            finalRotation is < 0 or > 3 ||
-            (int)suppliedPose.Rotation != finalRotation)
-        {
-            return CreateNegativeRotationEvidence(suppliedPose);
-        }
-
-        var rotationEndOrigin =
-            inputEvidence.RotationEndOrigin ?? inputEvidence.FinalOrigin;
-        if (rotationEndOrigin is not { } expectedOrigin ||
-            suppliedPose.OriginX != expectedOrigin.X ||
-            suppliedPose.OriginY != expectedOrigin.Y)
-        {
-            return CreateNegativeRotationEvidence(suppliedPose);
-        }
-
-        var claimsQualifiedKick =
-            inputEvidence.FinalRotationKick is not null ||
-            inputEvidence.MovementRuleProfileId is not null ||
-            inputEvidence.DirectExcludedKickIndex is not null;
-        if (!TryNormalizeKickEvidence(inputEvidence, suppliedPose, out var kickEvidence))
-        {
-            return claimsQualifiedKick
-                ? CreateNegativeRotationEvidence(suppliedPose)
-                : inputEvidence;
-        }
-
-        var movementRules = ResolveMovementRules(kickEvidence!.MovementProfileId);
-        if (movementRules is null ||
-            !FinalRotationEdges.FindIncomingEdges(
-                    beforeBoard,
-                    suppliedPose,
-                    movementRules)
-                .Any(edge => edge.KickEvidence == kickEvidence))
-        {
-            return CreateNegativeRotationEvidence(suppliedPose);
-        }
-
-        return inputEvidence with
-        {
-            FinalRotationQuarterTurns = (int)suppliedPose.Rotation,
-            RotationEndOrigin = new CoreGridPoint(
-                suppliedPose.OriginX,
-                suppliedPose.OriginY),
-            FromRotationQuarterTurns = (int)kickEvidence.From,
-            KickIndex = kickEvidence.OverallAttemptIndex,
-            RotationKickOffset = kickEvidence.Offset,
-            DirectExcludedKickIndex = kickEvidence.DirectExcludedIndex,
-            MovementRuleProfileId = kickEvidence.MovementProfileId,
-            FinalRotationKick = kickEvidence,
-        };
+        var incomingEdges = FinalRotationEdges.FindIncomingEdges(
+            beforeBoard,
+            suppliedPose,
+            _movementRules);
+        return CandidateSpinEvidenceReconciler.Reconcile(
+            suppliedPose,
+            inputEvidence,
+            _movementRules,
+            incomingEdges);
     }
 
-    private static SpinEvidence CreateNegativeRotationEvidence(
-        PlacementPoseEvidence pose) =>
-        new()
-        {
-            LastSuccessfulActionWasRotation = false,
-            FinalRotationQuarterTurns = (int)pose.Rotation,
-            FinalOrigin = new CoreGridPoint(pose.OriginX, pose.OriginY),
-        };
-
-    private static bool TryNormalizeKickEvidence(
-        SpinEvidence evidence,
-        PlacementPoseEvidence pose,
-        out RotationKickEvidence? normalized)
+    private static void AddRejectedEvidence(
+        ICollection<RejectedSpinEvidence> rejected,
+        SpinEvidence? evidence,
+        CandidateRotationEvidenceStatus status,
+        SpinEvidenceContext? claimedContext = null,
+        SpinEvidenceContext? expectedContext = null)
     {
-        normalized = evidence.FinalRotationKick;
-        if (normalized is not null)
+        if (evidence is null)
         {
-            return normalized.To == pose.Rotation &&
-                   (evidence.FromRotationQuarterTurns is null ||
-                    evidence.FromRotationQuarterTurns == (int)normalized.From) &&
-                   (evidence.KickIndex is null ||
-                    evidence.KickIndex == normalized.OverallAttemptIndex) &&
-                   (evidence.RotationKickOffset is null ||
-                    evidence.RotationKickOffset == normalized.Offset) &&
-                   (evidence.DirectExcludedKickIndex is null ||
-                    evidence.DirectExcludedKickIndex == normalized.DirectExcludedIndex) &&
-                   (evidence.MovementRuleProfileId is null ||
-                    string.Equals(
-                        evidence.MovementRuleProfileId,
-                        normalized.MovementProfileId,
-                        StringComparison.Ordinal));
+            return;
         }
 
-        if (evidence.MovementRuleProfileId is not { } profileId ||
-            evidence.FromRotationQuarterTurns is not int fromRotation ||
-            fromRotation is < 0 or > 3 ||
-            evidence.KickIndex is not int overallAttemptIndex ||
-            overallAttemptIndex < 0 ||
-            evidence.RotationKickOffset is not { } suppliedOffset)
+        var reason = status switch
         {
-            return false;
-        }
-
-        var movementRules = ResolveMovementRules(profileId);
-        if (movementRules is null)
-        {
-            return false;
-        }
-
-        var transition = new GameplayRotationTransition(
-            (TetrioParity.Core.Gameplay.RotationState)fromRotation,
-            pose.Rotation);
-        var attempts = movementRules.KickProvider.GetKickAttempts(
-            CellKind.T,
-            transition.From,
-            transition.To);
-        if ((uint)overallAttemptIndex >= (uint)attempts.Count)
-        {
-            return false;
-        }
-
-        var attempt = attempts[overallAttemptIndex];
-        if (attempt.Offset != suppliedOffset ||
-            attempt.DirectExcludedIndex != evidence.DirectExcludedKickIndex)
-        {
-            return false;
-        }
-
-        normalized = new RotationKickEvidence(
-            movementRules.Id,
-            transition,
-            attempt);
-        return true;
-    }
-
-    private static MovementRuleProfile? ResolveMovementRules(string profileId) =>
-        profileId switch
-        {
-            GameplaySrsKickProvider.TetrioSrsProfileId => MovementRuleProfile.TetrioSrs,
-            GameplaySrsKickProvider.TetrioSrsPlusProfileId => MovementRuleProfile.TetrioSrsPlus,
-            _ => null,
+            CandidateRotationEvidenceStatus.Mismatch =>
+                SpinEvidenceRejectionReason.PoseOrKickMismatch,
+            CandidateRotationEvidenceStatus.UnsupportedMovementProfile =>
+                SpinEvidenceRejectionReason.UnsupportedMovementProfile,
+            _ => SpinEvidenceRejectionReason.Incomplete,
         };
+        rejected.Add(new RejectedSpinEvidence(
+            evidence,
+            reason,
+            claimedContext,
+            expectedContext));
+    }
 
     private static void AddIfDistinct(
         ICollection<LockedPlacementTransition> transitions,
@@ -922,6 +996,7 @@ public sealed class AuthoritativeBoardCommitGate
         left.PlacedCells.Count == right.PlacedCells.Count &&
         left.PlacedCells.ToHashSet().SetEquals(right.PlacedCells) &&
         Equals(left.SpinEvidence, right.SpinEvidence) &&
+        left.RejectedSpinEvidence.SequenceEqual(right.RejectedSpinEvidence) &&
         HasSameOccupancy(left.BeforeBoard, right.BeforeBoard) &&
         HasSameOccupancy(left.AfterBoard, right.AfterBoard);
 
@@ -1151,6 +1226,14 @@ public sealed class AuthoritativeBoardCommitGate
     }
 
     private readonly record struct UnmatchedVisualLock(long TimestampTicks, long BoardRevision);
+
+    private readonly record struct CandidateEvidenceResolution(
+        SpinEvidence? TrustedEvidence,
+        IReadOnlyList<RejectedSpinEvidence> RejectedEvidence)
+    {
+        public static CandidateEvidenceResolution Empty { get; } =
+            new(null, Array.Empty<RejectedSpinEvidence>());
+    }
 
     private static readonly long InputVisualSkewToleranceTicks =
         (long)(Stopwatch.Frequency * 0.05);

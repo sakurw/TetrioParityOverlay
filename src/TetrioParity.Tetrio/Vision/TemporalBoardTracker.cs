@@ -2080,8 +2080,7 @@ internal sealed class TemporalBoardTracker
                     recoveryDeadlineTicks,
                     out var selectedCells,
                     out var selectedQuality,
-                    out var selectedClears,
-                    requireWholeRenderedPieces: restrictPlacementCount))
+                    out var selectedClears))
             {
                 continue;
             }
@@ -2334,8 +2333,7 @@ internal sealed class TemporalBoardTracker
         long recoveryDeadlineTicks,
         out CellKind[] reconciledScreen,
         out double quality,
-        out int[] clearedRows,
-        bool requireWholeRenderedPieces = false)
+        out int[] clearedRows)
     {
         reconciledScreen = [];
         quality = 0;
@@ -2354,7 +2352,12 @@ internal sealed class TemporalBoardTracker
                 Cells = candidate.Cells,
                 ClearedRows = candidate.LatestClearedRows,
             };
-            if (requireWholeRenderedPieces && match.Extra is not (0 or 4 or 8))
+            if (match.Missing != 0 ||
+                match.WrongColor != 0 ||
+                !HasOnlyCanonicalActiveExtras(
+                    candidate.Cells,
+                    rawScreen,
+                    currentActiveKind))
             {
                 continue;
             }
@@ -2603,19 +2606,13 @@ internal sealed class TemporalBoardTracker
                                 rise,
                                 currentActiveKind,
                                 out var discardsVisibleTop);
-                            var becomesBest = best is null ||
-                                match.Score < best.Value.Score;
-                            var becomesRunnerUp = !becomesBest &&
-                                (runnerUp is null ||
-                                 match.Score < runnerUp.Value.Score);
-                            if (!becomesBest && !becomesRunnerUp)
+                            if (match.Missing != 0 ||
+                                match.WrongColor != 0 ||
+                                match.Extra > 8)
                             {
                                 continue;
                             }
 
-                            // Materialize only the at-most-two candidates retained for
-                            // selection. Scoring and de-duplication above address the
-                            // shifted cells directly and allocate no 200-cell boards.
                             if (!TryApplyObservedGarbageRise(
                                     placedScreen,
                                     rawScreen,
@@ -2626,6 +2623,14 @@ internal sealed class TemporalBoardTracker
                                 return false;
                             }
 
+                            if (!HasOnlyCanonicalActiveExtras(
+                                    candidateScreen,
+                                    rawScreen,
+                                    currentActiveKind))
+                            {
+                                continue;
+                            }
+
                             match = match with
                             {
                                 Cells = candidateScreen,
@@ -2634,6 +2639,16 @@ internal sealed class TemporalBoardTracker
                                 DiscardsVisibleTop = discardsVisibleTop,
                                 PlacementCandidates = candidateGroup,
                             };
+                            var becomesBest = best is null ||
+                                match.Score < best.Value.Score;
+                            var becomesRunnerUp = !becomesBest &&
+                                (runnerUp is null ||
+                                 match.Score < runnerUp.Value.Score);
+                            if (!becomesBest && !becomesRunnerUp)
+                            {
+                                continue;
+                            }
+
                             if (becomesBest)
                             {
                                 runnerUp = best;
@@ -2860,20 +2875,89 @@ internal sealed class TemporalBoardTracker
                 if (active.OrientationIndex != ghost.OrientationIndex ||
                     active.OriginX != ghost.OriginX ||
                     active.OriginY >= ghost.OriginY ||
-                    active.Indices.Any(ghost.Indices.Contains))
+                    active.Indices.Any(ghost.Indices.Contains) ||
+                    !IsExactHardDropProjection(candidate, active, ghost))
                 {
                     continue;
                 }
 
                 // Each candidate contains four of the eight same-colour extras;
                 // disjoint matching placements therefore cover the set exactly.
-                // Unlike restart bootstrap, the falling active may already have
-                // left the spawn band before a delayed garbage render is captured.
+                // Exact projection above also prevents an arbitrary aligned pose
+                // from being accepted as the ghost. Unlike restart bootstrap,
+                // the falling active may already have left the spawn band.
                 return true;
             }
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Validates the only rendered cells a completed lock candidate may omit.
+    /// Eight cells require a known active kind and two complete, disjoint poses
+    /// with identical orientation/x; the lower pose must be the upper pose's
+    /// exact hard-drop projection against the structural candidate.
+    /// Four cells are accepted only when NEXT/hold tracking identifies their
+    /// colour as the current piece. Anything else leaves the lock ambiguous.
+    /// </summary>
+    private static bool HasOnlyCanonicalActiveExtras(
+        ReadOnlySpan<CellKind> candidate,
+        ReadOnlySpan<CellKind> raw,
+        TetrominoKind currentActiveKind)
+    {
+        var extraCount = 0;
+        var activeCellKind = ToCellKind(currentActiveKind);
+        for (var index = 0; index < CellCount; index++)
+        {
+            if (candidate[index] != CellKind.Empty || raw[index] == CellKind.Empty)
+            {
+                continue;
+            }
+
+            extraCount++;
+            if (activeCellKind != CellKind.Empty && raw[index] != activeCellKind)
+            {
+                return false;
+            }
+        }
+
+        return extraCount switch
+        {
+            0 => true,
+            4 when currentActiveKind != TetrominoKind.Unknown =>
+                HasCompleteRenderedExtraPose(candidate, raw, currentActiveKind),
+            8 when currentActiveKind != TetrominoKind.Unknown =>
+                HasOnlyTransientRenderedExtras(
+                    candidate,
+                    raw,
+                    allowSingleSpawnPieceExtras: false),
+            _ => false,
+        };
+    }
+
+    private static bool HasCompleteRenderedExtraPose(
+        ReadOnlySpan<CellKind> candidate,
+        ReadOnlySpan<CellKind> raw,
+        TetrominoKind kind)
+    {
+        if (!Orientations.ContainsKey(kind))
+        {
+            return false;
+        }
+
+        var extras = new CellKind[CellCount];
+        var extraCount = 0;
+        for (var index = 0; index < CellCount; index++)
+        {
+            if (candidate[index] == CellKind.Empty && raw[index] != CellKind.Empty)
+            {
+                extras[index] = raw[index];
+                extraCount++;
+            }
+        }
+
+        return extraCount == 4 && FindRenderedExtraPlacements(extras, kind).Count > 0;
     }
 
     private static bool CanRenderedPlacementFall(
@@ -2898,6 +2982,76 @@ internal sealed class TemporalBoardTracker
             {
                 return false;
             }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Proves that the lower rendered pose is exactly where the upper pose
+    /// lands under hard drop against the candidate structural field. Merely
+    /// sharing colour, orientation and x is insufficient: a stale or locked
+    /// second shape must never be removed as a ghost.
+    /// </summary>
+    private static bool IsExactHardDropProjection(
+        ReadOnlySpan<CellKind> structuralBoard,
+        RenderedPiecePixels active,
+        RenderedPiecePixels ghost,
+        bool boardContainsRenderedPair = false)
+    {
+        if (active.OrientationIndex != ghost.OrientationIndex ||
+            active.OriginX != ghost.OriginX ||
+            active.OriginY >= ghost.OriginY ||
+            active.Indices.Any(ghost.Indices.Contains))
+        {
+            return false;
+        }
+
+        var dropRows = 0;
+        while (CanOccupyRenderedDrop(
+            structuralBoard,
+            active,
+            dropRows + 1,
+            boardContainsRenderedPair ? active.Indices : null,
+            boardContainsRenderedPair ? ghost.Indices : null))
+        {
+            dropRows++;
+        }
+
+        if (dropRows <= 0 || active.OriginY + dropRows != ghost.OriginY)
+        {
+            return false;
+        }
+
+        var shifted = active.Indices
+            .Select(index => index + (dropRows * Columns))
+            .ToHashSet();
+        return shifted.SetEquals(ghost.Indices);
+    }
+
+    private static bool CanOccupyRenderedDrop(
+        ReadOnlySpan<CellKind> structuralBoard,
+        RenderedPiecePixels active,
+        int dropRows,
+        int[]? ignoredActive,
+        int[]? ignoredGhost)
+    {
+        foreach (var index in active.Indices)
+        {
+            var target = index + (dropRows * Columns);
+            if ((uint)target >= (uint)CellCount)
+            {
+                return false;
+            }
+
+            if (structuralBoard[target] == CellKind.Empty ||
+                ignoredActive?.Contains(target) == true ||
+                ignoredGhost?.Contains(target) == true)
+            {
+                continue;
+            }
+
+            return false;
         }
 
         return true;
@@ -3397,7 +3551,12 @@ internal sealed class TemporalBoardTracker
                         ghost.OriginY - active.OriginY <= active.Height ||
                         active.Indices.Any(ghost.Indices.Contains) ||
                         HasExternalVerticalSupport(cells, active.Indices, ghost.Indices) ||
-                        !HasExternalVerticalSupport(cells, ghost.Indices, active.Indices))
+                        !HasExternalVerticalSupport(cells, ghost.Indices, active.Indices) ||
+                        !IsExactHardDropProjection(
+                            cells,
+                            active,
+                            ghost,
+                            boardContainsRenderedPair: true))
                     {
                         continue;
                     }

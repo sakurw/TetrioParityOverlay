@@ -1,7 +1,9 @@
 using TetrioParity.Core.Domain;
+using TetrioParity.Core.Gameplay;
 using TetrioParity.Core.ParityTracking;
 using TetrioParity.Engine.Models;
 using CoreGridPoint = TetrioParity.Core.ParityTracking.GridPoint;
+using GameplayRotationState = TetrioParity.Core.Gameplay.RotationState;
 
 namespace TetrioParity.Tracking;
 
@@ -13,20 +15,31 @@ internal static class CommittedTerrainTransitionAnalyzerTests
         Case(nameof(EveryCandidateIsAnalyzedInBothPasses), EveryCandidateIsAnalyzedInBothPasses);
         Case(nameof(MixedCandidatesAreClassifiedIndividually), MixedCandidatesAreClassifiedIndividually);
         Case(nameof(NonSpinTClearsAreIneligible), NonSpinTClearsAreIneligible);
-        Case(nameof(MiniTClearsAreIneligibleUnlessTheFifthKickUpgradesThem), MiniTClearsAreIneligibleUnlessTheFifthKickUpgradesThem);
+        Case(nameof(MiniClassificationRequiresExactFifthKick), MiniClassificationRequiresExactFifthKick);
         Case(nameof(ReplaySpinWithoutInputEvidenceUsesReachabilityStrength), ReplaySpinWithoutInputEvidenceUsesReachabilityStrength);
+        Case(nameof(PartialMismatchAndWrongProfileEvidenceNeverConfirm), PartialMismatchAndWrongProfileEvidenceNeverConfirm);
+        Case(nameof(UnsupportedProfilesFailClosed), UnsupportedProfilesFailClosed);
         Case(nameof(ZeroClearRecognitionIsIndependentFromTerminalParity), ZeroClearRecognitionIsIndependentFromTerminalParity);
         Case(nameof(IneligibleCommitKindsAndEmptyCandidateListsReturnNull), IneligibleCommitKindsAndEmptyCandidateListsReturnNull);
         Case(nameof(BoundaryMismatchesReturnUnknownWithEveryProbe), BoundaryMismatchesReturnUnknownWithEveryProbe);
         Case(nameof(UnsafeProbeReturnsUnknownWithoutSelectingAnotherCandidate), UnsafeProbeReturnsUnknownWithoutSelectingAnotherCandidate);
         Case(nameof(LegacySingletonIsIgnored), LegacySingletonIsIgnored);
         Case(nameof(ConsensusIsIndependentOfCandidateOrder), ConsensusIsIndependentOfCandidateOrder);
+        Case(nameof(CandidateSpecificFramesUseQualityConsensus), CandidateSpecificFramesUseQualityConsensus);
         Case(nameof(TelemetryOwnsItsCollections), TelemetryOwnsItsCollections);
     }
 
     private static void Case(string name, Action action)
     {
-        action();
+        try
+        {
+            action();
+        }
+        catch (Exception exception)
+        {
+            throw new InvalidOperationException($"{name}: {exception.Message}", exception);
+        }
+
         Console.WriteLine($"PASS analyzer {name}");
     }
 
@@ -59,7 +72,11 @@ internal static class CommittedTerrainTransitionAnalyzerTests
         ];
         var engine = new RecordingEngine(new UnifiedTerrainTransitionEngine());
         var reducer = new RecordingReducer(new PlacementCandidateConsensusReducer());
-        var telemetry = NotNull(new CommittedTerrainTransitionAnalyzer(engine, reducer)
+        var reachability = new RecordingReachability(new ReachableLockEnumerator());
+        var telemetry = NotNull(new CommittedTerrainTransitionAnalyzer(
+                engine,
+                reducer,
+                reachableLockEnumerator: reachability)
             .Analyze(Commit(placements)));
 
         Equal(4, engine.Requests.Count);
@@ -71,6 +88,7 @@ internal static class CommittedTerrainTransitionAnalyzerTests
         Equal(2, engine.Requests.Count(request => ReferenceEquals(
             placements[1], request.Placement)));
         Equal(1, reducer.Calls);
+        Equal(1, reachability.Calls);
         Equal(2, reducer.LastResults!.Count);
         Equal(2, telemetry.Results.Count);
     }
@@ -93,6 +111,10 @@ internal static class CommittedTerrainTransitionAnalyzerTests
         Equal(SpinRecognitionStatus.NotSpin,
             detailed.SpinRecognition.Candidates.Single(candidate =>
                 candidate.Placement.Piece == CellKind.I).Status);
+        Equal(TransitionConsensusStatus.Conditional,
+            NotNull(detailed.TerrainTransition).Consensus.Status);
+        Equal(TransitionQualityConsensusStatus.Conditional,
+            detailed.TerrainTransition!.Consensus.QualityStatus);
         True(engine.Requests.Count > 0);
     }
 
@@ -101,6 +123,11 @@ internal static class CommittedTerrainTransitionAnalyzerTests
         var fixture = CreateFixture(1);
         var transition = fixture.Transition;
         var analyzer = new CommittedTerrainTransitionAnalyzer();
+        True(TetrominoGeometry.TryResolveTPose(
+            transition.PlacedCells,
+            EvidenceConfidence.GeometryDerived,
+            out var resolvedPose));
+        var pose = NotNull(resolvedPose);
         var noRotation = new LockedPlacementTransition(
             transition.BeforeBoard,
             transition.AfterBoard,
@@ -110,9 +137,15 @@ internal static class CommittedTerrainTransitionAnalyzerTests
             new SpinEvidence
             {
                 LastSuccessfulActionWasRotation = false,
-                FinalRotationQuarterTurns = 0,
+                FinalRotationQuarterTurns = (int)pose.Rotation,
+                FinalOrigin = new CoreGridPoint(pose.OriginX, pose.OriginY),
             });
         Null(analyzer.Analyze(Commit(noRotation)));
+        var nonRotationRecognition =
+            analyzer.AnalyzeDetailed(Commit(noRotation)).SpinRecognition;
+        Equal(SpinRecognitionConsensus.NotSpin, nonRotationRecognition.Consensus);
+        Equal(SpinEvidenceSource.InputReconciled,
+            nonRotationRecognition.Candidates.Single().EvidenceSource);
 
         var openBefore = transition.BeforeBoard
             .WithCell(4, fixture.ReferenceRow + 1, CellKind.Empty)
@@ -136,35 +169,92 @@ internal static class CommittedTerrainTransitionAnalyzerTests
         Null(analyzer.Analyze(Commit(insufficientCorners)));
     }
 
-    private static void MiniTClearsAreIneligibleUnlessTheFifthKickUpgradesThem()
+    private static void MiniClassificationRequiresExactFifthKick()
     {
-        var fixture = CreateFixture(2);
-        var source = fixture.Transition;
+        var before = new BoardSnapshot()
+            .WithCell(5, 3, CellKind.Garbage)
+            .WithCell(3, 3, CellKind.Garbage)
+            .WithCell(3, 1, CellKind.Garbage)
+            .WithCell(4, 0, CellKind.Garbage)
+            // Blocks kick tests 2 and 3 while the Spawn predecessor can
+            // still enter laterally at y=3, making test 5 a real BFS edge.
+            .WithCell(4, 5, CellKind.Garbage);
+        var pose = TetrominoGeometry.CreatePose(
+            CellKind.T,
+            GameplayRotationState.Right,
+            originX: 3,
+            originY: 1);
+        var simulation = new LockedPlacementSimulator().Simulate(
+            before,
+            CellKind.T,
+            pose.Cells.Select(static cell => new CoreGridPoint(cell.X, cell.Y)).ToArray());
+        True(simulation.IsValid);
+        var after = NotNull(simulation.AfterBoard);
+        var reachable = new ReachableLockEnumerator().Enumerate(
+            before,
+            CellKind.T,
+            MovementRuleProfile.TetrioSrsPlus);
+        var lockPose = reachable.Locks.FirstOrDefault(candidate =>
+            candidate.Pose.Rotation == pose.Rotation &&
+            candidate.Pose.OriginX == pose.OriginX &&
+            candidate.Pose.OriginY == pose.OriginY) ??
+            throw new InvalidOperationException("The fifth-kick pose is not spawn-reachable.");
+        var upgradedEdge = lockPose.RotationEndEdges.FirstOrDefault(candidate =>
+            SpinRuleProfile.TetrioAllMiniPlus.UpgradeRules.Any(rule =>
+                rule.Matches(candidate.KickEvidence))) ??
+            throw new InvalidOperationException("No reachable fifth-kick upgrade edge was found.");
+        var miniEdge = lockPose.RotationEndEdges.FirstOrDefault(candidate =>
+            !SpinRuleProfile.TetrioAllMiniPlus.UpgradeRules.Any(rule =>
+                rule.Matches(candidate.KickEvidence))) ??
+            throw new InvalidOperationException("No reachable non-upgrade rotation edge was found.");
+        var cells = pose.Cells.Select(static cell =>
+            new CoreGridPoint(cell.X, cell.Y)).ToArray();
         var mini = new LockedPlacementTransition(
-            source.BeforeBoard,
-            source.AfterBoard,
-            source.Piece,
-            source.PlacedCells,
-            source.ClearedRows,
-            source.SpinEvidence! with { KickIndex = 0, IsMini = true });
+            before,
+            after,
+            CellKind.T,
+            cells,
+            simulation.ClearedRows,
+            CreateQualifiedEvidence(pose, miniEdge.KickEvidence));
         var miniAnalysis = new CommittedTerrainTransitionAnalyzer()
             .AnalyzeDetailed(Commit(mini));
         Equal(SpinRecognitionConsensus.ConfirmedMini,
             miniAnalysis.SpinRecognition.Consensus);
-        NotNull(miniAnalysis.TerrainTransition);
+        True(miniAnalysis.SpinRecognition.Candidates.Single().RuleResult is
+            { Classification: TSpinClassification.Mini, UpgradedByKick: false });
 
         var upgraded = new LockedPlacementTransition(
-            source.BeforeBoard,
-            source.AfterBoard,
-            source.Piece,
-            source.PlacedCells,
-            source.ClearedRows,
-            source.SpinEvidence! with { KickIndex = 4, IsMini = true });
+            before,
+            after,
+            CellKind.T,
+            cells,
+            simulation.ClearedRows,
+            CreateQualifiedEvidence(pose, upgradedEdge.KickEvidence) with
+            {
+                IsMini = true,
+            });
         var upgradedAnalysis = new CommittedTerrainTransitionAnalyzer()
             .AnalyzeDetailed(Commit(upgraded));
         Equal(SpinRecognitionConsensus.ConfirmedFull,
             upgradedAnalysis.SpinRecognition.Consensus);
-        NotNull(upgradedAnalysis.TerrainTransition);
+        True(upgradedAnalysis.SpinRecognition.Candidates.Single().RuleResult is
+            { Classification: TSpinClassification.Full, UpgradedByKick: true });
+        True(upgradedAnalysis.SpinRecognition.Candidates.Single().Diagnostic?.Contains(
+            "External IsMini=True",
+            StringComparison.Ordinal) == true);
+
+        var mixed = new CommittedTerrainTransitionAnalyzer()
+            .AnalyzeDetailed(Commit(mini, upgraded));
+        Equal(SpinRecognitionConsensus.SpinConfirmedClassificationConditional,
+            mixed.SpinRecognition.Consensus);
+
+        var miniOnly = new CommittedTerrainTransitionAnalyzer(
+                spinRules: SpinRuleProfile.TetrioMiniOnly)
+            .AnalyzeDetailed(Commit(upgraded));
+        Equal(SpinRecognitionConsensus.ConfirmedMini,
+            miniOnly.SpinRecognition.Consensus);
+        Equal(SpinRuleProfile.TetrioMiniOnly.Id,
+            miniOnly.SpinRecognition.SpinRuleProfileId);
     }
 
     private static void ReplaySpinWithoutInputEvidenceUsesReachabilityStrength()
@@ -180,10 +270,6 @@ internal static class CommittedTerrainTransitionAnalyzerTests
         var analysis = new CommittedTerrainTransitionAnalyzer()
             .AnalyzeDetailed(Commit(visualOnly));
         NotNull(analysis.TerrainTransition);
-        Console.WriteLine(
-            $"TRACE replay consensus={analysis.SpinRecognition.Consensus} " +
-            $"status={analysis.SpinRecognition.Candidates.Single().Status} " +
-            $"source={analysis.SpinRecognition.Candidates.Single().EvidenceSource}");
         True(analysis.SpinRecognition.Consensus is
             SpinRecognitionConsensus.RotationEndReachable or
             SpinRecognitionConsensus.GeometryOnly);
@@ -217,7 +303,217 @@ internal static class CommittedTerrainTransitionAnalyzerTests
             reachableAnalysis.SpinRecognition.Consensus);
         Equal(SpinEvidenceSource.GeometryAndReachability,
             reachableAnalysis.SpinRecognition.Candidates.Single().EvidenceSource);
-        NotNull(reachableAnalysis.TerrainTransition);
+        var reachableTerrain = NotNull(reachableAnalysis.TerrainTransition);
+        Equal(new ParityFrame(4, 0), reachableTerrain.CanonicalFrame);
+        Equal(TransitionScopeStatus.ExactAffine,
+            reachableTerrain.Results.Single().ScopeStatus);
+    }
+
+    private static void PartialMismatchAndWrongProfileEvidenceNeverConfirm()
+    {
+        CoreGridPoint[] cells =
+        [
+            new(4, 0), new(5, 0), new(6, 0), new(5, 1),
+        ];
+        var before = FillAllExcept(new BoardSnapshot(), 0, 4, 5, 6)
+            .WithCell(3, 1, CellKind.Garbage)
+            .WithCell(6, 1, CellKind.Garbage);
+        var simulation = new LockedPlacementSimulator().Simulate(before, CellKind.T, cells);
+        True(simulation.IsValid);
+        True(TetrominoGeometry.TryResolveTPose(
+            cells,
+            EvidenceConfidence.GeometryDerived,
+            out var resolved));
+        var pose = NotNull(resolved);
+        var reachable = new ReachableLockEnumerator().Enumerate(
+            before,
+            CellKind.T,
+            MovementRuleProfile.TetrioSrsPlus);
+        var lockPose = NotNull(reachable.Locks.FirstOrDefault(candidate =>
+            candidate.Pose.Rotation == pose.Rotation &&
+            candidate.Pose.OriginX == pose.OriginX &&
+            candidate.Pose.OriginY == pose.OriginY));
+        var edge = NotNull(lockPose.RotationEndEdges.FirstOrDefault());
+        var after = NotNull(simulation.AfterBoard);
+        var origin = new CoreGridPoint(pose.OriginX, pose.OriginY);
+
+        var partial = new LockedPlacementTransition(
+            before,
+            after,
+            CellKind.T,
+            cells,
+            simulation.ClearedRows,
+            new SpinEvidence
+            {
+                LastSuccessfulActionWasRotation = true,
+                FinalRotationQuarterTurns = (int)pose.Rotation,
+                FinalOrigin = origin,
+                RotationEndOrigin = origin,
+                KickIndex = edge.KickEvidence.OverallAttemptIndex,
+            });
+        var partialAnalysis = new CommittedTerrainTransitionAnalyzer()
+            .AnalyzeDetailed(Commit(partial));
+        var partialRecognition = partialAnalysis.SpinRecognition.Candidates.Single();
+        Equal(SpinEvidenceSource.GeometryAndReachability,
+            partialRecognition.EvidenceSource);
+        Equal(SpinRecognitionStatus.RotationEndReachable,
+            partialRecognition.Status);
+        True(partialAnalysis.SpinRecognition.Reasons.Contains(
+            SpinRecognitionFailureReason.MissingRotationEvidence));
+
+        var qualified = CreateQualifiedEvidence(pose, edge.KickEvidence);
+        var wrongProfile = new LockedPlacementTransition(
+            before,
+            after,
+            CellKind.T,
+            cells,
+            simulation.ClearedRows,
+            qualified with
+            {
+                MovementRuleProfileId = "foreign-profile",
+            });
+        var profileAnalysis = new CommittedTerrainTransitionAnalyzer()
+            .AnalyzeDetailed(Commit(wrongProfile));
+        var profileRecognition = profileAnalysis.SpinRecognition.Candidates.Single();
+        Equal(SpinEvidenceSource.GeometryAndReachability,
+            profileRecognition.EvidenceSource);
+        Equal(SpinRecognitionStatus.RotationEndReachable,
+            profileRecognition.Status);
+        True(profileAnalysis.SpinRecognition.Reasons.Contains(
+            SpinRecognitionFailureReason.UnsupportedMovementProfile));
+
+        var wrongPose = new LockedPlacementTransition(
+            before,
+            after,
+            CellKind.T,
+            cells,
+            simulation.ClearedRows,
+            qualified with
+            {
+                FinalOrigin = new CoreGridPoint(origin.X + 1, origin.Y),
+            });
+        var poseAnalysis = new CommittedTerrainTransitionAnalyzer()
+            .AnalyzeDetailed(Commit(wrongPose));
+        var poseRecognition = poseAnalysis.SpinRecognition.Candidates.Single();
+        Equal(SpinEvidenceSource.GeometryAndReachability,
+            poseRecognition.EvidenceSource);
+        Equal(SpinRecognitionStatus.RotationEndReachable,
+            poseRecognition.Status);
+        True(poseAnalysis.SpinRecognition.Reasons.Contains(
+            SpinRecognitionFailureReason.PoseEvidenceMismatch));
+
+        var localOnlyEnumeration = new ReachabilityEnumeration(
+            CellKind.T,
+            [new ReachableLockPose(pose, [])],
+            reachableStateCount: 1);
+        var unreachableEdgeAnalysis = new CommittedTerrainTransitionAnalyzer(
+                reachableLockEnumerator:
+                    new FixedReachability(localOnlyEnumeration))
+            .AnalyzeDetailed(Commit(new LockedPlacementTransition(
+                before,
+                after,
+                CellKind.T,
+                cells,
+                simulation.ClearedRows,
+                qualified)));
+        var unreachableEdgeRecognition =
+            unreachableEdgeAnalysis.SpinRecognition.Candidates.Single();
+        Equal(SpinRecognitionStatus.GeometryOnly,
+            unreachableEdgeRecognition.Status);
+        Equal(SpinEvidenceSource.GeometryOnly,
+            unreachableEdgeRecognition.EvidenceSource);
+        True(unreachableEdgeAnalysis.SpinRecognition.Reasons.Contains(
+            SpinRecognitionFailureReason.MissingRotationEvidence));
+        True(unreachableEdgeAnalysis.SpinRecognition.Reasons.Contains(
+            SpinRecognitionFailureReason.StaticPlacementUnreachable));
+        True(unreachableEdgeRecognition.Diagnostic?.Contains(
+            "not spawn-reachable",
+            StringComparison.Ordinal) == true);
+    }
+
+    private static void UnsupportedProfilesFailClosed()
+    {
+        var fixture = CreateFixture(1);
+        SpinRuleProfile[] invalidSpinRules =
+        [
+            new(
+                "invalid-spin-enum",
+                (SpinRecognitionRule)byte.MaxValue,
+                MiniPolicy.FrontCorners),
+            new(
+                "invalid-mini-enum",
+                SpinRecognitionRule.ThreeCorner,
+                (MiniPolicy)byte.MaxValue),
+            new(
+                "malformed-upgrade",
+                SpinRecognitionRule.ThreeCorner,
+                MiniPolicy.FrontCorners,
+                [
+                    new SpinUpgradeRule(
+                        string.Empty,
+                        new TetrioParity.Core.Gameplay.RotationTransition(
+                            GameplayRotationState.Spawn,
+                            GameplayRotationState.Spawn),
+                        -1,
+                        TetrioParity.Core.Gameplay.KickOffset.Zero),
+                ]),
+            new(
+                "null-upgrade",
+                SpinRecognitionRule.ThreeCorner,
+                MiniPolicy.FrontCorners,
+                [null!]),
+        ];
+        foreach (var invalid in invalidSpinRules)
+        {
+            var spinAnalysis = new CommittedTerrainTransitionAnalyzer(
+                    spinRules: invalid)
+                .AnalyzeDetailed(Commit(fixture.Transition));
+            Equal(SpinRecognitionConsensus.UnsupportedRule,
+                spinAnalysis.SpinRecognition.Consensus);
+            var candidate = spinAnalysis.SpinRecognition.Candidates.Single();
+            Equal(SpinRecognitionStatus.UnsupportedRule, candidate.Status);
+            NotNull(candidate.ParityTransition);
+            True(spinAnalysis.SpinRecognition.Reasons.Contains(
+                SpinRecognitionFailureReason.UnsupportedSpinRuleProfile));
+            Null(spinAnalysis.TerrainTransition);
+        }
+
+        var invalidSrs = new TetrioParity.Core.Gameplay.SrsKickProvider(
+            (SrsKickVariant)byte.MaxValue);
+        MovementRuleProfile[] unsupportedMovementRules =
+        [
+            new(
+                "renamed-profile",
+                new TetrioParity.Core.Gameplay.SrsKickProvider()),
+            new(
+                invalidSrs.ProfileId,
+                invalidSrs,
+                supportsTetrioSpinRecognition: true),
+        ];
+        foreach (var unsupportedMovement in unsupportedMovementRules)
+        {
+            var movementAnalysis = new CommittedTerrainTransitionAnalyzer(
+                    movementRules: unsupportedMovement)
+                .AnalyzeDetailed(Commit(fixture.Transition));
+            Equal(SpinRecognitionConsensus.UnsupportedRule,
+                movementAnalysis.SpinRecognition.Consensus);
+            var candidate = movementAnalysis.SpinRecognition.Candidates.Single();
+            Equal(SpinRecognitionStatus.UnsupportedRule, candidate.Status);
+            NotNull(candidate.ParityTransition);
+            True(movementAnalysis.SpinRecognition.Reasons.Contains(
+                SpinRecognitionFailureReason.UnsupportedMovementProfile));
+            Null(movementAnalysis.TerrainTransition);
+        }
+
+        var bothInvalid = new CommittedTerrainTransitionAnalyzer(
+                movementRules: unsupportedMovementRules[0],
+                spinRules: invalidSpinRules[0])
+            .AnalyzeDetailed(Commit(fixture.Transition));
+        True(bothInvalid.SpinRecognition.Reasons.Contains(
+            SpinRecognitionFailureReason.UnsupportedMovementProfile));
+        True(bothInvalid.SpinRecognition.Reasons.Contains(
+            SpinRecognitionFailureReason.UnsupportedSpinRuleProfile));
+        Null(bothInvalid.TerrainTransition);
     }
 
     private static void ZeroClearRecognitionIsIndependentFromTerminalParity()
@@ -271,6 +567,32 @@ internal static class CommittedTerrainTransitionAnalyzerTests
         Null(analyzer.Analyze(Commit(
             Array.Empty<LockedPlacementTransition>(),
             board: fixture.Transition.AfterBoard)));
+        var multiPlacement = analyzer.AnalyzeDetailed(new BoardCommitResult(
+            BoardCommitOutcome.AcceptedLegalRecovery,
+            true,
+            fixture.Transition.AfterBoard,
+            fixture.Transition.ClearedRows,
+            2,
+            "opaque diagnostic")
+        {
+            PlacementCount = 2,
+            GarbageRowsAdded = 0,
+        });
+        True(multiPlacement.SpinRecognition.Reasons.Contains(
+            SpinRecognitionFailureReason.MultiPlacementBatch));
+        var garbageCombined = analyzer.AnalyzeDetailed(new BoardCommitResult(
+            BoardCommitOutcome.AcceptedLegalRecovery,
+            true,
+            fixture.Transition.AfterBoard,
+            fixture.Transition.ClearedRows,
+            3,
+            "opaque diagnostic")
+        {
+            PlacementCount = 1,
+            GarbageRowsAdded = 2,
+        });
+        True(garbageCombined.SpinRecognition.Reasons.Contains(
+            SpinRecognitionFailureReason.GarbageCombinedWithLock));
         Null(analyzer.Analyze(Commit(
             [fixture.Transition],
             isCommitted: false)));
@@ -392,6 +714,46 @@ internal static class CommittedTerrainTransitionAnalyzerTests
         Equal(forward.CanonicalFrame, reverse.CanonicalFrame);
     }
 
+    private static void CandidateSpecificFramesUseQualityConsensus()
+    {
+        var fixture = CreateFixture(1);
+        var first = fixture.Transition;
+        var second = Copy(first);
+        var firstFrame = fixture.Frame;
+        var secondFrame = new ParityFrame(
+            fixture.Frame.AxisColumn + 1,
+            fixture.Frame.ReferenceRow);
+        var agreeingEngine = new CandidateFrameEngine(
+            first,
+            firstFrame,
+            secondFrame,
+            disturbSecondQuality: false,
+            TransitionScopeStatus.DirectRecountOnly);
+        var agreeing = NotNull(new CommittedTerrainTransitionAnalyzer(agreeingEngine)
+            .Analyze(Commit(first, second)));
+
+        Equal(2, agreeing.Results.Count);
+        True(agreeing.Results.Select(static result => result.EventFrame).Distinct().Count() == 2);
+        Equal(TransitionConsensusStatus.Conditional, agreeing.Consensus.Status);
+        Equal(TransitionQualityConsensusStatus.QualityConfirmed,
+            agreeing.Consensus.QualityStatus);
+        True(agreeing.Consensus.ConfirmedQuality != TransitionTerrainQuality.Unknown);
+        Null(agreeing.CanonicalFrame);
+
+        var differingEngine = new CandidateFrameEngine(
+            first,
+            firstFrame,
+            secondFrame,
+            disturbSecondQuality: true,
+            TransitionScopeStatus.ExactAffine);
+        var differing = NotNull(new CommittedTerrainTransitionAnalyzer(differingEngine)
+            .Analyze(Commit(first, second)));
+        Equal(TransitionConsensusStatus.Conditional, differing.Consensus.Status);
+        Equal(TransitionQualityConsensusStatus.Conditional,
+            differing.Consensus.QualityStatus);
+        Equal(TransitionTerrainQuality.Unknown, differing.Consensus.ConfirmedQuality);
+    }
+
     private static void TelemetryOwnsItsCollections()
     {
         var fixture = CreateFixture(1);
@@ -499,13 +861,59 @@ internal static class CommittedTerrainTransitionAnalyzerTests
                 CellKind.T,
                 placedCells,
                 clearedRows,
-                new SpinEvidence
-                {
-                    LastSuccessfulActionWasRotation = true,
-                    FinalRotationQuarterTurns = clearCount == 1 ? 0 : 1,
-                    KickIndex = clearCount == 2 ? 4 : 0,
-                }),
+                CreateQualifiedEvidence(
+                    before,
+                    placedCells,
+                    requireUpgradeKick: clearCount == 2)),
             new ParityFrame(axis, referenceRow));
+    }
+
+    private static SpinEvidence? CreateQualifiedEvidence(
+        BoardSnapshot before,
+        IReadOnlyCollection<CoreGridPoint> cells,
+        bool requireUpgradeKick = false)
+    {
+        True(TetrominoGeometry.TryResolveTPose(
+            cells,
+            EvidenceConfidence.GeometryDerived,
+            out var resolved));
+        var pose = NotNull(resolved);
+        var incomingEdges = new FinalRotationEdgeResolver().FindIncomingEdges(
+            before,
+            pose,
+            MovementRuleProfile.TetrioSrsPlus);
+        var edge = requireUpgradeKick
+            ? incomingEdges.FirstOrDefault(candidate =>
+                candidate.KickEvidence.DirectExcludedIndex == 3 &&
+                SpinRuleProfile.TetrioAllMiniPlus.UpgradeRules.Any(rule =>
+                    rule.Matches(candidate.KickEvidence)))
+            : incomingEdges.FirstOrDefault();
+        if (edge is null)
+        {
+            return null;
+        }
+
+        return CreateQualifiedEvidence(pose, edge.KickEvidence);
+    }
+
+    private static SpinEvidence CreateQualifiedEvidence(
+        PlacementPoseEvidence pose,
+        RotationKickEvidence kick)
+    {
+        var origin = new CoreGridPoint(pose.OriginX, pose.OriginY);
+        return new SpinEvidence
+        {
+            LastSuccessfulActionWasRotation = true,
+            FinalRotationQuarterTurns = (int)pose.Rotation,
+            FinalOrigin = origin,
+            FromRotationQuarterTurns = (int)kick.From,
+            RotationEndOrigin = origin,
+            KickIndex = kick.OverallAttemptIndex,
+            RotationKickOffset = kick.Offset,
+            DirectExcludedKickIndex = kick.DirectExcludedIndex,
+            MovementRuleProfileId = kick.MovementProfileId,
+            FinalRotationKick = kick,
+        };
     }
 
     private static BoardSnapshot FillAllExcept(
@@ -596,6 +1004,79 @@ internal static class CommittedTerrainTransitionAnalyzerTests
             Calls++;
             LastResults = results;
             return inner.Reduce(results);
+        }
+    }
+
+    private sealed class RecordingReachability(IReachableLockEnumerator inner)
+        : IReachableLockEnumerator
+    {
+        public int Calls { get; private set; }
+
+        public ReachabilityEnumeration Enumerate(
+            BoardSnapshot board,
+            CellKind piece,
+            MovementRuleProfile movementRules,
+            CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return inner.Enumerate(board, piece, movementRules, cancellationToken);
+        }
+    }
+
+    private sealed class FixedReachability(ReachabilityEnumeration result)
+        : IReachableLockEnumerator
+    {
+        public ReachabilityEnumeration Enumerate(
+            BoardSnapshot board,
+            CellKind piece,
+            MovementRuleProfile movementRules,
+            CancellationToken cancellationToken = default) =>
+            result;
+    }
+
+    private sealed class CandidateFrameEngine(
+        LockedPlacementTransition first,
+        ParityFrame firstFrame,
+        ParityFrame secondFrame,
+        bool disturbSecondQuality,
+        TransitionScopeStatus scopeStatus)
+        : IUnifiedTerrainTransitionEngine
+    {
+        private readonly IUnifiedTerrainTransitionEngine _inner =
+            new UnifiedTerrainTransitionEngine();
+
+        public TerrainTransitionResult Analyze(TerrainTransitionRequest request)
+        {
+            var source = _inner.Analyze(new TerrainTransitionRequest(
+                request.Placement,
+                Array.Empty<ParityFrame>(),
+                request.ExpectedAxisColumn));
+            var isFirst = ReferenceEquals(request.Placement, first);
+            var parity = source.CanonicalPostParity;
+            if (!isFirst && disturbSecondQuality && parity is not null)
+            {
+                parity = parity with
+                {
+                    Left = parity.Left with { Difference = 2, Residue = 2 },
+                    Right = parity.Right with { Difference = 2, Residue = 2 },
+                };
+            }
+
+            return new TerrainTransitionResult(
+                source.ActualClearCount,
+                source.DisplayKind,
+                isFirst ? firstFrame : secondFrame,
+                source.SourceParity,
+                parity,
+                source.PlacedPieceContribution,
+                source.EventTransform,
+                source.EventProjection,
+                source.EventClass,
+                source.Targets,
+                source.ActualClearedRows,
+                scopeStatus,
+                source.Diagnostic,
+                source.SpinEvidence);
         }
     }
 

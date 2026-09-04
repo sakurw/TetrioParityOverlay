@@ -352,6 +352,8 @@ public partial class MainWindow : Window
 
     private void RenderAnalysis()
     {
+        SpinEventStatusText.Text =
+            SpinRecognitionDiagnosticPresentation.CreateEventStatus(_snapshot);
         var decision = RenderDecisionGuide();
         if (decision?.HasRecommendation == true)
         {
@@ -430,6 +432,7 @@ public partial class MainWindow : Window
 
     private DecisionAnalysisPresentation? RenderDecisionGuide()
     {
+        var spinDiagnostic = SpinRecognitionDiagnosticPresentation.Create(_snapshot);
         if (_snapshot?.CurrentDecisionAnalysis is not { } telemetry)
         {
             DecisionSearchStateText.Text = "待機";
@@ -440,7 +443,9 @@ public partial class MainWindow : Window
             DecisionCompletenessText.Text = "探索結果待ち";
             DecisionCountsText.Text = "OBS — / SAME — / FIRST — / PATH — / GOAL —";
             DecisionCandidatesItems.ItemsSource = null;
-            DecisionDetailText.Text = "auto region / stage metrics / stop reason";
+            DecisionDetailText.Text = AppendDecisionDetail(
+                "auto region / stage metrics / stop reason",
+                spinDiagnostic);
             return null;
         }
 
@@ -461,9 +466,16 @@ public partial class MainWindow : Window
         DecisionCompletenessText.Text = presentation.CompletenessText;
         DecisionCountsText.Text = presentation.CountsText;
         DecisionCandidatesItems.ItemsSource = presentation.Candidates;
-        DecisionDetailText.Text = presentation.DetailText;
+        DecisionDetailText.Text = AppendDecisionDetail(
+            presentation.DetailText,
+            spinDiagnostic);
         return presentation;
     }
+
+    private static string AppendDecisionDetail(string searchDetail, string? spinDiagnostic) =>
+        string.IsNullOrWhiteSpace(spinDiagnostic)
+            ? searchDetail
+            : $"{searchDetail}{Environment.NewLine}{Environment.NewLine}{spinDiagnostic}";
 
     private void RenderDecisionPrimary(DecisionAnalysisPresentation decision)
     {
@@ -506,8 +518,12 @@ public partial class MainWindow : Window
 
     private void RenderTerrainTransition(TerrainTransitionPresentation transition)
     {
-        LeftHeadingText.Text = "LEFT / T発火後";
-        RightHeadingText.Text = "RIGHT / T発火後";
+        LeftHeadingText.Text = transition.IsSpinConfirmed
+            ? "LEFT / T発火後"
+            : "LEFT / 候補盤面";
+        RightHeadingText.Text = transition.IsSpinConfirmed
+            ? "RIGHT / T発火後"
+            : "RIGHT / 候補盤面";
         AxisHeadingText.Text = "EVENT AXIS / 基準列";
         ReferenceHeadingText.Text = "EVENT REFERENCE / 基準段";
         StateLabelText.Text = "発火後 偶→奇 state";
@@ -1102,27 +1118,12 @@ public partial class MainWindow : Window
         BoardCommitResult commit,
         TerrainTransitionTelemetry? analyzed,
         TSpinRecognitionTelemetry recognition,
-        bool retainedLast)
-    {
-        var evidence = commit.PlacementTransitions
-            .Where(static transition => transition.Piece == CellKind.T)
-            .Select(static transition =>
-                $"{transition.SpinEvidence?.LastSuccessfulActionWasRotation.ToString() ?? "missing"}/" +
-                $"k{transition.SpinEvidence?.KickIndex?.ToString() ?? "missing"}");
-        var clearRows = string.Join(',', commit.ClearedRowsBeforeCollapse);
-        return
-            $"TSPIN commit={commit.Outcome} generation={commit.Generation} " +
-            $"locked={commit.LockedPiece?.ToString() ?? "unknown"} " +
-            $"clears=[{clearRows}] candidates={commit.PlacementTransitions.Count} " +
-            $"evidence=[{string.Join(',', evidence)}] " +
-            $"analysis={analyzed?.Consensus.Status.ToString() ?? "none"} " +
-            $"spin={recognition.Consensus} " +
-            $"stage={recognition.LastCompletedStage} " +
-            $"reasons=[{string.Join(',', recognition.Reasons)}] " +
-            $"movement={recognition.MovementRuleProfileId ?? "missing"} " +
-            $"rules={recognition.SpinRuleProfileId ?? "missing"} " +
-            $"retained={retainedLast}";
-    }
+        bool retainedLast) =>
+        SpinRecognitionDiagnosticPresentation.CreateCommitLog(
+            commit,
+            analyzed,
+            recognition,
+            retainedLast);
 
     private static (string Stage, string Reasons) DescribeLegacyTSpinDiagnostic(
         BoardCommitResult commit,

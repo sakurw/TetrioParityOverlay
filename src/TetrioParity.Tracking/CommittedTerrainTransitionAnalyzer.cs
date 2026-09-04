@@ -3,8 +3,6 @@ using TetrioParity.Core.Gameplay;
 using TetrioParity.Core.ParityTracking;
 using TetrioParity.Engine.Models;
 using CoreGridPoint = TetrioParity.Core.ParityTracking.GridPoint;
-using GameplayRotationState = TetrioParity.Core.Gameplay.RotationState;
-using GameplayRotationTransition = TetrioParity.Core.Gameplay.RotationTransition;
 using SharedTetrominoGeometry = TetrioParity.Core.Gameplay.TetrominoGeometry;
 
 namespace TetrioParity.Tracking;
@@ -94,7 +92,12 @@ public sealed class CommittedTerrainTransitionAnalyzer : ICommittedTerrainTransi
         if (placements.Count == 0)
         {
             reasons.Add(SpinRecognitionFailureReason.NoPlacementProvenance);
-            if (commit.Detail.Contains("garbage", StringComparison.OrdinalIgnoreCase))
+            if (commit.PlacementCount > 1)
+            {
+                reasons.Add(SpinRecognitionFailureReason.MultiPlacementBatch);
+            }
+
+            if (commit.PlacementCount > 0 && commit.GarbageRowsAdded > 0)
             {
                 reasons.Add(SpinRecognitionFailureReason.GarbageCombinedWithLock);
             }
@@ -116,19 +119,40 @@ public sealed class CommittedTerrainTransitionAnalyzer : ICommittedTerrainTransi
 
         var boundaryDiagnostic = ValidateCommitBoundary(commit, placements);
         var candidates = new List<CandidateSpinRecognition>(placements.Count);
+        var reachabilityCache = new List<(BoardSnapshot Board, ReachabilityEnumeration Result)>();
         foreach (var placement in placements)
         {
+            ReachabilityEnumeration? reachability = null;
+            if (placement.Piece == CellKind.T &&
+                _movementRules.IsSupportedTetrioRecognitionProfile)
+            {
+                var cached = reachabilityCache.FirstOrDefault(entry =>
+                    OccupancyEquals(entry.Board, placement.BeforeBoard));
+                if (cached.Result is null)
+                {
+                    cached = (
+                        placement.BeforeBoard,
+                        _reachableLockEnumerator.Enumerate(
+                            placement.BeforeBoard,
+                            CellKind.T,
+                            _movementRules));
+                    reachabilityCache.Add(cached);
+                }
+
+                reachability = cached.Result;
+            }
+
             candidates.Add(EvaluateCandidate(
                 placement,
                 expectedAxisColumn,
                 reasons,
-                boundaryDiagnostic));
+                boundaryDiagnostic,
+                reachability));
         }
 
         var consensus = AggregateSpinConsensus(candidates, reasons);
         var terrain = BuildTerrainTelemetry(
             candidates,
-            consensus,
             boundaryDiagnostic,
             reasons);
         var diagnostic = boundaryDiagnostic ?? DescribeConsensus(consensus);
@@ -146,7 +170,8 @@ public sealed class CommittedTerrainTransitionAnalyzer : ICommittedTerrainTransi
         LockedPlacementTransition placement,
         int? expectedAxisColumn,
         ISet<SpinRecognitionFailureReason> reasons,
-        string? boundaryDiagnostic)
+        string? boundaryDiagnostic,
+        ReachabilityEnumeration? reachability)
     {
         if (placement.Piece != CellKind.T)
         {
@@ -160,6 +185,8 @@ public sealed class CommittedTerrainTransitionAnalyzer : ICommittedTerrainTransi
                 ProbeTerrain(placement, expectedAxisColumn),
                 "The candidate is not a T placement.");
         }
+
+        AddRejectedEvidenceReasons(placement.RejectedSpinEvidence, reasons);
 
         var pose = ResolvePose(placement, reasons);
         if (pose is null)
@@ -176,15 +203,44 @@ public sealed class CommittedTerrainTransitionAnalyzer : ICommittedTerrainTransi
                 "The final four cells do not resolve to a T pose.");
         }
 
+        if (!_movementRules.IsSupportedTetrioRecognitionProfile)
+        {
+            reasons.Add(SpinRecognitionFailureReason.UnsupportedMovementProfile);
+            if (!_spinRules.IsSupported)
+            {
+                reasons.Add(SpinRecognitionFailureReason.UnsupportedSpinRuleProfile);
+            }
+
+            return new CandidateSpinRecognition(
+                placement,
+                SpinRecognitionStatus.UnsupportedRule,
+                SpinEvidenceSource.Missing,
+                pose,
+                IsReachable: false,
+                null,
+                ProbeTerrain(placement, expectedAxisColumn),
+                $"Movement profile '{_movementRules.Id}' is not supported for TETR.IO recognition.");
+        }
+
+        if (!_spinRules.IsSupported)
+        {
+            reasons.Add(SpinRecognitionFailureReason.UnsupportedSpinRuleProfile);
+            return new CandidateSpinRecognition(
+                placement,
+                SpinRecognitionStatus.UnsupportedRule,
+                SpinEvidenceSource.Missing,
+                pose,
+                IsReachable: false,
+                null,
+                ProbeTerrain(placement, expectedAxisColumn),
+                $"Spin-rule profile '{_spinRules.Id}' contains unsupported values.");
+        }
+
         var incomingEdges = _edgeResolver.FindIncomingEdges(
             placement.BeforeBoard,
             pose,
             _movementRules);
-        var reachable = _reachableLockEnumerator.Enumerate(
-            placement.BeforeBoard,
-            CellKind.T,
-            _movementRules);
-        var reachablePose = reachable.Locks.FirstOrDefault(lockPose =>
+        var reachablePose = reachability?.Locks.FirstOrDefault(lockPose =>
             lockPose.Pose.Rotation == pose.Rotation &&
             lockPose.Pose.OriginX == pose.OriginX &&
             lockPose.Pose.OriginY == pose.OriginY);
@@ -195,29 +251,72 @@ public sealed class CommittedTerrainTransitionAnalyzer : ICommittedTerrainTransi
             reasons.Add(SpinRecognitionFailureReason.StaticPlacementUnreachable);
         }
 
-        var reconciliation = ReconcileInput(pose, placement.SpinEvidence, incomingEdges);
+        var reconciliation = CandidateSpinEvidenceReconciler.Reconcile(
+            pose,
+            placement.SpinEvidence,
+            _movementRules,
+            incomingEdges);
         if (reconciliation.IsMissing)
         {
             reasons.Add(SpinRecognitionFailureReason.MissingRotationEvidence);
         }
-        else if (!reconciliation.IsPoseMatch)
+
+        if (reconciliation.Status == CandidateRotationEvidenceStatus.Mismatch)
         {
             reasons.Add(SpinRecognitionFailureReason.PoseEvidenceMismatch);
         }
+        else if (reconciliation.Status ==
+                 CandidateRotationEvidenceStatus.UnsupportedMovementProfile)
+        {
+            reasons.Add(SpinRecognitionFailureReason.UnsupportedMovementProfile);
+        }
 
-        var inputExplicitlySaysNotRotation =
-            placement.SpinEvidence is { LastSuccessfulActionWasRotation: false };
-        var canUseInputRotation = reconciliation.IsPoseMatch &&
-            placement.SpinEvidence?.LastSuccessfulActionWasRotation == true;
+        var reachableRotationEdges = reachablePose?.RotationEndEdges ?? [];
+        var reconciledEdgeIsReachable = reconciliation.KickEvidence is { } reconciledKick &&
+            reachableRotationEdges.Any(edge => edge.KickEvidence == reconciledKick);
+        var inputEdgeRejectedByReachability =
+            reconciliation.IsRotationReconciled && !reconciledEdgeIsReachable;
+        if (inputEdgeRejectedByReachability)
+        {
+            // Local collision checks alone do not prove that the advertised
+            // predecessor is reachable from spawn. Keep the board candidate,
+            // but downgrade the maneuver claim to missing evidence.
+            reasons.Add(SpinRecognitionFailureReason.MissingRotationEvidence);
+            reasons.Add(SpinRecognitionFailureReason.StaticPlacementUnreachable);
+        }
+
+        var inputExplicitlySaysNotRotation = reconciliation.IsNonRotationReconciled;
+        var canUseInputRotation = reconciliation.IsRotationReconciled &&
+            hasReachablePose &&
+            hasRotationEnd &&
+            reconciledEdgeIsReachable;
         var ruleKick = canUseInputRotation
             ? reconciliation.KickEvidence
-            : reachablePose?.RotationEndEdges.FirstOrDefault()?.KickEvidence;
+            : reachableRotationEdges.FirstOrDefault()?.KickEvidence;
         var ruleResult = _spinEvaluator.Evaluate(new TSpinEvaluationRequest(
             placement.BeforeBoard,
             pose,
             canUseInputRotation || !inputExplicitlySaysNotRotation,
             _spinRules,
             ruleKick));
+
+        if (ruleResult.EvaluationStatus == TSpinRuleEvaluationStatus.UnsupportedRule)
+        {
+            reasons.Add(SpinRecognitionFailureReason.UnsupportedSpinRuleProfile);
+            var unsupportedParity = boundaryDiagnostic is null
+                ? EvaluateTerrain(placement, expectedAxisColumn)
+                : ProbeTerrain(placement, expectedAxisColumn);
+            AddParityReason(unsupportedParity, reasons);
+            return new CandidateSpinRecognition(
+                placement,
+                SpinRecognitionStatus.UnsupportedRule,
+                SpinEvidenceSource.Missing,
+                pose,
+                hasReachablePose,
+                ruleResult,
+                unsupportedParity,
+                ruleResult.Diagnostic ?? "The spin evaluator rejected the configured rule profile.");
+        }
 
         var status = ruleResult.Classification switch
         {
@@ -230,8 +329,8 @@ public sealed class CommittedTerrainTransitionAnalyzer : ICommittedTerrainTransi
             _ => SpinRecognitionStatus.GeometryOnly,
         };
 
-        var source = canUseInputRotation
-            ? SpinEvidenceSource.InputReconciled
+        var source = canUseInputRotation || inputExplicitlySaysNotRotation
+            ? ResolveEvidenceSource(placement.SpinEvidence)
             : hasRotationEnd
                 ? SpinEvidenceSource.GeometryAndReachability
                 : SpinEvidenceSource.GeometryOnly;
@@ -247,7 +346,12 @@ public sealed class CommittedTerrainTransitionAnalyzer : ICommittedTerrainTransi
             hasReachablePose,
             ruleResult,
             parity,
-            ruleResult.Diagnostic);
+            DescribeCandidateRecognition(
+                reconciliation,
+                ruleResult,
+                placement.SpinEvidence?.IsMini,
+                inputEdgeRejectedByReachability,
+                placement.RejectedSpinEvidence));
     }
 
     private PlacementPoseEvidence? ResolvePose(
@@ -277,82 +381,6 @@ public sealed class CommittedTerrainTransitionAnalyzer : ICommittedTerrainTransi
             : null;
     }
 
-    private InputReconciliation ReconcileInput(
-        PlacementPoseEvidence pose,
-        SpinEvidence? input,
-        IReadOnlyList<FinalRotationEdge> incomingEdges)
-    {
-        if (input is null)
-        {
-            return new InputReconciliation(true, false, null);
-        }
-
-        var rotationMatches = input.FinalRotationQuarterTurns is { } rotation &&
-            NormalizeRotation(rotation) == pose.Rotation;
-        var origin = input.RotationEndOrigin ?? input.FinalOrigin;
-        var originMatches = origin is null ||
-            (origin.Value.X == pose.OriginX && origin.Value.Y == pose.OriginY);
-        if (!rotationMatches || !originMatches)
-        {
-            return new InputReconciliation(false, false, null);
-        }
-
-        var qualified = input.FinalRotationKick;
-        if (qualified is not null)
-        {
-            var matchesEdge = qualified.To == pose.Rotation &&
-                string.Equals(
-                    qualified.MovementProfileId,
-                    _movementRules.Id,
-                    StringComparison.Ordinal) &&
-                incomingEdges.Any(edge => edge.KickEvidence == qualified);
-            return new InputReconciliation(false, matchesEdge, matchesEdge ? qualified : null);
-        }
-
-        if (input.FromRotationQuarterTurns is { } fromValue &&
-            input.KickIndex is { } kickIndex)
-        {
-            var from = NormalizeRotation(fromValue);
-            var matching = incomingEdges.FirstOrDefault(edge =>
-                edge.KickEvidence.From == from &&
-                edge.KickEvidence.OverallAttemptIndex == kickIndex &&
-                (input.RotationKickOffset is null ||
-                 edge.KickEvidence.Offset == input.RotationKickOffset.Value));
-            return new InputReconciliation(false, matching is not null, matching?.KickEvidence);
-        }
-
-        // Compatibility for the pre-Phase-1 tracker: final rotation was stored
-        // but no source orientation/origin was. Use an exact incoming edge with
-        // the advertised overall kick index when available.
-        if (input.KickIndex is { } legacyKick)
-        {
-            var matching = incomingEdges.FirstOrDefault(edge =>
-                edge.KickEvidence.OverallAttemptIndex == legacyKick);
-            if (matching is not null)
-            {
-                return new InputReconciliation(false, true, matching.KickEvidence);
-            }
-
-            var from = (GameplayRotationState)(((int)pose.Rotation + 3) & 3);
-            var attempts = _movementRules.KickProvider.GetKickAttempts(
-                CellKind.T,
-                from,
-                pose.Rotation);
-            if ((uint)legacyKick < (uint)attempts.Count)
-            {
-                return new InputReconciliation(
-                    false,
-                    true,
-                    new RotationKickEvidence(
-                        _movementRules.Id,
-                        new GameplayRotationTransition(from, pose.Rotation),
-                        attempts[legacyKick]));
-            }
-        }
-
-        return new InputReconciliation(false, true, null);
-    }
-
     private TerrainTransitionResult ProbeTerrain(
         LockedPlacementTransition placement,
         int? expectedAxisColumn) =>
@@ -377,7 +405,6 @@ public sealed class CommittedTerrainTransitionAnalyzer : ICommittedTerrainTransi
 
     private TerrainTransitionTelemetry? BuildTerrainTelemetry(
         IReadOnlyList<CandidateSpinRecognition> candidates,
-        SpinRecognitionConsensus spinConsensus,
         string? boundaryDiagnostic,
         ISet<SpinRecognitionFailureReason> reasons)
     {
@@ -396,38 +423,142 @@ public sealed class CommittedTerrainTransitionAnalyzer : ICommittedTerrainTransi
 
         var placements = eligible.Select(static candidate => candidate.Placement).ToArray();
         var results = eligible.Select(static candidate => candidate.ParityTransition!).ToArray();
+        var allResults = candidates
+            .Select(static candidate => candidate.ParityTransition)
+            .Where(static result => result is not null)
+            .Cast<TerrainTransitionResult>()
+            .ToArray();
+        var excludedCandidates = eligible.Length != candidates.Count;
         if (boundaryDiagnostic is not null)
         {
             return UnknownTerrain(placements, results, boundaryDiagnostic);
         }
 
         var frames = results.Select(static result => result.EventFrame).Distinct().ToArray();
-        if (results.Any(static result => result.ScopeStatus != TransitionScopeStatus.ExactAffine))
+        if (results.Any(static result => result.ScopeStatus == TransitionScopeStatus.Invalid))
         {
             return UnknownTerrain(
                 placements,
                 results,
-                "At least one spin-plausible candidate is outside exact fixed-well parity scope.");
+                "At least one spin-plausible candidate has inconsistent placement or recount evidence.");
         }
 
-        if (frames is not [{ } canonicalFrame])
+        if (frames is not [{ } canonicalFrame] ||
+            results.Any(static result => result.ScopeStatus != TransitionScopeStatus.ExactAffine))
         {
-            reasons.Add(SpinRecognitionFailureReason.ParityFrameAmbiguous);
+            if (frames is not [{ }])
+            {
+                reasons.Add(SpinRecognitionFailureReason.ParityFrameAmbiguous);
+            }
+
+            var quality = ReduceCandidateQuality(results);
             return new TerrainTransitionTelemetry(
                 placements,
                 results,
-                new TransitionConsensus(
-                    TransitionConsensusStatus.Conditional,
-                    null,
-                    null,
-                    null,
-                    "Spin candidates use different valid event frames; each result is retained."),
-                null);
+                ApplyRetainedCandidateConstraint(
+                    quality,
+                    allResults,
+                    excludedCandidates),
+                frames is [{ } sharedFrame] ? sharedFrame : null);
         }
 
-        var consensus = _consensusReducer.Reduce(results);
+        var consensus = ApplyRetainedCandidateConstraint(
+            _consensusReducer.Reduce(results),
+            allResults,
+            excludedCandidates);
         return new TerrainTransitionTelemetry(placements, results, consensus, canonicalFrame);
     }
+
+    private static TransitionConsensus ApplyRetainedCandidateConstraint(
+        TransitionConsensus rawConsensus,
+        IReadOnlyList<TerrainTransitionResult> allResults,
+        bool excludedCandidates)
+    {
+        var quality = ReduceCandidateQuality(allResults);
+        if (!excludedCandidates)
+        {
+            return rawConsensus with
+            {
+                QualityStatus = quality.QualityStatus,
+                ConfirmedQuality = quality.ConfirmedQuality,
+            };
+        }
+
+        return rawConsensus with
+        {
+            Status = TransitionConsensusStatus.Conditional,
+            ConfirmedRawState = null,
+            ConfirmedProjectedState = null,
+            ConfirmedGroup = null,
+            Diagnostic =
+                "At least one retained board candidate is not spin-eligible; " +
+                "raw and quality conclusions remain conditional.",
+            QualityStatus = TransitionQualityConsensusStatus.Conditional,
+            ConfirmedQuality = TransitionTerrainQuality.Unknown,
+        };
+    }
+
+    private static TransitionConsensus ReduceCandidateQuality(
+        IReadOnlyList<TerrainTransitionResult> results)
+    {
+        var qualities = results
+            .Select(static result => ClassifyQuality(result.CanonicalPostParity))
+            .ToArray();
+        if (qualities.Any(static quality => quality == TransitionTerrainQuality.Unknown))
+        {
+            return new TransitionConsensus(
+                TransitionConsensusStatus.Unknown,
+                null,
+                null,
+                null,
+                "Candidate-specific post-spin quality could not be recounted for every candidate.");
+        }
+
+        if (qualities.All(quality => quality == qualities[0]))
+        {
+            return new TransitionConsensus(
+                TransitionConsensusStatus.Conditional,
+                null,
+                null,
+                null,
+                "Raw states are not comparable across candidate frames, but post-spin quality agrees.",
+                TransitionQualityConsensusStatus.QualityConfirmed,
+                qualities[0]);
+        }
+
+        return new TransitionConsensus(
+            TransitionConsensusStatus.Conditional,
+            null,
+            null,
+            null,
+            "Candidate-specific post-spin quality differs; retain every condition.",
+            TransitionQualityConsensusStatus.Conditional);
+    }
+
+    private static TransitionTerrainQuality ClassifyQuality(ParityAnalysis? parity)
+    {
+        if (parity is null)
+        {
+            return TransitionTerrainQuality.Unknown;
+        }
+
+        var evenAccepted = parity.EvenWidthSide.Residue is 0 or 1 or 3;
+        var oddAccepted = parity.OddWidthSide.Residue is 0 or 1;
+        return (evenAccepted, oddAccepted) switch
+        {
+            (true, true) => TransitionTerrainQuality.Balanced,
+            (true, false) or (false, true) => TransitionTerrainQuality.OneSideDisturbed,
+            _ => TransitionTerrainQuality.BothSidesDisturbed,
+        };
+    }
+
+    private static SpinEvidenceSource ResolveEvidenceSource(SpinEvidence? evidence) =>
+        evidence?.Provenance switch
+        {
+            SpinEvidenceProvenance.ReplayMetadata => SpinEvidenceSource.ReplayMetadata,
+            SpinEvidenceProvenance.VisualTrajectory => SpinEvidenceSource.VisualTrajectory,
+            _ => SpinEvidenceSource.InputReconciled,
+        };
 
     private static SpinRecognitionConsensus AggregateSpinConsensus(
         IReadOnlyList<CandidateSpinRecognition> candidates,
@@ -554,8 +685,58 @@ public sealed class CommittedTerrainTransitionAnalyzer : ICommittedTerrainTransi
             : null;
     }
 
-    private static GameplayRotationState NormalizeRotation(int quarterTurns) =>
-        (GameplayRotationState)(((quarterTurns % 4) + 4) % 4);
+    private static string? DescribeCandidateRecognition(
+        CandidateRotationEvidenceReconciliation reconciliation,
+        TSpinRuleResult ruleResult,
+        bool? advertisedMini,
+        bool inputEdgeRejectedByReachability,
+        IReadOnlyList<RejectedSpinEvidence> rejectedEvidence)
+    {
+        var ruleDiagnostic = ruleResult.Diagnostic;
+        var evidenceDiagnostic = reconciliation.Status switch
+        {
+            CandidateRotationEvidenceStatus.Mismatch =>
+                "Input rotation evidence belongs to another visual pose; geometry and reachability were evaluated without it.",
+            CandidateRotationEvidenceStatus.UnsupportedMovementProfile =>
+                "Input rotation evidence uses a different movement profile; geometry and reachability were evaluated without it.",
+            CandidateRotationEvidenceStatus.Missing =>
+                "No complete, profile-qualified input rotation edge was available for this visual pose.",
+            _ => null,
+        };
+        if (inputEdgeRejectedByReachability)
+        {
+            const string reachabilityDiagnostic =
+                "The profile-qualified input edge was locally legal but not spawn-reachable.";
+            evidenceDiagnostic = evidenceDiagnostic is null
+                ? reachabilityDiagnostic
+                : $"{evidenceDiagnostic} {reachabilityDiagnostic}";
+        }
+
+        if (rejectedEvidence.Count > 0)
+        {
+            var rejectedDiagnostic =
+                $"Rejected candidate evidence: {string.Join(',', rejectedEvidence.Select(static item => item.Reason))}.";
+            evidenceDiagnostic = evidenceDiagnostic is null
+                ? rejectedDiagnostic
+                : $"{evidenceDiagnostic} {rejectedDiagnostic}";
+        }
+
+        var miniDiagnostic = advertisedMini is { } mini && ruleResult.IsSpin &&
+            mini != (ruleResult.Classification == TSpinClassification.Mini)
+                ? $"External IsMini={mini} differs from the profile-qualified " +
+                  $"classification {ruleResult.Classification}."
+                : null;
+        var combined = evidenceDiagnostic is null
+            ? ruleDiagnostic
+            : ruleDiagnostic is null
+                ? evidenceDiagnostic
+                : $"{evidenceDiagnostic} {ruleDiagnostic}";
+        return miniDiagnostic is null
+            ? combined
+            : combined is null
+                ? miniDiagnostic
+                : $"{combined} {miniDiagnostic}";
+    }
 
     private static string? DescribeConsensus(SpinRecognitionConsensus consensus) => consensus switch
     {
@@ -574,6 +755,26 @@ public sealed class CommittedTerrainTransitionAnalyzer : ICommittedTerrainTransi
     };
 
     private static int[] NormalizeRows(IReadOnlyList<int> rows) => rows.Order().ToArray();
+
+    private static void AddRejectedEvidenceReasons(
+        IReadOnlyList<RejectedSpinEvidence> rejected,
+        ISet<SpinRecognitionFailureReason> reasons)
+    {
+        foreach (var evidence in rejected)
+        {
+            reasons.Add(SpinRecognitionFailureReason.MissingRotationEvidence);
+            reasons.Add(evidence.Reason switch
+            {
+                SpinEvidenceRejectionReason.PoseOrKickMismatch =>
+                    SpinRecognitionFailureReason.PoseEvidenceMismatch,
+                SpinEvidenceRejectionReason.UnsupportedMovementProfile =>
+                    SpinRecognitionFailureReason.UnsupportedMovementProfile,
+                SpinEvidenceRejectionReason.ContextMismatch =>
+                    SpinRecognitionFailureReason.EvidenceContextMismatch,
+                _ => SpinRecognitionFailureReason.MissingRotationEvidence,
+            });
+        }
+    }
 
     private static bool OccupancyEquals(BoardSnapshot left, BoardSnapshot right)
     {
@@ -596,8 +797,4 @@ public sealed class CommittedTerrainTransitionAnalyzer : ICommittedTerrainTransi
         return true;
     }
 
-    private readonly record struct InputReconciliation(
-        bool IsMissing,
-        bool IsPoseMatch,
-        RotationKickEvidence? KickEvidence);
 }

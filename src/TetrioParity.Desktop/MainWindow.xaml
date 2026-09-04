@@ -140,6 +140,13 @@
                                            FontSize="9"
                                            FontWeight="Bold"
                                            Foreground="#C9BDFF" />
+                                <TextBlock x:Name="SpinEventStatusText"
+                                           Margin="0,3,0,0"
+                                           Text="検知 —"
+                                           FontSize="9"
+                                           FontWeight="Bold"
+                                           Foreground="#E8B968"
+                                           TextWrapping="Wrap" />
                                 <Grid Margin="0,6,0,0">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="0.85*" />

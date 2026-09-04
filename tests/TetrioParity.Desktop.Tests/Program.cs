@@ -85,7 +85,7 @@ internal static class Program
             var committed = CreateCommit(transition);
             InvokePrivate(window, "PublishCommittedBoard", committed);
 
-            var snapshot = GetPrivateField<AnalysisSnapshot>(window, "_snapshot");
+            var snapshot = PromoteCurrentSnapshotToConfirmedSpin(window);
             var published = snapshot.CommittedTerrainTransition;
             Assert(published is not null,
                 "A committed exact T-spin did not publish transition telemetry.");
@@ -169,6 +169,9 @@ internal static class Program
             snapshot = GetPrivateField<AnalysisSnapshot>(window, "_snapshot");
             Assert(snapshot.CommittedTerrainTransition is null,
                 "A committed ordinary T clear retained preceding T-spin telemetry.");
+            Assert(snapshot.CurrentSpinRecognition?.Consensus ==
+                   SpinRecognitionConsensus.NotSpin,
+                "Explicit LastSuccessfulAction=false did not remain a non-spin recognition.");
 
             InvokePrivate(window, "PublishCommittedBoard", committed);
             InvokePrivate(
@@ -320,7 +323,7 @@ internal static class Program
                     window,
                     "PublishCommittedBoard",
                     CreateCommit(CreateExactTSpinTransition(clearCount)));
-                var snapshot = GetPrivateField<AnalysisSnapshot>(window, "_snapshot");
+                var snapshot = PromoteCurrentSnapshotToConfirmedSpin(window);
                 var mainClear =
                     RequireElement<TextBlock>(window, "TransitionClearText").Text;
                 Assert(mainClear == expectedLabel,
@@ -717,6 +720,7 @@ internal static class Program
                 (TextBlock)overlay.FindName("OverlayTransitionResult"),
                 (TextBlock)overlay.FindName("OverlayTransitionFrame"),
                 (TextBlock)overlay.FindName("OverlayTransitionCandidate"),
+                (TextBlock)overlay.FindName("OverlaySpinEventStatus"),
             };
 
             Assert(handle != 0, "Overlay did not create a Win32 window handle.");
@@ -858,6 +862,41 @@ internal static class Program
                 FinalRotationQuarterTurns = clearCount == 1 ? 0 : 1,
                 KickIndex = clearCount == 2 ? 4 : 0,
             });
+    }
+
+    private static AnalysisSnapshot PromoteCurrentSnapshotToConfirmedSpin(
+        MainWindow window)
+    {
+        var snapshot = GetPrivateField<AnalysisSnapshot>(window, "_snapshot");
+        var transition = snapshot.CommittedTerrainTransition;
+        Assert(transition is not null &&
+               transition.PlacementTransitions.Count == transition.Results.Count &&
+               transition.Results.Count > 0,
+            "Confirmed UI fixture requires matching transition candidates.");
+        var candidates = transition!.PlacementTransitions
+            .Select((placement, index) => new CandidateSpinRecognition(
+                placement,
+                SpinRecognitionStatus.ConfirmedFull,
+                SpinEvidenceSource.InputReconciled,
+                null,
+                IsReachable: true,
+                RuleResult: null,
+                ParityTransition: transition.Results[index],
+                Diagnostic: "confirmed UI fixture"))
+            .ToArray();
+        snapshot = snapshot with
+        {
+            CurrentSpinRecognition = new TSpinRecognitionTelemetry(
+                contextId: 1,
+                candidates,
+                SpinRecognitionConsensus.ConfirmedFull,
+                SpinRecognitionStage.TerrainTransitionEvaluated,
+                [SpinRecognitionFailureReason.None],
+                "confirmed UI fixture"),
+        };
+        SetPrivateField(window, "_snapshot", snapshot);
+        InvokePrivate(window, "RenderAll");
+        return snapshot;
     }
 
     private static LockedPlacementTransition CreateNonTTransition()

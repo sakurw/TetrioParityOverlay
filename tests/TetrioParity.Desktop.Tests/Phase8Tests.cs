@@ -13,6 +13,9 @@ using TetrioParity.Search.Ordering;
 using TetrioParity.Search.PieceFlow;
 using TetrioParity.Search.Planning;
 using TetrioParity.Search.Ranking;
+using GameplayKickOffset = TetrioParity.Core.Gameplay.KickOffset;
+using TrackingBoardCommitOutcome = TetrioParity.Tracking.BoardCommitOutcome;
+using TrackingBoardCommitResult = TetrioParity.Tracking.BoardCommitResult;
 
 namespace TetrioParity.Desktop.Tests;
 
@@ -29,6 +32,10 @@ internal static class Phase8Tests
             AssertCurrentDecisionGuideAndDetail(window);
             AssertCurrentBoardWinsWhileSearching(window);
             AssertExplicitReasonWinsWithoutCurrentBoard(window);
+            AssertSpinRecognitionDiagnosticsAreDetailOnly(window);
+            AssertSpinTerminalDistinctions(window);
+            AssertConfirmedSpinEventSurvivesDecisionLifecycle(window);
+            AssertStructuredSpinCommitLog();
             AssertNoPreviousOrIndependentNextMoveFields(window);
             Console.WriteLine("PASS phase8 Guide/Detail and OBS latest-decision presentation");
         }
@@ -164,6 +171,7 @@ internal static class Phase8Tests
         {
             overlay.Close();
         }
+
     }
 
     private static void AssertCurrentBoardWinsWhileSearching(MainWindow window)
@@ -252,6 +260,718 @@ internal static class Phase8Tests
             "A forbidden previous-result field was added.");
         Assert(!labels.Any(label => string.Equals(label, "次の一手", StringComparison.Ordinal)),
             "A separate next-move field was added outside PARITY BEST.");
+    }
+
+    private static void AssertSpinRecognitionDiagnosticsAreDetailOnly(MainWindow window)
+    {
+        var before = new BoardSnapshot();
+        var after = new BoardSnapshot();
+        var placement = new LockedPlacementTransition(
+            before,
+            after,
+            CellKind.T,
+            [(4, 0), (3, 1), (4, 1), (5, 1)],
+            [0]);
+        var candidate = new CandidateSpinRecognition(
+            placement,
+            SpinRecognitionStatus.RotationEndReachable,
+            SpinEvidenceSource.GeometryAndReachability,
+            null,
+            IsReachable: true,
+            RuleResult: null,
+            ParityTransition: null,
+            Diagnostic: "candidate fixture");
+        var recognition = new TSpinRecognitionTelemetry(
+            contextId: 94,
+            candidates: [candidate],
+            consensus: SpinRecognitionConsensus.RotationEndReachable,
+            lastCompletedStage: SpinRecognitionStage.RotationEvidenceReconciled,
+            reasons: [SpinRecognitionFailureReason.MissingRotationEvidence],
+            diagnostic: "recognition fixture",
+            movementRuleProfileId: SrsKickProvider.TetrioSrsPlusProfileId,
+            spinRuleProfileId: SpinRuleProfile.TetrioAllMiniPlus.Id);
+        var transition = new TerrainTransitionTelemetry(
+            [placement],
+            [new TerrainTransitionResult(
+                1,
+                SpinClearDisplayKind.Single,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                [],
+                [0],
+                TransitionScopeStatus.Ambiguous,
+                "transition fixture")],
+            new TransitionConsensus(
+                TransitionConsensusStatus.Conditional,
+                null,
+                null,
+                null,
+                "quality fixture",
+                TransitionQualityConsensusStatus.QualityConfirmed,
+                TransitionTerrainQuality.Balanced),
+            null);
+        var snapshot = new AnalysisSnapshot(
+            null,
+            [CellKind.T, CellKind.I],
+            0.91,
+            SyncState.Tracking,
+            null,
+            5678)
+        {
+            CurrentSpinRecognition = recognition,
+            CommittedTerrainTransition = transition,
+            CurrentDecisionAnalysis = null,
+        };
+
+        SetPrivateField(window, "_board", before);
+        SetPrivateField(window, "_snapshot", snapshot);
+        InvokePrivate(window, "RenderAll");
+
+        var detail = Text(window, "DecisionDetailText");
+        foreach (var required in new[]
+        {
+            "T-SPIN検知診断",
+            "consensus=RotationEndReachable",
+            "stage=RotationEvidenceReconciled",
+            "reason=MissingRotationEvidence",
+            $"movement={SrsKickProvider.TetrioSrsPlusProfileId}",
+            $"spin={SpinRuleProfile.TetrioAllMiniPlus.Id}",
+            "候補#1: status=RotationEndReachable",
+            "evidence=GeometryAndReachability",
+            "reachable=yes",
+            "qualityStatus=QualityConfirmed",
+            "confirmedQuality=Balanced",
+        })
+        {
+            Assert(detail.Contains(required, StringComparison.Ordinal),
+                $"ParityDetail omitted spin diagnostic '{required}'.");
+        }
+
+        var guide = string.Join(' ', new[]
+        {
+            Text(window, "DecisionMoveText"),
+            Text(window, "DecisionTerminalText"),
+            Text(window, "DecisionTotalPiecesText"),
+            Text(window, "DecisionQualityText"),
+            Text(window, "DecisionCompletenessText"),
+        });
+        Assert(!guide.Contains("RotationEndReachable", StringComparison.Ordinal) &&
+               !guide.Contains("MissingRotationEvidence", StringComparison.Ordinal),
+            "Guide leaked expert-only spin recognition diagnostics.");
+        Assert(Text(window, "TransitionClearText") == "TSS候補" &&
+               Text(window, "TransitionResultText") == "回転終端到達" &&
+               Text(window, "TransitionClassText") == "CLASS —" &&
+               Text(window, "StatusText") == "TSS候補 / 回転終端到達",
+            "Rotation-end reachability was presented as a confirmed TSS.");
+        Assert(Text(window, "LeftHeadingText") == "LEFT / 候補盤面" &&
+               Text(window, "LeftTypeText") == "—",
+            "An unconfirmed spin exposed confirmed post-spin parity.");
+
+        var recognitionOnly = snapshot with { CommittedTerrainTransition = null };
+        SetPrivateField(window, "_snapshot", recognitionOnly);
+        InvokePrivate(window, "RenderAll");
+        Assert(Text(window, "SpinEventStatusText") ==
+               "検知 T-SPIN候補（回転終端到達） · 地形— · 候補1",
+            "A recognized T boundary disappeared when terrain evaluation was unavailable.");
+
+        SetPrivateField(window, "_snapshot", snapshot);
+        InvokePrivate(window, "RenderAll");
+        var overlay = new OverlayWindow();
+        try
+        {
+            overlay.Present(snapshot);
+            var overlayText = string.Join(' ', Descendants(overlay)
+                .OfType<TextBlock>()
+                .Select(static text => text.Text));
+            Assert(!overlayText.Contains("RotationEndReachable", StringComparison.Ordinal) &&
+                   !overlayText.Contains("MissingRotationEvidence", StringComparison.Ordinal) &&
+                   !overlayText.Contains("QualityConfirmed", StringComparison.Ordinal),
+                "OBS overlay leaked expert-only spin recognition diagnostics.");
+            Assert(OverlayText(overlay, "OverlayTransitionClear") == "TSS候補" &&
+                   OverlayText(overlay, "OverlayTransitionResult") == "回転終端到達" &&
+                   OverlayText(overlay, "OverlayTransitionClass") == "CLASS —" &&
+                   OverlayText(overlay, "OverlayStatus") == "TSS候補 / 回転終端到達",
+                "OBS overlay presented rotation-end reachability as a confirmed TSS.");
+
+            var geometryCandidate = candidate with
+            {
+                Status = SpinRecognitionStatus.GeometryOnly,
+                EvidenceSource = SpinEvidenceSource.GeometryOnly,
+                IsReachable = false,
+            };
+            var geometryOnly = snapshot with
+            {
+                CurrentSpinRecognition = new TSpinRecognitionTelemetry(
+                    contextId: 95,
+                    candidates: [geometryCandidate],
+                    consensus: SpinRecognitionConsensus.GeometryOnly,
+                    lastCompletedStage: SpinRecognitionStage.PoseResolved,
+                    reasons: [SpinRecognitionFailureReason.MissingRotationEvidence],
+                    diagnostic: "geometry fixture"),
+            };
+            overlay.Present(geometryOnly);
+            Assert(OverlayText(overlay, "OverlayTransitionClear") == "T消し1ライン" &&
+                   OverlayText(overlay, "OverlayTransitionResult") == "形状のみ・未確定" &&
+                   OverlayText(overlay, "OverlayStatus") ==
+                       "T消し1ライン / 形状のみ・T-spin未確定",
+                "OBS overlay presented geometry-only evidence as a confirmed T-spin.");
+
+            var conditional = geometryOnly with
+            {
+                CurrentSpinRecognition = new TSpinRecognitionTelemetry(
+                    contextId: 96,
+                    candidates: [geometryCandidate with
+                    {
+                        Status = SpinRecognitionStatus.Ambiguous,
+                        EvidenceSource = SpinEvidenceSource.Missing,
+                    }],
+                    consensus: SpinRecognitionConsensus.Conditional,
+                    lastCompletedStage: SpinRecognitionStage.PoseResolved,
+                    reasons: [SpinRecognitionFailureReason.MixedCandidateSpinStatus],
+                    diagnostic: "conditional fixture"),
+            };
+            overlay.Present(conditional);
+            Assert(OverlayText(overlay, "OverlayTransitionClear") == "T消し1ライン" &&
+                   OverlayText(overlay, "OverlayTransitionResult") ==
+                       "候補条件分岐・未確定" &&
+                   OverlayText(overlay, "OverlayStatus") ==
+                       "T消し1ライン / T-spin未確定",
+                "OBS overlay presented conditional recognition as a confirmed T-spin.");
+
+            var allCandidatesConfirmed = conditional with
+            {
+                CurrentSpinRecognition = new TSpinRecognitionTelemetry(
+                    contextId: 97,
+                    candidates:
+                    [
+                        candidate with { Status = SpinRecognitionStatus.ConfirmedFull },
+                        candidate with { Status = SpinRecognitionStatus.ConfirmedMini },
+                    ],
+                    consensus: SpinRecognitionConsensus.SpinConfirmedClassificationConditional,
+                    lastCompletedStage: SpinRecognitionStage.SpinRuleEvaluated,
+                    reasons: [SpinRecognitionFailureReason.MixedCandidateSpinStatus],
+                    diagnostic: "classification-only conditional fixture"),
+            };
+            overlay.Present(allCandidatesConfirmed);
+            Assert(OverlayText(overlay, "OverlayTransitionClear") == "TSS" &&
+                   OverlayText(overlay, "OverlayStatus") == "TSS / 条件分岐" &&
+                   OverlayText(overlay, "OverlayTransitionCandidate") == "認識2/地形1",
+                "All spin-confirmed candidates lost their confirmed TSS label.");
+
+            var inconsistentAggregate = geometryOnly with
+            {
+                CurrentSpinRecognition = new TSpinRecognitionTelemetry(
+                    contextId: 98,
+                    candidates: [geometryCandidate],
+                    consensus: SpinRecognitionConsensus.ConfirmedFull,
+                    lastCompletedStage: SpinRecognitionStage.SpinRuleEvaluated,
+                    reasons: [SpinRecognitionFailureReason.PoseEvidenceMismatch],
+                    diagnostic: "inconsistent aggregate fixture"),
+            };
+            overlay.Present(inconsistentAggregate);
+            Assert(OverlayText(overlay, "OverlayTransitionClear") == "T消し1ライン" &&
+                   OverlayText(overlay, "OverlayTransitionResult") == "T-spin未確定" &&
+                   OverlayText(overlay, "OverlayStatus") ==
+                       "T消し1ライン / T-spin判定不能",
+                "A confirmed aggregate with a non-confirmed candidate failed open.");
+        }
+        finally
+        {
+            overlay.Close();
+        }
+    }
+
+    private static void AssertSpinTerminalDistinctions(MainWindow window)
+    {
+        var seed = CreateSnapshot(
+            CreateParity(1, 2),
+            new DecisionAnalysisTelemetry(
+                119,
+                DecisionAnalysisState.Searching,
+                3,
+                20,
+                399,
+                1,
+                null,
+                null,
+                TimeSpan.Zero)) with
+        {
+            CurrentDecisionAnalysis = null,
+        };
+        var fixture = CreateConfirmedTstFixture(seed);
+        var placement = fixture.Snapshot.CommittedTerrainTransition!.PlacementTransitions[0];
+        var baseCandidate = fixture.Snapshot.CurrentSpinRecognition!.Candidates[0];
+        var frame = new ParityFrame(4, 1);
+
+        var zeroResult = CreateDiagnosticTransitionResult(0, TransitionScopeStatus.DirectRecountOnly, frame);
+        var zeroCandidate = baseCandidate with { ParityTransition = zeroResult };
+        var zeroSnapshot = CreateDiagnosticSnapshot(
+            fixture.Snapshot,
+            placement,
+            zeroResult,
+            zeroCandidate,
+            SpinRecognitionConsensus.ConfirmedFull,
+            SpinRecognitionFailureReason.None);
+        SetPrivateField(window, "_snapshot", zeroSnapshot);
+        InvokePrivate(window, "RenderAll");
+        Assert(Text(window, "TransitionClearText") == "T-SPIN 0" &&
+               Text(window, "DecisionDetailText").Contains("clear=0", StringComparison.Ordinal) &&
+               Text(window, "DecisionDetailText").Contains(
+                   "terminal=outside-default-search",
+                   StringComparison.Ordinal),
+            "T-Spin Zero was not distinguished from a non-spin or search terminal.");
+
+        var singleResult = CreateDiagnosticTransitionResult(1, TransitionScopeStatus.DirectRecountOnly, frame);
+        var nonSpinCandidate = baseCandidate with
+        {
+            Status = SpinRecognitionStatus.NotSpin,
+            RuleResult = baseCandidate.RuleResult! with
+            {
+                Classification = TSpinClassification.NotSpin,
+            },
+            ParityTransition = singleResult,
+        };
+        var nonSpinSnapshot = CreateDiagnosticSnapshot(
+            fixture.Snapshot,
+            placement,
+            singleResult,
+            nonSpinCandidate,
+            SpinRecognitionConsensus.NotSpin,
+            SpinRecognitionFailureReason.None);
+        SetPrivateField(window, "_snapshot", nonSpinSnapshot);
+        InvokePrivate(window, "RenderAll");
+        Assert(Text(window, "TransitionClearText") == "T消し1ライン" &&
+               Text(window, "DecisionDetailText").Contains(
+                   "terminal=not-spin",
+                   StringComparison.Ordinal),
+            "An ordinary T clear was not kept distinct from T-Spin Zero.");
+
+        var exactResult = CreateDiagnosticTransitionResult(1, TransitionScopeStatus.ExactAffine, frame);
+        var reachableExact = baseCandidate with
+        {
+            Status = SpinRecognitionStatus.RotationEndReachable,
+            EvidenceSource = SpinEvidenceSource.GeometryAndReachability,
+            ParityTransition = exactResult,
+        };
+        var reachableExactSnapshot = CreateDiagnosticSnapshot(
+            fixture.Snapshot,
+            placement,
+            exactResult,
+            reachableExact,
+            SpinRecognitionConsensus.RotationEndReachable,
+            SpinRecognitionFailureReason.MissingRotationEvidence);
+        SetPrivateField(window, "_snapshot", reachableExactSnapshot);
+        InvokePrivate(window, "RenderAll");
+        Assert(Text(window, "TransitionClearText") == "TSS候補" &&
+               Text(window, "DecisionDetailText").Contains(
+                   "parity=ExactAffine",
+                   StringComparison.Ordinal),
+            "Rotation-end reachability and exact parity were not displayed as separate guarantees.");
+    }
+
+    private static AnalysisSnapshot CreateDiagnosticSnapshot(
+        AnalysisSnapshot source,
+        LockedPlacementTransition placement,
+        TerrainTransitionResult transition,
+        CandidateSpinRecognition candidate,
+        SpinRecognitionConsensus consensus,
+        SpinRecognitionFailureReason reason) => source with
+    {
+        CurrentDecisionAnalysis = null,
+        CurrentSpinRecognition = new TSpinRecognitionTelemetry(
+            contextId: 702,
+            [candidate],
+            consensus,
+            SpinRecognitionStage.TerrainTransitionEvaluated,
+            [reason],
+            "terminal distinction fixture"),
+        CommittedTerrainTransition = new TerrainTransitionTelemetry(
+            [placement],
+            [transition],
+            new TransitionConsensus(
+                TransitionConsensusStatus.Unknown,
+                null,
+                null,
+                null,
+                "terminal distinction fixture"),
+            transition.EventFrame),
+    };
+
+    private static TerrainTransitionResult CreateDiagnosticTransitionResult(
+        int clearCount,
+        TransitionScopeStatus scope,
+        ParityFrame frame) => new(
+            clearCount,
+            clearCount switch
+            {
+                1 => SpinClearDisplayKind.Single,
+                2 => SpinClearDisplayKind.Double,
+                3 => SpinClearDisplayKind.Triple,
+                _ => SpinClearDisplayKind.Other,
+            },
+            frame,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            scope == TransitionScopeStatus.ExactAffine
+                ? [new TargetTerrainTransition(
+                    frame,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    scope,
+                    "terminal distinction fixture")]
+                : [],
+            Enumerable.Range(0, clearCount).ToArray(),
+            scope,
+            "terminal distinction fixture");
+
+    private static void AssertConfirmedSpinEventSurvivesDecisionLifecycle(MainWindow window)
+    {
+        var currentParity = CreateParity(1, 2);
+        var searching = new DecisionAnalysisTelemetry(
+            120,
+            DecisionAnalysisState.Searching,
+            3,
+            21,
+            400,
+            3,
+            null,
+            null,
+            TimeSpan.Zero);
+        var fixture = CreateConfirmedTstFixture(CreateSnapshot(currentParity, searching));
+
+        SetPrivateField(window, "_snapshot", fixture.Snapshot);
+        InvokePrivate(window, "RenderAll");
+        Assert(Text(window, "DecisionSearchStateText") == "探索中" &&
+               Text(window, "LeftHeadingText") == "LEFT 屋根",
+            "A latched T event replaced the current search/current-board presentation.");
+        Assert(Text(window, "SpinEventStatusText").Contains("TST / 遷移確定", StringComparison.Ordinal),
+            "The confirmed TST disappeared when the next decision search began.");
+        foreach (var required in new[] { "R0", "確定", "軸5 / 段4", "候補1" })
+        {
+            Assert(Text(window, "SpinEventStatusText").Contains(required, StringComparison.Ordinal),
+                $"The event latch omitted '{required}'.");
+        }
+
+        var completed = fixture.Snapshot with
+        {
+            CurrentDecisionAnalysis = CreateRecommendation(SearchCompleteness.CompleteAutoScope),
+            TimestampTicks = fixture.Snapshot.TimestampTicks + 1,
+        };
+        SetPrivateField(window, "_snapshot", completed);
+        InvokePrivate(window, "RenderAll");
+        Assert(Text(window, "StatusText") == "PARITY BEST",
+            "The confirmed-event latch hid the current PARITY BEST result.");
+        Assert(Text(window, "SpinEventStatusText").Contains("TST / 遷移確定", StringComparison.Ordinal),
+            "The confirmed TST disappeared when the decision search completed.");
+
+        var afterNonTLock = completed with { TimestampTicks = completed.TimestampTicks + 1 };
+        SetPrivateField(window, "_snapshot", afterNonTLock);
+        InvokePrivate(window, "RenderAll");
+        Assert(Text(window, "SpinEventStatusText").Contains("TST / 遷移確定", StringComparison.Ordinal),
+            "A following non-T boundary removed the readable TST result.");
+
+        var overlay = new OverlayWindow();
+        try
+        {
+            overlay.Present(fixture.Snapshot);
+            Assert(OverlayText(overlay, "OverlaySpinEventStatus")
+                    .Contains("TST / 遷移確定", StringComparison.Ordinal),
+                "OBS lost the confirmed TST while decision analysis was searching.");
+            Assert(OverlayText(overlay, "OverlaySpinEventStatus").Contains(
+                       "R0", StringComparison.Ordinal) &&
+                   OverlayText(overlay, "OverlaySpinEventStatus").Contains(
+                       "軸5 / 段4", StringComparison.Ordinal),
+                "OBS event latch omitted R/F or event axis/reference row.");
+            overlay.Present(completed);
+            Assert(OverlayText(overlay, "OverlayLeftHeading") == "PARITY BEST" &&
+                   OverlayText(overlay, "OverlaySpinEventStatus")
+                       .Contains("TST / 遷移確定", StringComparison.Ordinal),
+                "OBS could not show PARITY BEST and the confirmed T event together.");
+
+            var nextTBoundary = completed with
+            {
+                CommittedTerrainTransition = null,
+                CurrentSpinRecognition = null,
+                TimestampTicks = completed.TimestampTicks + 2,
+            };
+            overlay.Present(nextTBoundary);
+            Assert(OverlayText(overlay, "OverlaySpinEventStatus") == "検知 —",
+                "A new T/reset boundary retained an obsolete confirmed T event.");
+        }
+        finally
+        {
+            overlay.Close();
+        }
+    }
+
+    private static void AssertStructuredSpinCommitLog()
+    {
+        var fixture = CreateConfirmedTstFixture(CreateSnapshot(
+            CreateParity(1, 2),
+            new DecisionAnalysisTelemetry(
+                121,
+                DecisionAnalysisState.Searching,
+                3,
+                22,
+                401,
+                1,
+                null,
+                null,
+                TimeSpan.Zero)));
+        var transition = fixture.Snapshot.CommittedTerrainTransition!;
+        var recognition = fixture.Snapshot.CurrentSpinRecognition!;
+        var placement = transition.PlacementTransitions[0];
+        var commit = fixture.Commit with
+        {
+            Detail = "RAWKEY:Space/Z/A",
+            PlacementTransitions = [placement],
+        };
+        var log = InvokePrivateStaticResult<string>(
+            typeof(MainWindow),
+            "DescribeTSpinCommit",
+            commit,
+            transition,
+            recognition,
+            false);
+
+        foreach (var required in new[]
+        {
+            "session=17",
+            "context=701",
+            "parentRevision=41",
+            "boardRevision=42",
+            "generation=9",
+            "timestampTicks=123456",
+            "placementCount=1",
+            "garbageRows=0",
+            "candidateCount=1",
+            "candidatesByPiece={T:1}",
+            "poseCount=1",
+            "movement=tetrio:SRS+",
+            "spinProfile=all-mini+",
+            "consensus=ConfirmedFull",
+            "stage=TerrainTransitionEvaluated",
+            "terrainCandidates=1",
+            "terrainConsensus=Confirmed",
+            "qualityStatus=QualityConfirmed",
+            "candidate[0]={status=ConfirmedFull / piece=T",
+            "status=ConfirmedFull",
+            "evidence=InputReconciled",
+            "reachable=yes",
+            "pose=T:Right@3,0;pivot=4,1;confidence=VisualExact",
+            "kick=Spawn>Right@0,0;attempt=0;ordinal=direct;profile=tetrio:SRS+",
+            "rule=Full;grounded=True;immobile=True;corners=4;front=2;kickUpgrade=False",
+            "clear=3",
+            "parity=DirectRecountOnly",
+            "eventFrame=4,3",
+            "targetFrames=4,3:DirectRecountOnly",
+        })
+        {
+            Assert(log.Contains(required, StringComparison.Ordinal),
+                $"Structured T-spin log omitted '{required}'.");
+        }
+
+        Assert(!log.Contains("RAWKEY", StringComparison.Ordinal) &&
+               !log.Contains("Space/Z/A", StringComparison.Ordinal),
+            "Structured T-spin logging exposed free-form input key text.");
+
+        var trustedCandidate = recognition.Candidates[0];
+        var claimedContext = new SpinEvidenceContext(17, 40, 42, 9, 123456);
+        var expectedContext = new SpinEvidenceContext(17, 41, 42, 9, 123456);
+        var rejectedPlacement = new LockedPlacementTransition(
+            placement.BeforeBoard,
+            placement.AfterBoard,
+            placement.Piece,
+            placement.PlacedCells,
+            placement.ClearedRows,
+            spinEvidence: null,
+            trustedCandidate.Pose)
+        {
+            RejectedSpinEvidence =
+            [
+                new RejectedSpinEvidence(
+                    placement.SpinEvidence!,
+                    SpinEvidenceRejectionReason.ContextMismatch,
+                    claimedContext,
+                    expectedContext),
+            ],
+        };
+        var rejectedRecognition = new TSpinRecognitionTelemetry(
+            contextId: 702,
+            [trustedCandidate with
+            {
+                Placement = rejectedPlacement,
+                Status = SpinRecognitionStatus.Ambiguous,
+                EvidenceSource = SpinEvidenceSource.Missing,
+                RuleResult = null,
+            }],
+            SpinRecognitionConsensus.Ambiguous,
+            SpinRecognitionStage.RotationEvidenceReconciled,
+            [SpinRecognitionFailureReason.EvidenceContextMismatch],
+            "RAWKEY:Space/Z/A");
+        var rejectedLog = InvokePrivateStaticResult<string>(
+            typeof(MainWindow),
+            "DescribeTSpinCommit",
+            commit with
+            {
+                PlacementTransition = rejectedPlacement,
+                PlacementTransitions = [rejectedPlacement],
+            },
+            null,
+            rejectedRecognition,
+            false);
+        Assert(rejectedLog.Contains(
+                   "rejected=ContextMismatch:",
+                   StringComparison.Ordinal) &&
+               rejectedLog.Contains(
+                   "claimed=17,40,42,9,123456;expected=17,41,42,9,123456",
+                   StringComparison.Ordinal),
+            "Structured diagnostics lost claimed/expected evidence context.");
+        Assert(!rejectedLog.Contains("RAWKEY", StringComparison.Ordinal),
+            "Rejected-evidence diagnostics exposed free-form input key text.");
+    }
+
+    private static ConfirmedTstFixture CreateConfirmedTstFixture(AnalysisSnapshot snapshot)
+    {
+        var pose = new PlacementPoseEvidence(
+            CellKind.T,
+            RotationState.Right,
+            originX: 3,
+            originY: 0,
+            new GameplayGridPoint(4, 1),
+            EvidenceConfidence.VisualExact);
+        var kick = new RotationKickEvidence(
+            SrsKickProvider.TetrioSrsPlusProfileId,
+            new RotationTransition(RotationState.Spawn, RotationState.Right),
+            new RotationKickAttempt(GameplayKickOffset.Zero, 0, null));
+        var evidence = new SpinEvidence
+        {
+            Provenance = SpinEvidenceProvenance.Input,
+            LastSuccessfulActionWasRotation = true,
+            FinalRotationQuarterTurns = (int)RotationState.Right,
+            FinalOrigin = pose.Origin,
+            FromRotationQuarterTurns = (int)RotationState.Spawn,
+            RotationEndOrigin = pose.Origin,
+            KickIndex = 0,
+            RotationKickOffset = GameplayKickOffset.Zero,
+            DirectExcludedKickIndex = null,
+            MovementRuleProfileId = SrsKickProvider.TetrioSrsPlusProfileId,
+            FinalRotationKick = kick,
+        };
+        var placedCells = pose.Cells
+            .Select(static point => new GridPoint(point.X, point.Y))
+            .ToArray();
+        var before = new BoardSnapshot();
+        var after = placedCells.Aggregate(
+            before,
+            static (board, point) => board.WithCell(point.X, point.Y, CellKind.T));
+        var placement = new LockedPlacementTransition(
+            before,
+            after,
+            CellKind.T,
+            placedCells,
+            [0, 1, 2],
+            evidence,
+            pose);
+        var frame = new ParityFrame(4, 3);
+        var targetParity = snapshot.Parity ?? CreateParity(0, 0);
+        var transitionResult = new TerrainTransitionResult(
+            3,
+            SpinClearDisplayKind.Triple,
+            frame,
+            targetParity,
+            targetParity,
+            null,
+            null,
+            null,
+            ProjectedTransitionClass.R0,
+            [new TargetTerrainTransition(
+                frame,
+                targetParity,
+                null,
+                null,
+                null,
+                null,
+                TransitionScopeStatus.DirectRecountOnly,
+                "fixture")],
+            [0, 1, 2],
+            TransitionScopeStatus.DirectRecountOnly,
+            "fixture",
+            evidence);
+        var terrain = new TerrainTransitionTelemetry(
+            [placement],
+            [transitionResult],
+            new TransitionConsensus(
+                TransitionConsensusStatus.Confirmed,
+                new PtVector(0, 0),
+                null,
+                null,
+                "fixture",
+                TransitionQualityConsensusStatus.QualityConfirmed,
+                TransitionTerrainQuality.Balanced),
+            frame);
+        var rule = new TSpinRuleResult(
+            TSpinClassification.Full,
+            IsGrounded: true,
+            IsImmobile: true,
+            OccupiedCornerCount: 4,
+            OccupiedFrontCornerCount: 2,
+            UpgradedByKick: false,
+            "fixture");
+        var candidate = new CandidateSpinRecognition(
+            placement,
+            SpinRecognitionStatus.ConfirmedFull,
+            SpinEvidenceSource.InputReconciled,
+            pose,
+            IsReachable: true,
+            rule,
+            transitionResult,
+            "RAWKEY:Space/Z/A");
+        var recognition = new TSpinRecognitionTelemetry(
+            contextId: 701,
+            [candidate],
+            SpinRecognitionConsensus.ConfirmedFull,
+            SpinRecognitionStage.TerrainTransitionEvaluated,
+            [SpinRecognitionFailureReason.None],
+            "RAWKEY:Space/Z/A",
+            SrsKickProvider.TetrioSrsPlusProfileId,
+            SpinRuleProfile.TetrioAllMiniPlus.Id);
+        var confirmedSnapshot = snapshot with
+        {
+            CommittedTerrainTransition = terrain,
+            CurrentSpinRecognition = recognition,
+        };
+        var commit = new TrackingBoardCommitResult(
+            TrackingBoardCommitOutcome.ConfirmedPrediction,
+            IsCommitted: true,
+            after,
+            [0, 1, 2],
+            Generation: 9,
+            "RAWKEY:Space/Z/A",
+            placement,
+            CellKind.T)
+        {
+            PlacementTransitions = [placement],
+            SessionId = 17,
+            ParentBoardRevision = 41,
+            BoardRevision = 42,
+            VisualTimestampTicks = 123456,
+            PlacementCount = 1,
+            GarbageRowsAdded = 0,
+        };
+        return new ConfirmedTstFixture(confirmedSnapshot, commit);
     }
 
     private static AnalysisSnapshot CreateSnapshot(
@@ -449,6 +1169,10 @@ internal static class Phase8Tests
                 Residue: oddResidue,
                 (ParityType)oddResidue));
 
+    private sealed record ConfirmedTstFixture(
+        AnalysisSnapshot Snapshot,
+        TrackingBoardCommitResult Commit);
+
     private static string Text(MainWindow window, string name) =>
         RequireElement<TextBlock>(window, name).Text;
 
@@ -483,6 +1207,21 @@ internal static class Phase8Tests
         var method = target.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new InvalidOperationException($"Private method {name} was not found.");
         _ = method.Invoke(target, null);
+    }
+
+    private static T InvokePrivateStaticResult<T>(
+        Type targetType,
+        string name,
+        params object?[] arguments)
+    {
+        var method = targetType.GetMethod(
+            name,
+            BindingFlags.Static | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException($"Private static method {name} was not found.");
+        return method.Invoke(null, arguments) is T result
+            ? result
+            : throw new InvalidOperationException(
+                $"Private static method {name} did not return {typeof(T).Name}.");
     }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)

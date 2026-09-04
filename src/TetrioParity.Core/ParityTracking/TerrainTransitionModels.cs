@@ -20,12 +20,24 @@ public readonly record struct GridPoint(int X, int Y)
 /// </summary>
 public readonly record struct ParityFrame(int AxisColumn, int ReferenceRow);
 
+/// <summary>Origin of a maneuver claim before candidate-specific reconciliation.</summary>
+public enum SpinEvidenceProvenance : byte
+{
+    Input,
+    ReplayMetadata,
+    VisualTrajectory,
+}
+
 /// <summary>
 /// Optional gameplay evidence kept as metadata. None of these values selects a
 /// parity formula; the transition engine uses the actual locked cells and rows.
 /// </summary>
 public sealed record SpinEvidence
 {
+    /// <summary>Gets the adapter that supplied this maneuver evidence.</summary>
+    public SpinEvidenceProvenance Provenance { get; init; } =
+        SpinEvidenceProvenance.Input;
+
     /// <summary>Gets whether the last successful action was a rotation.</summary>
     public bool LastSuccessfulActionWasRotation { get; init; }
 
@@ -69,6 +81,39 @@ public sealed record SpinEvidence
     /// <summary>Gets an optional tracker classification of a mini spin.</summary>
     public bool? IsMini { get; init; }
 }
+
+/// <summary>
+/// Why a structured maneuver claim was retained for diagnostics but was not
+/// trusted as the final action of this visual placement candidate.
+/// </summary>
+public enum SpinEvidenceRejectionReason : byte
+{
+    Incomplete,
+    PoseOrKickMismatch,
+    UnsupportedMovementProfile,
+    ContextMismatch,
+}
+
+/// <summary>
+/// Stable lock-boundary identity used to prevent evidence from one visual
+/// observation or generation being reused by another.
+/// </summary>
+public readonly record struct SpinEvidenceContext(
+    long SessionId,
+    long ParentBoardRevision,
+    long BoardRevision,
+    long Generation,
+    long TimestampTicks);
+
+/// <summary>
+/// Candidate-scoped evidence rejected during the visual commit boundary.
+/// The evidence remains diagnostic-only and can never qualify a spin.
+/// </summary>
+public sealed record RejectedSpinEvidence(
+    SpinEvidence Evidence,
+    SpinEvidenceRejectionReason Reason,
+    SpinEvidenceContext? ClaimedContext = null,
+    SpinEvidenceContext? ExpectedContext = null);
 
 /// <summary>Display-only label derived from the actual number of full rows.</summary>
 public enum SpinClearDisplayKind
@@ -148,6 +193,9 @@ public static class ProjectedTransitionClassifier
 /// <summary>Immutable evidence for one locked placement transition.</summary>
 public sealed record LockedPlacementTransition
 {
+    private IReadOnlyList<RejectedSpinEvidence> _rejectedSpinEvidence =
+        Array.Empty<RejectedSpinEvidence>();
+
     /// <summary>Creates a placement from authoritative before/after boards.</summary>
     public LockedPlacementTransition(
         BoardSnapshot beforeBoard,
@@ -190,6 +238,19 @@ public sealed record LockedPlacementTransition
     /// locked cells. Missing pose evidence does not invalidate board lineage.
     /// </summary>
     public PlacementPoseEvidence? PoseEvidence { get; }
+
+    /// <summary>
+    /// Gets structured maneuver claims rejected for this candidate. Keeping
+    /// them separate prevents a claim for one pose/context from becoming
+    /// authoritative for another while preserving the exact failure reason.
+    /// </summary>
+    public IReadOnlyList<RejectedSpinEvidence> RejectedSpinEvidence
+    {
+        get => _rejectedSpinEvidence;
+        init => _rejectedSpinEvidence = value is null || value.Count == 0
+            ? Array.Empty<RejectedSpinEvidence>()
+            : new ReadOnlyCollection<RejectedSpinEvidence>(value.ToArray());
+    }
 
     private static IReadOnlyList<T> Freeze<T>(IReadOnlyList<T> values, string name)
     {
@@ -352,10 +413,33 @@ public enum TransitionConsensusStatus
     Unknown,
 }
 
+/// <summary>Frame-independent quality of a directly recounted post-spin terrain.</summary>
+public enum TransitionTerrainQuality
+{
+    Unknown,
+    BothSidesDisturbed,
+    OneSideDisturbed,
+    Balanced,
+}
+
+/// <summary>
+/// Agreement strength for quality when candidates cannot share raw coordinates.
+/// </summary>
+public enum TransitionQualityConsensusStatus
+{
+    Unknown,
+    QualityConfirmed,
+    Conditional,
+}
+
 /// <summary>Fail-closed consensus across target-frame candidates.</summary>
 public sealed record TransitionConsensus(
     TransitionConsensusStatus Status,
     PtVector? ConfirmedRawState,
     ProjectedParity? ConfirmedProjectedState,
     PttGroup? ConfirmedGroup,
-    string? Diagnostic);
+    string? Diagnostic,
+    TransitionQualityConsensusStatus QualityStatus =
+        TransitionQualityConsensusStatus.Unknown,
+    TransitionTerrainQuality ConfirmedQuality =
+        TransitionTerrainQuality.Unknown);

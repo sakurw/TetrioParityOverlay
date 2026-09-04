@@ -25,8 +25,13 @@ internal static class AuthoritativeBoardCommitGateTests
             MixedGarbageAndMultiPlacementSuppressPlacementEvidence,
             ConsecutiveTPredictionsRetainGenerationSpecificEvidence,
             CandidateSpecificInputEvidenceIsNotCopiedAcrossVisualAlternatives,
-            HighRotateHardDropEvidenceDoesNotAttachToFinalPose,
+            HighRotateHardDropEvidenceRebasesToReachableVisualEdge,
+            HighRotateHardDropTstRemainsConfirmedEndToEnd,
             VisualTssCandidateFlowsThroughUnifiedEngine,
+            VisualOnlyLockAcceptsCandidateScopedReplayEvidence,
+            ExternalEvidenceRequiresExactFreshContext,
+            RejectedCandidateEvidenceReasonsReachAnalyzer,
+            UnsupportedGateMovementProfileNeverTrustsEvidence,
             AmbiguousVisualCandidatesArePreservedWithoutFirstSelection,
             UnsafeVisualCandidatesFailClosed,
             FourRapidLocksCommitInGenerationOrder,
@@ -57,7 +62,7 @@ internal static class AuthoritativeBoardCommitGateTests
             throw new AggregateException(failures);
         }
 
-        Console.WriteLine("PASS authoritative board commit gate (27 scenarios)");
+        Console.WriteLine("PASS authoritative board commit gate (32 scenarios)");
     }
 
     private static void HardDropKeepsLastCommittedBoardUntilPixelsCatchUp()
@@ -472,6 +477,10 @@ internal static class AuthoritativeBoardCommitGateTests
         Equal(BoardCommitOutcome.ConfirmedPrediction, mixedCommit.Outcome);
         True(mixedCommit.IsCommitted);
         True(mixedCommit.PlacementTransition is null);
+        Equal(1, mixedCommit.PlacementCount);
+        Equal(1, mixedCommit.GarbageRowsAdded);
+        Equal(1L, mixedCommit.ParentBoardRevision);
+        Equal(2L, mixedCommit.BoardRevision);
 
         var multi = BeginTsdScenario();
         var multiCommit = multi.Gate.Observe(
@@ -488,6 +497,10 @@ internal static class AuthoritativeBoardCommitGateTests
         Equal(BoardCommitOutcome.AcceptedLegalRecovery, multiCommit.Outcome);
         True(multiCommit.IsCommitted);
         True(multiCommit.PlacementTransition is null);
+        Equal(2, multiCommit.PlacementCount);
+        Equal(0, multiCommit.GarbageRowsAdded);
+        Equal(1L, multiCommit.ParentBoardRevision);
+        Equal(3L, multiCommit.BoardRevision);
 
         var initialGate = new AuthoritativeBoardCommitGate();
         var reseeded = initialGate.Observe(
@@ -641,6 +654,287 @@ internal static class AuthoritativeBoardCommitGateTests
         True(analysis.EventClass is not null);
     }
 
+    private static void VisualOnlyLockAcceptsCandidateScopedReplayEvidence()
+    {
+        CoreGridPoint[] cells =
+        [
+            new(4, 0), new(5, 0), new(6, 0), new(5, 1),
+        ];
+        var before = FillAllExcept(new BoardSnapshot(), 0, 4, 5, 6)
+            .WithCell(3, 1, CellKind.Garbage)
+            .WithCell(6, 1, CellKind.Garbage);
+        var simulation = new LockedPlacementSimulator().Simulate(
+            before,
+            CellKind.T,
+            cells);
+        True(simulation.IsValid);
+        var after = NotNull(simulation.AfterBoard);
+        var provider = new ReplayEvidenceProvider();
+        var gate = new AuthoritativeBoardCommitGate(
+            spinEvidenceProviders: [provider]);
+        Equal(BoardCommitOutcome.InitialSeed, gate.Observe(
+            Observed(
+                before,
+                10,
+                clearedRows: [],
+                evidence: BoardEvidenceKind.InitialConsensus,
+                queueEpoch: 1,
+                parentBoardRevision: 0,
+                boardRevision: 1,
+                placementCount: 0),
+            allowRecovery: false).Outcome);
+
+        var committed = gate.Observe(
+            Observed(
+                after,
+                20,
+                clearedRows: simulation.ClearedRows,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                queueEpoch: 2,
+                parentBoardRevision: 1,
+                boardRevision: 2,
+                placementCandidates:
+                [
+                    new BoardPlacementCandidate(
+                        before,
+                        after,
+                        CellKind.T,
+                        cells,
+                        simulation.ClearedRows),
+                ]),
+            allowRecovery: false);
+
+        Equal(1, provider.Calls);
+        Equal(20L, committed.VisualTimestampTicks);
+        var placement = NotNull(committed.PlacementTransition);
+        Equal(SpinEvidenceProvenance.ReplayMetadata,
+            NotNull(placement.SpinEvidence).Provenance);
+        var recognition = new CommittedTerrainTransitionAnalyzer()
+            .AnalyzeDetailed(committed, expectedAxisColumn: 4)
+            .SpinRecognition.Candidates.Single();
+        Equal(SpinEvidenceSource.ReplayMetadata, recognition.EvidenceSource);
+        True(recognition.Status is
+            SpinRecognitionStatus.ConfirmedFull or
+            SpinRecognitionStatus.ConfirmedMini);
+    }
+
+    private static void ExternalEvidenceRequiresExactFreshContext()
+    {
+        var expectedContext = new SpinEvidenceContext(
+            SessionId: 0,
+            ParentBoardRevision: 1,
+            BoardRevision: 2,
+            Generation: 1,
+            TimestampTicks: 20);
+        Func<SpinEvidenceContext, SpinEvidenceContext>[] mutations =
+        [
+            static context => context with { SessionId = context.SessionId - 1 },
+            static context => context with
+            {
+                ParentBoardRevision = context.ParentBoardRevision - 1,
+            },
+            static context => context with { BoardRevision = context.BoardRevision - 1 },
+            static context => context with { Generation = context.Generation - 1 },
+            static context => context with { TimestampTicks = context.TimestampTicks - 1 },
+        ];
+
+        var accepted = CommitVisualTssWithProvider(new ReplayEvidenceProvider());
+        NotNull(accepted.PlacementTransition?.SpinEvidence);
+        Equal(0, accepted.PlacementTransition!.RejectedSpinEvidence.Count);
+        var acceptedRecognition = new CommittedTerrainTransitionAnalyzer()
+            .AnalyzeDetailed(accepted, expectedAxisColumn: 4)
+            .SpinRecognition;
+        True(acceptedRecognition.Consensus is
+            SpinRecognitionConsensus.ConfirmedFull or
+            SpinRecognitionConsensus.ConfirmedMini);
+
+        foreach (var mutation in mutations)
+        {
+            var rejected = CommitVisualTssWithProvider(
+                new ReplayEvidenceProvider(contextSelector: mutation));
+            var placement = NotNull(rejected.PlacementTransition);
+            True(placement.SpinEvidence is null);
+            var rejectedEvidence = placement.RejectedSpinEvidence.Single();
+            Equal(SpinEvidenceRejectionReason.ContextMismatch,
+                rejectedEvidence.Reason);
+            Equal<SpinEvidenceContext?>(
+                mutation(expectedContext),
+                rejectedEvidence.ClaimedContext);
+            Equal<SpinEvidenceContext?>(
+                expectedContext,
+                rejectedEvidence.ExpectedContext);
+            Equal(SpinEvidenceProvenance.ReplayMetadata,
+                rejectedEvidence.Evidence.Provenance);
+            NotNull(rejectedEvidence.Evidence.FinalRotationKick);
+            var recognition = new CommittedTerrainTransitionAnalyzer()
+                .AnalyzeDetailed(rejected, expectedAxisColumn: 4)
+                .SpinRecognition;
+            True(recognition.Reasons.Contains(
+                SpinRecognitionFailureReason.EvidenceContextMismatch));
+            True(recognition.Consensus is not (
+                SpinRecognitionConsensus.ConfirmedFull or
+                SpinRecognitionConsensus.ConfirmedMini));
+        }
+    }
+
+    private static void RejectedCandidateEvidenceReasonsReachAnalyzer()
+    {
+        var wrongPose = CommitVisualTssWithProvider(new ReplayEvidenceProvider(
+            evidenceSelector: static evidence => evidence with
+            {
+                FinalOrigin = new CoreGridPoint(
+                    evidence.FinalOrigin!.Value.X + 1,
+                    evidence.FinalOrigin.Value.Y),
+            }));
+        var wrongPosePlacement = NotNull(wrongPose.PlacementTransition);
+        True(wrongPosePlacement.SpinEvidence is null);
+        var wrongPoseEvidence = wrongPosePlacement.RejectedSpinEvidence.Single();
+        Equal(SpinEvidenceRejectionReason.PoseOrKickMismatch,
+            wrongPoseEvidence.Reason);
+        True(wrongPoseEvidence.ClaimedContext.HasValue);
+        Equal(wrongPoseEvidence.ClaimedContext, wrongPoseEvidence.ExpectedContext);
+        True(wrongPoseEvidence.Evidence.FinalOrigin !=
+            new CoreGridPoint(
+                NotNull(wrongPosePlacement.PoseEvidence).OriginX,
+                wrongPosePlacement.PoseEvidence!.OriginY));
+        var wrongPoseRecognition = new CommittedTerrainTransitionAnalyzer()
+            .AnalyzeDetailed(wrongPose, expectedAxisColumn: 4)
+            .SpinRecognition;
+        True(wrongPoseRecognition.Reasons.Contains(
+            SpinRecognitionFailureReason.PoseEvidenceMismatch));
+
+        var wrongProfile = CommitVisualTssWithProvider(new ReplayEvidenceProvider(
+            evidenceSelector: static evidence => evidence with
+            {
+                MovementRuleProfileId = "foreign-profile",
+            }));
+        var wrongProfilePlacement = NotNull(wrongProfile.PlacementTransition);
+        True(wrongProfilePlacement.SpinEvidence is null);
+        var wrongProfileEvidence = wrongProfilePlacement.RejectedSpinEvidence.Single();
+        Equal(SpinEvidenceRejectionReason.UnsupportedMovementProfile,
+            wrongProfileEvidence.Reason);
+        True(wrongProfileEvidence.ClaimedContext.HasValue);
+        Equal(wrongProfileEvidence.ClaimedContext, wrongProfileEvidence.ExpectedContext);
+        Equal("foreign-profile", wrongProfileEvidence.Evidence.MovementRuleProfileId);
+        var wrongProfileRecognition = new CommittedTerrainTransitionAnalyzer()
+            .AnalyzeDetailed(wrongProfile, expectedAxisColumn: 4)
+            .SpinRecognition;
+        True(wrongProfileRecognition.Reasons.Contains(
+            SpinRecognitionFailureReason.UnsupportedMovementProfile));
+
+        var nestedWrongProfile = CommitVisualTssWithProvider(new ReplayEvidenceProvider(
+            evidenceSelector: static evidence => evidence with
+            {
+                FinalRotationKick = evidence.FinalRotationKick! with
+                {
+                    MovementProfileId = "nested-foreign-profile",
+                },
+            }));
+        var nestedPlacement = NotNull(nestedWrongProfile.PlacementTransition);
+        True(nestedPlacement.SpinEvidence is null);
+        var nestedRejected = nestedPlacement.RejectedSpinEvidence.Single();
+        Equal(SpinEvidenceRejectionReason.UnsupportedMovementProfile,
+            nestedRejected.Reason);
+        Equal("nested-foreign-profile",
+            nestedRejected.Evidence.FinalRotationKick?.MovementProfileId);
+        var nestedRecognition = new CommittedTerrainTransitionAnalyzer()
+            .AnalyzeDetailed(nestedWrongProfile, expectedAxisColumn: 4)
+            .SpinRecognition;
+        True(nestedRecognition.Reasons.Contains(
+            SpinRecognitionFailureReason.UnsupportedMovementProfile));
+        True(nestedRecognition.Consensus is not (
+            SpinRecognitionConsensus.ConfirmedFull or
+            SpinRecognitionConsensus.ConfirmedMini));
+    }
+
+    private static void UnsupportedGateMovementProfileNeverTrustsEvidence()
+    {
+        var kicks = new CountingKickProvider("unsupported:room-profile");
+        var movementRules = new TetrioParity.Core.Gameplay.MovementRuleProfile(
+            kicks.ProfileId,
+            kicks);
+        var committed = CommitVisualTssWithProvider(
+            new ReplayEvidenceProvider(),
+            movementRules);
+
+        Equal(0, kicks.Calls);
+        var placement = NotNull(committed.PlacementTransition);
+        True(placement.SpinEvidence is null);
+        Equal(SpinEvidenceRejectionReason.UnsupportedMovementProfile,
+            placement.RejectedSpinEvidence.Single().Reason);
+
+        // Even if a caller accidentally analyzes the transition with the
+        // default profile, rejected provider evidence remains diagnostic-only.
+        var recognition = new CommittedTerrainTransitionAnalyzer()
+            .AnalyzeDetailed(committed, expectedAxisColumn: 4)
+            .SpinRecognition;
+        True(recognition.Reasons.Contains(
+            SpinRecognitionFailureReason.UnsupportedMovementProfile));
+        True(recognition.Consensus is not (
+            SpinRecognitionConsensus.ConfirmedFull or
+            SpinRecognitionConsensus.ConfirmedMini));
+    }
+
+    private static BoardCommitResult CommitVisualTssWithProvider(
+        ReplayEvidenceProvider provider,
+        TetrioParity.Core.Gameplay.MovementRuleProfile? movementRules = null)
+    {
+        CoreGridPoint[] placedCells =
+        [
+            new(4, 0), new(5, 0), new(6, 0), new(5, 1),
+        ];
+        var before = FillAllExcept(new BoardSnapshot(), 0, 4, 5, 6)
+            .WithCell(3, 1, CellKind.Garbage)
+            .WithCell(6, 1, CellKind.Garbage);
+        var simulation = new LockedPlacementSimulator().Simulate(
+            before,
+            CellKind.T,
+            placedCells);
+        True(simulation.IsValid);
+        var after = NotNull(simulation.AfterBoard);
+        var gate = new AuthoritativeBoardCommitGate(
+            movementRules,
+            spinEvidenceProviders: [provider]);
+        Equal(BoardCommitOutcome.InitialSeed, gate.Observe(
+            Observed(
+                before,
+                10,
+                clearedRows: [],
+                evidence: BoardEvidenceKind.InitialConsensus,
+                queueEpoch: 1,
+                parentBoardRevision: 0,
+                boardRevision: 1,
+                placementCount: 0),
+            allowRecovery: false).Outcome);
+        var pending = NotNull(gate.BeginLock(
+            Down(GameAction.HardDrop, 11),
+            prediction: null));
+        Equal(1L, pending.Generation);
+
+        var committed = gate.Observe(
+            Observed(
+                after,
+                20,
+                clearedRows: simulation.ClearedRows,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                queueEpoch: 2,
+                parentBoardRevision: 1,
+                boardRevision: 2,
+                placementCandidates:
+                [
+                    new BoardPlacementCandidate(
+                        before,
+                        after,
+                        CellKind.T,
+                        placedCells,
+                        simulation.ClearedRows),
+                ]),
+            allowRecovery: false);
+        True(committed.IsCommitted);
+        Equal(1L, committed.Generation);
+        return committed;
+    }
+
     private static void CandidateSpecificInputEvidenceIsNotCopiedAcrossVisualAlternatives()
     {
         var scenario = BeginTsdScenario();
@@ -686,7 +980,7 @@ internal static class AuthoritativeBoardCommitGateTests
         True(nonTCandidate.SpinEvidence is null);
     }
 
-    private static void HighRotateHardDropEvidenceDoesNotAttachToFinalPose()
+    private static void HighRotateHardDropEvidenceRebasesToReachableVisualEdge()
     {
         var before = new BoardSnapshot();
         var gate = SeedVisualGate(before);
@@ -726,9 +1020,186 @@ internal static class AuthoritativeBoardCommitGateTests
         var placement = committed.PlacementTransitions.Single();
         NotNull(placement.PoseEvidence);
         NotNull(placement.SpinEvidence);
-        False(placement.SpinEvidence!.LastSuccessfulActionWasRotation);
-        True(placement.SpinEvidence.RotationEndOrigin is null);
-        True(placement.SpinEvidence.FinalRotationKick is null);
+        True(placement.SpinEvidence!.LastSuccessfulActionWasRotation);
+        Equal(placement.SpinEvidence.FinalOrigin,
+            placement.SpinEvidence.RotationEndOrigin);
+        Equal(inputSpin.FinalRotationKick,
+            placement.SpinEvidence.FinalRotationKick);
+
+        var analysis = new CommittedTerrainTransitionAnalyzer()
+            .AnalyzeDetailed(committed);
+        var recognition = analysis.SpinRecognition.Candidates.Single();
+        Equal(SpinEvidenceSource.InputReconciled, recognition.EvidenceSource);
+        Equal(SpinRecognitionStatus.NotSpin, recognition.Status);
+        False(analysis.SpinRecognition.Reasons.Contains(
+            SpinRecognitionFailureReason.MissingRotationEvidence));
+    }
+
+    private static void HighRotateHardDropTstRemainsConfirmedEndToEnd()
+    {
+        const int axis = 4;
+        const int referenceRow = 4;
+        var before = new BoardSnapshot();
+        for (var y = 0; y < referenceRow; y++)
+        {
+            before = FillAllExcept(before, y, axis);
+        }
+
+        CoreGridPoint[] cells =
+        [
+            new(axis, referenceRow),
+            new(axis, referenceRow + 1),
+            new(axis, referenceRow + 2),
+            new(axis + 1, referenceRow + 1),
+        ];
+        before = FillAllExcept(before, referenceRow, axis);
+        before = FillAllExcept(before, referenceRow + 1, axis, axis + 1);
+        before = FillAllExcept(before, referenceRow + 2, axis);
+        // The two-cell overhang blocks the earlier SRS tests while leaving a
+        // side path to the pre-rotation Spawn pose. This makes the final
+        // (-1,-2) kick a genuine, spawn-reachable TST edge rather than a
+        // geometrically sealed three-line fill.
+        before = before
+            .WithCell(axis, referenceRow + 4, CellKind.Garbage)
+            .WithCell(axis, referenceRow + 5, CellKind.Garbage);
+
+        var simulation = new LockedPlacementSimulator().Simulate(
+            before,
+            CellKind.T,
+            cells);
+        True(simulation.IsValid);
+        var after = NotNull(simulation.AfterBoard);
+        SequenceEqual(new[] { 4, 5, 6 }, simulation.ClearedRows);
+        True(TetrioParity.Core.Gameplay.TetrominoGeometry.TryResolveTPose(
+            cells,
+            TetrioParity.Core.Gameplay.EvidenceConfidence.GeometryDerived,
+            out var resolvedPose));
+        var pose = resolvedPose ?? throw new InvalidOperationException(
+            "The genuine TST cells did not resolve to a T pose.");
+        var reachable = new TetrioParity.Core.Gameplay.ReachableLockEnumerator()
+            .Enumerate(
+                before,
+                CellKind.T,
+                TetrioParity.Core.Gameplay.MovementRuleProfile.TetrioSrsPlus);
+        var reachablePose = reachable.Locks.FirstOrDefault(candidate =>
+            candidate.Pose.Rotation == pose.Rotation &&
+            candidate.Pose.OriginX == pose.OriginX &&
+            candidate.Pose.OriginY == pose.OriginY);
+        if (reachablePose is null)
+        {
+            var localEdges = new TetrioParity.Core.Gameplay.FinalRotationEdgeResolver()
+                .FindIncomingEdges(
+                    before,
+                    pose,
+                    TetrioParity.Core.Gameplay.MovementRuleProfile.TetrioSrsPlus);
+            throw new InvalidOperationException(
+                $"The genuine TST pose was not spawn reachable: rotation={pose.Rotation}, " +
+                $"origin=({pose.OriginX},{pose.OriginY}), locks={reachable.Locks.Count}, " +
+                $"localEdges=[{string.Join(';', localEdges.Select(candidate =>
+                    $"{candidate.KickEvidence.From}>{candidate.KickEvidence.To}:" +
+                    $"{candidate.KickEvidence.Offset}:#{candidate.KickEvidence.OverallAttemptIndex}"))}], " +
+                $"near=[{string.Join(';', reachable.Locks.Where(candidate =>
+                    Math.Abs(candidate.Pose.OriginX - pose.OriginX) <= 2 &&
+                    Math.Abs(candidate.Pose.OriginY - pose.OriginY) <= 3).Select(candidate =>
+                    $"{candidate.Pose.Rotation}@{candidate.Pose.OriginX},{candidate.Pose.OriginY}"))}].");
+        }
+        var edge = reachablePose.RotationEndEdges.FirstOrDefault() ??
+            throw new InvalidOperationException(
+                "The genuine TST pose had no reachable final rotation edge.");
+        var kick = edge.KickEvidence;
+        var finalOrigin = new CoreGridPoint(pose.OriginX, pose.OriginY);
+        var staleRotationEnd = new CoreGridPoint(pose.OriginX, pose.OriginY + 8);
+        var evidence = new SpinEvidence
+        {
+            LastSuccessfulActionWasRotation = true,
+            FinalRotationQuarterTurns = (int)pose.Rotation,
+            FinalOrigin = finalOrigin,
+            FromRotationQuarterTurns = (int)kick.From,
+            RotationEndOrigin = staleRotationEnd,
+            KickIndex = kick.OverallAttemptIndex,
+            RotationKickOffset = kick.Offset,
+            DirectExcludedKickIndex = kick.DirectExcludedIndex,
+            MovementRuleProfileId = kick.MovementProfileId,
+            FinalRotationKick = kick,
+        };
+
+        var gate = SeedVisualGate(before);
+        var signal = Down(GameAction.HardDrop, 100);
+        var lockResult = new LockResult(
+            CellKind.T,
+            cells.Select(static cell =>
+                new TetrioParity.Tracking.GridPoint(cell.X, cell.Y)).ToArray(),
+            simulation.ClearedRows,
+            evidence);
+        var prediction = new TrackingUpdate(
+            TrackingEventKind.LinesCleared,
+            new BoardTrackerSnapshot(
+                after,
+                ActivePiece: null,
+                HeldPiece: null,
+                HoldContainsUnknownPiece: false,
+                HoldAvailable: true,
+                NextQueue: Array.Empty<CellKind>(),
+                SyncState: TrackerSyncState.Tracking,
+                HasAuthoritativeBoard: true,
+                AwaitingQueueRefresh: true,
+                LastInput: signal,
+                LastLock: lockResult,
+                Revision: 1,
+                TimestampTicks: 100),
+            "Synthetic high-rotation TST prediction.");
+        var pending = gate.BeginLock(signal, prediction) ??
+            throw new InvalidOperationException("The synthetic TST lock was not queued.");
+        Equal(1L, pending.Generation);
+        Equal(staleRotationEnd, NotNull(pending.SpinEvidence).RotationEndOrigin);
+
+        var committed = gate.Observe(
+            Observed(
+                after,
+                101,
+                clearedRows: simulation.ClearedRows,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                queueEpoch: 2,
+                parentBoardRevision: 1,
+                boardRevision: 2,
+                placementCandidates:
+                [
+                    new BoardPlacementCandidate(
+                        before,
+                        after,
+                        CellKind.T,
+                        cells,
+                        simulation.ClearedRows),
+                ]),
+            allowRecovery: false);
+
+        var placement = committed.PlacementTransition ??
+            throw new InvalidOperationException(
+                $"The visual TST did not retain a placement: {committed.Detail}");
+        var reconciled = placement.SpinEvidence ??
+            throw new InvalidOperationException(
+                $"The visual TST rejected rotation evidence: " +
+                $"[{string.Join(',', placement.RejectedSpinEvidence.Select(item => item.Reason))}].");
+        Equal(finalOrigin, reconciled.FinalOrigin);
+        Equal(finalOrigin, reconciled.RotationEndOrigin);
+        Equal(kick, reconciled.FinalRotationKick);
+        Equal(0, placement.RejectedSpinEvidence.Count);
+
+        var analysis = new CommittedTerrainTransitionAnalyzer()
+            .AnalyzeDetailed(committed, expectedAxisColumn: axis);
+        Equal(SpinRecognitionConsensus.ConfirmedFull,
+            analysis.SpinRecognition.Consensus);
+        var recognition = analysis.SpinRecognition.Candidates.Single();
+        Equal(SpinRecognitionStatus.ConfirmedFull, recognition.Status);
+        Equal(SpinEvidenceSource.InputReconciled, recognition.EvidenceSource);
+        Equal(TetrioParity.Core.Gameplay.TSpinClassification.Full,
+            NotNull(recognition.RuleResult).Classification);
+        Equal(2, recognition.RuleResult!.OccupiedFrontCornerCount);
+        var terrain = NotNull(analysis.TerrainTransition);
+        Equal(3, terrain.Results.Single().ActualClearCount);
+        Equal(SpinClearDisplayKind.Triple, terrain.Results.Single().DisplayKind);
+        Equal(TransitionScopeStatus.ExactAffine,
+            terrain.Results.Single().ScopeStatus);
     }
 
     private static void AmbiguousVisualCandidatesArePreservedWithoutFirstSelection()
@@ -1518,6 +1989,80 @@ internal static class AuthoritativeBoardCommitGateTests
         int[] ClearedRows,
         int Axis,
         int ReferenceRow);
+
+    private sealed class ReplayEvidenceProvider(
+        Func<SpinEvidenceContext, SpinEvidenceContext>? contextSelector = null,
+        Func<SpinEvidence, SpinEvidence>? evidenceSelector = null)
+        : ICandidateSpinEvidenceProvider
+    {
+        public int Calls { get; private set; }
+
+        public CandidateSpinEvidenceEnvelope? Resolve(
+            BoardObservation observation,
+            BoardPlacementCandidate candidate,
+            TetrioParity.Core.Gameplay.PlacementPoseEvidence visualPose,
+            SpinEvidenceContext expectedContext)
+        {
+            _ = observation;
+            Calls++;
+            var reachable = new TetrioParity.Core.Gameplay.ReachableLockEnumerator()
+                .Enumerate(
+                    candidate.BeforeBoard,
+                    CellKind.T,
+                    TetrioParity.Core.Gameplay.MovementRuleProfile.TetrioSrsPlus);
+            var lockPose = reachable.Locks.FirstOrDefault(item =>
+                item.Pose.Rotation == visualPose.Rotation &&
+                item.Pose.OriginX == visualPose.OriginX &&
+                item.Pose.OriginY == visualPose.OriginY);
+            var edge = lockPose?.RotationEndEdges.FirstOrDefault();
+            if (edge is null)
+            {
+                return null;
+            }
+
+            var kick = edge.KickEvidence;
+            var origin = new CoreGridPoint(visualPose.OriginX, visualPose.OriginY);
+            var evidence = new SpinEvidence
+            {
+                Provenance = SpinEvidenceProvenance.ReplayMetadata,
+                LastSuccessfulActionWasRotation = true,
+                FinalRotationQuarterTurns = (int)visualPose.Rotation,
+                FinalOrigin = origin,
+                FromRotationQuarterTurns = (int)kick.From,
+                RotationEndOrigin = origin,
+                KickIndex = kick.OverallAttemptIndex,
+                RotationKickOffset = kick.Offset,
+                DirectExcludedKickIndex = kick.DirectExcludedIndex,
+                MovementRuleProfileId = kick.MovementProfileId,
+                FinalRotationKick = kick,
+            };
+            return new CandidateSpinEvidenceEnvelope(
+                evidenceSelector?.Invoke(evidence) ?? evidence,
+                contextSelector?.Invoke(expectedContext) ?? expectedContext);
+        }
+    }
+
+    private sealed class CountingKickProvider(string profileId)
+        : TetrioParity.Core.Gameplay.IRotationKickProvider
+    {
+        public string ProfileId { get; } = profileId;
+
+        public int Calls { get; private set; }
+
+        public IReadOnlyList<TetrioParity.Core.Gameplay.RotationKickAttempt>
+            GetKickAttempts(
+                CellKind piece,
+                TetrioParity.Core.Gameplay.RotationState from,
+                TetrioParity.Core.Gameplay.RotationState to)
+        {
+            _ = piece;
+            _ = from;
+            _ = to;
+            Calls++;
+            throw new InvalidOperationException(
+                "Unsupported recognition profiles must be rejected before kick lookup.");
+        }
+    }
 
     private static void Throws<TException>(Action action)
         where TException : Exception

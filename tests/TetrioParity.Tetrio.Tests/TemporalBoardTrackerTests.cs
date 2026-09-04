@@ -15,6 +15,10 @@ internal static class TemporalBoardTrackerTests
     {
         InitialConsensusRejectsMovingActivePiece();
         NormalLockIsAcceptedOnFirstCompleteFrame();
+        NonTetrominoFourCellExtrasFailClosed();
+        SameColorConsecutiveLockKeepsCanonicalActiveGhostPairOutOfBoard();
+        OneRowWrongGhostFailsClosed();
+        StableSameColorLockedShapesAreNotRemovedAsGhosts();
         TstPublishesCompleteImmutablePlacementProvenance();
         SamePostGroupingRetainsDistinctProvenance();
         GarbageRiseWithEdgeHolesIsReconciledImmediately();
@@ -22,6 +26,7 @@ internal static class TemporalBoardTrackerTests
         LargeGarbageRiseCountsStayWithinRecoveryBudget();
         PureGarbageRiseAfterLockAndSplitBatchAdvancesRevision();
         PureGarbageRiseStripsAlignedActiveAndGhostExtras();
+        PureGarbageRiseRejectsOneRowWrongGhost();
         PureGarbageRiseStripsFallenActiveAndGhostExtras();
         PureGarbageRiseStripsFallingSpawnTetromino();
         PureGarbageRiseDoesNotStripGroundedSpawnTetromino();
@@ -43,7 +48,7 @@ internal static class TemporalBoardTrackerTests
         TwoHardDropsRecoverSkippedNextState();
         TwoUnresolvedHardDropsRecoverFromOneFinalFrame();
         HardDropThenHoldPreservesLockBoundary();
-        HardDropThenOccupiedHoldKeepsActiveUnknown();
+        HardDropThenOccupiedHoldWithUnknownActiveWaitsForCanonicalFrame();
         KnownEmptyRestartIgnoresOldAnimation();
         KnownEmptyQueueChangesStayBaselineUntilFirstLock();
         FirstPostRestartQueueBaselineClearsLockDebt();
@@ -73,7 +78,7 @@ internal static class TemporalBoardTrackerTests
         MovingActiveAndFloorGhostHistoryResyncs();
         RecoveryBudgetExhaustionFailsClosed();
         BenchmarkPlacementReconciliation();
-        Console.WriteLine("PASS temporal board tracker (59 scenarios)");
+        Console.WriteLine("PASS temporal board tracker (64 scenarios)");
     }
 
     private static void InitialConsensusRejectsMovingActivePiece()
@@ -85,9 +90,9 @@ internal static class TemporalBoardTrackerTests
         Set(settled, 0, 1, CellKind.L);
 
         var first = (CellKind[])settled.Clone();
-        AddHorizontal(first, 2, 12, CellKind.T, 4);
+        AddT(first, 2, 12, CellKind.T);
         var second = (CellKind[])settled.Clone();
-        AddHorizontal(second, 5, 9, CellKind.T, 4);
+        AddT(second, 5, 9, CellKind.T);
         var queue = Queue(TetrominoKind.T, TetrominoKind.I, TetrominoKind.O,
             TetrominoKind.S, TetrominoKind.Z);
 
@@ -110,7 +115,7 @@ internal static class TemporalBoardTrackerTests
         Set(locked, 4, 1, CellKind.L);
 
         var raw = (CellKind[])locked.Clone();
-        AddHorizontal(raw, 3, 11, CellKind.T, 4);
+        AddT(raw, 3, 11, CellKind.T);
         var shifted = Queue(TetrominoKind.I, TetrominoKind.O, TetrominoKind.S,
             TetrominoKind.Z, TetrominoKind.J);
 
@@ -135,6 +140,81 @@ internal static class TemporalBoardTrackerTests
                 new VisualPlacementCell(4, 1),
             ]),
             "The no-clear provenance lost the locked cells.");
+    }
+
+    private static void SameColorConsecutiveLockKeepsCanonicalActiveGhostPairOutOfBoard()
+    {
+        var tracker = SeedTracker(out var settled);
+        var locked = (CellKind[])settled.Clone();
+        AddT(locked, 3, 0, CellKind.T);
+
+        var raw = (CellKind[])locked.Clone();
+        AddT(raw, 0, 2, CellKind.T);
+        AddT(raw, 0, 12, CellKind.T);
+        var shifted = Queue(TetrominoKind.I, TetrominoKind.O, TetrominoKind.S,
+            TetrominoKind.Z, TetrominoKind.J);
+
+        var result = tracker.Observe(raw, shifted, 2);
+
+        Assert(result is not null,
+            "A complete same-colour active/ghost pair prevented the real lock from committing.");
+        Assert(result!.PlacementCount == 1,
+            "Same-colour active/ghost pixels invented extra lock boundaries.");
+        Same(locked, result.Cells,
+            "A same-colour ghost was selected as the committed T instead of the floor lock.");
+    }
+
+    private static void OneRowWrongGhostFailsClosed()
+    {
+        var tracker = SeedTracker(out var settled);
+        var locked = (CellKind[])settled.Clone();
+        AddT(locked, 3, 0, CellKind.T);
+
+        var raw = (CellKind[])locked.Clone();
+        AddT(raw, 0, 3, CellKind.T); // correct hard-drop projection is y=2
+        AddT(raw, 0, 12, CellKind.T);
+        var shifted = Queue(TetrominoKind.I, TetrominoKind.O, TetrominoKind.S,
+            TetrominoKind.Z, TetrominoKind.J);
+
+        Assert(tracker.Observe(raw, shifted, 2) is null,
+            "A one-row-wrong ghost was stripped as an exact hard-drop projection.");
+    }
+
+    private static void StableSameColorLockedShapesAreNotRemovedAsGhosts()
+    {
+        var stacked = Empty();
+        AddO(stacked, 4);
+        Set(stacked, 4, 2, CellKind.O);
+        Set(stacked, 5, 2, CellKind.O);
+        Set(stacked, 4, 3, CellKind.O);
+        Set(stacked, 5, 3, CellKind.O);
+        var tracker = new TemporalBoardTracker(
+            startsInHistoryRebootstrap: true,
+            historyRebootstrapSeed: stacked);
+
+        Assert(tracker.Observe(stacked, [], 0) is null,
+            "Stable same-colour locks committed before temporal consensus.");
+        var recovered = tracker.Observe(stacked, [], 0);
+        Assert(recovered is not null,
+            "Stable same-colour locks did not finish temporal recovery.");
+        Same(stacked, recovered!.Cells,
+            "Two stable same-colour locked shapes were removed as active/ghost pixels.");
+    }
+
+    private static void NonTetrominoFourCellExtrasFailClosed()
+    {
+        var tracker = SeedTracker(out var settled);
+        var locked = AddStandardLPlacement(settled);
+        var raw = (CellKind[])locked.Clone();
+        Set(raw, 0, 12, CellKind.T);
+        Set(raw, 2, 12, CellKind.T);
+        Set(raw, 4, 12, CellKind.T);
+        Set(raw, 6, 12, CellKind.T);
+        var shifted = Queue(TetrominoKind.I, TetrominoKind.O, TetrominoKind.S,
+            TetrominoKind.Z, TetrominoKind.J);
+
+        Assert(tracker.Observe(raw, shifted, 2) is null,
+            "Four same-colour non-tetromino pixels were stripped as the active piece.");
     }
 
     private static void TstPublishesCompleteImmutablePlacementProvenance()
@@ -350,7 +430,7 @@ internal static class TemporalBoardTrackerTests
             var locked = AddStandardLPlacement(settled);
             var expected = RiseWithGarbage(locked, holeColumn);
             var rendered = (CellKind[])expected.Clone();
-            AddHorizontal(rendered, 3, 11, CellKind.T, 4);
+            AddT(rendered, 3, 11, CellKind.T);
             var shifted = Queue(TetrominoKind.I, TetrominoKind.O, TetrominoKind.S,
                 TetrominoKind.Z, TetrominoKind.J);
 
@@ -486,7 +566,7 @@ internal static class TemporalBoardTrackerTests
         var expected = RiseWithGarbage(locked, 6);
         var raw = (CellKind[])expected.Clone();
         AddHorizontal(raw, 3, 18, CellKind.I, 4);
-        AddHorizontal(raw, 3, 4, CellKind.I, 4);
+        AddHorizontal(raw, 3, 3, CellKind.I, 4);
 
         var result = tracker.Observe(raw, shifted, 2);
 
@@ -502,6 +582,24 @@ internal static class TemporalBoardTrackerTests
             "Active or ghost pixels entered the reconciled garbage board.");
     }
 
+    private static void PureGarbageRiseRejectsOneRowWrongGhost()
+    {
+        var tracker = SeedTracker(out var settled);
+        var locked = AddStandardLPlacement(settled);
+        var shifted = Queue(TetrominoKind.I, TetrominoKind.O, TetrominoKind.S,
+            TetrominoKind.Z, TetrominoKind.J);
+        Assert(tracker.Observe(locked, shifted, 2)?.Mode == "placement-reconciled",
+            "The wrong-ghost garbage-rise parent lock was not reconciled.");
+
+        var expected = RiseWithGarbage(locked, 6);
+        var raw = (CellKind[])expected.Clone();
+        AddHorizontal(raw, 3, 18, CellKind.I, 4);
+        AddHorizontal(raw, 3, 4, CellKind.I, 4); // true landing is y=3
+
+        Assert(tracker.Observe(raw, shifted, 2) is null,
+            "A one-row-wrong garbage-rise ghost was removed as an exact hard drop.");
+    }
+
     private static void PureGarbageRiseStripsFallenActiveAndGhostExtras()
     {
         var tracker = SeedTracker(out var settled);
@@ -514,7 +612,7 @@ internal static class TemporalBoardTrackerTests
         var expected = RiseWithGarbage(locked, 6);
         var raw = (CellKind[])expected.Clone();
         AddHorizontal(raw, 3, 10, CellKind.I, 4);
-        AddHorizontal(raw, 3, 4, CellKind.I, 4);
+        AddHorizontal(raw, 3, 3, CellKind.I, 4);
 
         var result = tracker.Observe(raw, shifted, 2);
 
@@ -720,7 +818,7 @@ internal static class TemporalBoardTrackerTests
         var shifted = Queue(TetrominoKind.I, TetrominoKind.O, TetrominoKind.S,
             TetrominoKind.Z, TetrominoKind.J);
         var transition = (CellKind[])settled.Clone();
-        AddHorizontal(transition, 3, 11, CellKind.T, 4);
+        AddT(transition, 3, 11, CellKind.T);
         Assert(tracker.Observe(transition, shifted, 2) is null,
             "A frame missing the locked piece must not be accepted.");
         Assert(tracker.Observe(transition, shifted, 2) is null,
@@ -731,7 +829,7 @@ internal static class TemporalBoardTrackerTests
         Set(complete, 3, 0, CellKind.L);
         Set(complete, 4, 0, CellKind.L);
         Set(complete, 4, 1, CellKind.L);
-        AddHorizontal(complete, 4, 10, CellKind.T, 4);
+        AddT(complete, 4, 10, CellKind.T);
         var result = tracker.Observe(complete, shifted, 2);
         Assert(result?.Mode == "placement-reconciled",
             "First complete frame after an animation must reconcile immediately.");
@@ -747,7 +845,7 @@ internal static class TemporalBoardTrackerTests
         Set(raw, 4, 0, CellKind.T);
         Set(raw, 5, 0, CellKind.T);
         Set(raw, 4, 1, CellKind.T);
-        AddHorizontal(raw, 3, 11, CellKind.T, 4);
+        AddT(raw, 3, 11, CellKind.T);
 
         Assert(tracker.Observe(raw, shifted, 2, VisualBoundaryHint.Hold) is null,
             "A Hold queue shift must not commit same-color ghost cells.");
@@ -912,7 +1010,7 @@ internal static class TemporalBoardTrackerTests
             TetrominoKind.Z, TetrominoKind.J);
         var invalid = (CellKind[])settled.Clone();
         Set(invalid, 9, 0, CellKind.Z);
-        AddHorizontal(invalid, 3, 11, CellKind.T, 4);
+        AddT(invalid, 3, 11, CellKind.T);
 
         Assert(tracker.Observe(invalid, shifted, 2) is null,
             "An invalid first transition frame must not be accepted.");
@@ -924,7 +1022,7 @@ internal static class TemporalBoardTrackerTests
         Set(locked, 3, 0, CellKind.L);
         Set(locked, 4, 0, CellKind.L);
         Set(locked, 4, 1, CellKind.L);
-        AddHorizontal(locked, 4, 10, CellKind.T, 4);
+        AddT(locked, 4, 10, CellKind.T);
         var recovered = tracker.Observe(locked, shifted, 2);
 
         Assert(recovered is not null,
@@ -1002,7 +1100,7 @@ internal static class TemporalBoardTrackerTests
         Set(locked, 4, 0, CellKind.L);
         Set(locked, 4, 1, CellKind.L);
         var raw = (CellKind[])locked.Clone();
-        AddHorizontal(raw, 3, 11, CellKind.T, 4);
+        AddT(raw, 3, 11, CellKind.T);
 
         var result = tracker.Observe(
             raw,
@@ -1034,7 +1132,7 @@ internal static class TemporalBoardTrackerTests
         Set(first, 4, 0, CellKind.L);
         Set(first, 4, 1, CellKind.L);
         var firstRaw = (CellKind[])first.Clone();
-        AddHorizontal(firstRaw, 3, 11, CellKind.T, 4);
+        AddT(firstRaw, 3, 11, CellKind.T);
         var firstResult = tracker.Observe(firstRaw, staleQueue, 1, VisualBoundaryHint.Lock);
         Assert(firstResult?.BoardRevision == 2, "First input-only lock was lost.");
 
@@ -1114,7 +1212,7 @@ internal static class TemporalBoardTrackerTests
         Same(locked, result!.Cells,
             "Hard Drop followed by HOLD committed the wrong field.");
     }
-    private static void HardDropThenOccupiedHoldKeepsActiveUnknown()
+    private static void HardDropThenOccupiedHoldWithUnknownActiveWaitsForCanonicalFrame()
     {
         var tracker = new TemporalBoardTracker(startsFromKnownEmpty: true);
         var initial = Queue(
@@ -1166,8 +1264,22 @@ internal static class TemporalBoardTrackerTests
             ],
             frameTimestampTicks: 210);
 
-        Assert(result?.PlacementCount == 1 && result.BoardRevision == 2,
-            "An occupied HOLD after Hard Drop poisoned the same-frame lock.");
+        Assert(result is null,
+            "Unknown active pixels were stripped to force a same-frame lock commit.");
+
+        var lockedOnly = Empty();
+        Set(lockedOnly, 3, 0, CellKind.T);
+        Set(lockedOnly, 4, 0, CellKind.T);
+        Set(lockedOnly, 5, 0, CellKind.T);
+        Set(lockedOnly, 4, 1, CellKind.T);
+        var recovered = tracker.Observe(
+            lockedOnly,
+            afterLock,
+            3,
+            Array.Empty<VisualBoundaryEvent>(),
+            frameTimestampTicks: 220);
+        Assert(recovered?.PlacementCount == 1 && recovered.BoardRevision == 2,
+            "A later canonical locked-only frame did not recover the pending lock.");
     }
     private static void KnownEmptyRestartIgnoresOldAnimation()
     {
@@ -2322,7 +2434,7 @@ internal static class TemporalBoardTrackerTests
         Set(unexplained, 3, 0, CellKind.L);
         Set(unexplained, 4, 0, CellKind.L);
         Set(unexplained, 4, 1, CellKind.L);
-        AddHorizontal(unexplained, 1, 10, CellKind.T, 4);
+        AddT(unexplained, 1, 10, CellKind.T);
 
         var start = Stopwatch.GetTimestamp();
         TemporalBoardResult? historyLost = null;
@@ -2359,7 +2471,7 @@ internal static class TemporalBoardTrackerTests
         Set(lockedOnly, 4, 0, CellKind.L);
         Set(lockedOnly, 4, 1, CellKind.L);
         var lockedAndGhost = (CellKind[])lockedOnly.Clone();
-        AddHorizontal(lockedAndGhost, 1, 10, CellKind.T, 4);
+        AddT(lockedAndGhost, 1, 10, CellKind.T);
 
         var start = Stopwatch.GetTimestamp();
         TemporalBoardResult? historyLost = null;
@@ -2702,7 +2814,7 @@ internal static class TemporalBoardTrackerTests
             Set(locked, 3, 0, CellKind.L);
             Set(locked, 4, 0, CellKind.L);
             Set(locked, 4, 1, CellKind.L);
-            AddHorizontal(locked, 3, 11, CellKind.T, 4);
+            AddT(locked, 3, 11, CellKind.T);
             var shifted = Queue(TetrominoKind.I, TetrominoKind.O, TetrominoKind.S,
                 TetrominoKind.Z, TetrominoKind.J);
 
@@ -2860,6 +2972,14 @@ internal static class TemporalBoardTrackerTests
         {
             Set(cells, x + offset, y, kind);
         }
+    }
+
+    private static void AddT(CellKind[] cells, int x, int y, CellKind kind)
+    {
+        Set(cells, x, y, kind);
+        Set(cells, x + 1, y, kind);
+        Set(cells, x + 2, y, kind);
+        Set(cells, x + 1, y + 1, kind);
     }
 
     private static int Occupied(CellKind[] cells) => cells.Count(cell => cell != CellKind.Empty);

@@ -23,7 +23,15 @@ public sealed record SpinUpgradeRule(
     int DirectExcludedKickIndex,
     KickOffset RequiredOffset)
 {
+    public bool IsWellFormed =>
+        !string.IsNullOrWhiteSpace(MovementProfileId) &&
+        Enum.IsDefined(Transition.From) &&
+        Enum.IsDefined(Transition.To) &&
+        Transition.From != Transition.To &&
+        DirectExcludedKickIndex >= 0;
+
     public bool Matches(RotationKickEvidence evidence) =>
+        IsWellFormed &&
         string.Equals(MovementProfileId, evidence.MovementProfileId, StringComparison.Ordinal) &&
         Transition == evidence.Transition &&
         evidence.DirectExcludedIndex == DirectExcludedKickIndex &&
@@ -57,6 +65,16 @@ public sealed record SpinRuleProfile
     public MiniPolicy MiniPolicy { get; }
 
     public IReadOnlySet<SpinUpgradeRule> UpgradeRules { get; }
+
+    /// <summary>
+    /// Gets whether every enum and qualified upgrade rule is understood by the
+    /// current evaluator. Invalid cast values fail closed instead of falling
+    /// through a switch default.
+    /// </summary>
+    public bool IsSupported =>
+        Enum.IsDefined(RecognitionRule) &&
+        Enum.IsDefined(MiniPolicy) &&
+        UpgradeRules.All(static rule => rule is not null && rule.IsWellFormed);
 
     public static SpinRuleProfile TetrioTSpins { get; } = new(
         "T-spins",
@@ -142,6 +160,13 @@ public enum TSpinClassification : byte
     Full,
 }
 
+/// <summary>Whether the configured rule set was evaluated or rejected.</summary>
+public enum TSpinRuleEvaluationStatus : byte
+{
+    Evaluated,
+    UnsupportedRule,
+}
+
 /// <summary>All authoritative evidence needed to classify one final T pose.</summary>
 public sealed record TSpinEvaluationRequest
 {
@@ -178,9 +203,13 @@ public sealed record TSpinRuleResult(
     int OccupiedCornerCount,
     int OccupiedFrontCornerCount,
     bool UpgradedByKick,
-    string? Diagnostic)
+    string? Diagnostic,
+    TSpinRuleEvaluationStatus EvaluationStatus =
+        TSpinRuleEvaluationStatus.Evaluated)
 {
     public bool IsSpin => Classification is TSpinClassification.Mini or TSpinClassification.Full;
+
+    public bool IsRuleSupported => EvaluationStatus == TSpinRuleEvaluationStatus.Evaluated;
 
     public int OccupiedCorners => OccupiedCornerCount;
 
@@ -216,6 +245,13 @@ public sealed class TSpinRuleEvaluator : ITSpinRuleEvaluator
         ArgumentNullException.ThrowIfNull(request);
         var board = request.BeforeBoard;
         var pose = request.FinalPose;
+
+        if (!request.SpinRules.IsSupported)
+        {
+            return NotSpin(
+                "The supplied spin-rule profile is unsupported.",
+                isRuleSupported: false);
+        }
 
         if (pose.Piece != CellKind.T)
         {
@@ -302,7 +338,9 @@ public sealed class TSpinRuleEvaluator : ITSpinRuleEvaluator
             reason);
     }
 
-    private static TSpinRuleResult NotSpin(string diagnostic) =>
+    private static TSpinRuleResult NotSpin(
+        string diagnostic,
+        bool isRuleSupported = true) =>
         new(
             TSpinClassification.NotSpin,
             IsGrounded: false,
@@ -310,7 +348,10 @@ public sealed class TSpinRuleEvaluator : ITSpinRuleEvaluator
             OccupiedCornerCount: 0,
             OccupiedFrontCornerCount: 0,
             UpgradedByKick: false,
-            diagnostic);
+            diagnostic,
+            isRuleSupported
+                ? TSpinRuleEvaluationStatus.Evaluated
+                : TSpinRuleEvaluationStatus.UnsupportedRule);
 
     private static GameplayGridPoint[] GetCorners(GameplayGridPoint pivot) =>
         [

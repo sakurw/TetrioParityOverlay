@@ -30,6 +30,8 @@ public partial class OverlayWindow : Window, IOverlaySink
     public void Present(AnalysisSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        OverlaySpinEventStatus.Text =
+            SpinRecognitionDiagnosticPresentation.CreateEventStatus(snapshot);
         if (snapshot.CurrentDecisionAnalysis is { } decision)
         {
             var presentation = DecisionAnalysisPresentation.Create(decision);
@@ -127,8 +129,12 @@ public partial class OverlayWindow : Window, IOverlaySink
     private void PresentTransition(TerrainTransitionPresentation transition)
     {
         ResetLegacyLayout();
-        OverlayLeftHeading.Text = "LEFT / 発火後";
-        OverlayRightHeading.Text = "RIGHT / 発火後";
+        OverlayLeftHeading.Text = transition.IsSpinConfirmed
+            ? "LEFT / 発火後"
+            : "LEFT / 候補盤面";
+        OverlayRightHeading.Text = transition.IsSpinConfirmed
+            ? "RIGHT / 発火後"
+            : "RIGHT / 候補盤面";
         OverlayAxis.Text = transition.AxisText;
         OverlayStatus.Text = transition.StatusLabel;
         OverlayTransitionClear.Text = transition.ClearLabel;

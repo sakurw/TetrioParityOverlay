@@ -18,7 +18,8 @@ internal sealed record TerrainTransitionPresentation(
     string AxisText,
     string ReferenceRowText,
     string CandidateLabel,
-    ParityAnalysis? ConfirmedParity)
+    ParityAnalysis? ConfirmedParity,
+    bool IsSpinConfirmed)
 {
     public static TerrainTransitionPresentation? Create(AnalysisSnapshot snapshot)
     {
@@ -28,23 +29,35 @@ internal sealed record TerrainTransitionPresentation(
             return null;
         }
 
-        var clearLabel = FormatClearLabel(telemetry.Results);
-        var classLabel = telemetry.Consensus.Status == TransitionConsensusStatus.Unknown
+        var spinGuarantee = ResolveSpinGuarantee(snapshot.CurrentSpinRecognition);
+        var clearLabel = FormatClearLabel(telemetry.Results, spinGuarantee);
+        var isSpinConfirmed = spinGuarantee == SpinGuarantee.Confirmed;
+        var classLabel = !isSpinConfirmed ||
+                         telemetry.Consensus.Status == TransitionConsensusStatus.Unknown
             ? "CLASS —"
             : FormatEventClasses(telemetry.Results);
-        var resultLabel = FormatResult(telemetry.Consensus);
+        var resultLabel = isSpinConfirmed
+            ? FormatResult(telemetry.Consensus)
+            : FormatRecognitionResult(spinGuarantee);
         var frameLabel = telemetry.CanonicalFrame is { } frame
             ? $"軸{frame.AxisColumn + 1} / 段{frame.ReferenceRow + 1}"
             : "FRAME —";
-        var statusLabel = telemetry.Consensus.Status switch
-        {
-            TransitionConsensusStatus.Confirmed => $"{clearLabel} / 遷移確定",
-            TransitionConsensusStatus.GroupConfirmed => $"{clearLabel} / 群確定",
-            TransitionConsensusStatus.Conditional => $"{clearLabel} / 条件分岐",
-            TransitionConsensusStatus.Unknown => $"{clearLabel} / 判定不能",
-            _ => $"{clearLabel} / 判定不能",
-        };
-        var candidateLabel = $"候補{telemetry.PlacementTransitions.Count}";
+        var statusLabel = isSpinConfirmed
+            ? telemetry.Consensus.Status switch
+            {
+                TransitionConsensusStatus.Confirmed => $"{clearLabel} / 遷移確定",
+                TransitionConsensusStatus.GroupConfirmed => $"{clearLabel} / 群確定",
+                TransitionConsensusStatus.Conditional => $"{clearLabel} / 条件分岐",
+                TransitionConsensusStatus.Unknown => $"{clearLabel} / 判定不能",
+                _ => $"{clearLabel} / 判定不能",
+            }
+            : $"{clearLabel} / {FormatRecognitionStatus(spinGuarantee)}";
+        var recognitionCandidateCount = snapshot.CurrentSpinRecognition?.Candidates.Count ??
+                                        telemetry.PlacementTransitions.Count;
+        var terrainCandidateCount = telemetry.Results.Count;
+        var candidateLabel = recognitionCandidateCount == terrainCandidateCount
+            ? $"候補{recognitionCandidateCount}"
+            : $"認識{recognitionCandidateCount}/地形{terrainCandidateCount}";
 
         return new TerrainTransitionPresentation(
             clearLabel,
@@ -60,10 +73,13 @@ internal sealed record TerrainTransitionPresentation(
                 ? (rowFrame.ReferenceRow + 1).ToString()
                 : "—",
             candidateLabel,
-            TryGetConfirmedParity(telemetry));
+            isSpinConfirmed ? TryGetConfirmedParity(telemetry) : null,
+            isSpinConfirmed);
     }
 
-    private static string FormatClearLabel(IReadOnlyList<TerrainTransitionResult> results)
+    private static string FormatClearLabel(
+        IReadOnlyList<TerrainTransitionResult> results,
+        SpinGuarantee guarantee)
     {
         var clears = results
             .Select(result => result.ActualClearCount)
@@ -71,10 +87,15 @@ internal sealed record TerrainTransitionPresentation(
             .ToArray();
         if (clears.Length != 1)
         {
-            return "T-SPIN";
+            return guarantee switch
+            {
+                SpinGuarantee.Confirmed => "T-SPIN",
+                SpinGuarantee.RotationEndReachable => "T-SPIN候補",
+                _ => "T消し",
+            };
         }
 
-        return clears[0] switch
+        var confirmed = clears[0] switch
         {
             1 => "TSS",
             2 => "TSD",
@@ -82,7 +103,68 @@ internal sealed record TerrainTransitionPresentation(
             0 => "T-SPIN 0",
             var count => $"T-SPIN {count}",
         };
+        return guarantee switch
+        {
+            SpinGuarantee.Confirmed => confirmed,
+            SpinGuarantee.RotationEndReachable => $"{confirmed}候補",
+            _ => $"T消し{clears[0]}ライン",
+        };
     }
+
+    private static SpinGuarantee ResolveSpinGuarantee(
+        TSpinRecognitionTelemetry? recognition)
+    {
+        if (recognition is null)
+        {
+            return SpinGuarantee.Unknown;
+        }
+
+        var candidatesConfirmSpin = recognition.Candidates.Count > 0 &&
+                                    recognition.Candidates.All(static candidate =>
+                                        candidate.Status is
+                                            SpinRecognitionStatus.ConfirmedFull or
+                                            SpinRecognitionStatus.ConfirmedMini);
+        var aggregateConfirmsSpin = recognition.Consensus is
+            SpinRecognitionConsensus.ConfirmedFull or
+            SpinRecognitionConsensus.ConfirmedMini or
+            SpinRecognitionConsensus.SpinConfirmedClassificationConditional;
+        if (candidatesConfirmSpin && aggregateConfirmsSpin)
+        {
+            return SpinGuarantee.Confirmed;
+        }
+
+        return recognition.Consensus switch
+        {
+            SpinRecognitionConsensus.RotationEndReachable =>
+                SpinGuarantee.RotationEndReachable,
+            SpinRecognitionConsensus.GeometryOnly => SpinGuarantee.GeometryOnly,
+            SpinRecognitionConsensus.Conditional or
+            SpinRecognitionConsensus.Ambiguous => SpinGuarantee.Conditional,
+            SpinRecognitionConsensus.NotSpin => SpinGuarantee.NotSpin,
+            SpinRecognitionConsensus.UnsupportedRule => SpinGuarantee.Unsupported,
+            _ => SpinGuarantee.Unknown,
+        };
+    }
+
+    private static string FormatRecognitionResult(SpinGuarantee guarantee) => guarantee switch
+    {
+        SpinGuarantee.RotationEndReachable => "回転終端到達",
+        SpinGuarantee.GeometryOnly => "形状のみ・未確定",
+        SpinGuarantee.Conditional => "候補条件分岐・未確定",
+        SpinGuarantee.NotSpin => "非T-SPIN",
+        SpinGuarantee.Unsupported => "規則未対応",
+        _ => "T-spin未確定",
+    };
+
+    private static string FormatRecognitionStatus(SpinGuarantee guarantee) => guarantee switch
+    {
+        SpinGuarantee.RotationEndReachable => "回転終端到達",
+        SpinGuarantee.GeometryOnly => "形状のみ・T-spin未確定",
+        SpinGuarantee.Conditional => "T-spin未確定",
+        SpinGuarantee.NotSpin => "非T-SPIN",
+        SpinGuarantee.Unsupported => "T-spin規則未対応",
+        _ => "T-spin判定不能",
+    };
 
     private static string FormatEventClasses(IReadOnlyList<TerrainTransitionResult> results)
     {
@@ -169,4 +251,15 @@ internal sealed record TerrainTransitionPresentation(
     private static PtVector ToRaw(ParityAnalysis parity) => new(
         parity.EvenWidthSide.Difference,
         parity.OddWidthSide.Difference);
+
+    private enum SpinGuarantee
+    {
+        Confirmed,
+        RotationEndReachable,
+        GeometryOnly,
+        Conditional,
+        NotSpin,
+        Unsupported,
+        Unknown,
+    }
 }
