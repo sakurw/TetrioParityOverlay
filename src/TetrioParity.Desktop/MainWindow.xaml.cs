@@ -914,8 +914,7 @@ public partial class MainWindow : Window
             ":retry-readiness-history-lost",
             StringComparison.Ordinal);
         var trackerBeforeRecovery = _boardTracker.Snapshot;
-        var queueLineageMatches = trackerBeforeRecovery.NextQueue
-            .SequenceEqual(_liveNextQueue);
+        var queueLineageMatches = trackerBeforeRecovery.HasMatchingNextLineage(_liveNextQueue);
         var hasProvenBoardOnlyGap =
             trackerBeforeRecovery.RecoveryProvenance ==
             TrackerRecoveryProvenance.BoardResyncAfterProvenLockShift;
@@ -1023,7 +1022,13 @@ public partial class MainWindow : Window
             _boardTracker.Snapshot.TimestampTicks);
         var isHistoryReseed = _historyReseedPending &&
                               commit.Outcome == BoardCommitOutcome.InitialSeed;
-        var resetPieceFlow = isHistoryReseed && _historyReseedResetsPieceFlow;
+        // BeginBoardRecovery already invalidated unsafe flow at the boundary.
+        // Fresh NEXT/input evidence acquired while waiting must not be erased
+        // again by a latched reset request when the board finally commits.
+        var currentFlow = _boardTracker.Snapshot;
+        var resetPieceFlow = isHistoryReseed && _historyReseedResetsPieceFlow &&
+            !(currentFlow.CurrentPieceIsDeterministic &&
+              currentFlow.HasMatchingNextLineage(_liveNextQueue));
         _historyReseedPending = false;
         _historyReseedResetsPieceFlow = true;
         var boardUpdate = _boardTracker.SeedBoard(

@@ -35,6 +35,7 @@ var tests = new (string Name, Action Body)[]
     ("Single NEXT shift recovers CURRENT after a missed lock input", NaturalQueueShiftRecoversCurrent),
     ("Skipped NEXT frames promote the last consumed piece, not the predecessor", SkippedNextRecoversCurrent),
     ("Unexpected NEXT cannot revive an old CURRENT on board reseed", UnexpectedNextCannotReviveCurrent),
+    ("Queue lineage allows consumed suffixes only during acknowledgement", QueueAcknowledgementLineage),
     ("Retry resets all flow state", Retry),
     ("Retry hard reset bypasses stale timestamp", RetryBypassesStaleTimestamp),
     ("Non-tetromino NEXT is rejected", InvalidQueue),
@@ -795,6 +796,21 @@ static void UnexpectedNextCannotReviveCurrent()
     ambiguous.ApplyNext(Next([CellKind.T, CellKind.I, CellKind.T, CellKind.I, CellKind.T], 1));
     ambiguous.ApplyNext(Next([CellKind.I, CellKind.T, CellKind.I, CellKind.T, CellKind.Z], 2));
     Null(ambiguous.Snapshot.CurrentPieceKind);
+}
+
+static void QueueAcknowledgementLineage()
+{
+    var tracker = Synchronized(CellKind.T);
+    var observed = tracker.Snapshot.NextQueue.ToArray();
+    True(tracker.Snapshot.HasMatchingNextLineage(observed));
+    False(tracker.Snapshot.HasMatchingNextLineage([CellKind.I, .. observed]));
+    tracker.ApplyInput(Down(GameAction.HardDrop, 10));
+    True(tracker.Snapshot.HasMatchingNextLineage(observed));
+    False(tracker.Snapshot.HasMatchingNextLineage([CellKind.L, CellKind.O, CellKind.S, CellKind.Z, CellKind.T]));
+    False(tracker.Snapshot.HasMatchingNextLineage([]));
+    tracker.ApplyNext(Next([CellKind.L, CellKind.O, CellKind.S, CellKind.Z, CellKind.T], 11));
+    False(tracker.Snapshot.HasMatchingNextLineage(observed));
+    True(tracker.Snapshot.HasMatchingNextLineage(tracker.Snapshot.NextQueue));
 }
 
 static void DeterministicReplay()

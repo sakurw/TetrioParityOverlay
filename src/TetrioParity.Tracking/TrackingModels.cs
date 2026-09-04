@@ -99,6 +99,19 @@ public sealed record BoardTrackerSnapshot(
     /// that may safely survive a board-only history reseed.
     /// </summary>
     public TrackerRecoveryProvenance RecoveryProvenance { get; init; }
+
+    /// <summary>Includes the consumed suffix while a drop/HOLD awaits its NEXT image.</summary>
+    public bool HasMatchingNextLineage(IReadOnlyList<CellKind> observedQueue)
+    {
+        if (NextQueue.Count == 0 || observedQueue.Count < NextQueue.Count) return false;
+        if (!AwaitingQueueRefresh) return NextQueue.SequenceEqual(observedQueue);
+        var consumed = observedQueue.Count - NextQueue.Count;
+        for (var index = 0; index < NextQueue.Count; index++)
+        {
+            if (NextQueue[index] != observedQueue[index + consumed]) return false;
+        }
+        return true;
+    }
 }
 
 public sealed record TrackingUpdate(

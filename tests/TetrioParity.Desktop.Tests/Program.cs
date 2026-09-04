@@ -843,6 +843,28 @@ internal static class Program
                    deterministicTracker.Snapshot.NextQueue.SequenceEqual(shiftedQueue),
                 "Ordinary board-history recovery erased independent NEXT/HOLD CURRENT lineage.");
 
+            // At 3-4 PPS the drop callback commonly precedes the NEXT image.
+            // A T-spin clear can lose a frame in precisely this acknowledgement
+            // window. The internal queue is a consumed suffix, not conflicting
+            // lineage, and must survive a repeated recovery + board reseed.
+            deterministicTracker.ApplyInput(new InputSignal(GameAction.HardDrop, KeyTransition.Down, 36));
+            Assert(deterministicTracker.Snapshot.CurrentPieceKind == CellKind.I &&
+                deterministicTracker.Snapshot.AwaitingQueueRefresh,
+                "Pending NEXT acknowledgement fixture did not promote CURRENT.");
+            InvokePrivate(window, "EnterHistoryRecovery", ordinaryHistoryWithKnownFlow with { TimestampTicks = 37 });
+            Assert(deterministicTracker.Snapshot.CurrentPieceKind == CellKind.I,
+                "A post-drop board gap erased CURRENT while NEXT acknowledgement was pending.");
+            var recoveryGate = GetPrivateField<AuthoritativeBoardCommitGate>(window, "_boardCommitGate");
+            var recoveryCommit = recoveryGate.Observe(new BoardObservation(
+                new BoardSnapshot(), 1, 38, "history-resync-consensus",
+                Evidence: BoardEvidenceKind.InitialConsensus,
+                ParentBoardRevision: 0, BoardRevision: 4, SessionId: 7), false);
+            Assert(recoveryCommit.IsCommitted, "Recovery seed was not accepted.");
+            InvokePrivate(window, "PublishCommittedBoard", recoveryCommit);
+            Assert(deterministicTracker.Snapshot.CurrentPieceKind == CellKind.I &&
+                deterministicTracker.Snapshot.AwaitingQueueRefresh,
+                "An old recovery-reset flag erased independently re-established piece flow.");
+
             var heldResolver = typeof(MainWindow).GetMethod(
                 "ResolveDecisionHeldPiece",
                 BindingFlags.Static | BindingFlags.NonPublic)
