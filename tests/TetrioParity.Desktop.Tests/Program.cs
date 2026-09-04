@@ -804,36 +804,57 @@ internal static class Program
                    ordinaryTracker.Snapshot.NextQueue.Count == 0,
                 "Same NEXT preserved piece flow across a changed authoritative board.");
 
-            var visualTracker = new DeterministicBoardTracker();
-            visualTracker.SeedBoard(new BoardSnapshot(), 10);
-            visualTracker.ApplyNext(new NextObservation(
+            Assert(typeof(MainWindow).GetMethod(
+                       "ApplyVisualCurrentPiece",
+                       BindingFlags.Instance | BindingFlags.NonPublic) is null,
+                "Desktop still exposes a direct visual active-piece CURRENT path.");
+
+            var deterministicTracker = new DeterministicBoardTracker();
+            deterministicTracker.ResetForRetry(new InputSignal(
+                GameAction.Retry,
+                KeyTransition.Down,
+                30));
+            deterministicTracker.SeedBoard(new BoardSnapshot(), 31);
+            deterministicTracker.ApplyNext(new NextObservation(
                 firstQueue,
                 1,
-                11,
+                32,
                 "desktop-current",
-                QueueEpoch: 5,
+                QueueEpoch: 20,
                 SessionId: 7));
-            SetPrivateField(window, "_boardTracker", visualTracker);
-            var visualCurrent = new BoardObservation(
+            deterministicTracker.ApplyInput(new InputSignal(
+                GameAction.Hold,
+                KeyTransition.Down,
+                33));
+            deterministicTracker.ApplyNext(new NextObservation(
+                shiftedQueue,
+                1,
+                34,
+                "desktop-current",
+                QueueEpoch: 21,
+                SessionId: 7));
+            Assert(deterministicTracker.Snapshot.CurrentPieceKind == CellKind.T &&
+                   deterministicTracker.Snapshot.CurrentPieceIsDeterministic &&
+                   deterministicTracker.Snapshot.RecoveryProvenance ==
+                       TrackerRecoveryProvenance.None,
+                "NEXT/HOLD fixture did not establish independent CURRENT lineage.");
+            SetPrivateField(window, "_boardTracker", deterministicTracker);
+            SetPrivateField(window, "_liveNextQueue", shiftedQueue);
+            var ordinaryHistoryWithKnownFlow = new BoardObservation(
                 new BoardSnapshot(),
                 0.96,
-                12,
-                "tetrio-grid-lineage-v6:current-piece-observed",
-                QueueEpoch: 5,
+                35,
+                "tetrio-grid-lineage-v6:history-lost",
+                Evidence: BoardEvidenceKind.HistoryLost,
+                QueueEpoch: 21,
                 ParentBoardRevision: 1,
                 BoardRevision: 1,
                 SessionId: 7,
-                PlacementCount: 0)
-            {
-                CurrentPieceEvidence = new CurrentPieceEvidence(
-                    CellKind.Z,
-                    CurrentPieceEvidenceSource.RenderedActiveGhostPair,
-                    0.96),
-            };
-            InvokePrivate(window, "ApplyVisualCurrentPiece", visualCurrent);
-            Assert(visualTracker.Snapshot.CurrentPieceKind == CellKind.Z &&
-                   visualTracker.Snapshot.ActivePiece is null,
-                "MainWindow did not use exact visual CURRENT without inventing a pose.");
+                PlacementCount: 0);
+            InvokePrivate(window, "EnterHistoryRecovery", ordinaryHistoryWithKnownFlow);
+            Assert(deterministicTracker.Snapshot.CurrentPieceKind == CellKind.T &&
+                   deterministicTracker.Snapshot.NextQueue.SequenceEqual(shiftedQueue),
+                "Ordinary board-history recovery erased independent NEXT/HOLD CURRENT lineage.");
 
             var heldResolver = typeof(MainWindow).GetMethod(
                 "ResolveDecisionHeldPiece",
@@ -903,7 +924,7 @@ internal static class Program
             }
 
             Console.WriteLine(
-                "PASS CURRENT survives recoverable reseed, rejects identity changes, and uses exact visual proof");
+                "PASS CURRENT survives same-lineage reseed, rejects identity changes, and ignores visual active-piece proof");
         }
         finally
         {

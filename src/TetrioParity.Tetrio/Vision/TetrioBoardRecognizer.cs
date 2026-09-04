@@ -342,12 +342,6 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
             tracked.GarbageRowsAdded)
         {
             PlacementCandidates = ToBoardPlacementCandidates(tracked),
-            CurrentPieceEvidence = tracked.CurrentPieceKind == TetrominoKind.Unknown
-                ? null
-                : new CurrentPieceEvidence(
-                    ToCellKind(tracked.CurrentPieceKind),
-                    CurrentPieceEvidenceSource.RenderedActiveGhostPair,
-                    0.96),
         };
         return ValueTask.FromResult<BoardObservation?>(observation);
     }

@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using TetrioParity.Core.Domain;
 using TetrioParity.Core.Gameplay;
@@ -62,6 +63,14 @@ internal static class Phase8Tests
             "MaxTotalPieces closed control did not use a readable light foreground.");
         Assert(BrushColor(combo.Background) == Color.FromRgb(0x15, 0x1B, 0x27),
             "MaxTotalPieces closed control did not use the intended dark background.");
+        Assert(combo.FontSize >= 16 &&
+               ReferenceEquals(
+                   combo.Style,
+                   Application.Current.FindResource("DarkComboBoxStyle")),
+            "MaxTotalPieces did not use the explicit readable closed-selection template.");
+        combo.ApplyTemplate();
+        Assert(combo.Template.FindName("DropDownToggle", combo) is ToggleButton,
+            "MaxTotalPieces fell back to the OS light ComboBox selection chrome.");
 
         var itemSetters = combo.ItemContainerStyle.Setters
             .OfType<Setter>()

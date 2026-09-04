@@ -82,14 +82,14 @@ grid-only board that passes the stricter independent lattice proof. A grid-only 
 stores no synthetic NEXT slots: unrelated coloured UI can never be accepted as its
 queue.
 
-Layout identity uses the same geometric tolerance as locator duplicate suppression:
-board X/Y drift may be at most `max(2 px, 0.75 * maxCellSize)`, and cell-size drift at
-most `max(0.75 px, 0.1875 * maxCellSize)`. NEXT rectangles do not participate in
-identity. This lets a coherent NEXT-derived/grid-only refinement refresh sampling
-rectangles without clearing queue/CURRENT lineage, while a genuinely separate
-side-by-side field still advances `LayoutRevision`. The purpose is to remove false
-`HistoryLost` transitions caused only by sub-cell locator jitter, not to merge nearby
-boards.
+Layout identity accepts board X/Y refinement up to
+`max(2 px, 2.0 * maxCellSize)` and cell-size drift up to
+`max(0.75 px, 0.25 * maxCellSize)`. NEXT rectangles do not participate in identity.
+A materially distinct leftmost board must also be rediscovered in three consecutive
+layout searches before it advances `LayoutRevision`. This lets coherent
+NEXT-derived/grid-only refinements refresh sampling rectangles without clearing
+queue/CURRENT lineage, rejects transient internal-grid hits, and still switches to a
+genuinely separate side-by-side field after bounded confirmation.
 
 With no readable NEXT, the board path remains useful but deliberately narrower. Two
 stable images can establish an initial locked field, and an explicit `HistoryLost` can
@@ -100,35 +100,27 @@ the recognizer does not guess one of seven tetrominoes from an arbitrary image d
 If that lineage cannot be proven it enters finite `HistoryLost` recovery rather than
 publishing parity from an unverified placement or clear history.
 
-## Exact visual CURRENT evidence
+## Deterministic CURRENT lineage
 
-NEXT colour alone never identifies CURRENT: in particular, `NEXT[0]` is not used as a
-fallback. The temporal board path can instead publish a current-piece kind when the raw
-frame differs from the accepted settled board by exactly eight non-garbage cells of one
-tetromino colour. Those cells must decompose into two disjoint four-cell poses with the
-same orientation and X origin; the upper unsupported pose is active, and the lower
-supported pose must be its exact hard-drop projection against the accepted board.
-Misaligned, overlapping, mixed-colour, or merely similar stacked shapes produce no
-CURRENT evidence.
+The application does not publish or consume a current-piece kind from moving
+active/ghost pixels. The temporal board path may still enumerate active/ghost
+hypotheses, but only to remove transient pixels from the settled-board candidate.
 
-When active and ghost coincide at the landing position, only four rendered cells remain.
-That frame alone cannot distinguish CURRENT from old terrain. Initial/reseed recovery
-therefore keeps every legal locked-board hypothesis: the raw field itself, plus each
-field obtained by removing one grounded tetromino of the rendered kind. The set is
-bounded at 256 and fails closed on overflow. Chronological frames intersect the set;
-CURRENT is published only when one locked field remains and movement changed the
-removed-cell indices. A Lock/NEXT boundary instead proves that the former four cells
-became terrain. A stationary ambiguous four-cell frame remains pending.
+The first NEXT image alone does not identify CURRENT. After an accepted Hard Drop,
+the pre-boundary `NEXT[0]` becomes the new CURRENT; a known-empty HOLD performs the
+same causal promotion, while a known occupied HOLD swaps with the stored held kind.
+A strict one-entry NEXT shift can independently prove the same promotion when an
+input callback was late or missed. These transitions consume the old queue prefix and
+later require the full NEXT image to match it, so the visible first preview is never
+used as an unconditional CURRENT fallback.
 
-Only the kind is transported—no simulated pose or input history is fabricated. The
-deterministic tracker accepts it at confidence `>= 0.90` only when its `SessionId` and
-`QueueEpoch` match and it is not older than the dedicated CURRENT causal boundary.
-Hard Drop, HOLD, Retry, Force Lock, and queue promotion advance that boundary; Move and
-Rotate do not, so an asynchronously delivered frame of the same current piece is not
-discarded merely because a movement input arrived first. After an occupied HOLD whose
-held kind was unknown, exact evidence may resolve that kind and leave the tracker in
-kind-only `AwaitingNextShift`; it still does not invent a pose. These paths reduce
-`UnknownCurrentPiece` without weakening the fail-closed boundary.
+During board-history recovery the pose is discarded, but the kind-only CURRENT and
+NEXT/HOLD lineage remain valid. Further Hard Drops can therefore continue advancing
+CURRENT while the locked cells are re-seeded from pixels. A true player/layout change,
+hidden-row loss, Retry bootstrap failure, or contradictory NEXT transition still clears
+the lineage. If an occupied HOLD contains an unknown kind, CURRENT remains unknown until
+a later lock promotes a known NEXT item; moving-piece image recognition is not used to
+fill that gap.
 
 ## Why the classifier differs from the Zenn Random Forest
 

@@ -9,15 +9,15 @@ var tests = new (string Name, Action Body)[]
     ("Exact visual CURRENT is context-bound and does not invent a pose", VisualCurrentEvidence),
     ("Visual CURRENT freshness follows piece-changing boundaries", VisualCurrentCausalFreshness),
     ("Recovery provenance distinguishes locks from empty hold", RecoveryProvenance),
-    ("Unknown hold attribution expires at a later hard drop", UnknownHoldExpiresAtHardDrop),
+    ("Pose-free hard drops advance CURRENT through confirmed NEXT", UnknownHoldExpiresAtHardDrop),
     ("Unknown held swap resumes from exact visual CURRENT", UnknownHeldSwapVisualRecovery),
-    ("Only proven-empty unknown-current HOLD preserves the board", UnknownCurrentHoldAttribution),
+    ("A HOLD-driven NEXT shift preserves the unchanged locked board", UnknownCurrentHoldAttribution),
     ("Movement during unknown-current HOLD keeps only proven CURRENT kind", UnknownCurrentHoldMovementKeepsKindOnly),
     ("Unexpected NEXT cancels unknown-current HOLD authority", UnexpectedNextCancelsUnknownCurrentHold),
     ("Only Retry initializes HOLD as known empty", HoldKnowledgeInitialization),
     ("Recoverable board reseed preserves proven CURRENT lineage", VisualCurrentSurvivesBoardReseed),
     ("Board recovery never simulates input against stale terrain", BoardRecoverySuspendsInput),
-    ("Initial unknown hold keeps board authority fail-closed", InitialUnknownHold),
+    ("Initial unknown hold is resolved by its NEXT shift", InitialUnknownHold),
     ("Hard drop locks and promotes NEXT", HardDropLocks),
     ("Pre-drop board observation cannot roll back a hard drop", StaleBoardCannotRollbackHardDrop),
     ("Pre-drop NEXT observation cannot desynchronize a hard drop", StaleNextCannotDesynchronizeHardDrop),
@@ -163,8 +163,9 @@ static void VisualCurrentEvidence()
     Equal(CellKind.T, sameFrameCurrent.Snapshot.CurrentPieceKind);
 
     var hardDrop = tracker.ApplyInput(Down(GameAction.HardDrop, 5));
-    Equal(TrackingEventKind.Ignored, hardDrop.Kind);
-    Null(hardDrop.Snapshot.CurrentPieceKind);
+    Equal(TrackingEventKind.Synchronized, hardDrop.Kind);
+    Equal(CellKind.I, hardDrop.Snapshot.CurrentPieceKind);
+    True(hardDrop.Snapshot.CurrentPieceIsDeterministic);
 }
 
 static void VisualCurrentCausalFreshness()
@@ -252,14 +253,16 @@ static void UnknownHoldExpiresAtHardDrop()
     tracker.SeedBoard(new BoardSnapshot(), 2);
     Equal(TrackingEventKind.Held, tracker.ApplyInput(
         Down(GameAction.Hold, 3)).Kind);
-    Equal(TrackingEventKind.Ignored, tracker.ApplyInput(
-        Down(GameAction.HardDrop, 4)).Kind);
+    var dropped = tracker.ApplyInput(Down(GameAction.HardDrop, 4));
+    Equal(TrackingEventKind.Synchronized, dropped.Kind);
+    Equal(CellKind.T, dropped.Snapshot.CurrentPieceKind);
+    True(dropped.Snapshot.CurrentPieceIsDeterministic);
 
     var shifted = tracker.ApplyNext(Next(
         [CellKind.I, CellKind.J, CellKind.L, CellKind.O, CellKind.S],
         5));
     Equal(
-        TrackerRecoveryProvenance.BoardResyncAfterUnattributedCurrentShift,
+        TrackerRecoveryProvenance.BoardResyncAfterProvenLockShift,
         shifted.Snapshot.RecoveryProvenance);
     False(shifted.Snapshot.HasAuthoritativeBoard);
     Equal(TrackerSyncState.Recovering, shifted.Snapshot.SyncState);
@@ -306,10 +309,9 @@ static void UnknownCurrentHoldAttribution()
     var unattributed = unknown.ApplyNext(Next(
         [CellKind.I, CellKind.J, CellKind.L, CellKind.O, CellKind.S],
         4));
-    Equal(
-        TrackerRecoveryProvenance.BoardResyncAfterUnattributedCurrentShift,
-        unattributed.Snapshot.RecoveryProvenance);
-    False(unattributed.Snapshot.HasAuthoritativeBoard);
+    Equal(TrackerRecoveryProvenance.None, unattributed.Snapshot.RecoveryProvenance);
+    True(unattributed.Snapshot.HasAuthoritativeBoard);
+    Equal(CellKind.T, unattributed.Snapshot.CurrentPieceKind);
 
     var provenEmpty = new DeterministicBoardTracker();
     provenEmpty.ResetForRetry(Down(GameAction.Retry, 10));
@@ -324,7 +326,7 @@ static void UnknownCurrentHoldAttribution()
         14));
     Equal(CellKind.T, promoted.Snapshot.CurrentPieceKind);
     True(promoted.Snapshot.HasAuthoritativeBoard);
-    Equal(TrackerSyncState.Tracking, promoted.Snapshot.SyncState);
+    Equal(TrackerSyncState.AwaitingNextShift, promoted.Snapshot.SyncState);
 }
 
 static void UnknownCurrentHoldMovementKeepsKindOnly()
@@ -354,7 +356,7 @@ static void UnknownCurrentHoldMovementKeepsKindOnly()
             [CellKind.I, CellKind.J, CellKind.L, CellKind.O, CellKind.S],
             6));
 
-        Equal(TrackingEventKind.Synchronized, shifted.Kind);
+        Equal(TrackingEventKind.QueueObserved, shifted.Kind);
         True(shifted.Snapshot.HasAuthoritativeBoard);
         Equal(TrackerSyncState.AwaitingNextShift, shifted.Snapshot.SyncState);
         Equal(CellKind.T, shifted.Snapshot.CurrentPieceKind);
@@ -489,10 +491,10 @@ static void BoardRecoverySuspendsInput()
     var changed = Synchronized(CellKind.T);
     changed.BeginBoardRecovery(20, resetPieceFlow: false);
     var dropped = changed.ApplyInput(Down(GameAction.HardDrop, 21));
-    Equal(TrackingEventKind.Ignored, dropped.Kind);
-    Null(dropped.Snapshot.CurrentPieceKind);
-    Equal(0, dropped.Snapshot.NextQueue.Count);
-    True(dropped.Snapshot.HoldContainsUnknownPiece);
+    Equal(TrackingEventKind.Synchronized, dropped.Kind);
+    Equal(CellKind.J, dropped.Snapshot.CurrentPieceKind);
+    Equal(4, dropped.Snapshot.NextQueue.Count);
+    True(dropped.Snapshot.CurrentPieceIsDeterministic);
     False(dropped.Snapshot.HasAuthoritativeBoard);
     Equal(0, OccupiedCount(dropped.Snapshot.Board));
 }
@@ -511,11 +513,9 @@ static void InitialUnknownHold()
     False(shifted.Snapshot.HoldAvailable);
     True(shifted.Snapshot.HoldContainsUnknownPiece);
     Equal(CellKind.Garbage, shifted.Snapshot.Board[0, 0]);
-    False(shifted.Snapshot.HasAuthoritativeBoard);
-    Equal(TrackerSyncState.Recovering, shifted.Snapshot.SyncState);
-    Equal(
-        TrackerRecoveryProvenance.BoardResyncAfterUnattributedCurrentShift,
-        shifted.Snapshot.RecoveryProvenance);
+    True(shifted.Snapshot.HasAuthoritativeBoard);
+    Equal(TrackerSyncState.Tracking, shifted.Snapshot.SyncState);
+    Equal(TrackerRecoveryProvenance.None, shifted.Snapshot.RecoveryProvenance);
 }
 static void HardDropLocks()
 {

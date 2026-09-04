@@ -83,11 +83,17 @@ public sealed record BoardTrackerSnapshot(
     long TimestampTicks)
 {
     /// <summary>
-    /// Gets CURRENT from deterministic active-piece tracking, or from a
-    /// context-reconciled visual active/ghost proof when pose tracking is not
-    /// available. It never falls back to NEXT[0].
+    /// Gets CURRENT from deterministic NEXT/HOLD/input lineage. NEXT[0] is
+    /// promoted only at an accepted piece-changing boundary; it is never treated
+    /// as CURRENT merely because it is visible.
     /// </summary>
     public CellKind? CurrentPieceKind { get; init; }
+
+    /// <summary>
+    /// True when CURRENT came from NEXT/HOLD/input lineage rather than optional
+    /// visual compatibility evidence.
+    /// </summary>
+    public bool CurrentPieceIsDeterministic { get; init; }
 
     /// <summary>
     /// Explains whether a Recovering snapshot has a strict piece-flow proof

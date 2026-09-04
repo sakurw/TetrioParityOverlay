@@ -78,7 +78,7 @@ configured input ─► exact foreground HWND ─► SRS prediction
                                       │
                          confirmed settled-board snapshot
                                       │
-                    exact rendered active/ghost CURRENT proof
+                    NEXT / HOLD / Hard Drop CURRENT lineage
                                       │
                                       ▼
           axis + downward-TSD d+2 reference + parity recount
@@ -225,7 +225,7 @@ recognition, evidence freshness, and structured diagnostics are documented in
 | Observation | Role | Commit policy |
 |---|---|---|
 | Settled-board image | Authoritative state and drift recovery | Seeds/resynchronizes the visible locked field into the 10 x 40 domain |
-| Rendered active + ghost | Candidate-independent CURRENT kind | Accept only an exact same-kind, same-orientation, same-X hard-drop projection in the current session/queue/time context |
+| Rendered active + ghost | Settled-board contamination mask only | Enumerate bounded structural hypotheses; never publish its kind as CURRENT |
 | NEXT image | Piece identity and spawn/lock transition | Accept high confidence immediately; validate ambiguous or unexpected shifts |
 | Configured key action | Placement hypothesis and lock boundary | Never publish its predicted board or parity before visual commit |
 
@@ -234,23 +234,18 @@ queue shifts. `TetrioBoardRecognizer` and its temporal tracker compare successiv
 frames, queue transitions, and valid tetromino placements so a moving/ghost
 piece is not accepted as settled merely because it appears in one image.
 
-`DeterministicBoardTracker` consumes serialized NEXT, logical input events, and exact
-visual CURRENT evidence. It models spawn, movement, soft/hard drop, HOLD, lock, clear,
-Retry, and 90° SRS kicks. The first NEXT snapshot by itself does not reveal the current
-active piece. Before the first queue shift, however, the board path can identify CURRENT
-when the raw-minus-settled cells are exactly two disjoint four-cell poses of one colour,
-with the same orientation and X origin, and the lower pose is the upper pose's exact
-hard-drop projection against the settled board.
+`DeterministicBoardTracker` consumes serialized NEXT and logical input events. It models
+spawn, movement, soft/hard drop, HOLD, lock, clear, Retry, and 90° SRS kicks. The first
+NEXT snapshot by itself does not reveal CURRENT. A Hard Drop promotes the previous
+`NEXT[0]`, a known-empty HOLD consumes that same queue head, a known occupied HOLD swaps
+the held kind, and a strict one-entry NEXT shift independently proves a promotion.
 
-If active and ghost coincide into four cells during initial/reseed recovery, the temporal
-tracker retains the raw locked field plus every field produced by removing one grounded
-tetromino of that kind, capped at 256 hypotheses. Chronological intersection must leave
-one field and prove motion before it publishes CURRENT; Lock/NEXT instead makes the old
-four cells terrain. The deterministic tracker accepts confidence `>= 0.90` only in the
-matching `SessionId`/`QueueEpoch` and dedicated CURRENT causal-time context. Hard Drop,
-HOLD, Retry, Force Lock, and queue promotion advance this boundary, while Move/Rotate do
-not. It transports the proven kind, not an invented input pose, and never substitutes
-`NEXT[0]`. Missing or contradictory evidence therefore remains unknown.
+The temporal tracker still retains bounded raw and active/ghost-normalized locked-field
+hypotheses during initial/reseed recovery. This prevents moving and ghost pixels from
+entering committed terrain, but its inferred rendered kind is not transported to
+CURRENT. When board history is lost, the pose is suspended while independently proven
+NEXT/HOLD CURRENT lineage can continue through further Hard Drops. Missing or
+contradictory queue evidence remains unknown.
 
 Physical Down/Up events cannot uniquely reconstruct TETR.IO's internal DAS, ARR,
 SDF, gravity, natural lock delay, or every room-specific behavior. Prediction is
@@ -457,13 +452,14 @@ stable visible field and prove a unique garbage-only rise. Without a known piece
 input boundary, it cannot prove a placement-bearing transition; unresolved lineage
 enters the existing bounded `HistoryLost` and stable-consensus recovery path.
 
-Identity comparison uses the same tolerance as locator duplicate suppression:
-board X/Y may differ by at most `max(2 px, 0.75 * maxCellSize)`, and cell size by at
-most `max(0.75 px, 0.1875 * maxCellSize)`. NEXT rectangles are excluded from identity,
+Identity comparison accepts board X/Y refinement up to
+`max(2 px, 2.0 * maxCellSize)` and cell-size drift up to
+`max(0.75 px, 0.25 * maxCellSize)`. NEXT rectangles are excluded from identity,
 so a NEXT-derived and grid-only refinement of the same field, or transient NEXT
 animation, does not create a false player switch. A coherent full re-detection may
-refresh the cached sampling rectangles without advancing `LayoutRevision`; a genuinely
-different side-by-side board remains a hard boundary.
+refresh the cached sampling rectangles without advancing `LayoutRevision`. A materially
+different candidate must be found in three consecutive searches before a genuinely
+separate side-by-side board advances the revision.
 
 ## Input boundary
 

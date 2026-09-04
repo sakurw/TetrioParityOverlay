@@ -359,14 +359,11 @@
                                     <ColumnDefinition Width="58" />
                                 </Grid.ColumnDefinitions>
                                  <TextBlock Text="T-Spinまでの最大使用ミノ数（Tを含む）" VerticalAlignment="Center" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
-                                 <ComboBox x:Name="MaxTotalPiecesCombo"
-                                           Grid.Column="1"
-                                           Height="32"
-                                           Foreground="#F4F7FB"
-                                           Background="#151B27"
-                                           BorderBrush="#526EF2C6"
-                                           FontSize="13"
-                                           SelectionChanged="MaxTotalPiecesCombo_SelectionChanged">
+                                  <ComboBox x:Name="MaxTotalPiecesCombo"
+                                            Grid.Column="1"
+                                            Height="38"
+                                            Style="{StaticResource DarkComboBoxStyle}"
+                                            SelectionChanged="MaxTotalPiecesCombo_SelectionChanged">
                                      <ComboBox.ItemContainerStyle>
                                          <Style TargetType="ComboBoxItem">
                                              <Setter Property="Foreground" Value="#F4F7FB" />

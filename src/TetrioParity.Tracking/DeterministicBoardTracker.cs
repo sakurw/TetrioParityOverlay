@@ -151,6 +151,24 @@ public sealed class DeterministicBoardTracker
             InvalidateVisualCurrent(observation.TimestampTicks);
         }
 
+        if (_awaitingQueueRefresh)
+        {
+            if (!StartsWith(incoming, _queue))
+            {
+                _recoveryProvenance = TrackerRecoveryProvenance.None;
+                _hasAuthoritativeBoard = false;
+                _syncState = TrackerSyncState.Recovering;
+                InvalidateVisualCurrent(observation.TimestampTicks);
+                _currentKindWithoutPose = null;
+                return Update(TrackingEventKind.Desynchronized, "NEXT refresh did not match the internally consumed queue.");
+            }
+
+            ReplaceQueue(incoming);
+            _awaitingQueueRefresh = false;
+            SetBestSyncState();
+            return Update(TrackingEventKind.QueueObserved, "NEXT queue refresh matched the predicted promotion.");
+        }
+
         if (_queue.Count == 0)
         {
             _queue.AddRange(incoming);
@@ -189,12 +207,16 @@ public sealed class DeterministicBoardTracker
                 _recoveryProvenance = TrackerRecoveryProvenance.None;
                 _syncState = TrackerSyncState.Recovering;
                 InvalidateVisualCurrent(observation.TimestampTicks);
+                _currentKindWithoutPose = null;
                 return Update(TrackingEventKind.Desynchronized, "NEXT changed without the expected one-piece shift.");
             }
 
             var promoted = _queue[0];
             var holdReplacementPoseIsUnknown =
                 _unknownHoldPending && _unknownHoldPendingPoseChanged;
+            var lockIsOnlyExplanation =
+                _holdSlotDefinitelyOccupied ||
+                (_holdAvailabilityKnown && !_holdAvailable);
             ReplaceQueue(incoming);
             InvalidateVisualCurrent(observation.TimestampTicks);
             if (holdReplacementPoseIsUnknown)
@@ -222,33 +244,28 @@ public sealed class DeterministicBoardTracker
                         : "First NEXT shift followed the observed unknown-piece hold; the locked board remains authoritative.");
             }
 
-            _recoveryProvenance =
-                TrackerRecoveryProvenance.BoardResyncAfterUnattributedCurrentShift;
-            _holdContainsUnknown = true;
-            _holdSlotDefinitelyOccupied = false;
-            _holdAvailabilityKnown = false;
-            _holdAvailable = false;
+            _recoveryProvenance = lockIsOnlyExplanation
+                ? TrackerRecoveryProvenance.BoardResyncAfterProvenLockShift
+                : TrackerRecoveryProvenance.BoardResyncAfterUnattributedCurrentShift;
+            if (lockIsOnlyExplanation)
+            {
+                _holdAvailabilityKnown = true;
+                _holdAvailable = true;
+            }
+            else
+            {
+                _holdContainsUnknown = true;
+                _holdSlotDefinitelyOccupied = false;
+                _holdAvailabilityKnown = false;
+                _holdAvailable = false;
+            }
             _hasAuthoritativeBoard = false;
             _syncState = TrackerSyncState.Recovering;
             return Update(
                 TrackingEventKind.Synchronized,
-                "First NEXT shift identified the active piece; resync the locked board after the unknown predecessor.");
-        }
-
-        if (_awaitingQueueRefresh)
-        {
-            if (!StartsWith(incoming, _queue))
-            {
-                _recoveryProvenance = TrackerRecoveryProvenance.None;
-                _syncState = TrackerSyncState.Recovering;
-                InvalidateVisualCurrent(observation.TimestampTicks);
-                return Update(TrackingEventKind.Desynchronized, "NEXT refresh did not match the internally consumed queue.");
-            }
-
-            ReplaceQueue(incoming);
-            _awaitingQueueRefresh = false;
-            SetBestSyncState();
-            return Update(TrackingEventKind.QueueObserved, "NEXT queue refresh matched the predicted promotion.");
+                lockIsOnlyExplanation
+                    ? "NEXT shift proved a lock and CURRENT; resync the locked board after the pose-free predecessor."
+                    : "First NEXT shift identified CURRENT; resync the locked board after the unknown predecessor.");
         }
 
         if (_queue.SequenceEqual(incoming))
@@ -301,6 +318,7 @@ public sealed class DeterministicBoardTracker
         _recoveryProvenance = TrackerRecoveryProvenance.None;
         _syncState = TrackerSyncState.Recovering;
         InvalidateVisualCurrent(observation.TimestampTicks);
+        _currentKindWithoutPose = null;
         return Update(TrackingEventKind.Desynchronized, "Unexpected NEXT transition; board recognition resync is required.");
     }
 
@@ -425,21 +443,21 @@ public sealed class DeterministicBoardTracker
 
         if (!_hasAuthoritativeBoard)
         {
-            if (signal.Action is GameAction.HardDrop or GameAction.Hold)
+            // Board recovery invalidates the pose, but it does not invalidate
+            // piece identity. CURRENT is advanced from accepted Hard Drop/HOLD
+            // inputs and the already-confirmed NEXT lineage, never from moving
+            // active-piece pixels.
+            _currentKindWithoutPose ??= _active?.Kind;
+            _active = null;
+            ResetSpinAction();
+            if (signal.Action == GameAction.HardDrop)
             {
-                // A piece-changing input cannot be simulated against the old
-                // board while a visual reseed is pending. Its exact CURRENT,
-                // HOLD and queue attribution all become unknown.
-                ResetPieceFlowToUnknown(signal.TimestampTicks);
-                _recoveryProvenance = TrackerRecoveryProvenance.None;
+                return AdvanceCurrentWithoutBoard();
             }
-            else
+
+            if (signal.Action == GameAction.Hold)
             {
-                // Movement does not change the current kind or NEXT, but its
-                // pose can no longer be transported across an unknown board.
-                _currentKindWithoutPose ??= _active?.Kind;
-                _active = null;
-                ResetSpinAction();
+                return HoldWithoutPose();
             }
 
             _syncState = TrackerSyncState.Recovering;
@@ -461,37 +479,15 @@ public sealed class DeterministicBoardTracker
                 _unknownHoldPendingPoseChanged = true;
             }
 
-            if (signal.Action == GameAction.Hold && _queue.Count > 0)
+            if (signal.Action == GameAction.Hold)
             {
-                var emptyHoldIsProven =
-                    !_holdContainsUnknown &&
-                    _held is null &&
-                    _holdAvailabilityKnown &&
-                    _holdAvailable;
-                InvalidateVisualCurrent(signal.TimestampTicks);
-                _unknownHoldPending = emptyHoldIsProven;
-                _unknownHoldPendingPoseChanged = false;
-                _holdContainsUnknown = true;
-                _holdSlotDefinitelyOccupied = true;
-                _holdAvailabilityKnown = true;
-                _holdAvailable = false;
-                return Update(
-                    TrackingEventKind.Held,
-                    emptyHoldIsProven
-                        ? "Unknown active piece entered a proven-empty HOLD; the next NEXT shift identifies its replacement."
-                        : "HOLD was observed with unknown piece flow; a later NEXT shift remains unattributed.");
+                return HoldWithoutPose();
             }
 
             if (signal.Action == GameAction.HardDrop &&
                 signal.Transition == KeyTransition.Down)
             {
-                InvalidateVisualCurrent(signal.TimestampTicks);
-                // A later Hard Drop proves that any prior unknown-piece HOLD
-                // window has ended. Otherwise the next lock-driven NEXT shift
-                // could be misattributed to that earlier HOLD and leave the old
-                // board incorrectly authoritative.
-                _unknownHoldPending = false;
-                _unknownHoldPendingPoseChanged = false;
+                return AdvanceCurrentWithoutBoard();
             }
 
             return Update(
@@ -586,6 +582,7 @@ public sealed class DeterministicBoardTracker
         {
             _active = null;
             InvalidateVisualCurrent(timestampTicks);
+            _currentKindWithoutPose = null;
             ResetSpinAction();
         }
 
@@ -600,6 +597,7 @@ public sealed class DeterministicBoardTracker
         if (_active is null)
         {
             InvalidateVisualCurrent(_timestamp);
+            _currentKindWithoutPose = null;
             _unknownHoldPending = false;
             _unknownHoldPendingPoseChanged = false;
             return Update(TrackingEventKind.Ignored, "No active piece is available to lock.");
@@ -679,6 +677,7 @@ public sealed class DeterministicBoardTracker
     private TrackingUpdate LockActive()
     {
         InvalidateVisualCurrent(_timestamp);
+        _currentKindWithoutPose = null;
         var locked = _active!;
         var cells = GetAbsoluteCells(locked);
         foreach (var cell in cells)
@@ -727,6 +726,7 @@ public sealed class DeterministicBoardTracker
         }
 
         InvalidateVisualCurrent(_timestamp);
+        _currentKindWithoutPose = null;
         ResetSpinAction();
         var outgoing = _active!.Kind;
         if (_holdContainsUnknown)
@@ -767,6 +767,98 @@ public sealed class DeterministicBoardTracker
         return Update(TrackingEventKind.Held, $"Held {outgoing}.");
     }
 
+    private TrackingUpdate HoldWithoutPose()
+    {
+        if (_holdAvailabilityKnown && !_holdAvailable)
+        {
+            return Update(TrackingEventKind.Ignored, "Hold was already used for this CURRENT.");
+        }
+
+        ResetSpinAction();
+        _unknownHoldPending = false;
+        _unknownHoldPendingPoseChanged = false;
+        var outgoing = _currentKindWithoutPose;
+
+        if (_holdContainsUnknown)
+        {
+            _unknownHoldPending = _currentKindWithoutPose is null && _queue.Count > 0;
+            _held = outgoing;
+            _holdContainsUnknown = outgoing is null;
+            _holdSlotDefinitelyOccupied = true;
+            _currentKindWithoutPose = null;
+            _holdAvailabilityKnown = true;
+            _holdAvailable = false;
+            _syncState = TrackerSyncState.Recovering;
+            return Update(
+                TrackingEventKind.Held,
+                "An unknown occupied HOLD was swapped in; CURRENT will be recovered by the next lock/NEXT promotion.");
+        }
+
+        if (_held is { } held)
+        {
+            _held = outgoing;
+            _holdContainsUnknown = outgoing is null;
+            _holdSlotDefinitelyOccupied = true;
+            _currentKindWithoutPose = held;
+        }
+        else
+        {
+            _held = outgoing;
+            _holdContainsUnknown = outgoing is null;
+            _holdSlotDefinitelyOccupied = true;
+            if (!TryConsumeQueueKind(out var promoted))
+            {
+                _currentKindWithoutPose = null;
+                _syncState = TrackerSyncState.Recovering;
+                return Update(
+                    TrackingEventKind.Desynchronized,
+                    "Empty HOLD consumed CURRENT but NEXT was unavailable.");
+            }
+
+            _currentKindWithoutPose = promoted;
+        }
+
+        _holdAvailabilityKnown = true;
+        _holdAvailable = false;
+        SetBestSyncState();
+        return Update(
+            TrackingEventKind.Held,
+            outgoing is { } known
+                ? $"Held {known}; CURRENT advanced without visual active-piece recognition."
+                : "HOLD advanced CURRENT from deterministic HOLD/NEXT state.");
+    }
+
+    private TrackingUpdate AdvanceCurrentWithoutBoard()
+    {
+        // The locked cells cannot be predicted without a pose, but the next
+        // CURRENT kind is exactly NEXT[0]. Keep that independent lineage alive
+        // while the visual board is reseeded.
+        _lastLock = null;
+        _unknownHoldPending = false;
+        _unknownHoldPendingPoseChanged = false;
+        _awaitingVisualCurrentAfterUnknownHeldSwap = false;
+        ResetSpinAction();
+        if (!TryConsumeQueueKind(out var promoted))
+        {
+            _currentKindWithoutPose = null;
+            _recoveryProvenance = TrackerRecoveryProvenance.None;
+            _syncState = TrackerSyncState.Recovering;
+            return Update(
+                TrackingEventKind.Ignored,
+                "Hard Drop occurred while board pose and NEXT were unavailable; CURRENT remains unknown.");
+        }
+
+        _currentKindWithoutPose = promoted;
+        _hasAuthoritativeBoard = false;
+        _recoveryProvenance = TrackerRecoveryProvenance.BoardResyncAfterProvenLockShift;
+        _holdAvailabilityKnown = true;
+        _holdAvailable = true;
+        _syncState = TrackerSyncState.Recovering;
+        return Update(
+            TrackingEventKind.Synchronized,
+            $"Hard Drop advanced CURRENT to {promoted} from NEXT while the locked board awaits visual reseed.");
+    }
+
     private void PromoteNextPiece()
     {
         if (!TryConsumeQueueForSpawn(out var promoted))
@@ -800,6 +892,20 @@ public sealed class DeterministicBoardTracker
             return false;
         }
 
+        return true;
+    }
+
+    private bool TryConsumeQueueKind(out CellKind promoted)
+    {
+        if (_queue.Count == 0)
+        {
+            promoted = CellKind.Empty;
+            return false;
+        }
+
+        promoted = _queue[0];
+        _queue.RemoveAt(0);
+        _awaitingQueueRefresh = true;
         return true;
     }
 
@@ -970,6 +1076,7 @@ public sealed class DeterministicBoardTracker
     {
         _active = null;
         InvalidateVisualCurrent(timestampTicks);
+        _currentKindWithoutPose = null;
         _held = null;
         _holdContainsUnknown = true;
         _holdSlotDefinitelyOccupied = false;
@@ -990,7 +1097,6 @@ public sealed class DeterministicBoardTracker
     {
         _visualCurrentPiece = null;
         _visualCurrentObservedAtTicks = long.MinValue;
-        _currentKindWithoutPose = null;
         _awaitingVisualCurrentAfterUnknownHeldSwap = false;
         _currentPieceEvidenceNotBeforeTicks = Math.Max(
             _currentPieceEvidenceNotBeforeTicks,
@@ -1056,6 +1162,9 @@ public sealed class DeterministicBoardTracker
                 _active?.Kind ??
                 _currentKindWithoutPose ??
                 _visualCurrentPiece?.Piece,
+            CurrentPieceIsDeterministic =
+                _active is not null ||
+                _currentKindWithoutPose is not null,
             RecoveryProvenance = _recoveryProvenance,
         };
     }

@@ -846,7 +846,6 @@ public partial class MainWindow : Window
                         CreateHistoryReseedObservation(board),
                         allowRecovery: false);
                     PublishCommittedBoard(reseed);
-                    ApplyVisualCurrentPiece(board);
                     BoardPipelineText.Text = "履歴欠落 / 最新盤面再取得";
                     AddEvent(
                         $"HISTORY commit-gate lineage gap at V{board.BoardRevision}; " +
@@ -874,8 +873,6 @@ public partial class MainWindow : Window
                         _ => "合法配置待ち",
                     };
                 }
-
-                ApplyVisualCurrentPiece(board);
 
                 AddEvent(
                     $"BOARD   {board.SourceId.Split(':')[^1]}  {commit.Outcome}  " +
@@ -922,19 +919,23 @@ public partial class MainWindow : Window
         var hasProvenBoardOnlyGap =
             trackerBeforeRecovery.RecoveryProvenance ==
             TrackerRecoveryProvenance.BoardResyncAfterProvenLockShift;
+        var hasIndependentPieceFlow =
+            trackerBeforeRecovery.CurrentPieceKind is not null &&
+            trackerBeforeRecovery.CurrentPieceIsDeterministic &&
+            trackerBeforeRecovery.NextQueue.Count > 0;
         var preservePieceFlow =
             !hiddenRowsWereLost &&
             !identityChanged &&
             !retryBootstrapFailed &&
             queueLineageMatches &&
-            hasProvenBoardOnlyGap;
+            (hasProvenBoardOnlyGap || hasIndependentPieceFlow);
 
         // A generic HistoryLost observation deliberately carries the previous
         // accepted board while the raw recovery candidate is still unproven.
         // Comparing those old cells to the deterministic board would therefore
         // be a self-comparison, not continuity evidence. Preserve piece flow
-        // only when a strict one-entry NEXT shift was independently proven to
-        // be a lock (not an empty HOLD); all ordinary history loss resets.
+        // whenever CURRENT/NEXT are independently known from the input/NEXT
+        // state machine. Moving active-piece pixels are not a piece-flow source.
 
         var recoveryWasAlreadyPending = _historyReseedPending;
         _boardCommitGate.Reset();
@@ -1004,27 +1005,6 @@ public partial class MainWindow : Window
             };
         ScheduleDecisionAnalysis();
         RenderAll();
-    }
-
-    private void ApplyVisualCurrentPiece(BoardObservation observation)
-    {
-        if (_boardTracker is null || observation.CurrentPieceEvidence is null)
-        {
-            return;
-        }
-
-        var update = _boardTracker.ApplyCurrentPieceEvidence(observation);
-        if (update.Kind != TrackingEventKind.CurrentPieceObserved)
-        {
-            return;
-        }
-
-        ScheduleDecisionAnalysis();
-        RenderAll();
-        AddEvent(
-            $"CURRENT {update.Snapshot.CurrentPieceKind} " +
-            $"source={observation.CurrentPieceEvidence.Source} " +
-            $"S{observation.SessionId} Q{observation.QueueEpoch}");
     }
 
     private void PublishCommittedBoard(BoardCommitResult commit)
@@ -1504,17 +1484,6 @@ public partial class MainWindow : Window
                         else if (inputAccepted)
                         {
                             var trackingUpdate = _boardTracker.ApplyInput(signal);
-                            if (_historyReseedPending &&
-                                signal.Transition == KeyTransition.Down &&
-                                signal.Action is GameAction.HardDrop or GameAction.Hold)
-                            {
-                                // The temporal recognizer still owns this
-                                // boundary. Deterministic piece flow cannot be
-                                // preserved across a piece-changing input until
-                                // the locked board is authoritative again.
-                                _historyReseedResetsPieceFlow = true;
-                            }
-
                             if (signal.Action == GameAction.Hold &&
                                 signal.Transition == KeyTransition.Down)
                             {

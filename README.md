@@ -30,10 +30,10 @@ TETR.IO の表示と設定済み操作キーをリアルタイムに観測し、
   盤面枠がない候補や、内部格子のない長方形UIは除外し、手動ROI設定を不要化
 - 同じ解像度のままリプレイ表示が変わる場合にも、重い全幅探索を毎frame実行せず
   最大20 Hz（約50 ms間隔）で再検証し、後から現れた左側の有効盤面へ切り替える。
-  NEXT由来と格子由来の同じ盤面はlocatorの重複除外と同じ位置0.75セル・cell size
-  0.1875セルの許容差で同一視し、sub-cellの測定揺れだけでrevisionを進めない。
-  `LayoutRevision`で真の切替前後のNEXT、盤面evidence、内部盤面を分離し、切替時は
-  `HistoryLost`を一度通知してvisual lineageを安全に再seed。Retry時もlayoutを破棄して再探索
+  NEXT由来と格子由来の同じ盤面は位置2セル・cell size 0.25セルまでの検出揺れを
+  同一視する。別盤面候補は3回連続で同じ候補が得られた時だけ`LayoutRevision`を進め、
+  切替前後のNEXT、盤面evidence、内部盤面を分離する。確定した切替時は`HistoryLost`を
+  一度通知してvisual lineageを安全に再seed。Retry時もlayoutを破棄して再探索
 - 同梱の `assets/skins/mino_skin.png` から7種それぞれの暗部・基調色・ハイライト
   色を学習し、OKLab距離と勝者マージンで色を判別
 - キャプチャ開始前に構築する32,768要素のRGB555 LUTで、実行時の画素分類を高速化
@@ -41,16 +41,12 @@ TETR.IO の表示と設定済み操作キーをリアルタイムに観測し、
   整合を確認
 - 設定されたゲーム操作だけを、選択したTETR.IOウィンドウが前面にある間だけ取得
 - NEXTとキー入力によるSRS盤面は候補に限定し、入力予測からパリティを公開しない
-- NEXTシフトでは旧NEXT先頭を新activeとして追跡し、固定ミノは前回確定盤面から
+- NEXTシフトでは旧NEXT先頭を新CURRENTとして追跡し、固定ミノは前回確定盤面から
   全7種の合法配置を画像差分へ照合して一意に復元
-- NEXTシフト前でも、確定盤面に対する同色8セルが、互いに重ならない同じ姿勢・同じXの
-  active/ghostで、下側が上側の厳密なhard-drop投影になる場合は、その種類をCURRENTとして
-  採用する。activeとghostが同じ着地位置へ重なる4セル状態は、初期化・履歴reseed中に
-  「固定済み地形」と「CURRENTを除いた地形」の両仮説を保持し、時系列frameの交差で一意になり、
-  移動またはLock/NEXT境界でも因果関係が証明された場合だけ確定する。静止画だけで一意に
-  ならない間は待機する。session、QueueEpoch、CURRENTを変更し得るHard Drop/HOLD/Retry等の
-  専用時刻境界をtracker contextへ照合し、Move/Rotate後に遅着した同一CURRENT frameは捨てず、
-  NEXT[0]もCURRENTへ代用しない
+- 動いているactive/ghostの画像からCURRENTの種類を取得しない。画像側のactive/ghost解析は
+  固定盤面へ混入させないためのmask・盤面仮説にだけ使用する。CURRENTは確定済みNEXTの
+  1件シフト、受理済みHard Drop、既知のHOLD状態だけから更新する。初回NEXT自体はCURRENTでは
+  ないが、Hard Drop後または空HOLD後は、それまでのNEXT先頭を新CURRENTへ因果的に昇格する
 - `QueueEpoch`、Hard Drop入力世代、合法画像の`BoardRevision`を別IDで管理し、
   visual lineageが一意な次盤面を証明した時点で入力到着順に依存せず原子的に確定
 - commit gateで親`BoardRevision`が欠けた合法観測は順序回復のためbufferするが、4件目でも
@@ -85,11 +81,10 @@ TETR.IO の表示と設定済み操作キーをリアルタイムに観測し、
   同じ向き・同じXに整列したactive/ghostを除外したlocked-field候補が3枚の連続frameで
   一致した時点で盤面を再seed。失われたライン消去履歴は盤面同期へ流用せず、reseed盤面の
   隣接列条件が成立すれば直ちにパリティを再開する。通常のvisual-history断絶が渡す盤面は
-  直前のaccepted盤面なので、同一盤面との比較は連続性の証拠に使わず、CURRENT/NEXT/HOLDを
-  hard resetする。piece-flowを保持できる唯一の例外は、同じsessionのNEXTが一致し、
-  HOLDでは説明できない厳密な1件NEXT lock shiftによって盤面だけがRecoveringになった場合。
-  HOLDとの帰属が曖昧なshift、盤面identity変更、非表示行損失、Retry準備失敗、NEXT不一致では
-  不完全なpiece-flowを持ち越さない
+  直前のaccepted盤面なので、同一盤面との比較は連続性の証拠に使わない。一方、同じsessionで
+  NEXT列が一致し、CURRENTがNEXT/HOLD/入力状態機械から独立に確定している場合は、盤面だけを
+  reseedしてpiece-flowを保持する。盤面identity変更、非表示行損失、Retry準備失敗、
+  NEXT不一致では不完全なpiece-flowを持ち越さない
 - Retryを時刻順に依存しないhard barrierとして扱い、既知の空盤面を即時確定。入力受付は
   `confidence >= 0.70`の準備候補を異なるtimestampで2枚連続確認してから開く。同じtimestampの
   重複frameは数えず、activeとghostを認める場合も同じ向き・同じX位置への整列を必須とする
