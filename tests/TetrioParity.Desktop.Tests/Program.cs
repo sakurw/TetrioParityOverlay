@@ -44,6 +44,7 @@ internal static class Program
         try
         {
             window.Show();
+            Phase8Tests.Run(window);
             AssertLayout(window, 760);
             AssertMainWindowReferenceRow(window);
             AssertLayout(window, 900);

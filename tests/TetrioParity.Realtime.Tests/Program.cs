@@ -55,6 +55,7 @@ internal static partial class Program
         try
         {
             AssertHostPublishesNextBeforeBoardAsync().GetAwaiter().GetResult();
+            AssertPhase8LatestDecisionAnalysisAsync().GetAwaiter().GetResult();
             var atlas = DecodeSkin(IOPath.Combine(
                 AppContext.BaseDirectory,
                 "assets",

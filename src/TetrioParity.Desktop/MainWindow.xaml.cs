@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using TetrioParity.Capture.Windows;
 using TetrioParity.Core.Analysis;
 using TetrioParity.Core.Domain;
+using TetrioParity.Core.Gameplay;
 using TetrioParity.Core.Mock;
 using TetrioParity.Desktop.Diagnostics;
 using TetrioParity.Engine;
@@ -68,6 +69,8 @@ public partial class MainWindow : Window
     private IReadOnlyList<CellKind> _liveNextQueue = Array.Empty<CellKind>();
     private bool _liveUseConfirmed;
     private bool _historyReseedPending;
+    private LatestDecisionAnalysisCoordinator? _decisionCoordinator;
+    private int _maxTotalPieces = 7;
 
     public MainWindow()
     {
@@ -79,6 +82,8 @@ public partial class MainWindow : Window
         ScenarioCombo.ItemsSource = _scenarios.Select(scenario => scenario.Name);
         PaintPieceCombo.ItemsSource = Enum.GetValues<CellKind>().Where(kind => kind != CellKind.Empty);
         PaintPieceCombo.SelectedItem = CellKind.Garbage;
+        MaxTotalPiecesCombo.ItemsSource = Enumerable.Range(1, 7);
+        MaxTotalPiecesCombo.SelectedItem = _maxTotalPieces;
 
         SeedBindings();
         BuildColumnHeaders();
@@ -90,6 +95,12 @@ public partial class MainWindow : Window
     {
         _demoTimer.Stop();
         _liveCancellation?.Cancel();
+        if (_decisionCoordinator is { } coordinator)
+        {
+            coordinator.Updated -= DecisionCoordinator_Updated;
+            _decisionCoordinator = null;
+            _ = coordinator.DisposeAsync().AsTask();
+        }
         _overlay?.Close();
         base.OnClosed(e);
     }
@@ -200,6 +211,18 @@ public partial class MainWindow : Window
             _snapshot?.CommittedTerrainTransition?.CanonicalFrame?.AxisColumn ??
             _snapshot?.AxisColumn ??
             -1;
+        var selectedMove = _snapshot?.CurrentDecisionAnalysis is { } decision
+            ? DecisionAnalysisPresentation.Create(decision).SelectedFirstMove
+            : null;
+        var selectedCells = selectedMove is { } move
+            ? TetrominoGeometry.GetAbsoluteCells(
+                    move.Piece,
+                    move.Rotation,
+                    move.OriginX,
+                    move.OriginY)
+                .Select(static point => (point.X, point.Y))
+                .ToHashSet()
+            : [];
 
         foreach (var child in BoardGrid.Children)
         {
@@ -210,6 +233,8 @@ public partial class MainWindow : Window
 
             var kind = _board[coordinate.X, coordinate.Y];
             var isAxis = coordinate.X == axisColumn;
+            var isSuggested = kind == CellKind.Empty &&
+                              selectedCells.Contains((coordinate.X, coordinate.Y));
             var baseColor = PieceColors[kind];
 
             if (kind == CellKind.Empty)
@@ -221,8 +246,15 @@ public partial class MainWindow : Window
                         : Color.FromRgb(14, 17, 25));
             }
 
+            if (isSuggested && selectedMove is { } suggestion)
+            {
+                baseColor = Mix(baseColor, PieceColors[suggestion.Piece], 0.58);
+            }
+
             cell.Background = new SolidColorBrush(baseColor);
-            cell.BorderBrush = new SolidColorBrush(isAxis
+            cell.BorderBrush = new SolidColorBrush(isSuggested
+                ? Lighten(PieceColors[selectedMove!.Value.Piece], 0.25)
+                : isAxis
                 ? Color.FromRgb(64, 179, 148)
                 : kind == CellKind.Empty
                     ? Color.FromRgb(28, 34, 47)
@@ -320,7 +352,16 @@ public partial class MainWindow : Window
 
     private void RenderAnalysis()
     {
+        var decision = RenderDecisionGuide();
+        if (decision?.HasRecommendation == true)
+        {
+            RenderDecisionPrimary(decision);
+            _overlay?.Present(_snapshot!);
+            return;
+        }
+
         if (_snapshot is not null &&
+            _snapshot.CurrentDecisionAnalysis is null &&
             TerrainTransitionPresentation.Create(_snapshot) is { } transition)
         {
             RenderTerrainTransition(transition);
@@ -353,11 +394,11 @@ public partial class MainWindow : Window
             ReferenceRowText.Text = _snapshot?.ReferenceRowNumber?.ToString() ?? "—";
             StateNameText.Text = "—";
             ConfidenceText.Text = _snapshot is null ? "—" : $"{_snapshot.Confidence:P1}";
-            StatusText.Text = referenceUnavailable
+            StatusText.Text = decision?.CompletenessText ?? (referenceUnavailable
                 ? "盤面確定 / 基準段なし"
                 : _snapshot?.SyncState == SyncState.Recovering
                     ? "盤面確定待ち"
-                    : "判定保留";
+                    : "判定保留");
             if (_snapshot is not null)
             {
                 _overlay?.Present(_snapshot);
@@ -374,7 +415,7 @@ public partial class MainWindow : Window
         ReferenceRowText.Text = (_snapshot.ReferenceRowNumber ?? (parity.ReferenceRow + 1)).ToString();
         StateNameText.Text = parity.StateName;
         ConfidenceText.Text = $"{_snapshot.Confidence:P1}";
-        StatusText.Text = _snapshot.SyncState switch
+        StatusText.Text = decision?.CompletenessText ?? (_snapshot.SyncState switch
         {
             SyncState.Mock => "MOCK / 同期",
             SyncState.Tracking => "認識中",
@@ -382,9 +423,85 @@ public partial class MainWindow : Window
             SyncState.Unsynced => "判定保留",
             SyncState.Suspended => "停止中",
             _ => "待機",
-        };
+        });
 
         _overlay?.Present(_snapshot);
+    }
+
+    private DecisionAnalysisPresentation? RenderDecisionGuide()
+    {
+        if (_snapshot?.CurrentDecisionAnalysis is not { } telemetry)
+        {
+            DecisionSearchStateText.Text = "待機";
+            DecisionMoveText.Text = "探索開始待ち";
+            DecisionTerminalText.Text = "—";
+            DecisionTotalPiecesText.Text = "—";
+            DecisionQualityText.Text = "品質 —";
+            DecisionCompletenessText.Text = "探索結果待ち";
+            DecisionCountsText.Text = "OBS — / SAME — / FIRST — / PATH — / GOAL —";
+            DecisionCandidatesItems.ItemsSource = null;
+            DecisionDetailText.Text = "auto region / stage metrics / stop reason";
+            return null;
+        }
+
+        var presentation = DecisionAnalysisPresentation.Create(telemetry);
+        DecisionSearchStateText.Text = telemetry.State switch
+        {
+            DecisionAnalysisState.Searching => "探索中",
+            DecisionAnalysisState.Completed when presentation.HasRecommendation => "候補あり",
+            DecisionAnalysisState.Completed => "探索完了",
+            DecisionAnalysisState.Unavailable => "条件未確定",
+            DecisionAnalysisState.Failed => "探索エラー",
+            _ => "待機",
+        };
+        DecisionMoveText.Text = presentation.MoveText;
+        DecisionTerminalText.Text = presentation.TerminalText;
+        DecisionTotalPiecesText.Text = presentation.TotalPiecesText;
+        DecisionQualityText.Text = presentation.QualityText;
+        DecisionCompletenessText.Text = presentation.CompletenessText;
+        DecisionCountsText.Text = presentation.CountsText;
+        DecisionCandidatesItems.ItemsSource = presentation.Candidates;
+        DecisionDetailText.Text = presentation.DetailText;
+        return presentation;
+    }
+
+    private void RenderDecisionPrimary(DecisionAnalysisPresentation decision)
+    {
+        var candidate = decision.Candidates[0];
+        var parity = decision.SelectedPostParity;
+        LeftHeadingText.Text = "LEFT / 最善発火後";
+        RightHeadingText.Text = "RIGHT / 最善発火後";
+        AxisHeadingText.Text = "BEST TARGET AXIS / 基準列";
+        ReferenceHeadingText.Text = "BEST TARGET REFERENCE / 基準段";
+        StateLabelText.Text = "最善発火後 state";
+        TransitionSummaryText.Text = $"{decision.MoveText} · {candidate.Terminal} · {decision.CompletenessText}";
+        TransitionClearText.Text = candidate.Terminal;
+        TransitionClassText.Text = candidate.EventClass;
+        TransitionResultText.Text = candidate.PostState;
+        TransitionFrameText.Text = candidate.TotalPieces;
+        TransitionCandidateText.Text = $"現在手{decision.Candidates.Count}";
+        ConfidenceText.Text = _snapshot is null ? "—" : $"{_snapshot.Confidence:P1}";
+        StatusText.Text = "PARITY BEST";
+
+        if (parity is null)
+        {
+            LeftTypeText.Text = "—";
+            RightTypeText.Text = "—";
+            LeftRoleText.Text = "品質のみ確定";
+            RightRoleText.Text = decision.QualityText;
+            AxisText.Text = "—";
+            ReferenceRowText.Text = "—";
+            StateNameText.Text = "—";
+            return;
+        }
+
+        LeftTypeText.Text = parity.Left.Type.Symbol();
+        RightTypeText.Text = parity.Right.Type.Symbol();
+        LeftRoleText.Text = parity.Left.HasEvenWidth ? "偶数列側" : "奇数列側";
+        RightRoleText.Text = parity.Right.HasEvenWidth ? "偶数列側" : "奇数列側";
+        AxisText.Text = parity.AxisColumnNumber.ToString();
+        ReferenceRowText.Text = (parity.ReferenceRow + 1).ToString();
+        StateNameText.Text = parity.StateName;
     }
 
     private void RenderTerrainTransition(TerrainTransitionPresentation transition)
@@ -503,6 +620,7 @@ public partial class MainWindow : Window
         RealtimeAnalysisHost? startingHost = null;
         ForegroundWindowKeyboardInputSource? startingInputSource = null;
         CancellationTokenSource? startingCancellation = null;
+        LatestDecisionAnalysisCoordinator? startingDecisionCoordinator = null;
         try
         {
             var skinPath = Path.Combine(AppContext.BaseDirectory, "assets", "skins", "mino_skin.png");
@@ -539,8 +657,11 @@ public partial class MainWindow : Window
                 target,
                 keyBindings,
                 cancellation.Token);
+            var decisionCoordinator = startingDecisionCoordinator =
+                new LatestDecisionAnalysisCoordinator();
 
             host.Updated += LiveHost_Updated;
+            decisionCoordinator.Updated += DecisionCoordinator_Updated;
             _boardTracker = new DeterministicBoardTracker();
             _parityAnalyzer = new CheckerboardParityAnalyzer();
             _historyReseedPending = true;
@@ -552,13 +673,22 @@ public partial class MainWindow : Window
             _liveNextConfidence = 0;
             _liveNextQueue = Array.Empty<CellKind>();
             _board = new BoardSnapshot();
+            _decisionCoordinator = decisionCoordinator;
+            var initialTimestamp = Stopwatch.GetTimestamp();
             _snapshot = new AnalysisSnapshot(
                 null,
                 _liveNextQueue,
                 0,
                 SyncState.Unsynced,
                 null,
-                Stopwatch.GetTimestamp());
+                initialTimestamp)
+            {
+                CurrentDecisionAnalysis = decisionCoordinator.Invalidate(
+                    _maxTotalPieces,
+                    0,
+                    initialTimestamp,
+                    "CURRENTと確定盤面を待機中"),
+            };
             RenderAll();
             _liveCancellation = cancellation;
             _liveHost = host;
@@ -566,7 +696,13 @@ public partial class MainWindow : Window
             var inputTask = ConsumeLiveInputsAsync(inputSource, cancellation.Token);
             _liveInputTask = inputTask;
             var runTask = host.RunAsync(cancellation.Token);
-            _liveTask = ObserveLiveTaskAsync(host, inputSource, cancellation, runTask, inputTask);
+            _liveTask = ObserveLiveTaskAsync(
+                host,
+                inputSource,
+                decisionCoordinator,
+                cancellation,
+                runTask,
+                inputTask);
 
             _demoTimer.Stop();
             _isAutoDemoRunning = false;
@@ -602,6 +738,16 @@ public partial class MainWindow : Window
                 if (startingHost is not null)
                 {
                     await startingHost.DisposeAsync();
+                }
+
+                if (startingDecisionCoordinator is not null)
+                {
+                    startingDecisionCoordinator.Updated -= DecisionCoordinator_Updated;
+                    await startingDecisionCoordinator.DisposeAsync();
+                    if (ReferenceEquals(_decisionCoordinator, startingDecisionCoordinator))
+                    {
+                        _decisionCoordinator = null;
+                    }
                 }
 
                 startingCancellation?.Dispose();
@@ -753,6 +899,11 @@ public partial class MainWindow : Window
             SyncState.Recovering,
             _boardTracker.Snapshot.LastInput,
             observation.TimestampTicks));
+        InvalidateDecisionAnalysis(
+            observation.SourceId.EndsWith(":history-lost-hidden-rows", StringComparison.Ordinal)
+                ? "非表示行の履歴を証明できません。Retryが必要です"
+                : "盤面履歴を再取得中",
+            observation.TimestampTicks);
         var hiddenRowsWereLost = observation.SourceId.EndsWith(
             ":history-lost-hidden-rows",
             StringComparison.Ordinal);
@@ -799,8 +950,8 @@ public partial class MainWindow : Window
                 Confidence = confidence,
                 TimestampTicks = Math.Max(_snapshot.TimestampTicks, update.Snapshot.TimestampTicks),
             };
-        RenderNextQueue();
-        _overlay?.Present(_snapshot);
+        ScheduleDecisionAnalysis();
+        RenderAll();
     }
 
     private void PublishCommittedBoard(BoardCommitResult commit)
@@ -880,6 +1031,7 @@ public partial class MainWindow : Window
             CommittedTerrainTransition = committedTerrainTransition,
             CurrentSpinRecognition = currentSpinRecognition,
         }, parityEvaluation);
+        ScheduleDecisionAnalysis();
         var boundaryLabel = commit.Generation > 0
             ? $"G{commit.Generation}"
             : $"V{_boardCommitGate.CommittedVisualRevision}";
@@ -926,6 +1078,7 @@ public partial class MainWindow : Window
             CommittedTerrainTransition = retainedTerrainTransition,
             CurrentSpinRecognition = retainedSpinRecognition,
         });
+        InvalidateDecisionAnalysis("配置後の盤面確定待ち", signal.TimestampTicks);
         if (pending.LockedPiece == CellKind.T)
         {
             DiagnosticLog.Info(
@@ -1081,6 +1234,113 @@ public partial class MainWindow : Window
         };
     }
 
+    private void ScheduleDecisionAnalysis()
+    {
+        if (_decisionCoordinator is not { } coordinator ||
+            _snapshot is null ||
+            _boardTracker is null ||
+            _boardCommitGate?.CommittedBoard is not { } committedBoard)
+        {
+            return;
+        }
+
+        var tracker = _boardTracker.Snapshot;
+        if (!tracker.HasAuthoritativeBoard || tracker.SyncState == TrackerSyncState.Recovering)
+        {
+            InvalidateDecisionAnalysis("確定した盤面履歴を待機中", tracker.TimestampTicks);
+            return;
+        }
+
+        var holdKnowledge = tracker.HoldContainsUnknownPiece
+            ? DecisionHoldKnowledge.Unknown
+            : tracker.HeldPiece is null
+                ? DecisionHoldKnowledge.KnownEmpty
+                : DecisionHoldKnowledge.KnownPiece;
+        var request = new DecisionAnalysisRequest(
+            committedBoard,
+            tracker.ActivePiece?.Kind,
+            tracker.NextQueue,
+            holdKnowledge,
+            tracker.HeldPiece,
+            tracker.HoldAvailable,
+            _maxTotalPieces,
+            Math.Max(0, _boardCommitGate.CommittedVisualRevision),
+            tracker.TimestampTicks,
+            _snapshot.CurrentSpinRecognition?.Candidates.Count ?? 0,
+            knownEventAxisColumn: _snapshot.AxisColumn);
+        var pending = coordinator.Submit(request);
+        _snapshot = _snapshot with { CurrentDecisionAnalysis = pending };
+        DiagnosticLog.Info(
+            $"DECISION queued context={pending.ContextId} revision={tracker.Revision} " +
+            $"current={tracker.ActivePiece?.Kind.ToString() ?? "unknown"} " +
+            $"hold={holdKnowledge} next={string.Concat(tracker.NextQueue)} " +
+            $"max={_maxTotalPieces}");
+    }
+
+    private void InvalidateDecisionAnalysis(string reason, long timestampTicks)
+    {
+        if (_decisionCoordinator is not { } coordinator || _snapshot is null)
+        {
+            return;
+        }
+
+        var revision = Math.Max(0, _boardCommitGate?.CommittedVisualRevision ?? 0);
+        var unavailable = coordinator.Invalidate(
+            _maxTotalPieces,
+            revision,
+            timestampTicks,
+            reason);
+        _snapshot = _snapshot with { CurrentDecisionAnalysis = unavailable };
+    }
+
+    private void DecisionCoordinator_Updated(
+        object? sender,
+        DecisionAnalysisTelemetry telemetry)
+    {
+        _ = Dispatcher.BeginInvoke(
+            DispatcherPriority.Background,
+            () =>
+            {
+                if (!ReferenceEquals(sender, _decisionCoordinator) ||
+                    _snapshot?.CurrentDecisionAnalysis?.ContextId != telemetry.ContextId)
+                {
+                    return;
+                }
+
+                _snapshot = _snapshot with { CurrentDecisionAnalysis = telemetry };
+                var result = telemetry.Result;
+                DiagnosticLog.Info(
+                    $"DECISION published context={telemetry.ContextId} " +
+                    $"state={telemetry.State} completion={result?.Completeness.ToString() ?? "none"} " +
+                    $"same={result?.SameCurrentTSpinCount.ToString() ?? "-"} " +
+                    $"first={result?.DistinctFirstMoveCount.ToString() ?? "-"} " +
+                    $"paths={result?.TotalTerminalPathCount.ToString() ?? "-"} " +
+                    $"elapsed={telemetry.Elapsed.TotalMilliseconds:F1}ms");
+                RenderAll();
+            });
+    }
+
+    private void MaxTotalPiecesCombo_SelectionChanged(
+        object sender,
+        SelectionChangedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        if (MaxTotalPiecesCombo.SelectedItem is not int selected ||
+            selected is < 1 or > 7 ||
+            selected == _maxTotalPieces)
+        {
+            return;
+        }
+
+        _maxTotalPieces = selected;
+        if (_decisionCoordinator is not null)
+        {
+            ScheduleDecisionAnalysis();
+            RenderAll();
+        }
+    }
+
     private async Task StopLiveAsync()
     {
         var cancellation = _liveCancellation;
@@ -1126,6 +1386,12 @@ public partial class MainWindow : Window
                         else if (inputAccepted)
                         {
                             var trackingUpdate = _boardTracker.ApplyInput(signal);
+                            if (signal.Action == GameAction.Hold &&
+                                signal.Transition == KeyTransition.Down)
+                            {
+                                ScheduleDecisionAnalysis();
+                                RenderAll();
+                            }
                             if (signal.Action == GameAction.HardDrop &&
                                 signal.Transition == KeyTransition.Down &&
                                 _boardCommitGate.BeginLock(signal, trackingUpdate) is { } pending)
@@ -1165,6 +1431,7 @@ public partial class MainWindow : Window
     private async Task ObserveLiveTaskAsync(
         RealtimeAnalysisHost host,
         ForegroundWindowKeyboardInputSource inputSource,
+        LatestDecisionAnalysisCoordinator decisionCoordinator,
         CancellationTokenSource cancellation,
         Task runTask,
         Task inputTask)
@@ -1201,6 +1468,7 @@ public partial class MainWindow : Window
         {
             cancellation.Cancel();
             host.Updated -= LiveHost_Updated;
+            decisionCoordinator.Updated -= DecisionCoordinator_Updated;
             try
             {
                 await inputTask.ConfigureAwait(false);
@@ -1234,6 +1502,16 @@ public partial class MainWindow : Window
                 DiagnosticLog.Error("live-host-dispose-failed", exception);
             }
 
+            try
+            {
+                await decisionCoordinator.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                failure ??= exception;
+                DiagnosticLog.Error("decision-search-dispose-failed", exception);
+            }
+
             cancellation.Dispose();
         }
 
@@ -1254,6 +1532,10 @@ public partial class MainWindow : Window
             _liveInputSource = null;
             _liveTask = null;
             _liveInputTask = null;
+            if (ReferenceEquals(_decisionCoordinator, decisionCoordinator))
+            {
+                _decisionCoordinator = null;
+            }
             _boardTracker = null;
             _parityAnalyzer = null;
             _historyReseedPending = false;
@@ -1296,6 +1578,7 @@ public partial class MainWindow : Window
         {
             CommittedTerrainTransition = null,
             CurrentSpinRecognition = null,
+            CurrentDecisionAnalysis = null,
         };
 
     private void AutoDemoButton_Click(object sender, RoutedEventArgs e)
@@ -1471,6 +1754,19 @@ public partial class MainWindow : Window
     {
         byte Blend(byte channel) => (byte)Math.Clamp(channel + ((255 - channel) * amount), 0, 255);
         return Color.FromRgb(Blend(color.R), Blend(color.G), Blend(color.B));
+    }
+
+    private static Color Mix(Color background, Color foreground, double foregroundWeight)
+    {
+        foregroundWeight = Math.Clamp(foregroundWeight, 0, 1);
+        byte Channel(byte back, byte front) => (byte)Math.Clamp(
+            (back * (1 - foregroundWeight)) + (front * foregroundWeight),
+            0,
+            255);
+        return Color.FromRgb(
+            Channel(background.R, foreground.R),
+            Channel(background.G, foreground.G),
+            Channel(background.B, foreground.B));
     }
 
     private sealed record CellCoordinate(int X, int Y);

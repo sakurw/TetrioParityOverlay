@@ -128,6 +128,13 @@ public sealed record AnalysisSnapshot(
     public TSpinRecognitionTelemetry? CurrentSpinRecognition { get; init; }
 
     /// <summary>
+    /// Gets the latest-context T-spin construction search. A searching or
+    /// unavailable value intentionally suppresses presentation of retained
+    /// historical T-spin telemetry for the current decision boundary.
+    /// </summary>
+    public DecisionAnalysisTelemetry? CurrentDecisionAnalysis { get; init; }
+
+    /// <summary>
     /// Axis derived from the latest authoritative board. It remains available
     /// while a board commit is pending or a confirmed board has no detected reference row.
     /// </summary>
