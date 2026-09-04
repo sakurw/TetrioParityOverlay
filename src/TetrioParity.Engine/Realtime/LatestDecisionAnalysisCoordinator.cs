@@ -6,6 +6,7 @@ using TetrioParity.Search.Bitboards;
 using TetrioParity.Search.Models;
 using TetrioParity.Search.PieceFlow;
 using TetrioParity.Search.Planning;
+using TetrioParity.Search.Structural;
 
 namespace TetrioParity.Engine.Realtime;
 
@@ -252,6 +253,7 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
             input.MovementRules,
             input.SpinRules,
             new TSpinSearchOptions(MaxTotalPieces: input.MaxTotalPieces),
+            structuralBudget: input.StructuralBudget,
             knownEventAxisColumn: input.KnownEventAxisColumn,
             timeLimit: input.TimeLimit);
     }
@@ -369,7 +371,8 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
         int? KnownEventAxisColumn,
         string MovementProfile,
         string SpinProfile,
-        TimeSpan? TimeLimit)
+        TimeSpan TimeLimit,
+        SearchBudget StructuralBudget)
     {
         public static DecisionFingerprint Create(
             DecisionAnalysisRequest request,
@@ -409,7 +412,8 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
                 request.KnownEventAxisColumn,
                 movementProfile,
                 spinProfile,
-                request.TimeLimit);
+                request.TimeLimit,
+                request.StructuralBudget);
         }
     }
 

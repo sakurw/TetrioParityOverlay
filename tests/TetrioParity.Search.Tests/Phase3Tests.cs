@@ -3,6 +3,7 @@ using TetrioParity.Core.Gameplay;
 using TetrioParity.Core.ParityTracking;
 using TetrioParity.Search.Bitboards;
 using TetrioParity.Search.Evaluation;
+using TetrioParity.Search.Goals;
 using TetrioParity.Search.Reachability;
 
 internal static class Phase3Tests
@@ -11,6 +12,7 @@ internal static class Phase3Tests
     {
         run("reachability exhausts every empty-board grounded T pose", ExhaustiveEmptyBoard);
         run("reachability retains deterministic final-rotation edges", RotationEdgesAreDeterministic);
+        run("reachability uses occupied support outside the construction envelope", OutsideEnvelopeSupportAffectsReachability);
         run("same-T search finds a reachable line-clear spin", FindsReachableTSpin);
         run("same-T search rejects a pose without a final rotation edge", RejectsNonRotation);
         run("same-T search excludes T-Spin Zero from terminal results", ExcludesZeroClear);
@@ -62,6 +64,40 @@ internal static class Phase3Tests
                     edge.To.OriginY);
             }
         }
+    }
+
+    private static void OutsideEnvelopeSupportAffectsReachability()
+    {
+        var envelope = new AutoConstructionEnvelope(
+            MinX: 0,
+            MaxXExclusive: SearchBitboard.Width,
+            MinY: 1,
+            MaxYExclusive: 3);
+        var target = TetrominoGeometry.CreatePose(
+            CellKind.O,
+            RotationState.Spawn,
+            originX: TetrominoGeometry.SpawnX,
+            originY: 0);
+        var support = new GameplayGridPoint(4, 0);
+
+        True(target.Cells.All(cell => envelope.Contains(cell.X, cell.Y)));
+        True(!envelope.Contains(support.X, support.Y));
+
+        var enumerator = new SearchBoardReachableLockEnumerator();
+        var withoutSupport = enumerator.Enumerate(
+            SearchBoard.Empty,
+            CellKind.O,
+            MovementRuleProfile.TetrioSrsPlus);
+        var withSupportBoard = SearchBoard.Empty.WithCell(support.X, support.Y);
+        var withSupport = enumerator.Enumerate(
+            withSupportBoard,
+            CellKind.O,
+            MovementRuleProfile.TetrioSrsPlus);
+        var targetKey = PoseKey(target);
+
+        True(!withoutSupport.Locks.Any(item => PoseKey(item.Pose) == targetKey));
+        True(withSupport.Locks.Any(item => PoseKey(item.Pose) == targetKey));
+        True(withSupportBoard.IsOccupied(support.X, support.Y));
     }
 
     private static void FindsReachableTSpin()

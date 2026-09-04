@@ -3,6 +3,7 @@ using TetrioParity.Core.Domain;
 using TetrioParity.Core.Gameplay;
 using TetrioParity.Search.Models;
 using TetrioParity.Search.Planning;
+using TetrioParity.Search.Structural;
 
 namespace TetrioParity.Engine.Models;
 
@@ -19,6 +20,20 @@ public enum DecisionAnalysisState
     Completed,
     Unavailable,
     Failed,
+}
+
+/// <summary>
+/// Fixed operational limits for live decision analysis. These are computation
+/// ceilings, not a capture or presentation delay.
+/// </summary>
+public static class DecisionAnalysisExecutionProfiles
+{
+    public static SearchBudget RealtimeStructuralBudget { get; } = new(
+        MaxVisitedStates: 1_500,
+        MaxResults: 50,
+        MaxMemoEntries: 100);
+
+    public static TimeSpan RealtimeTimeLimit { get; } = TimeSpan.FromMilliseconds(60);
 }
 
 /// <summary>
@@ -43,7 +58,8 @@ public sealed class DecisionAnalysisRequest
         int? knownEventAxisColumn = null,
         MovementRuleProfile? movementRules = null,
         SpinRuleProfile? spinRules = null,
-        TimeSpan? timeLimit = null)
+        TimeSpan? timeLimit = null,
+        SearchBudget? structuralBudget = null)
     {
         Board = board ?? throw new ArgumentNullException(nameof(board));
         ArgumentNullException.ThrowIfNull(nextQueue);
@@ -106,7 +122,9 @@ public sealed class DecisionAnalysisRequest
         KnownEventAxisColumn = knownEventAxisColumn;
         MovementRules = movementRules ?? MovementRuleProfile.TetrioSrsPlus;
         SpinRules = spinRules ?? SpinRuleProfile.TetrioAllMiniPlus;
-        TimeLimit = timeLimit;
+        TimeLimit = timeLimit ?? DecisionAnalysisExecutionProfiles.RealtimeTimeLimit;
+        StructuralBudget = (structuralBudget ??
+            DecisionAnalysisExecutionProfiles.RealtimeStructuralBudget).Validate();
     }
 
     public BoardSnapshot Board { get; }
@@ -139,7 +157,9 @@ public sealed class DecisionAnalysisRequest
 
     public SpinRuleProfile SpinRules { get; }
 
-    public TimeSpan? TimeLimit { get; }
+    public TimeSpan TimeLimit { get; }
+
+    public SearchBudget StructuralBudget { get; }
 
     private static void ValidatePiece(
         CellKind? piece,

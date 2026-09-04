@@ -5,6 +5,8 @@ TETR.IO の表示と設定済み操作キーをリアルタイムに観測し、
 アプリでは、確定盤面の下向きTSD直上から毎回算出した基準段も確認できます。
 確定したT配置では、TSS/TSD/TSTを実消去数から表示し、共通遷移エンジンが直接
 再計数した発火後の左右状態、R/Fクラス、イベント軸・基準段へ表示を切り替えます。
+さらに確定盤面とCURRENT/NEXT/HOLDから、終端Tを含む最大1～7ミノの自動T-Spin構築を
+非同期探索し、異なる現在手を発火後パリティで順位付けした`PARITY BEST`を表示します。
 
 > **使用範囲:** TETR.IO の Community Rules は、優位性を与える第三者製
 > ユーティリティ／assistance tool を禁止しています。本ツールは、許可された
@@ -96,6 +98,25 @@ TETR.IO の表示と設定済み操作キーをリアルタイムに観測し、
   Tイベント自体を成立させず空にする。確定後テレメトリがある間はメイン画面と
   オーバーレイを発火後表示へ切り替え、全候補がraw一致した場合だけ左右屋根を表示。
   群確定、条件分岐、判定不能では一候補を選ばず左右を`—`にして状態を明示する
+- authoritativeな確定盤面、CURRENT、NEXT、HOLDから、終端Tを含む総使用ミノ数1～7を
+  反復深化するgoal-first exact searchをcapture/vision/UI thread外で実行。途中line clearを
+  許可せず、固定井戸goal、自動construction envelope、structural MRV、厳密なNEXT/HOLD順、
+  SRS+到達性、共通T-Spin rule、統一地形遷移、発火後direct recountを一つのpipelineで扱う
+- decision searchは容量1・`DropOldest`で最新contextだけを保持し、新しい盤面では実行中探索を
+  cancel。publish時にも`ContextId`を照合するため、古い盤面の候補で現在表示を上書きしない。
+  `PARITY BEST`は異なる`FirstMoveKey`を最大5件返し、`CompleteAutoScope`、証明済みTop 5、
+  未知情報、node/time/memory上限を区別する。探索ミノ数はUIで1～7を選択できるが、
+  pivot/fill/roof範囲はgoalごとに自動算出し、手入力設定を追加しない。latest-onlyは
+  stale結果の公開を防ぐ仕組みであり、それ単体はCPU/GC/latency上限ではない。実時間requestは
+  `60 ms / 1,500 states / 50 results / 100 memo entries` の明示profileを使う。60 msは表示を
+  待たせるdelayではなく、探索を直ちに開始した上で打ち切る計算上限である。cancellationは
+  協調的なので実経過時間を60 ms以内に保証する値ではなく、比較実測と制約は
+  Architectureとbenchmark文書に明記する
+- 主表示は現在のdecision contextを最優先する。推薦があれば`PARITY BEST`と最善発火後品質を表示し、
+  探索中・条件未確定・候補なしでは現在盤面の左右屋根を表示しつつ探索状態を併記する。これと
+  独立した`検知`行には、直近の確定T境界のTSS/TSD/TST、R/F、A/B状態、イベント軸/基準段、
+  候補数を次のT境界または明示resetまで保持するため、探索開始で結果が一瞬で消えない。
+  地形評価が得られない境界も認識保証水準を表示し、独立した「前回結果」panelや次の一手欄は追加しない
 - 表面が最も深い列を軸に選び、同じ深さなら最も左の列を選択
 - 通常は物理的な `LEFT 屋根`、`RIGHT 屋根`、`軸 n 列目` を常時手前の小窓に表示。
   T配置の統一遷移が確定すると、同じ欄を直接再計数した発火後の左右状態とイベント軸へ
@@ -249,6 +270,11 @@ active/ghostセルは確定盤面から除外されるため、現行の隣接oc
 [PARITY_GROUP_EXTENSION.md](docs/PARITY_GROUP_EXTENSION.md) を参照してください。
 TSS/TSD/TSTを実消去行とTの最終4セルから同じ経路で扱う共通遷移仕様は
 [UNIFIED_TSPIN_TERRAIN_TRANSITION.md](docs/UNIFIED_TSPIN_TERRAIN_TRANSITION.md) を参照してください。
+最大7ミノの探索pipeline、FirstMove順位、完全性・停止証明は
+[TSPIN_GOAL_DIRECTED_SEARCH.md](docs/TSPIN_GOAL_DIRECTED_SEARCH.md)、自動goal範囲は
+[TSPIN_AUTO_SEARCH_REGION.md](docs/TSPIN_AUTO_SEARCH_REGION.md)、実測benchmarkは
+[TSPIN_SEARCH_BENCHMARKS.md](docs/TSPIN_SEARCH_BENCHMARKS.md)、候補別のT-spin検知と診断は
+[TSPIN_RECOGNITION_PIPELINE.md](docs/TSPIN_RECOGNITION_PIPELINE.md) を参照してください。
 
 ## 拡張ポイント
 
@@ -276,8 +302,22 @@ dotnet run --project .\tests\TetrioParity.ParityTracking.Tests\TetrioParity.Pari
 dotnet run --project .\tests\TetrioParity.Capture.Windows.Tests\TetrioParity.Capture.Windows.Tests.csproj -c Release
 dotnet run --project .\tests\TetrioParity.Input.Windows.Tests\TetrioParity.Input.Windows.Tests.csproj -c Release
 dotnet run --project .\tests\TetrioParity.Realtime.Tests\TetrioParity.Realtime.Tests.csproj -c Release
+dotnet run --project .\tests\TetrioParity.Search.Tests\TetrioParity.Search.Tests.csproj -c Release
 dotnet run --project .\tests\TetrioParity.Desktop.Tests\TetrioParity.Desktop.Tests.csproj -c Release
 ```
+
+実際の`GoalDirectedTSpinSearch`を代表3盤面・`MaxTotalPieces=1..7`で短く確認する
+benchmarkコマンド:
+
+```powershell
+dotnet run --project .\benchmarks\TetrioParity.Search.Benchmarks\TetrioParity.Search.Benchmarks.csproj -c Release -- `
+  --samples 3 --warmup 1 --timeout-ms 250 `
+  --max-states 2500 --max-results 100 --max-memo 1000
+```
+
+記録用runは`--samples 10`以上と`--output <path> --no-stdout`を使い、
+stop reasonとraw sampleを保存してください。既定budgetでresource stopしたsampleを
+完全探索済みと解釈しないでください。
 
 Windowsのキャプチャ／入力／リアルタイム統合テストは、GUIセッション上で実行して
 ください。

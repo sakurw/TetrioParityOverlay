@@ -7,7 +7,8 @@ The production path is organized around four invariants:
 1. No fixed 100 ms wait is inserted. The newest available frame is processed.
 2. Image observations are authoritative for the settled board; input is a low-latency prediction.
 3. Axis, reference row, and parity are derived from each confirmed board; visual board lineage is tracked separately.
-4. User configuration remains limited to gameplay key bindings.
+4. User configuration remains limited to gameplay key bindings and the bounded
+   `MaxTotalPieces=1..7`; T-Spin pivot/fill/roof regions remain automatic.
 
 The real-time path is enabled only after acknowledging that it is for permitted
 solo, replay, and development use. It must not be used during competitive or
@@ -23,13 +24,15 @@ TetrioParity.Desktop  (WPF composition root, settings, result UI, overlay)
   ├─ TetrioParity.Tracking         (SRS board prediction and resync)
   ├─ TetrioParity.Vision           (skin colour model and pixel classifier)
   ├─ TetrioParity.Engine           (ports, observations, reducer, real-time host)
+  ├─ TetrioParity.Search           (goal-first T-Spin construction and ranking)
   └─ TetrioParity.Core             (board domain and parity analysis)
 
 TetrioParity.Tetrio  ──> Core + Engine + Vision
 TetrioParity.Tracking ─> Core + Engine
 TetrioParity.Capture.Windows ─> Engine
 TetrioParity.Input.Windows ───> Engine + Capture.Windows window identity
-TetrioParity.Engine ──────────> Core
+TetrioParity.Engine ──────────> Core + Search
+TetrioParity.Search ──────────> Core
 ```
 
 Native handles and GDI resources remain in the Windows adapters. Decoded BGRA
@@ -45,6 +48,7 @@ capture, or skin dependency.
 | `Tetrio` | Automatic screen layout, five-slot NEXT, temporal board recognition | Engine recognizer ports |
 | `Input.Windows` | Exact-HWND foreground filter and ordered logical actions | `ForegroundWindowKeyboardInputSource` |
 | `Tracking` | Active-piece/NEXT/HOLD flow, SRS movement, lock and line-clear prediction | `DeterministicBoardTracker`, `IRotationKickProvider` |
+| `Search` | Piece-flow, automatic T goals/regions, structural exact search, ordering, reachability, post-spin ranking | `GoalDirectedTSpinSearch`, `IGoalDirectedTSpinSearch` |
 | `Desktop` | Composition, rules confirmation, key configuration, mock and overlay | No recognition logic should be added here |
 
 ## Runtime data flow
@@ -98,6 +102,106 @@ rather than a 100 ms timer.
 
 There is no replay-file parser or replay-control subsystem. Replay analysis uses the
 same capture path against the board and any NEXT currently rendered by the TETR.IO client.
+
+## Latest-only goal-directed decision analysis
+
+Decision search is downstream of an image-authoritative settled board. It never advances
+or replaces tracker state.
+
+```text
+confirmed BoardSnapshot + tracked CURRENT/NEXT/HOLD + MaxTotalPieces
+                       │
+                       ▼
+              DecisionAnalysisRequest
+                       │
+                       ▼
+ LatestDecisionAnalysisCoordinator (capacity 1, DropOldest)
+                       │
+                       ├─ cancel active older context
+                       └─ worker Task, not capture/vision/UI thread
+                                      │
+                                      ▼
+ PieceFlowAnalyzer -> TerminalTGoalGenerator -> automatic envelope
+   -> line-fill exact cover/MRV -> scaffold/roof
+   -> ordered NEXT/HOLD + SRS reachability + spin rule
+   -> UnifiedTerrainTransitionEngine -> after-board direct recount
+   -> FirstMove aggregation -> certified/complete/provisional result
+                                      │
+                                      ▼
+              ContextId recheck before publication
+                                      │
+                                      ▼
+                 CurrentDecisionAnalysis
+```
+
+The coordinator's work channel has capacity one and `DropOldest`. Submitting a different
+decision fingerprint increments `ContextId`, cancels the active search, and queues only
+the newest request. Re-submitting the same board/piece-flow/search fingerprint refreshes
+observation metadata without restarting completed or active work. A result is published
+only when it is not cancelled and its `ContextId` is still latest; the Desktop dispatcher
+checks the same identity again.
+
+Latest-only publication is not a production cost bound by itself. Live requests therefore
+default to `DecisionAnalysisExecutionProfiles`: a 60 ms time limit and a request-wide
+structural budget of 1,500 visited states, 50 results, and 100 memo entries per structural
+invocation. `DecisionAnalysisRequest` owns the resolved values,
+`LatestDecisionAnalysisCoordinator.BuildSearchRequest` forwards them without replacing
+them, and the decision fingerprint includes both the time limit and budget. A caller may
+still provide explicit alternatives for controlled analysis.
+
+The 60 ms value is a computation ceiling, not a debounce, capture delay, or presentation
+delay: search starts immediately. Cancellation is cooperative, so it is not a promise that
+wall-clock search time is at most 60 ms. In the quiet Phase 9 comparison, the selected
+profile observed P95/P99/max search times of 69.228/74.264/74.891 ms over 210 calls.
+This is search-call timing on one machine and corpus, not capture-to-display latency or a
+cross-machine guarantee. Board publication and the latest-only search worker are asynchronous,
+so maxima from separate microbenchmarks are not added and presented as an end-to-end result.
+
+The selected profile deliberately trades some candidate coverage for the observed tail and
+allocation. Resource stops (`NodeLimitReached`, `MemoryLimitReached`, and
+`TimeLimitReached`) are provisional results: candidates from completed layers may be
+shown, but the unexplored scope is not certified absent. Capacity-one/latest-only
+coordination still prevents stale publication and queue growth; the explicit execution
+profile bounds stable-context work independently. Full measurements and the 80 ms
+alternative are recorded in
+[TSPIN_SEARCH_BENCHMARKS.md](TSPIN_SEARCH_BENCHMARKS.md).
+
+`DecisionAnalysisRequest` copies the authoritative board and known piece-flow prefix.
+Unknown CURRENT/HOLD/NEXT values remain unknown. The request carries the movement/spin
+profile, an independently known event axis when available, and total-piece limit 1..7.
+The terminal T counts toward this limit. Manual pivot, fill, margin, or roof settings are
+not part of the request.
+
+The search uses iterative deepening and stops at the first line-clear T-Spin on each
+physical path. Setup line clears are outside this model. Goals require the fixed-well
+lower band and use an automatically derived full-width construction envelope. Structural
+geometry is verified again in exact CURRENT/NEXT/HOLD order and through shared SRS/spin
+rules. Every accepted terminal passes through `UnifiedTerrainTransitionEngine`; ranking
+quality is authoritative only from a separate recount of `Simulation.AfterBoard`.
+
+Results are grouped by distinct `FirstMoveKey`. Semantic rank is quality certainty,
+`Balanced > OneSideDisturbed > BothSidesDisturbed`, then fewer total pieces. HOLD count,
+optional input cost, and coordinates are presentation-only tie-breaks. Completeness keeps
+`CompleteAutoScope`, certified Top 5 conditions, unknown input, and resource/cancellation
+stops distinct.
+
+The current decision boundary has primary-display priority:
+
+1. A current recommendation renders `PARITY BEST`, terminal TSS/TSD/TST, total pieces,
+   post-spin quality, completeness, and `OBS/SAME/FIRST/PATH/GOAL`.
+2. Searching, unavailable, failed, or completed-without-candidate states retain the
+   current-board parity when available and add current search status.
+3. The latest committed T boundary has a separate compact `検知` line in the application
+   and OBS window. It remains readable across Searching/Completed decision states and
+   following non-T locks, then clears at the next T boundary or explicit reset. This latch
+   never replaces current parity or `PARITY BEST` and is not a separate previous-result panel.
+
+Detailed algorithms and measured limits are documented in
+[TSPIN_GOAL_DIRECTED_SEARCH.md](TSPIN_GOAL_DIRECTED_SEARCH.md),
+[TSPIN_AUTO_SEARCH_REGION.md](TSPIN_AUTO_SEARCH_REGION.md), and
+[TSPIN_SEARCH_BENCHMARKS.md](TSPIN_SEARCH_BENCHMARKS.md). Candidate-specific spin
+recognition, evidence freshness, and structured diagnostics are documented in
+[TSPIN_RECOGNITION_PIPELINE.md](TSPIN_RECOGNITION_PIPELINE.md).
 
 ## Observation authority and reconciliation
 
@@ -399,10 +503,11 @@ boundary; Core and Tracking remain unchanged.
 
 ## User-visible configuration
 
-Only action-to-key bindings are intended as normal settings. Capture target
-selection, layout, colour prototypes, confidence policy, and reconciliation are
-automatic or profile-owned. Extending hidden-row, lower-hole-axis, or skin support
-should preserve that property.
+Only action-to-key bindings and the total-piece search bound `1..7` are intended as
+normal settings. Capture target selection, layout, colour prototypes, confidence
+policy, reconciliation, and T-Spin pivot/fill/roof regions are automatic or
+profile-owned. Extending hidden-row, lower-hole-axis, or skin support should preserve
+that property.
 
 ## Sources
 

@@ -7,6 +7,7 @@ using TetrioParity.Search.Evaluation;
 using TetrioParity.Search.PieceFlow;
 using TetrioParity.Search.Planning;
 using TetrioParity.Search.Ranking;
+using TetrioParity.Search.Structural;
 
 namespace TetrioParity.Realtime.Tests;
 
@@ -20,6 +21,7 @@ internal static partial class Program
         await AssertConcurrentSubmitPreservesNewestAsync();
         await AssertUnknownPieceFlowFailsClosedAsync();
         await AssertKnownEventAxisIsPropagatedAsync();
+        await AssertRealtimeResourceLimitsArePropagatedAsync();
         AssertMaxTotalPiecesValidation();
         Console.WriteLine("PASS phase8 latest-only decision coordinator");
     }
@@ -228,6 +230,81 @@ internal static partial class Program
             knownEventAxisColumn: BoardSnapshot.StandardWidth));
     }
 
+    private static async Task AssertRealtimeResourceLimitsArePropagatedAsync()
+    {
+        var search = new RequestCapturingDecisionSearch();
+        await using var coordinator = new LatestDecisionAnalysisCoordinator(search);
+        var firstPublished = new TaskCompletionSource<DecisionAnalysisTelemetry>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        coordinator.Updated += (_, update) => firstPublished.TrySetResult(update);
+
+        var board = new BoardSnapshot();
+        var first = coordinator.Submit(CreateDecisionRequest(
+            board,
+            maxTotalPieces: 7,
+            sourceBoardRevision: 73));
+        _ = await firstPublished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var observed = search.Requests.TryPeek(out var captured)
+            ? captured
+            : throw new InvalidOperationException(
+                "The coordinator did not invoke the resource-limit fixture search.");
+        Assert(observed.StructuralBudget ==
+               DecisionAnalysisExecutionProfiles.RealtimeStructuralBudget,
+            "The live structural budget was not propagated to goal-directed search.");
+        Assert(observed.TimeLimit == DecisionAnalysisExecutionProfiles.RealtimeTimeLimit,
+            "The live wall-clock limit was not propagated to goal-directed search.");
+
+        var changedTime = coordinator.Submit(new DecisionAnalysisRequest(
+            board,
+            CellKind.T,
+            Array.Empty<CellKind>(),
+            DecisionHoldKnowledge.KnownEmpty,
+            heldPiece: null,
+            holdAvailable: true,
+            maxTotalPieces: 7,
+            sourceBoardRevision: 73,
+            sourceTimestampTicks: Stopwatch.GetTimestamp(),
+            timeLimit: TimeSpan.FromMilliseconds(41)));
+        Assert(changedTime.ContextId > first.ContextId,
+            "Changing only the time limit did not create a new decision fingerprint.");
+
+        await WaitUntilAsync(
+            () => search.Requests.Count >= 2,
+            TimeSpan.FromSeconds(5));
+        var timeOnlyRequests = search.Requests.ToArray();
+        Assert(timeOnlyRequests[^1].StructuralBudget ==
+               DecisionAnalysisExecutionProfiles.RealtimeStructuralBudget &&
+               timeOnlyRequests[^1].TimeLimit == TimeSpan.FromMilliseconds(41),
+            "A time-only override was not propagated without changing the budget.");
+
+        var customBudget = new SearchBudget(
+            MaxVisitedStates: 321,
+            MaxResults: 17,
+            MaxMemoEntries: 23);
+        var changedBudget = coordinator.Submit(new DecisionAnalysisRequest(
+            board,
+            CellKind.T,
+            Array.Empty<CellKind>(),
+            DecisionHoldKnowledge.KnownEmpty,
+            heldPiece: null,
+            holdAvailable: true,
+            maxTotalPieces: 7,
+            sourceBoardRevision: 73,
+            sourceTimestampTicks: Stopwatch.GetTimestamp(),
+            timeLimit: TimeSpan.FromMilliseconds(41),
+            structuralBudget: customBudget));
+        Assert(changedBudget.ContextId > changedTime.ContextId,
+            "Changing only the structural budget did not create a new decision fingerprint.");
+
+        await WaitUntilAsync(
+            () => search.Requests.Count >= 3,
+            TimeSpan.FromSeconds(5));
+        var budgetOnlyRequests = search.Requests.ToArray();
+        Assert(budgetOnlyRequests[^1].StructuralBudget == customBudget &&
+               budgetOnlyRequests[^1].TimeLimit == TimeSpan.FromMilliseconds(41),
+            "A budget-only override was not propagated without changing the time limit.");
+    }
+
     private static void AssertMaxTotalPiecesValidation()
     {
         for (var max = 1; max <= 7; max++)
@@ -348,6 +425,20 @@ internal static partial class Program
         {
             cancellationToken.ThrowIfCancellationRequested();
             ObservedAxes.Enqueue(request.KnownEventAxisColumn);
+            return EmptyDecisionResult(request.SearchOptions.MaxTotalPieces);
+        }
+    }
+
+    private sealed class RequestCapturingDecisionSearch : IGoalDirectedTSpinSearch
+    {
+        public ConcurrentQueue<GoalDirectedSearchRequest> Requests { get; } = new();
+
+        public GoalDirectedTSpinSearchResult Search(
+            GoalDirectedSearchRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Requests.Enqueue(request);
             return EmptyDecisionResult(request.SearchOptions.MaxTotalPieces);
         }
     }
