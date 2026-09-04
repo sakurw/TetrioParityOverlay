@@ -1,6 +1,10 @@
 using System.Diagnostics;
 using TetrioParity.Core.Domain;
+using TetrioParity.Core.Gameplay;
 using TetrioParity.Engine.Models;
+using GameplayRotationTransition = TetrioParity.Core.Gameplay.RotationTransition;
+using GameplaySrsKickProvider = TetrioParity.Core.Gameplay.SrsKickProvider;
+using GameplayTetrominoGeometry = TetrioParity.Core.Gameplay.TetrominoGeometry;
 using CoreGridPoint = TetrioParity.Core.ParityTracking.GridPoint;
 using LockedPlacementTransition = TetrioParity.Core.ParityTracking.LockedPlacementTransition;
 using SpinEvidence = TetrioParity.Core.ParityTracking.SpinEvidence;
@@ -64,6 +68,9 @@ public sealed record BoardCommitResult(
 /// </summary>
 public sealed class AuthoritativeBoardCommitGate
 {
+    private static readonly IFinalRotationEdgeResolver FinalRotationEdges =
+        new FinalRotationEdgeResolver();
+
     private readonly Queue<PendingBoardCommit> _pending = new();
     private readonly List<BoardObservation> _bufferedLegalObservations = [];
     private readonly Queue<UnmatchedVisualLock> _unmatchedVisualLocks = new();
@@ -471,6 +478,14 @@ public sealed class AuthoritativeBoardCommitGate
         }
 
         var transitions = visualTransitions.ToList();
+        if (transitions.Count > 0)
+        {
+            // Visual provenance defines the candidate set. Input prediction may
+            // qualify one of those candidates, but must not inject an extra pose
+            // that the committed visual transition did not reconstruct.
+            return FreezeTransitions(transitions);
+        }
+
         var predicted = pending.PredictedPlacementTransition;
         var observedClears = observation.ClearedRowsBeforeCollapse;
         if (!visualTransitionIsAuthoritative ||
@@ -493,7 +508,12 @@ public sealed class AuthoritativeBoardCommitGate
             CellKind.T,
             predicted.PlacedCells,
             observedClears,
-            predicted.SpinEvidence);
+            ReconcileSpinEvidence(
+                pending.BoardBeforeLock,
+                CellKind.T,
+                predicted.PoseEvidence,
+                predicted.SpinEvidence),
+            predicted.PoseEvidence);
         AddIfDistinct(transitions, predictedTransition);
         return FreezeTransitions(transitions);
     }
@@ -518,13 +538,22 @@ public sealed class AuthoritativeBoardCommitGate
         var cells = predictedLock.LockedCells
             .Select(cell => new CoreGridPoint(cell.X, cell.Y))
             .ToArray();
+        var poseEvidence = ResolvePose(
+            predictedLock.Piece,
+            cells,
+            EvidenceConfidence.GeometryDerived);
         return new LockedPlacementTransition(
             boardBeforeLock,
             expectedBoard,
             predictedLock.Piece,
             cells,
             predictedLock.ClearedRows,
-            predictedLock.SpinEvidence);
+            ReconcileSpinEvidence(
+                boardBeforeLock,
+                predictedLock.Piece,
+                poseEvidence,
+                predictedLock.SpinEvidence),
+            poseEvidence);
     }
 
     private bool TryCreateVisualPlacementTransitions(
@@ -563,6 +592,13 @@ public sealed class AuthoritativeBoardCommitGate
                 return false;
             }
 
+            // The four committed cells are authoritative. Re-derive here so a
+            // stale TemporalBoardTracker orientation/origin can never qualify
+            // input evidence for the wrong visual candidate.
+            var poseEvidence = ResolvePose(
+                candidate.Piece,
+                candidate.PlacedCells,
+                EvidenceConfidence.VisualExact);
             AddIfDistinct(
                 collected,
                 new LockedPlacementTransition(
@@ -571,7 +607,12 @@ public sealed class AuthoritativeBoardCommitGate
                     candidate.Piece,
                     candidate.PlacedCells,
                     candidate.ClearedRowsBeforeCollapse,
-                    spinEvidence));
+                    ReconcileSpinEvidence(
+                        _committedBoard,
+                        candidate.Piece,
+                        poseEvidence,
+                        spinEvidence),
+                    poseEvidence));
         }
 
         transitions = FreezeTransitions(collected);
@@ -689,6 +730,179 @@ public sealed class AuthoritativeBoardCommitGate
     private static bool IsTetromino(CellKind kind) => kind is
         CellKind.I or CellKind.J or CellKind.L or CellKind.O or
         CellKind.S or CellKind.T or CellKind.Z;
+
+    private static PlacementPoseEvidence? ResolvePose(
+        CellKind piece,
+        IReadOnlyCollection<CoreGridPoint> placedCells,
+        EvidenceConfidence confidence)
+    {
+        _ = GameplayTetrominoGeometry.TryResolvePose(
+            piece,
+            placedCells,
+            confidence,
+            out var pose);
+        return pose;
+    }
+
+    private static SpinEvidence? ReconcileSpinEvidence(
+        BoardSnapshot beforeBoard,
+        CellKind piece,
+        PlacementPoseEvidence? suppliedPose,
+        SpinEvidence? inputEvidence)
+    {
+        if (piece != CellKind.T ||
+            suppliedPose is null ||
+            suppliedPose.Piece != piece)
+        {
+            return null;
+        }
+
+        if (inputEvidence is null)
+        {
+            return null;
+        }
+
+        if (!inputEvidence.LastSuccessfulActionWasRotation)
+        {
+            return CreateNegativeRotationEvidence(suppliedPose);
+        }
+
+        if (
+            inputEvidence.FinalRotationQuarterTurns is not int finalRotation ||
+            finalRotation is < 0 or > 3 ||
+            (int)suppliedPose.Rotation != finalRotation)
+        {
+            return CreateNegativeRotationEvidence(suppliedPose);
+        }
+
+        var rotationEndOrigin =
+            inputEvidence.RotationEndOrigin ?? inputEvidence.FinalOrigin;
+        if (rotationEndOrigin is not { } expectedOrigin ||
+            suppliedPose.OriginX != expectedOrigin.X ||
+            suppliedPose.OriginY != expectedOrigin.Y)
+        {
+            return CreateNegativeRotationEvidence(suppliedPose);
+        }
+
+        var claimsQualifiedKick =
+            inputEvidence.FinalRotationKick is not null ||
+            inputEvidence.MovementRuleProfileId is not null ||
+            inputEvidence.DirectExcludedKickIndex is not null;
+        if (!TryNormalizeKickEvidence(inputEvidence, suppliedPose, out var kickEvidence))
+        {
+            return claimsQualifiedKick
+                ? CreateNegativeRotationEvidence(suppliedPose)
+                : inputEvidence;
+        }
+
+        var movementRules = ResolveMovementRules(kickEvidence!.MovementProfileId);
+        if (movementRules is null ||
+            !FinalRotationEdges.FindIncomingEdges(
+                    beforeBoard,
+                    suppliedPose,
+                    movementRules)
+                .Any(edge => edge.KickEvidence == kickEvidence))
+        {
+            return CreateNegativeRotationEvidence(suppliedPose);
+        }
+
+        return inputEvidence with
+        {
+            FinalRotationQuarterTurns = (int)suppliedPose.Rotation,
+            RotationEndOrigin = new CoreGridPoint(
+                suppliedPose.OriginX,
+                suppliedPose.OriginY),
+            FromRotationQuarterTurns = (int)kickEvidence.From,
+            KickIndex = kickEvidence.OverallAttemptIndex,
+            RotationKickOffset = kickEvidence.Offset,
+            DirectExcludedKickIndex = kickEvidence.DirectExcludedIndex,
+            MovementRuleProfileId = kickEvidence.MovementProfileId,
+            FinalRotationKick = kickEvidence,
+        };
+    }
+
+    private static SpinEvidence CreateNegativeRotationEvidence(
+        PlacementPoseEvidence pose) =>
+        new()
+        {
+            LastSuccessfulActionWasRotation = false,
+            FinalRotationQuarterTurns = (int)pose.Rotation,
+            FinalOrigin = new CoreGridPoint(pose.OriginX, pose.OriginY),
+        };
+
+    private static bool TryNormalizeKickEvidence(
+        SpinEvidence evidence,
+        PlacementPoseEvidence pose,
+        out RotationKickEvidence? normalized)
+    {
+        normalized = evidence.FinalRotationKick;
+        if (normalized is not null)
+        {
+            return normalized.To == pose.Rotation &&
+                   (evidence.FromRotationQuarterTurns is null ||
+                    evidence.FromRotationQuarterTurns == (int)normalized.From) &&
+                   (evidence.KickIndex is null ||
+                    evidence.KickIndex == normalized.OverallAttemptIndex) &&
+                   (evidence.RotationKickOffset is null ||
+                    evidence.RotationKickOffset == normalized.Offset) &&
+                   (evidence.DirectExcludedKickIndex is null ||
+                    evidence.DirectExcludedKickIndex == normalized.DirectExcludedIndex) &&
+                   (evidence.MovementRuleProfileId is null ||
+                    string.Equals(
+                        evidence.MovementRuleProfileId,
+                        normalized.MovementProfileId,
+                        StringComparison.Ordinal));
+        }
+
+        if (evidence.MovementRuleProfileId is not { } profileId ||
+            evidence.FromRotationQuarterTurns is not int fromRotation ||
+            fromRotation is < 0 or > 3 ||
+            evidence.KickIndex is not int overallAttemptIndex ||
+            overallAttemptIndex < 0 ||
+            evidence.RotationKickOffset is not { } suppliedOffset)
+        {
+            return false;
+        }
+
+        var movementRules = ResolveMovementRules(profileId);
+        if (movementRules is null)
+        {
+            return false;
+        }
+
+        var transition = new GameplayRotationTransition(
+            (TetrioParity.Core.Gameplay.RotationState)fromRotation,
+            pose.Rotation);
+        var attempts = movementRules.KickProvider.GetKickAttempts(
+            CellKind.T,
+            transition.From,
+            transition.To);
+        if ((uint)overallAttemptIndex >= (uint)attempts.Count)
+        {
+            return false;
+        }
+
+        var attempt = attempts[overallAttemptIndex];
+        if (attempt.Offset != suppliedOffset ||
+            attempt.DirectExcludedIndex != evidence.DirectExcludedKickIndex)
+        {
+            return false;
+        }
+
+        normalized = new RotationKickEvidence(
+            movementRules.Id,
+            transition,
+            attempt);
+        return true;
+    }
+
+    private static MovementRuleProfile? ResolveMovementRules(string profileId) =>
+        profileId switch
+        {
+            GameplaySrsKickProvider.TetrioSrsProfileId => MovementRuleProfile.TetrioSrs,
+            GameplaySrsKickProvider.TetrioSrsPlusProfileId => MovementRuleProfile.TetrioSrsPlus,
+            _ => null,
+        };
 
     private static void AddIfDistinct(
         ICollection<LockedPlacementTransition> transitions,

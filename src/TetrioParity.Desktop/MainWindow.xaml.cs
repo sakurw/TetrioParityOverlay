@@ -839,15 +839,20 @@ public partial class MainWindow : Window
         }
 
         var parityEvaluation = _parityAnalyzer.Evaluate(commit.Board);
-        var analyzedTerrainTransition =
-            _committedTerrainTransitionAnalyzer.Analyze(commit);
+        var placementAnalysis = _committedTerrainTransitionAnalyzer.AnalyzeDetailed(
+            commit,
+            _snapshot?.BoardAxisColumn ?? _snapshot?.Parity?.AxisColumn);
+        var analyzedTerrainTransition = placementAnalysis.TerrainTransition;
         var committedTerrainTransition = analyzedTerrainTransition;
+        var currentSpinRecognition = placementAnalysis.SpinRecognition;
         var retainedLastTSpin = false;
         if (committedTerrainTransition is null &&
             ShouldRetainLastTSpin(commit))
         {
             committedTerrainTransition =
                 _snapshot?.CommittedTerrainTransition;
+            currentSpinRecognition =
+                _snapshot?.CurrentSpinRecognition ?? currentSpinRecognition;
             retainedLastTSpin = committedTerrainTransition is not null;
         }
 
@@ -859,6 +864,7 @@ public partial class MainWindow : Window
             DiagnosticLog.Info(DescribeTSpinCommit(
                 commit,
                 analyzedTerrainTransition,
+                placementAnalysis.SpinRecognition,
                 retainedLastTSpin));
         }
 
@@ -872,6 +878,7 @@ public partial class MainWindow : Window
             trackerTimestamp)
         {
             CommittedTerrainTransition = committedTerrainTransition,
+            CurrentSpinRecognition = currentSpinRecognition,
         }, parityEvaluation);
         var boundaryLabel = commit.Generation > 0
             ? $"G{commit.Generation}"
@@ -905,6 +912,9 @@ public partial class MainWindow : Window
         var retainedTerrainTransition = pending.LockedPiece == CellKind.T
             ? null
             : _snapshot?.CommittedTerrainTransition;
+        var retainedSpinRecognition = pending.LockedPiece == CellKind.T
+            ? null
+            : _snapshot?.CurrentSpinRecognition;
         _snapshot = WithLiveAnalysisContext(new AnalysisSnapshot(
             null,
             _liveNextQueue,
@@ -914,6 +924,7 @@ public partial class MainWindow : Window
             signal.TimestampTicks)
         {
             CommittedTerrainTransition = retainedTerrainTransition,
+            CurrentSpinRecognition = retainedSpinRecognition,
         });
         if (pending.LockedPiece == CellKind.T)
         {
@@ -937,9 +948,9 @@ public partial class MainWindow : Window
     private static string DescribeTSpinCommit(
         BoardCommitResult commit,
         TerrainTransitionTelemetry? analyzed,
+        TSpinRecognitionTelemetry recognition,
         bool retainedLast)
     {
-        var (stage, reasons) = DescribeLegacyTSpinDiagnostic(commit, analyzed);
         var evidence = commit.PlacementTransitions
             .Where(static transition => transition.Piece == CellKind.T)
             .Select(static transition =>
@@ -952,7 +963,11 @@ public partial class MainWindow : Window
             $"clears=[{clearRows}] candidates={commit.PlacementTransitions.Count} " +
             $"evidence=[{string.Join(',', evidence)}] " +
             $"analysis={analyzed?.Consensus.Status.ToString() ?? "none"} " +
-            $"stage={stage} reasons=[{reasons}] " +
+            $"spin={recognition.Consensus} " +
+            $"stage={recognition.LastCompletedStage} " +
+            $"reasons=[{string.Join(',', recognition.Reasons)}] " +
+            $"movement={recognition.MovementRuleProfileId ?? "missing"} " +
+            $"rules={recognition.SpinRuleProfileId ?? "missing"} " +
             $"retained={retainedLast}";
     }
 
@@ -1280,6 +1295,7 @@ public partial class MainWindow : Window
             Math.Max(previous?.TimestampTicks ?? long.MinValue, timestampTicks))
         {
             CommittedTerrainTransition = null,
+            CurrentSpinRecognition = null,
         };
 
     private void AutoDemoButton_Click(object sender, RoutedEventArgs e)

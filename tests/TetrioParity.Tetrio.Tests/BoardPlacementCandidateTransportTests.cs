@@ -1,4 +1,5 @@
 using TetrioParity.Core.Domain;
+using TetrioParity.Core.Gameplay;
 using TetrioParity.Engine.Models;
 using TetrioParity.Tetrio.Vision;
 using TetrioParity.Vision;
@@ -51,6 +52,19 @@ internal static class BoardPlacementCandidateTransportTests
                 candidate.PlacedCells.Select(static cell => (cell.X, cell.Y)));
             SequenceEqual(new[] { 2 }, candidate.ClearedRowsBeforeCollapse);
         }
+
+        var tCandidate = candidates.Single(static candidate => candidate.Piece == CellKind.T);
+        var pose = NotNull(tCandidate.PoseEvidence);
+        Equal(RotationState.Spawn, pose.Rotation);
+        Equal(4, pose.OriginX);
+        Equal(1, pose.OriginY);
+        Equal(new GameplayGridPoint(5, 2), pose.Pivot);
+        Equal(EvidenceConfidence.VisualExact, pose.Confidence);
+
+        // Provenance advertises origin (4,2), but the final cells prove (4,1).
+        // Non-matching advertised geometry stays usable for board sync with no pose.
+        True(candidates.Single(static candidate => candidate.Piece == CellKind.I)
+            .PoseEvidence is null);
 
         // The converted contract owns the lists and boards supplied by provenance.
         before[(2 * 10) + 3] = CellKind.Empty;
@@ -176,4 +190,7 @@ internal static class BoardPlacementCandidateTransportTests
                 $"Expected set [{string.Join(",", expected)}]; actual [{string.Join(",", actual)}].");
         }
     }
+
+    private static T NotNull<T>(T? value) where T : class =>
+        value ?? throw new InvalidOperationException("Expected a non-null value.");
 }

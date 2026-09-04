@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using TetrioParity.Core.Domain;
+using TetrioParity.Core.Gameplay;
 
 namespace TetrioParity.Core.ParityTracking;
 
@@ -34,8 +35,36 @@ public sealed record SpinEvidence
     /// <summary>Gets the final piece origin when supplied by the tracker.</summary>
     public GridPoint? FinalOrigin { get; init; }
 
-    /// <summary>Gets the SRS kick index when supplied by the tracker.</summary>
+    /// <summary>Gets the orientation immediately before the final successful rotation.</summary>
+    public int? FromRotationQuarterTurns { get; init; }
+
+    /// <summary>
+    /// Gets the piece origin immediately after the final successful rotation.
+    /// This can differ from <see cref="FinalOrigin"/> when a predicted hard drop
+    /// descends after the rotation.
+    /// </summary>
+    public GridPoint? RotationEndOrigin { get; init; }
+
+    /// <summary>
+    /// Gets the zero-based overall rotation-test index, including the direct
+    /// test at index zero, when supplied by the tracker.
+    /// </summary>
     public int? KickIndex { get; init; }
+
+    /// <summary>Gets the successful rotation translation in bottom-up coordinates.</summary>
+    public KickOffset? RotationKickOffset { get; init; }
+
+    /// <summary>
+    /// Gets the kick ordinal used by TETR.IO's source tables, excluding the
+    /// direct test. A direct rotation therefore has no such ordinal.
+    /// </summary>
+    public int? DirectExcludedKickIndex { get; init; }
+
+    /// <summary>Gets the movement profile that qualified the kick evidence.</summary>
+    public string? MovementRuleProfileId { get; init; }
+
+    /// <summary>Gets the normalized, profile-qualified final rotation edge.</summary>
+    public RotationKickEvidence? FinalRotationKick { get; init; }
 
     /// <summary>Gets an optional tracker classification of a mini spin.</summary>
     public bool? IsMini { get; init; }
@@ -126,7 +155,8 @@ public sealed record LockedPlacementTransition
         CellKind piece,
         IReadOnlyList<GridPoint> placedCells,
         IReadOnlyList<int> clearedRows,
-        SpinEvidence? spinEvidence = null)
+        SpinEvidence? spinEvidence = null,
+        PlacementPoseEvidence? poseEvidence = null)
     {
         BeforeBoard = beforeBoard ?? throw new ArgumentNullException(nameof(beforeBoard));
         AfterBoard = afterBoard ?? throw new ArgumentNullException(nameof(afterBoard));
@@ -134,6 +164,7 @@ public sealed record LockedPlacementTransition
         PlacedCells = Freeze(placedCells, nameof(placedCells));
         ClearedRows = Freeze(clearedRows, nameof(clearedRows));
         SpinEvidence = spinEvidence;
+        PoseEvidence = poseEvidence;
     }
 
     /// <summary>Gets the locked field immediately before the placement.</summary>
@@ -154,6 +185,12 @@ public sealed record LockedPlacementTransition
     /// <summary>Gets optional spin metadata, which never selects the formula.</summary>
     public SpinEvidence? SpinEvidence { get; }
 
+    /// <summary>
+    /// Gets the optional final pose reconstructed independently from the four
+    /// locked cells. Missing pose evidence does not invalidate board lineage.
+    /// </summary>
+    public PlacementPoseEvidence? PoseEvidence { get; }
+
     private static IReadOnlyList<T> Freeze<T>(IReadOnlyList<T> values, string name)
     {
         ArgumentNullException.ThrowIfNull(values, name);
@@ -167,11 +204,13 @@ public sealed record TerrainTransitionRequest
     /// <summary>Creates a request and snapshots the candidate frame list.</summary>
     public TerrainTransitionRequest(
         LockedPlacementTransition placement,
-        IReadOnlyList<ParityFrame> targetFrames)
+        IReadOnlyList<ParityFrame> targetFrames,
+        int? expectedAxisColumn = null)
     {
         Placement = placement ?? throw new ArgumentNullException(nameof(placement));
         ArgumentNullException.ThrowIfNull(targetFrames);
         TargetFrames = new ReadOnlyCollection<ParityFrame>(targetFrames.ToArray());
+        ExpectedAxisColumn = expectedAxisColumn;
     }
 
     /// <summary>Gets the authoritative placement evidence.</summary>
@@ -179,6 +218,12 @@ public sealed record TerrainTransitionRequest
 
     /// <summary>Gets every next-terrain frame candidate; order is preserved.</summary>
     public IReadOnlyList<ParityFrame> TargetFrames { get; }
+
+    /// <summary>
+    /// Gets an independently known fixed-well axis. This resolves the otherwise
+    /// underdetermined floor-level case, but never overrides contradictory rows.
+    /// </summary>
+    public int? ExpectedAxisColumn { get; }
 }
 
 /// <summary>Result for one requested next-terrain frame.</summary>

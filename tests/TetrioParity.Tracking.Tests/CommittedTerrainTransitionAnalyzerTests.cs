@@ -9,18 +9,25 @@ internal static class CommittedTerrainTransitionAnalyzerTests
 {
     public static void RunAll()
     {
-        TssTsdAndTstUseTheSameAnalyzeEntry();
-        EveryCandidateIsAnalyzedInBothPasses();
-        NonTAndMixedBatchesAreIneligible();
-        NonSpinTClearsAreIneligible();
-        MiniTClearsAreIneligibleUnlessTheFifthKickUpgradesThem();
-        ReplaySpinWithoutInputEvidenceIsCharacterized();
-        IneligibleCommitKindsAndEmptyCandidateListsReturnNull();
-        BoundaryMismatchesReturnUnknownWithEveryProbe();
-        UnsafeProbeReturnsUnknownWithoutSelectingAnotherCandidate();
-        LegacySingletonIsIgnored();
-        ConsensusIsIndependentOfCandidateOrder();
-        TelemetryOwnsItsCollections();
+        Case(nameof(TssTsdAndTstUseTheSameAnalyzeEntry), TssTsdAndTstUseTheSameAnalyzeEntry);
+        Case(nameof(EveryCandidateIsAnalyzedInBothPasses), EveryCandidateIsAnalyzedInBothPasses);
+        Case(nameof(MixedCandidatesAreClassifiedIndividually), MixedCandidatesAreClassifiedIndividually);
+        Case(nameof(NonSpinTClearsAreIneligible), NonSpinTClearsAreIneligible);
+        Case(nameof(MiniTClearsAreIneligibleUnlessTheFifthKickUpgradesThem), MiniTClearsAreIneligibleUnlessTheFifthKickUpgradesThem);
+        Case(nameof(ReplaySpinWithoutInputEvidenceUsesReachabilityStrength), ReplaySpinWithoutInputEvidenceUsesReachabilityStrength);
+        Case(nameof(ZeroClearRecognitionIsIndependentFromTerminalParity), ZeroClearRecognitionIsIndependentFromTerminalParity);
+        Case(nameof(IneligibleCommitKindsAndEmptyCandidateListsReturnNull), IneligibleCommitKindsAndEmptyCandidateListsReturnNull);
+        Case(nameof(BoundaryMismatchesReturnUnknownWithEveryProbe), BoundaryMismatchesReturnUnknownWithEveryProbe);
+        Case(nameof(UnsafeProbeReturnsUnknownWithoutSelectingAnotherCandidate), UnsafeProbeReturnsUnknownWithoutSelectingAnotherCandidate);
+        Case(nameof(LegacySingletonIsIgnored), LegacySingletonIsIgnored);
+        Case(nameof(ConsensusIsIndependentOfCandidateOrder), ConsensusIsIndependentOfCandidateOrder);
+        Case(nameof(TelemetryOwnsItsCollections), TelemetryOwnsItsCollections);
+    }
+
+    private static void Case(string name, Action action)
+    {
+        action();
+        Console.WriteLine($"PASS analyzer {name}");
     }
 
     private static void TssTsdAndTstUseTheSameAnalyzeEntry()
@@ -56,19 +63,19 @@ internal static class CommittedTerrainTransitionAnalyzerTests
             .Analyze(Commit(placements)));
 
         Equal(4, engine.Requests.Count);
-        True(engine.Requests.Take(2).All(request => request.TargetFrames.Count == 0));
-        True(engine.Requests.Skip(2).All(request =>
+        Equal(2, engine.Requests.Count(request => request.TargetFrames.Count == 0));
+        Equal(2, engine.Requests.Count(request =>
             request.TargetFrames.SequenceEqual(new[] { fixture.Frame })));
-        Same(placements[0], engine.Requests[0].Placement);
-        Same(placements[1], engine.Requests[1].Placement);
-        Same(placements[0], engine.Requests[2].Placement);
-        Same(placements[1], engine.Requests[3].Placement);
+        Equal(2, engine.Requests.Count(request => ReferenceEquals(
+            placements[0], request.Placement)));
+        Equal(2, engine.Requests.Count(request => ReferenceEquals(
+            placements[1], request.Placement)));
         Equal(1, reducer.Calls);
         Equal(2, reducer.LastResults!.Count);
         Equal(2, telemetry.Results.Count);
     }
 
-    private static void NonTAndMixedBatchesAreIneligible()
+    private static void MixedCandidatesAreClassifiedIndividually()
     {
         var fixture = CreateFixture(1);
         var engine = new RecordingEngine(new UnifiedTerrainTransitionEngine());
@@ -76,8 +83,17 @@ internal static class CommittedTerrainTransitionAnalyzerTests
         var nonT = WithPiece(fixture.Transition, CellKind.I);
 
         Null(analyzer.Analyze(Commit(nonT)));
-        Null(analyzer.Analyze(Commit(fixture.Transition, nonT)));
-        Equal(0, engine.Requests.Count);
+        var detailed = analyzer.AnalyzeDetailed(Commit(fixture.Transition, nonT));
+        NotNull(detailed.TerrainTransition);
+        Equal(SpinRecognitionConsensus.Conditional,
+            detailed.SpinRecognition.Consensus);
+        True(detailed.SpinRecognition.Reasons.Contains(
+            SpinRecognitionFailureReason.MixedCandidateKinds));
+        Equal(2, detailed.SpinRecognition.Candidates.Count);
+        Equal(SpinRecognitionStatus.NotSpin,
+            detailed.SpinRecognition.Candidates.Single(candidate =>
+                candidate.Placement.Piece == CellKind.I).Status);
+        True(engine.Requests.Count > 0);
     }
 
     private static void NonSpinTClearsAreIneligible()
@@ -130,8 +146,12 @@ internal static class CommittedTerrainTransitionAnalyzerTests
             source.Piece,
             source.PlacedCells,
             source.ClearedRows,
-            source.SpinEvidence! with { KickIndex = 0 });
-        Null(new CommittedTerrainTransitionAnalyzer().Analyze(Commit(mini)));
+            source.SpinEvidence! with { KickIndex = 0, IsMini = true });
+        var miniAnalysis = new CommittedTerrainTransitionAnalyzer()
+            .AnalyzeDetailed(Commit(mini));
+        Equal(SpinRecognitionConsensus.ConfirmedMini,
+            miniAnalysis.SpinRecognition.Consensus);
+        NotNull(miniAnalysis.TerrainTransition);
 
         var upgraded = new LockedPlacementTransition(
             source.BeforeBoard,
@@ -139,11 +159,15 @@ internal static class CommittedTerrainTransitionAnalyzerTests
             source.Piece,
             source.PlacedCells,
             source.ClearedRows,
-            source.SpinEvidence! with { KickIndex = 4 });
-        NotNull(new CommittedTerrainTransitionAnalyzer().Analyze(Commit(upgraded)));
+            source.SpinEvidence! with { KickIndex = 4, IsMini = true });
+        var upgradedAnalysis = new CommittedTerrainTransitionAnalyzer()
+            .AnalyzeDetailed(Commit(upgraded));
+        Equal(SpinRecognitionConsensus.ConfirmedFull,
+            upgradedAnalysis.SpinRecognition.Consensus);
+        NotNull(upgradedAnalysis.TerrainTransition);
     }
 
-    private static void ReplaySpinWithoutInputEvidenceIsCharacterized()
+    private static void ReplaySpinWithoutInputEvidenceUsesReachabilityStrength()
     {
         var source = CreateFixture(3).Transition;
         var visualOnly = new LockedPlacementTransition(
@@ -153,10 +177,80 @@ internal static class CommittedTerrainTransitionAnalyzerTests
             source.PlacedCells,
             source.ClearedRows);
 
-        // Phase 0 characterization: the legacy gate suppresses an otherwise
-        // exact visual TST when no local input stream exists (for example replay).
-        // Phase 1 replaces this null with reasoned candidate telemetry.
-        Null(new CommittedTerrainTransitionAnalyzer().Analyze(Commit(visualOnly)));
+        var analysis = new CommittedTerrainTransitionAnalyzer()
+            .AnalyzeDetailed(Commit(visualOnly));
+        NotNull(analysis.TerrainTransition);
+        Console.WriteLine(
+            $"TRACE replay consensus={analysis.SpinRecognition.Consensus} " +
+            $"status={analysis.SpinRecognition.Candidates.Single().Status} " +
+            $"source={analysis.SpinRecognition.Candidates.Single().EvidenceSource}");
+        True(analysis.SpinRecognition.Consensus is
+            SpinRecognitionConsensus.RotationEndReachable or
+            SpinRecognitionConsensus.GeometryOnly);
+        True(analysis.SpinRecognition.Candidates.Single().EvidenceSource is
+            SpinEvidenceSource.GeometryAndReachability or
+            SpinEvidenceSource.GeometryOnly);
+        True(analysis.SpinRecognition.Reasons.Contains(
+            SpinRecognitionFailureReason.MissingRotationEvidence));
+
+        CoreGridPoint[] floorCells =
+        [
+            new(4, 0), new(5, 0), new(6, 0), new(5, 1),
+        ];
+        var floorBefore = FillAllExcept(new BoardSnapshot(), 0, 4, 5, 6)
+            .WithCell(3, 1, CellKind.Garbage)
+            .WithCell(6, 1, CellKind.Garbage);
+        var floorSimulation = new LockedPlacementSimulator().Simulate(
+            floorBefore,
+            CellKind.T,
+            floorCells);
+        True(floorSimulation.IsValid);
+        var reachableReplay = new LockedPlacementTransition(
+            floorBefore,
+            NotNull(floorSimulation.AfterBoard),
+            CellKind.T,
+            floorCells,
+            floorSimulation.ClearedRows);
+        var reachableAnalysis = new CommittedTerrainTransitionAnalyzer()
+            .AnalyzeDetailed(Commit(reachableReplay), expectedAxisColumn: 4);
+        Equal(SpinRecognitionConsensus.RotationEndReachable,
+            reachableAnalysis.SpinRecognition.Consensus);
+        Equal(SpinEvidenceSource.GeometryAndReachability,
+            reachableAnalysis.SpinRecognition.Candidates.Single().EvidenceSource);
+        NotNull(reachableAnalysis.TerrainTransition);
+    }
+
+    private static void ZeroClearRecognitionIsIndependentFromTerminalParity()
+    {
+        var before = new BoardSnapshot()
+            .WithCell(3, 0, CellKind.Garbage)
+            .WithCell(5, 0, CellKind.Garbage)
+            .WithCell(3, 2, CellKind.Garbage);
+        CoreGridPoint[] cells = [new(4, 2), new(3, 1), new(4, 1), new(5, 1)];
+        var simulation = new LockedPlacementSimulator().Simulate(before, CellKind.T, cells);
+        True(simulation.IsValid);
+        Equal(0, simulation.ClearedRows.Count);
+        var placement = new LockedPlacementTransition(
+            before,
+            NotNull(simulation.AfterBoard),
+            CellKind.T,
+            cells,
+            [],
+            new SpinEvidence
+            {
+                LastSuccessfulActionWasRotation = true,
+                FinalRotationQuarterTurns = 0,
+            });
+
+        var analysis = new CommittedTerrainTransitionAnalyzer()
+            .AnalyzeDetailed(Commit(placement));
+        True(analysis.SpinRecognition.Consensus is
+            SpinRecognitionConsensus.ConfirmedFull or
+            SpinRecognitionConsensus.ConfirmedMini or
+            SpinRecognitionConsensus.RotationEndReachable);
+        Null(analysis.TerrainTransition);
+        Equal(TransitionScopeStatus.DirectRecountOnly,
+            analysis.SpinRecognition.Candidates.Single().ParityTransition!.ScopeStatus);
     }
 
     private static void IneligibleCommitKindsAndEmptyCandidateListsReturnNull()
@@ -253,13 +347,13 @@ internal static class CommittedTerrainTransitionAnalyzerTests
             });
         var engine = new RecordingEngine(new UnifiedTerrainTransitionEngine());
         var reducer = new RecordingReducer(new PlacementCandidateConsensusReducer());
-        var telemetry = NotNull(new CommittedTerrainTransitionAnalyzer(engine, reducer)
-            .Analyze(Commit(valid, invalid)));
+        var analysis = new CommittedTerrainTransitionAnalyzer(engine, reducer)
+            .AnalyzeDetailed(Commit(valid, invalid));
+        var telemetry = NotNull(analysis.TerrainTransition);
 
-        Equal(2, engine.Requests.Count);
-        Equal(2, telemetry.Results.Count);
+        Equal(2, analysis.SpinRecognition.Candidates.Count);
+        Equal(1, telemetry.Results.Count);
         Equal(TransitionScopeStatus.ExactAffine, telemetry.Results[0].ScopeStatus);
-        Equal(TransitionScopeStatus.Invalid, telemetry.Results[1].ScopeStatus);
         Equal(TransitionConsensusStatus.Unknown, telemetry.Consensus.Status);
         Null(telemetry.CanonicalFrame);
         Equal(0, reducer.Calls);

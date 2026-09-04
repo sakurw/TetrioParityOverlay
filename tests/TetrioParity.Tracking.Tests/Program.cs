@@ -233,18 +233,32 @@ static void TSpinInputEvidence()
             finalActive.OriginX,
             finalActive.OriginY),
         spin.FinalOrigin);
+    Equal(spin.FinalOrigin, spin.RotationEndOrigin);
+    Equal<int?>((int)RotationState.Spawn, spin.FromRotationQuarterTurns);
     True(spin.KickIndex.HasValue);
+    NotNull(spin.RotationKickOffset);
+    Equal(
+        TetrioParity.Core.Gameplay.SrsKickProvider.TetrioSrsPlusProfileId,
+        spin.MovementRuleProfileId);
+    NotNull(spin.FinalRotationKick);
 
     var rotatedInAir = Synchronized(CellKind.T);
+    var highRotation = rotatedInAir.ApplyInput(
+        Down(GameAction.RotateClockwise, 10));
     Equal(
         TrackingEventKind.Rotated,
-        rotatedInAir.ApplyInput(
-            Down(GameAction.RotateClockwise, 10)).Kind);
+        highRotation.Kind);
+    var highRotationOrigin = new TetrioParity.Core.ParityTracking.GridPoint(
+        highRotation.Snapshot.ActivePiece!.OriginX,
+        highRotation.Snapshot.ActivePiece.OriginY);
     var ordinaryDrop = rotatedInAir.ApplyInput(
         Down(GameAction.HardDrop, 11));
     NotNull(ordinaryDrop.Snapshot.LastLock!.SpinEvidence);
-    False(ordinaryDrop.Snapshot.LastLock.SpinEvidence!
-        .LastSuccessfulActionWasRotation);
+    var preserved = ordinaryDrop.Snapshot.LastLock.SpinEvidence!;
+    True(preserved.LastSuccessfulActionWasRotation);
+    Equal(highRotationOrigin, preserved.RotationEndOrigin);
+    False(Equals(preserved.FinalOrigin, preserved.RotationEndOrigin));
+    NotNull(preserved.FinalRotationKick);
 }
 
 static void EmptyHold()

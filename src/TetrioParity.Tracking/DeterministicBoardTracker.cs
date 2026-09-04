@@ -1,5 +1,9 @@
 using TetrioParity.Core.Domain;
 using TetrioParity.Engine.Models;
+using GameplayKickOffset = TetrioParity.Core.Gameplay.KickOffset;
+using GameplayMovementRuleProfile = TetrioParity.Core.Gameplay.MovementRuleProfile;
+using GameplayRotationKickEvidence = TetrioParity.Core.Gameplay.RotationKickEvidence;
+using GameplayRotationState = TetrioParity.Core.Gameplay.RotationState;
 using CoreGridPoint = TetrioParity.Core.ParityTracking.GridPoint;
 using SpinEvidence = TetrioParity.Core.ParityTracking.SpinEvidence;
 
@@ -13,6 +17,7 @@ namespace TetrioParity.Tracking;
 public sealed class DeterministicBoardTracker
 {
     private readonly IRotationKickProvider _kickProvider;
+    private readonly GameplayKickProviderAdapter? _gameplayKickProvider;
     private readonly CellKind[] _board = new CellKind[BoardSnapshot.StandardWidth * BoardSnapshot.StandardHeight];
     private readonly List<CellKind> _queue = [];
 
@@ -25,16 +30,36 @@ public sealed class DeterministicBoardTracker
     private bool _needsResyncAfterInitialShift;
     private bool _unknownHoldPending;
     private bool _lastSuccessfulActionWasRotation;
+    private RotationState? _lastRotationFrom;
+    private CoreGridPoint? _lastRotationEndOrigin;
     private int? _lastRotationKickIndex;
+    private GameplayKickOffset? _lastRotationKickOffset;
+    private GameplayRotationKickEvidence? _lastRotationKickEvidence;
     private InputSignal? _lastInput;
     private LockResult? _lastLock;
     private long _revision;
     private long _timestamp;
     private TrackerSyncState _syncState = TrackerSyncState.AwaitingBoardSeed;
 
-    public DeterministicBoardTracker(IRotationKickProvider? kickProvider = null)
+    public DeterministicBoardTracker(
+        IRotationKickProvider? kickProvider = null,
+        GameplayMovementRuleProfile? movementRules = null)
     {
-        _kickProvider = kickProvider ?? new SrsKickProvider();
+        if (kickProvider is not null && movementRules is not null)
+        {
+            throw new ArgumentException(
+                "Specify either a legacy kick provider or a gameplay movement profile, not both.");
+        }
+
+        if (kickProvider is not null)
+        {
+            _kickProvider = kickProvider;
+            return;
+        }
+
+        _gameplayKickProvider = new GameplayKickProviderAdapter(
+            movementRules ?? GameplayMovementRuleProfile.TetrioSrsPlus);
+        _kickProvider = _gameplayKickProvider;
     }
 
     public BoardTrackerSnapshot Snapshot => CreateSnapshot();
@@ -293,7 +318,14 @@ public sealed class DeterministicBoardTracker
             {
                 _active = candidate;
                 _lastSuccessfulActionWasRotation = true;
+                _lastRotationFrom = from;
+                _lastRotationEndOrigin = new CoreGridPoint(
+                    candidate.OriginX,
+                    candidate.OriginY);
                 _lastRotationKickIndex = kickIndex;
+                _lastRotationKickOffset = new GameplayKickOffset(kick.X, kick.Y);
+                _lastRotationKickEvidence = _gameplayKickProvider?
+                    .GetEvidence(_active.Kind, from, to, kickIndex);
                 return Update(TrackingEventKind.Rotated, $"Rotation {from}->{to} used kick ({kick.X},{kick.Y}).");
             }
         }
@@ -303,7 +335,6 @@ public sealed class DeterministicBoardTracker
 
     private TrackingUpdate HardDropAndLock()
     {
-        var droppedRows = 0;
         while (true)
         {
             var candidate = _active! with { OriginY = _active.OriginY - 1 };
@@ -313,12 +344,6 @@ public sealed class DeterministicBoardTracker
             }
 
             _active = candidate;
-            droppedRows++;
-        }
-
-        if (droppedRows > 0)
-        {
-            ResetSpinAction();
         }
 
         return LockActive();
@@ -341,7 +366,17 @@ public sealed class DeterministicBoardTracker
                     _lastSuccessfulActionWasRotation,
                 FinalRotationQuarterTurns = (int)locked.Rotation,
                 FinalOrigin = new CoreGridPoint(locked.OriginX, locked.OriginY),
+                FromRotationQuarterTurns = _lastRotationFrom is { } from
+                    ? (int)from
+                    : null,
+                RotationEndOrigin = _lastRotationEndOrigin,
                 KickIndex = _lastRotationKickIndex,
+                RotationKickOffset = _lastRotationKickOffset,
+                DirectExcludedKickIndex =
+                    _lastRotationKickEvidence?.DirectExcludedIndex,
+                MovementRuleProfileId =
+                    _lastRotationKickEvidence?.MovementProfileId,
+                FinalRotationKick = _lastRotationKickEvidence,
             }
             : null;
         _lastLock = new LockResult(
@@ -585,7 +620,11 @@ public sealed class DeterministicBoardTracker
     private void ResetSpinAction()
     {
         _lastSuccessfulActionWasRotation = false;
+        _lastRotationFrom = null;
+        _lastRotationEndOrigin = null;
         _lastRotationKickIndex = null;
+        _lastRotationKickOffset = null;
+        _lastRotationKickEvidence = null;
     }
 
     private TrackingUpdate Update(TrackingEventKind kind, string detail, bool incrementRevision = true)
@@ -652,4 +691,50 @@ public sealed class DeterministicBoardTracker
         RotationState Rotation,
         int OriginX,
         int OriginY);
+
+    private sealed class GameplayKickProviderAdapter : IRotationKickProvider
+    {
+        private readonly GameplayMovementRuleProfile _profile;
+
+        internal GameplayKickProviderAdapter(GameplayMovementRuleProfile profile)
+        {
+            _profile = profile ?? throw new ArgumentNullException(nameof(profile));
+        }
+
+        public IReadOnlyList<KickOffset> GetKicks(
+            CellKind piece,
+            RotationState from,
+            RotationState to) =>
+            _profile.KickProvider
+                .GetKickAttempts(
+                    piece,
+                    (GameplayRotationState)(int)from,
+                    (GameplayRotationState)(int)to)
+                .Select(static attempt =>
+                    new KickOffset(attempt.Offset.X, attempt.Offset.Y))
+                .ToArray();
+
+        internal GameplayRotationKickEvidence? GetEvidence(
+            CellKind piece,
+            RotationState from,
+            RotationState to,
+            int overallAttemptIndex)
+        {
+            var attempts = _profile.KickProvider.GetKickAttempts(
+                piece,
+                (GameplayRotationState)(int)from,
+                (GameplayRotationState)(int)to);
+            if ((uint)overallAttemptIndex >= (uint)attempts.Count)
+            {
+                return null;
+            }
+
+            return new GameplayRotationKickEvidence(
+                _profile.Id,
+                new TetrioParity.Core.Gameplay.RotationTransition(
+                    (GameplayRotationState)(int)from,
+                    (GameplayRotationState)(int)to),
+                attempts[overallAttemptIndex]);
+        }
+    }
 }

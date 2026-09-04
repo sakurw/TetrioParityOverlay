@@ -24,6 +24,8 @@ internal static class AuthoritativeBoardCommitGateTests
             MissingVisualClearRowsSuppressesPlacementEvidence,
             MixedGarbageAndMultiPlacementSuppressPlacementEvidence,
             ConsecutiveTPredictionsRetainGenerationSpecificEvidence,
+            CandidateSpecificInputEvidenceIsNotCopiedAcrossVisualAlternatives,
+            HighRotateHardDropEvidenceDoesNotAttachToFinalPose,
             VisualTssCandidateFlowsThroughUnifiedEngine,
             AmbiguousVisualCandidatesArePreservedWithoutFirstSelection,
             UnsafeVisualCandidatesFailClosed,
@@ -55,7 +57,7 @@ internal static class AuthoritativeBoardCommitGateTests
             throw new AggregateException(failures);
         }
 
-        Console.WriteLine("PASS authoritative board commit gate (25 scenarios)");
+        Console.WriteLine("PASS authoritative board commit gate (27 scenarios)");
     }
 
     private static void HardDropKeepsLastCommittedBoardUntilPixelsCatchUp()
@@ -637,6 +639,96 @@ internal static class AuthoritativeBoardCommitGateTests
         Equal(1, analysis.ActualClearCount);
         Equal(SpinClearDisplayKind.Single, analysis.DisplayKind);
         True(analysis.EventClass is not null);
+    }
+
+    private static void CandidateSpecificInputEvidenceIsNotCopiedAcrossVisualAlternatives()
+    {
+        var scenario = BeginTsdScenario();
+        var lastLock = NotNull(scenario.Prediction.Snapshot.LastLock);
+        var cells = ToCorePoints(lastLock.LockedCells);
+        BoardPlacementCandidate[] candidates =
+        [
+            new(
+                scenario.Before,
+                scenario.Prediction.Snapshot.Board,
+                CellKind.I,
+                cells,
+                lastLock.ClearedRows),
+            new(
+                scenario.Before,
+                scenario.Prediction.Snapshot.Board,
+                CellKind.T,
+                cells,
+                lastLock.ClearedRows),
+        ];
+
+        var committed = scenario.Gate.Observe(
+            Observed(
+                scenario.Prediction.Snapshot.Board,
+                101,
+                clearedRows: lastLock.ClearedRows,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                queueEpoch: 2,
+                parentBoardRevision: 1,
+                boardRevision: 2,
+                placementCandidates: candidates),
+            allowRecovery: false);
+
+        Equal(2, committed.PlacementTransitions.Count);
+        var tCandidate = committed.PlacementTransitions.Single(
+            static transition => transition.Piece == CellKind.T);
+        var nonTCandidate = committed.PlacementTransitions.Single(
+            static transition => transition.Piece == CellKind.I);
+        NotNull(tCandidate.PoseEvidence);
+        NotNull(tCandidate.SpinEvidence);
+        True(tCandidate.SpinEvidence!.LastSuccessfulActionWasRotation);
+        True(nonTCandidate.PoseEvidence is null);
+        True(nonTCandidate.SpinEvidence is null);
+    }
+
+    private static void HighRotateHardDropEvidenceDoesNotAttachToFinalPose()
+    {
+        var before = new BoardSnapshot();
+        var gate = SeedVisualGate(before);
+        var tracker = Synchronized(CellKind.T);
+        tracker.SeedBoard(before, 11);
+        var rotation = tracker.ApplyInput(Down(GameAction.RotateClockwise, 12));
+        Equal(TrackingEventKind.Rotated, rotation.Kind);
+        var prediction = tracker.ApplyInput(Down(GameAction.HardDrop, 100));
+        var lastLock = NotNull(prediction.Snapshot.LastLock);
+        var pending = Begin(gate, prediction);
+        var inputSpin = NotNull(pending.SpinEvidence);
+        True(inputSpin.LastSuccessfulActionWasRotation);
+        False(Equals(inputSpin.FinalOrigin, inputSpin.RotationEndOrigin));
+
+        var cells = ToCorePoints(lastLock.LockedCells);
+        var committed = gate.Observe(
+            Observed(
+                prediction.Snapshot.Board,
+                101,
+                clearedRows: lastLock.ClearedRows,
+                evidence: BoardEvidenceKind.LegalPlacement,
+                queueEpoch: 2,
+                parentBoardRevision: 1,
+                boardRevision: 2,
+                placementCandidates:
+                [
+                    new BoardPlacementCandidate(
+                        before,
+                        prediction.Snapshot.Board,
+                        CellKind.T,
+                        cells,
+                        lastLock.ClearedRows),
+                ]),
+            allowRecovery: false);
+
+        Equal(1, committed.PlacementTransitions.Count);
+        var placement = committed.PlacementTransitions.Single();
+        NotNull(placement.PoseEvidence);
+        NotNull(placement.SpinEvidence);
+        False(placement.SpinEvidence!.LastSuccessfulActionWasRotation);
+        True(placement.SpinEvidence.RotationEndOrigin is null);
+        True(placement.SpinEvidence.FinalRotationKick is null);
     }
 
     private static void AmbiguousVisualCandidatesArePreservedWithoutFirstSelection()

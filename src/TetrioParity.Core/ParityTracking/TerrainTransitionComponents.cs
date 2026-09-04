@@ -35,7 +35,10 @@ public sealed record FixedWellValidationResult
 public interface IFixedWellValidator
 {
     /// <summary>Finds the unique common hole for every row y &lt; referenceRow.</summary>
-    FixedWellValidationResult Validate(BoardSnapshot board, int referenceRow);
+    FixedWellValidationResult Validate(
+        BoardSnapshot board,
+        int referenceRow,
+        int? expectedAxisColumn = null);
 }
 
 /// <summary>
@@ -45,7 +48,10 @@ public interface IFixedWellValidator
 public sealed class FixedWellValidator : IFixedWellValidator
 {
     /// <inheritdoc />
-    public FixedWellValidationResult Validate(BoardSnapshot board, int referenceRow)
+    public FixedWellValidationResult Validate(
+        BoardSnapshot board,
+        int referenceRow,
+        int? expectedAxisColumn = null)
     {
         ArgumentNullException.ThrowIfNull(board);
         if (board.Width != BoardSnapshot.StandardWidth)
@@ -64,6 +70,41 @@ public sealed class FixedWellValidator : IFixedWellValidator
                 null,
                 Array.Empty<int>(),
                 "The event reference row is outside the board.");
+        }
+
+        if (expectedAxisColumn is < 0 || expectedAxisColumn >= board.Width)
+        {
+            return Result(
+                TransitionScopeStatus.Invalid,
+                null,
+                Array.Empty<int>(),
+                "The expected fixed-well axis is outside the board.");
+        }
+
+        if (expectedAxisColumn is { } expectedAxis)
+        {
+            for (var y = 0; y < referenceRow; y++)
+            {
+                for (var x = 0; x < board.Width; x++)
+                {
+                    if (board.IsOccupied(x, y) == (x != expectedAxis))
+                    {
+                        continue;
+                    }
+
+                    return Result(
+                        TransitionScopeStatus.OutOfScope,
+                        null,
+                        [expectedAxis],
+                        $"Row {y} contradicts the expected hole at column {expectedAxis}.");
+                }
+            }
+
+            return Result(
+                TransitionScopeStatus.ExactAffine,
+                expectedAxis,
+                [expectedAxis],
+                null);
         }
 
         var candidates = new List<int>();

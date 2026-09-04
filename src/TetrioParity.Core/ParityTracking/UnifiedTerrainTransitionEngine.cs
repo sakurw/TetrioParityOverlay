@@ -128,7 +128,10 @@ public sealed class UnifiedTerrainTransitionEngine : IUnifiedTerrainTransitionEn
         }
 
         var referenceRow = actualRows[0];
-        var well = _wellValidator.Validate(placement.BeforeBoard, referenceRow);
+        var well = _wellValidator.Validate(
+            placement.BeforeBoard,
+            referenceRow,
+            request.ExpectedAxisColumn);
         if (well.ScopeStatus != TransitionScopeStatus.ExactAffine ||
             well.AxisColumn is not { } axis)
         {

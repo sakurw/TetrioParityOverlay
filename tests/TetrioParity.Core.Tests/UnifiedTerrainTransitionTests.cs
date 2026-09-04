@@ -27,6 +27,9 @@ internal static class UnifiedTerrainTransitionTests
             "independent T-spin triple fixture matches raw direct recount",
             IndependentTstFixtureMatchesRawRecount);
         suite.Run(
+            "known axis resolves floor-level fixed well without overriding contradictions",
+            KnownAxisResolvesFloorLevelFixedWell);
+        suite.Run(
             "three thousand generated fixed-well transitions match raw direct recount",
             GeneratedFixedWellTransitionsMatchRawRecount);
         suite.Run(
@@ -350,6 +353,26 @@ internal static class UnifiedTerrainTransitionTests
             result.EventClass,
             "TST class"));
         Assert.Equal(evidence, result.SpinEvidence!);
+    }
+
+    private static void KnownAxisResolvesFloorLevelFixedWell()
+    {
+        var validator = new FixedWellValidator();
+        var empty = new BoardSnapshot();
+        Assert.Equal(
+            TransitionScopeStatus.Ambiguous,
+            validator.Validate(empty, referenceRow: 0).ScopeStatus);
+        var resolved = validator.Validate(empty, referenceRow: 0, expectedAxisColumn: 4);
+        Assert.Equal(TransitionScopeStatus.ExactAffine, resolved.ScopeStatus);
+        Assert.Equal(4, resolved.AxisColumn ?? -1);
+
+        var contradictory = BoardSnapshot.FromBottomRows("##########");
+        Assert.Equal(
+            TransitionScopeStatus.OutOfScope,
+            validator.Validate(
+                contradictory,
+                referenceRow: 1,
+                expectedAxisColumn: 4).ScopeStatus);
     }
 
     private static void GeneratedFixedWellTransitionsMatchRawRecount()

@@ -1,4 +1,5 @@
 using TetrioParity.Core.Domain;
+using TetrioParity.Core.Gameplay;
 using TetrioParity.Core.ParityTracking;
 
 namespace TetrioParity.Engine.Models;
@@ -25,7 +26,8 @@ public sealed class BoardPlacementCandidate
         BoardSnapshot afterBoard,
         CellKind piece,
         IReadOnlyList<GridPoint> placedCells,
-        IReadOnlyList<int> clearedRowsBeforeCollapse)
+        IReadOnlyList<int> clearedRowsBeforeCollapse,
+        PlacementPoseEvidence? poseEvidence = null)
     {
         BeforeBoard = beforeBoard ?? throw new ArgumentNullException(nameof(beforeBoard));
         AfterBoard = afterBoard ?? throw new ArgumentNullException(nameof(afterBoard));
@@ -35,6 +37,7 @@ public sealed class BoardPlacementCandidate
         PlacedCells = Array.AsReadOnly(placedCells.ToArray());
         ClearedRowsBeforeCollapse = Array.AsReadOnly(
             clearedRowsBeforeCollapse.ToArray());
+        PoseEvidence = poseEvidence;
     }
 
     public BoardSnapshot BeforeBoard { get; }
@@ -46,6 +49,13 @@ public sealed class BoardPlacementCandidate
     public IReadOnlyList<GridPoint> PlacedCells { get; }
 
     public IReadOnlyList<int> ClearedRowsBeforeCollapse { get; }
+
+    /// <summary>
+    /// Gets the final placement pose derived from the four locked cells. This
+    /// remains null when the visual footprint is not valid geometry for the
+    /// advertised piece; the candidate can still participate in board sync.
+    /// </summary>
+    public PlacementPoseEvidence? PoseEvidence { get; }
 }
 
 public sealed record BoardObservation(
@@ -109,6 +119,13 @@ public sealed record AnalysisSnapshot(
     /// authoritative board commit. Raw observations never populate this value.
     /// </summary>
     public TerrainTransitionTelemetry? CommittedTerrainTransition { get; init; }
+
+    /// <summary>
+    /// Candidate-specific recognition for the current committed T boundary.
+    /// This remains available even when spin classification or fixed-well
+    /// parity is inconclusive.
+    /// </summary>
+    public TSpinRecognitionTelemetry? CurrentSpinRecognition { get; init; }
 
     /// <summary>
     /// Axis derived from the latest authoritative board. It remains available

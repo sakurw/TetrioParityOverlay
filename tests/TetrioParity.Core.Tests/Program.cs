@@ -141,6 +141,7 @@ suite.Run("reducer keeps confirmed axis when no reference row exists", () =>
 PtAlgebraTests.Register(suite);
 UnifiedTerrainTransitionTests.Register(suite);
 PlacementCandidateConsensusTests.Register(suite);
+GameplayRuleTests.Register(suite);
 
 suite.Complete();
 

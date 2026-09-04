@@ -1,4 +1,5 @@
 using TetrioParity.Core.Domain;
+using TetrioParity.Core.Gameplay;
 using TetrioParity.Engine.Models;
 using TetrioParity.Engine.Ports;
 using TetrioParity.Vision;
@@ -728,12 +729,18 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
                 .Select(static cell =>
                     new TetrioParity.Core.ParityTracking.GridPoint(cell.X, cell.Y))
                 .ToArray();
+            _ = TetrominoGeometry.TryResolvePose(
+                piece,
+                cells,
+                EvidenceConfidence.VisualExact,
+                out var poseEvidence);
             candidates.Add(new BoardPlacementCandidate(
                 ToBottomOriginBoardSnapshot(provenance.BeforeBottomCells),
                 ToBottomOriginBoardSnapshot(provenance.AfterCollapseBottomCells),
                 piece,
                 cells,
-                provenance.ClearedRowsBeforeCollapse));
+                provenance.ClearedRowsBeforeCollapse,
+                poseEvidence));
         }
 
         return Array.AsReadOnly(candidates.ToArray());
