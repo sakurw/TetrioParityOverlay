@@ -925,8 +925,16 @@ public sealed class DeterministicBoardTracker
 
     private static bool IsSingleShift(IReadOnlyList<CellKind> previous, IReadOnlyList<CellKind> incoming)
     {
-        return previous.Count == incoming.Count &&
-            TryFindQueueShift(previous, incoming, out var distance) && distance == 1;
+        // Preserve the strongest ordinary observation (all four visible slots
+        // overlap) even when a repeated tail also admits a weaker two-slot
+        // alignment. The conservative unique-overlap recovery below is only
+        // needed when that normal one-piece observation was actually missed.
+        if (previous.Count != incoming.Count || previous.Count < 2) return false;
+        for (var index = 1; index < previous.Count; index++)
+        {
+            if (previous[index] != incoming[index - 1]) return false;
+        }
+        return true;
     }
 
     private static bool TryFindQueueShift(IReadOnlyList<CellKind> previous,

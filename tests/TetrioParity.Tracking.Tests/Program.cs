@@ -36,6 +36,7 @@ var tests = new (string Name, Action Body)[]
     ("Skipped NEXT frames promote the last consumed piece, not the predecessor", SkippedNextRecoversCurrent),
     ("Unexpected NEXT cannot revive an old CURRENT on board reseed", UnexpectedNextCannotReviveCurrent),
     ("Queue lineage allows consumed suffixes only during acknowledgement", QueueAcknowledgementLineage),
+    ("High-rate NEXT/input streams stay aligned through dropped notifications", HighRatePieceFlow),
     ("Retry resets all flow state", Retry),
     ("Retry hard reset bypasses stale timestamp", RetryBypassesStaleTimestamp),
     ("Non-tetromino NEXT is rejected", InvalidQueue),
@@ -793,8 +794,8 @@ static void UnexpectedNextCannotReviveCurrent()
     }
 
     var ambiguous = new DeterministicBoardTracker();
-    ambiguous.ApplyNext(Next([CellKind.T, CellKind.I, CellKind.T, CellKind.I, CellKind.T], 1));
-    ambiguous.ApplyNext(Next([CellKind.I, CellKind.T, CellKind.I, CellKind.T, CellKind.Z], 2));
+    ambiguous.ApplyNext(Next([CellKind.T, CellKind.I, CellKind.J, CellKind.J, CellKind.J], 1));
+    ambiguous.ApplyNext(Next([CellKind.J, CellKind.J, CellKind.J, CellKind.T, CellKind.Z], 2));
     Null(ambiguous.Snapshot.CurrentPieceKind);
 }
 
@@ -811,6 +812,50 @@ static void QueueAcknowledgementLineage()
     tracker.ApplyNext(Next([CellKind.L, CellKind.O, CellKind.S, CellKind.Z, CellKind.T], 11));
     False(tracker.Snapshot.HasMatchingNextLineage(observed));
     True(tracker.Snapshot.HasMatchingNextLineage(tracker.Snapshot.NextQueue));
+}
+
+static void HighRatePieceFlow()
+{
+    var random = new Random(20260905);
+    var kinds = new[] { CellKind.I, CellKind.O, CellKind.T, CellKind.S, CellKind.Z, CellKind.J, CellKind.L };
+    var stream = Enumerable.Range(0, 40).SelectMany(_ => kinds.OrderBy(_ => random.Next())).ToArray();
+    foreach (var inputAvailable in new[] { false, true })
+    foreach (var captureStride in new[] { 1, 3 })
+    foreach (var pieceIntervalMs in new[] { 100, 250 })
+    {
+        var tracker = new DeterministicBoardTracker();
+        tracker.ApplyNext(Next(stream.Take(5).ToArray(), 1));
+        tracker.ApplyNext(Next(stream.Skip(1).Take(5).ToArray(), 2));
+        tracker.SeedBoard(new BoardSnapshot(), 3);
+        tracker.BeginBoardRecovery(4, resetPieceFlow: false);
+        // Isolate piece-flow from unavailable terrain, like a line animation or
+        // a replay without keyboard callbacks. No live active-piece pixels.
+        for (var placement = 1; placement <= 240; placement++)
+        {
+            var at = 1_000L + placement * pieceIntervalMs;
+            tracker.ApplyInput(Down(GameAction.MoveLeft, at - 3 * pieceIntervalMs / 4));
+            tracker.ApplyInput(Down(GameAction.RotateClockwise, at - pieceIntervalMs / 2));
+            tracker.ApplyInput(Down(GameAction.MoveRight, at - pieceIntervalMs / 4));
+            if (inputAvailable)
+            {
+                tracker.ApplyInput(Down(GameAction.HardDrop, at));
+                Equal(stream[placement], tracker.Snapshot.CurrentPieceKind);
+            }
+            if (placement % captureStride != 0) continue;
+            var queue = stream.Skip(placement + 1).Take(5).ToArray();
+            var before = string.Concat(tracker.Snapshot.NextQueue);
+            var update = tracker.ApplyNext(Next(queue, at + 1));
+            if (tracker.Snapshot.CurrentPieceKind != stream[placement])
+                throw new InvalidOperationException($"input={inputAvailable} stride={captureStride} interval={pieceIntervalMs} placement={placement} expected={stream[placement]} actual={tracker.Snapshot.CurrentPieceKind} before={before} next={string.Concat(queue)}: {update.Detail}");
+            Equal(stream[placement], tracker.Snapshot.CurrentPieceKind);
+            SequenceEqual(queue, tracker.Snapshot.NextQueue);
+            False(tracker.Snapshot.AwaitingQueueRefresh);
+            False(tracker.Snapshot.HasAuthoritativeBoard);
+            // Delivery reordering must not roll the proven stream backwards.
+            tracker.ApplyNext(Next(stream.Skip(placement).Take(5).ToArray(), at - 1));
+            Equal(stream[placement], tracker.Snapshot.CurrentPieceKind);
+        }
+    }
 }
 
 static void DeterministicReplay()
