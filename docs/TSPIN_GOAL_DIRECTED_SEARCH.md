@@ -146,7 +146,7 @@ OriginY
 2. `Balanced > OneSideDisturbed > BothSidesDisturbed`。
 3. 総使用ミノ数が少ない。
 
-HOLD 回数、input cost、座標と stable key は同じ `ParityRank` の表示順にだけ使います。現在の scalar reachability graph は入力距離を返さないため、`InputCost=null` は「不明」であり、0入力ではありません。経路数や continuation 数も順位へ入れません。
+同じ `ParityRank` の表示順は、初手の向き **下 → 上 → 左右（同順位）** を最優先し、その後に HOLD 回数、input cost、座標と stable key を使います。向きの希望は品質・確定性・総使用ミノ数の順位を逆転させず、未探索候補についての証明にも使いません。現在の scalar reachability graph は入力距離を返さないため、`InputCost=null` は「不明」であり、0入力ではありません。経路数や continuation 数も順位へ入れません。
 
 `TopCandidates` はこの順序で最大5件、かつ互いに異なる `FirstMoveKey` です。
 

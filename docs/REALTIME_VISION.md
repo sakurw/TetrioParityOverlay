@@ -91,6 +91,14 @@ NEXT-derived/grid-only refinements refresh sampling rectangles without clearing
 queue/CURRENT lineage, rejects transient internal-grid hits, and still switches to a
 genuinely separate side-by-side field after bounded confirmation.
 
+Identity tolerance is not a sampling tolerance. A change to any board-rectangle
+corner larger than `max(1.5 px, 0.15 * minCellSize)` also requires three consistent
+layout searches before cell sampling changes. Alternating one-row detections do
+not discard frame evidence. The NEXT-based floor search validates up to 24 edge
+candidates against the complete 10 x 20 lattice, so a bright stack edge cannot
+outvote a faint, structurally supported floor. Border-only skins retain the
+existing edge fallback; lattice validation is not a claim of support for all skins.
+
 With no readable NEXT, the board path remains useful but deliberately narrower. Two
 stable images can establish an initial locked field, and an explicit `HistoryLost` can
 later re-seed only after the existing multi-frame stable consensus. From an already
@@ -114,6 +122,14 @@ input callback was late or missed. These transitions consume the old queue prefi
 later require the full NEXT image to match it, so the visible first preview is never
 used as an unconditional CURRENT fallback.
 
+When the ordinary four-slot overlap is missing, a unique overlap of at least two
+remaining entries can recover the last consumed CURRENT across skipped NEXT
+frames, including an overdue refresh after an input-predicted drop. The board
+still needs an independent visual commit. Contradictory transitions clear both
+the old pose and kind, and rebase the queue so the following shift can recover;
+re-seeding a board must never revive that stale CURRENT. Rejected old NEXT frames
+also cannot overwrite the desktop queue used for recovery comparisons.
+
 During board-history recovery the pose is discarded, but the kind-only CURRENT and
 NEXT/HOLD lineage remain valid. Further Hard Drops can therefore continue advancing
 CURRENT while the locked cells are re-seeded from pixels. A true player/layout change,
@@ -121,6 +137,28 @@ hidden-row loss, Retry bootstrap failure, or contradictory NEXT transition still
 the lineage. If an occupied HOLD contains an unknown kind, CURRENT remains unknown until
 a later lock promotes a known NEXT item; moving-piece image recognition is not used to
 fill that gap.
+
+While NEXT acknowledgement is pending, the internally consumed queue suffix is
+valid lineage, not a mismatch with the older full image. A recovery commit also
+keeps new piece-flow evidence established after the original recovery boundary,
+instead of applying an old reset flag a second time.
+
+### September 2026 regression coverage
+
+- Fifteen skin-colour image scenes: three cell sizes, five terrain heights, faint
+  floor and bright stacks; board top/bottom and horizontal alignment are checked.
+  The pre-fix locator was displaced by one row in the two-row, 12-pixel scene.
+- Alternating one-row layout errors retain sample geometry/evidence; consistent
+  resize/player changes still update it after confirmation.
+- 1,920 logical piece transitions with 100/250 ms event spacing, three movement
+  inputs per drop, NEXT observed every one/three placements, missing drop callbacks,
+  repeated queue tails, and out-of-order NEXT delivery. This isolates piece-flow
+  correctness during board recovery; it is not a wall-clock capture benchmark.
+- Desktop recovery during the drop-to-NEXT acknowledgement gap, subsequent board
+  commit, and rejection of stale NEXT frames; identity changes still reset flow.
+
+These are automated synthetic regressions motivated by local gameplay logs. They
+do not establish an end-to-end recognition rate on a newly captured live session.
 
 ## Why the classifier differs from the Zenn Random Forest
 
