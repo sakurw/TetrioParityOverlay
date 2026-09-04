@@ -1,3 +1,4 @@
+using TetrioParity.Core.Gameplay;
 using TetrioParity.Search.Ordering;
 
 namespace TetrioParity.Search.Ranking;
@@ -120,6 +121,13 @@ public sealed class TerminalPathPresentationComparer : IComparer<RankedTerminalP
         }
 
         var hold = left.HoldUseCount.CompareTo(right.HoldUseCount);
+        var orientation = OrientationPriority(left.FirstMove.Rotation)
+            .CompareTo(OrientationPriority(right.FirstMove.Rotation));
+        if (orientation != 0)
+        {
+            return orientation;
+        }
+
         if (hold != 0)
         {
             return hold;
@@ -151,7 +159,7 @@ public sealed class TerminalPathPresentationComparer : IComparer<RankedTerminalP
             return piece;
         }
 
-        var rotation = left.Rotation.CompareTo(right.Rotation);
+        var rotation = OrientationPriority(left.Rotation).CompareTo(OrientationPriority(right.Rotation));
         if (rotation != 0)
         {
             return rotation;
@@ -170,4 +178,14 @@ public sealed class TerminalPathPresentationComparer : IComparer<RankedTerminalP
 
         return right is null ? -1 : left.Value.CompareTo(right.Value);
     }
+
+    // Display preference only. Left and right share a tier; neither can change
+    // the parity rank or certify a better search result.
+    private static int OrientationPriority(RotationState rotation) => rotation switch
+    {
+        RotationState.Reverse => 0,
+        RotationState.Spawn => 1,
+        RotationState.Right or RotationState.Left => 2,
+        _ => 3,
+    };
 }

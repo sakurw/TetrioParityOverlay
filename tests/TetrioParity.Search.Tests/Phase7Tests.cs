@@ -23,6 +23,7 @@ internal static class Phase7Tests
         run("event axis never falls back to the post-board leftmost axis", EventAxisDoesNotUsePostTieBreak);
         run("first-move aggregation keeps its best path and counts all paths", AggregatesByFirstMove);
         run("presentation metadata and continuation count cannot change parity rank", PresentationDoesNotChangeRank);
+        run("equal-quality moves prefer down then up then either side", OrientationTiePreference);
         run("five paths with one first move cannot certify Top 5", FivePathsAreNotFiveMoves);
         run("early terminal stable keys are deduplicated across layers", CrossLayerEarlyTerminalDeduplication);
         run("cross-layer duplicate is removed before unified parity evaluation", CrossLayerDeduplicatesBeforeParity);
@@ -175,6 +176,29 @@ internal static class Phase7Tests
         True(TerminalPathPresentationComparer.Instance.Compare(fewPaths, manyPaths) < 0);
         True(manyPaths.PathMultiplicity > fewPaths.PathMultiplicity);
         Equal(null, manyPaths.InputCost);
+    }
+
+    private static void OrientationTiePreference()
+    {
+        var paths = Enumerable.Range(0, 4)
+            .Select(rotation => CreateRankedPath(1, rotation, 0, TerrainQuality.Balanced,
+                inputCost: rotation == 2 ? 100 : 0)).ToArray();
+        foreach (var order in new[] { paths, paths.Reverse().ToArray(), new[] { paths[3], paths[0], paths[2], paths[1] } })
+        {
+            var ranked = new FirstMoveAggregator().Aggregate(order).RankedFirstMoves;
+            Equal(RotationState.Reverse, ranked[0].Key.Rotation);
+            Equal(RotationState.Spawn, ranked[1].Key.Rotation);
+            True(ranked.Skip(2).All(item => item.Key.Rotation is RotationState.Left or RotationState.Right));
+            True(ranked.All(item => ParityRankComparer.Instance.Compare(item.Rank, ranked[0].Rank) == 0));
+        }
+
+        var worseDown = CreateRankedPath(1, 2, 0, TerrainQuality.OneSideDisturbed);
+        var extraPieceDown = CreateRankedPath(2, 2, 0, TerrainQuality.Balanced);
+        foreach (var lower in new[] { worseDown, extraPieceDown })
+        {
+            Same(paths[0], new FirstMoveAggregator().Aggregate([lower, paths[0]])
+                .RankedFirstMoves[0].BestPath);
+        }
     }
 
     private static void FivePathsAreNotFiveMoves()
