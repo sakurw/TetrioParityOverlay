@@ -13,6 +13,21 @@ public interface ITerminalTGoalGenerator
         PieceFlowPlan plan,
         MovementRuleProfile movementRules,
         SpinRuleProfile spinRules);
+
+    IEnumerable<TSpinGoal> Generate(
+        SearchBoard board,
+        PieceFlowPlan plan,
+        MovementRuleProfile movementRules,
+        SpinRuleProfile spinRules,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        foreach (var goal in Generate(board, plan, movementRules, spinRules))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return goal;
+        }
+    }
 }
 
 /// <summary>Deterministic, goal-first enumeration of all in-scope terminal T geometries.</summary>
@@ -36,7 +51,15 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
         SearchBoard board,
         PieceFlowPlan plan,
         MovementRuleProfile movementRules,
-        SpinRuleProfile spinRules)
+        SpinRuleProfile spinRules) =>
+        Generate(board, plan, movementRules, spinRules, CancellationToken.None);
+
+    public IEnumerable<TSpinGoal> Generate(
+        SearchBoard board,
+        PieceFlowPlan plan,
+        MovementRuleProfile movementRules,
+        SpinRuleProfile spinRules,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(movementRules);
@@ -63,6 +86,7 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
 
         foreach (var rotation in Enum.GetValues<RotationState>())
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var local = TetrominoGeometry.GetLocalCells(CellKind.T, rotation);
             var minLocalX = local.Min(static cell => cell.X);
             var maxLocalX = local.Max(static cell => cell.X);
@@ -72,10 +96,12 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
 
             for (var originY = -minLocalY; originY <= maxOriginY; originY++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 for (var originX = -minLocalX;
                      originX <= SearchBitboard.Width - 1 - maxLocalX;
                      originX++)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     var pose = TetrominoGeometry.CreatePose(
                         CellKind.T,
                         rotation,
@@ -98,6 +124,7 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
                     var subsetCount = 1 << distinctTRows.Length;
                     for (var subset = 1; subset < subsetCount; subset++)
                     {
+                        cancellationToken.ThrowIfCancellationRequested();
                         if (BitOperations.PopCount((uint)subset) > 3)
                         {
                             continue;
@@ -118,6 +145,7 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
                         var lineFillBoundCalculated = false;
                         foreach (var cornerRequirement in cornerRequirements)
                         {
+                            cancellationToken.ThrowIfCancellationRequested();
                             var requiredOccupied = lineRequired | cornerRequirement;
                             if (requiredOccupied.Intersects(terminalMask))
                             {

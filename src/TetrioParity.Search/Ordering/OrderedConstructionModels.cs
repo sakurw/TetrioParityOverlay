@@ -92,7 +92,8 @@ public sealed class VerifiedOrderedConstruction
         BeforeTerminalBoard = beforeTerminalBoard;
         _routes = new ReadOnlyCollection<OrderedTSpinRoute>(routeCopy);
         EquivalentPathCount = equivalentPathCount;
-        StableKey = CreateStableKey(terminalKind, stepCopy, simulation.ClearedRows);
+        GameplayPathKey = CreateGameplayPathKey(stepCopy, simulation.ClearedRows);
+        StableKey = $"{terminalKind}:{GameplayPathKey}";
     }
 
     public OrderedTerminalKind TerminalKind { get; }
@@ -142,6 +143,13 @@ public sealed class VerifiedOrderedConstruction
     public string StableKey { get; }
 
     /// <summary>
+    /// Physical ordered path identity. Unlike <see cref="StableKey"/>, this
+    /// excludes whether the same endpoint was discovered as a planned or early
+    /// terminal, so search provenance cannot duplicate gameplay paths.
+    /// </summary>
+    public string GameplayPathKey { get; }
+
+    /// <summary>
     /// Builds the authoritative transition consumed by the shared parity
     /// engine. The route changes spin metadata only; terrain math is derived
     /// from exact cells, actual rows, and before/after boards.
@@ -185,11 +193,10 @@ public sealed class VerifiedOrderedConstruction
             TerminalPose);
     }
 
-    private static string CreateStableKey(
-        OrderedTerminalKind kind,
+    private static string CreateGameplayPathKey(
         IReadOnlyList<OrderedPlacementStep> steps,
         IReadOnlyList<int> clearedRows) =>
-        $"{kind}:" + string.Join(
+        string.Join(
             '>',
             steps.Select(static step =>
                 $"{step.TurnIndex}:{step.HoldAction}:{step.Pose.Piece}:" +
