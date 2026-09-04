@@ -49,6 +49,7 @@ internal static class Program
             AssertLayout(window, 900);
             AssertLivePublicationTransitions();
             AssertCommittedTerrainTransitionPublication();
+            AssertTSpinDiagnosticReasons();
             AssertUnifiedTransitionKinds();
             AssertHiddenRowLossRequiresRetry();
             AssertPendingOverlaySeparatesAxisFromParity();
@@ -218,6 +219,29 @@ internal static class Program
         {
             window.Close();
         }
+    }
+
+    private static void AssertTSpinDiagnosticReasons()
+    {
+        var exact = CreateExactTstTransition();
+        var visualOnly = new LockedPlacementTransition(
+            exact.BeforeBoard,
+            exact.AfterBoard,
+            exact.Piece,
+            exact.PlacedCells,
+            exact.ClearedRows);
+        var diagnostic = InvokePrivateStaticResult<ValueTuple<string, string>>(
+            typeof(MainWindow),
+            "DescribeLegacyTSpinDiagnostic",
+            CreateCommit(visualOnly),
+            null);
+
+        Assert(diagnostic.Item1 == "PoseResolved",
+            "Replay false-negative diagnostic stopped at the wrong stage.");
+        Assert(diagnostic.Item2 == "MissingRotationEvidence",
+            "Replay false-negative diagnostic lost its reason code.");
+        Console.WriteLine(
+            "PASS phase-0 T-spin false-negative stage/reason characterization");
     }
 
     private static void AssertHiddenRowLossRequiresRetry()
@@ -1011,6 +1035,22 @@ internal static class Program
             ? result
             : throw new InvalidOperationException(
                 $"Private method {name} did not return {typeof(T).Name}.");
+    }
+
+    private static T InvokePrivateStaticResult<T>(
+        Type targetType,
+        string name,
+        params object?[] arguments)
+    {
+        var method = targetType.GetMethod(
+            name,
+            BindingFlags.Static | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException(
+                $"Private static method {name} was not found.");
+        return method.Invoke(null, arguments) is T result
+            ? result
+            : throw new InvalidOperationException(
+                $"Private static method {name} did not return {typeof(T).Name}.");
     }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)

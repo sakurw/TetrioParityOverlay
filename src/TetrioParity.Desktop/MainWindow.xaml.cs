@@ -939,6 +939,7 @@ public partial class MainWindow : Window
         TerrainTransitionTelemetry? analyzed,
         bool retainedLast)
     {
+        var (stage, reasons) = DescribeLegacyTSpinDiagnostic(commit, analyzed);
         var evidence = commit.PlacementTransitions
             .Where(static transition => transition.Piece == CellKind.T)
             .Select(static transition =>
@@ -951,7 +952,43 @@ public partial class MainWindow : Window
             $"clears=[{clearRows}] candidates={commit.PlacementTransitions.Count} " +
             $"evidence=[{string.Join(',', evidence)}] " +
             $"analysis={analyzed?.Consensus.Status.ToString() ?? "none"} " +
+            $"stage={stage} reasons=[{reasons}] " +
             $"retained={retainedLast}";
+    }
+
+    private static (string Stage, string Reasons) DescribeLegacyTSpinDiagnostic(
+        BoardCommitResult commit,
+        TerrainTransitionTelemetry? analyzed)
+    {
+        if (analyzed is not null)
+        {
+            return ("TerrainTransitionEvaluated", "None");
+        }
+
+        if (commit.PlacementTransitions.Count == 0)
+        {
+            return ("LockBoundaryObserved", "NoPlacementProvenance");
+        }
+
+        if (commit.PlacementTransitions.Any(static placement =>
+                placement.Piece != CellKind.T))
+        {
+            return ("PlacementReconstructed", "MixedCandidateKinds");
+        }
+
+        if (commit.PlacementTransitions.Any(static placement =>
+                placement.SpinEvidence?.LastSuccessfulActionWasRotation != true))
+        {
+            return ("PoseResolved", "MissingRotationEvidence");
+        }
+
+        if (commit.PlacementTransitions.Any(static placement =>
+                placement.SpinEvidence?.FinalRotationQuarterTurns is null))
+        {
+            return ("RotationEvidenceReconciled", "PoseEvidenceMismatch");
+        }
+
+        return ("SpinRuleEvaluated", "MixedCandidateSpinStatus");
     }
 
     private void ResetLiveAnalysis(InputSignal signal, long resetSessionId)

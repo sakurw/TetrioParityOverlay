@@ -14,6 +14,7 @@ internal static class CommittedTerrainTransitionAnalyzerTests
         NonTAndMixedBatchesAreIneligible();
         NonSpinTClearsAreIneligible();
         MiniTClearsAreIneligibleUnlessTheFifthKickUpgradesThem();
+        ReplaySpinWithoutInputEvidenceIsCharacterized();
         IneligibleCommitKindsAndEmptyCandidateListsReturnNull();
         BoundaryMismatchesReturnUnknownWithEveryProbe();
         UnsafeProbeReturnsUnknownWithoutSelectingAnotherCandidate();
@@ -140,6 +141,22 @@ internal static class CommittedTerrainTransitionAnalyzerTests
             source.ClearedRows,
             source.SpinEvidence! with { KickIndex = 4 });
         NotNull(new CommittedTerrainTransitionAnalyzer().Analyze(Commit(upgraded)));
+    }
+
+    private static void ReplaySpinWithoutInputEvidenceIsCharacterized()
+    {
+        var source = CreateFixture(3).Transition;
+        var visualOnly = new LockedPlacementTransition(
+            source.BeforeBoard,
+            source.AfterBoard,
+            source.Piece,
+            source.PlacedCells,
+            source.ClearedRows);
+
+        // Phase 0 characterization: the legacy gate suppresses an otherwise
+        // exact visual TST when no local input stream exists (for example replay).
+        // Phase 1 replaces this null with reasoned candidate telemetry.
+        Null(new CommittedTerrainTransitionAnalyzer().Analyze(Commit(visualOnly)));
     }
 
     private static void IneligibleCommitKindsAndEmptyCandidateListsReturnNull()
