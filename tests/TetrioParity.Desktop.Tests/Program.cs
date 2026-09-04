@@ -864,6 +864,11 @@ internal static class Program
             Assert(deterministicTracker.Snapshot.CurrentPieceKind == CellKind.I &&
                 deterministicTracker.Snapshot.AwaitingQueueRefresh,
                 "An old recovery-reset flag erased independently re-established piece flow.");
+            InvokePrivate(window, "ApplyLiveNextObservation", new NextObservation(
+                firstQueue, 1, 32, "late-pre-drop-next", QueueEpoch: 20, SessionId: 7));
+            Assert(GetPrivateField<IReadOnlyList<CellKind>>(window, "_liveNextQueue").SequenceEqual(shiftedQueue) &&
+                deterministicTracker.Snapshot.CurrentPieceKind == CellKind.I,
+                "A rejected stale NEXT frame rolled back displayed queue or recovery lineage.");
 
             var heldResolver = typeof(MainWindow).GetMethod(
                 "ResolveDecisionHeldPiece",

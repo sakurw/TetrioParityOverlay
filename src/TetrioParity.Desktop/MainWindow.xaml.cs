@@ -805,13 +805,8 @@ public partial class MainWindow : Window
                     return;
                 }
 
-                if (update.Next is { } next)
+                if (update.Next is { } next && ApplyLiveNextObservation(next))
                 {
-                    _liveNextConfidence = next.Confidence;
-                    _liveNextQueue = next.Pieces.ToArray();
-                    NextConfidenceText.Text = $"{next.Confidence:P1}";
-                    var trackingUpdate = _boardTracker.ApplyNext(next);
-                    RefreshNextDisplay(trackingUpdate);
                     if (StatusText.Text == "新ゲーム初期化中" &&
                         !(_visionSessionState?.IsRestartBootstrapPending(
                             _liveVisionSessionId) ?? false))
@@ -894,6 +889,24 @@ public partial class MainWindow : Window
             GarbageRowsAdded = 0,
             PlacementCandidates = Array.Empty<BoardPlacementCandidate>(),
         };
+
+    private bool ApplyLiveNextObservation(NextObservation observation)
+    {
+        if (_boardTracker is null) return false;
+        var update = _boardTracker.ApplyNext(observation);
+        if (update.Kind == TrackingEventKind.Ignored)
+        {
+            // The tracker rejected an older frame/session. Do not let that same
+            // frame roll back the UI queue or the recovery lineage comparison.
+            DiagnosticLog.Info($"NEXT ignored timestamp={observation.TimestampTicks} reason={update.Detail}");
+            return false;
+        }
+        _liveNextConfidence = observation.Confidence;
+        _liveNextQueue = observation.Pieces.ToArray();
+        NextConfidenceText.Text = $"{observation.Confidence:P1}";
+        RefreshNextDisplay(update);
+        return true;
+    }
 
     private void EnterHistoryRecovery(BoardObservation observation)
     {
