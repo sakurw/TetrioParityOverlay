@@ -139,11 +139,9 @@ public sealed class DeterministicBoardTracker
         {
             if (!StartsWith(incoming, _queue))
             {
-                _recoveryProvenance = TrackerRecoveryProvenance.None;
-                _hasAuthoritativeBoard = false;
-                _syncState = TrackerSyncState.Recovering;
-                _currentKindWithoutPose = null;
-                return Update(TrackingEventKind.Desynchronized, "NEXT refresh did not match the internally consumed queue.");
+                return TryFindQueueShift(_queue, incoming, out var skipped)
+                    ? RecoverSkippedNext(incoming, skipped)
+                    : RebaseUnknownNext(incoming, "NEXT refresh did not match the internally consumed queue.");
             }
 
             ReplaceQueue(incoming);
@@ -169,6 +167,11 @@ public sealed class DeterministicBoardTracker
 
         if (_active is null)
         {
+            if (!_queue.SequenceEqual(incoming) &&
+                TryFindQueueShift(_queue, incoming, out var skipped) && skipped > 1)
+            {
+                return RecoverSkippedNext(incoming, skipped);
+            }
             if (!IsSingleShift(_queue, incoming))
             {
                 if (_queue.SequenceEqual(incoming))
@@ -187,13 +190,11 @@ public sealed class DeterministicBoardTracker
                     _hasAuthoritativeBoard = false;
                 }
 
-                _recoveryProvenance = TrackerRecoveryProvenance.None;
-                _syncState = TrackerSyncState.Recovering;
-                _currentKindWithoutPose = null;
-                return Update(TrackingEventKind.Desynchronized, "NEXT changed without the expected one-piece shift.");
+                return RebaseUnknownNext(incoming, "NEXT changed without a provable queue overlap.");
             }
 
             var promoted = _queue[0];
+            _currentKindWithoutPose = null;
             var holdReplacementPoseIsUnknown =
                 _unknownHoldPending && _unknownHoldPendingPoseChanged;
             var lockIsOnlyExplanation =
@@ -261,6 +262,7 @@ public sealed class DeterministicBoardTracker
             // locked board yet: the following visual commit must still re-seed
             // it before inputs/search resume as authoritative.
             var promoted = _queue[0];
+            _currentKindWithoutPose = null;
             var lockIsOnlyExplanation =
                 _holdSlotDefinitelyOccupied ||
                 (_holdAvailabilityKnown && !_holdAvailable);
@@ -295,10 +297,58 @@ public sealed class DeterministicBoardTracker
                 "A single visual NEXT shift proved CURRENT; the locked board still requires visual resync.");
         }
 
+        return TryFindQueueShift(_queue, incoming, out var distance)
+            ? RecoverSkippedNext(incoming, distance)
+            : RebaseUnknownNext(incoming, "Unexpected NEXT transition; board recognition resync is required.");
+    }
+
+    private TrackingUpdate RecoverSkippedNext(CellKind[] incoming, int distance)
+    {
+        var promoted = _queue[distance - 1];
+        // Queue overlap identifies the last consumed kind, never its live pose
+        // or the intermediate locked terrain. Reseed the board independently.
+        _active = Spawn(promoted);
+        _currentKindWithoutPose = null;
+        ReplaceQueue(incoming);
+        _awaitingQueueRefresh = false;
+        _unknownHoldPending = false;
+        _unknownHoldPendingPoseChanged = false;
+        _hasAuthoritativeBoard = false;
+        _lastLock = null;
+        _held = null;
+        _holdContainsUnknown = true;
+        _holdSlotDefinitelyOccupied = false;
+        _holdAvailabilityKnown = false;
+        _holdAvailable = false;
+        _recoveryProvenance = TrackerRecoveryProvenance.BoardResyncAfterUnattributedCurrentShift;
+        _syncState = TrackerSyncState.Recovering;
+        ResetSpinAction();
+        return Update(TrackingEventKind.Synchronized,
+            $"NEXT overlap recovered CURRENT after {distance} skipped queue entries; locked board requires resync.");
+    }
+
+    private TrackingUpdate RebaseUnknownNext(CellKind[] incoming, string detail)
+    {
+        // A board image cannot validate stale piece flow. Clear both the pose
+        // and kind and rebase to the new queue, so its NEXT shift can recover us
+        // instead of repeatedly comparing against a permanently obsolete queue.
+        _active = null;
+        _currentKindWithoutPose = null;
+        ReplaceQueue(incoming);
+        _awaitingQueueRefresh = false;
+        _unknownHoldPending = false;
+        _unknownHoldPendingPoseChanged = false;
+        _held = null;
+        _holdContainsUnknown = true;
+        _holdSlotDefinitelyOccupied = false;
+        _holdAvailabilityKnown = false;
+        _holdAvailable = false;
+        _hasAuthoritativeBoard = false;
+        _lastLock = null;
         _recoveryProvenance = TrackerRecoveryProvenance.None;
         _syncState = TrackerSyncState.Recovering;
-        _currentKindWithoutPose = null;
-        return Update(TrackingEventKind.Desynchronized, "Unexpected NEXT transition; board recognition resync is required.");
+        ResetSpinAction();
+        return Update(TrackingEventKind.Desynchronized, detail);
     }
 
     public TrackingUpdate ApplyInput(InputSignal signal)
@@ -875,20 +925,31 @@ public sealed class DeterministicBoardTracker
 
     private static bool IsSingleShift(IReadOnlyList<CellKind> previous, IReadOnlyList<CellKind> incoming)
     {
-        if (previous.Count != incoming.Count || previous.Count < 2)
-        {
-            return false;
-        }
+        return previous.Count == incoming.Count &&
+            TryFindQueueShift(previous, incoming, out var distance) && distance == 1;
+    }
 
-        for (var index = 1; index < previous.Count; index++)
+    private static bool TryFindQueueShift(IReadOnlyList<CellKind> previous,
+        IReadOnlyList<CellKind> incoming, out int distance)
+    {
+        distance = 0;
+        // At least two overlapping entries, and a unique alignment. A single
+        // matching colour or an ambiguous periodic queue is not enough proof.
+        for (var shift = 1; shift <= previous.Count - 2; shift++)
         {
-            if (previous[index] != incoming[index - 1])
+            if (incoming.Count < previous.Count - shift) continue;
+            var matches = true;
+            for (var index = shift; index < previous.Count; index++)
             {
-                return false;
+                if (previous[index] == incoming[index - shift]) continue;
+                matches = false;
+                break;
             }
+            if (!matches) continue;
+            if (distance != 0) { distance = 0; return false; }
+            distance = shift;
         }
-
-        return true;
+        return distance != 0;
     }
 
     private static bool StartsWith(IReadOnlyList<CellKind> incoming, IReadOnlyList<CellKind> expectedPrefix)

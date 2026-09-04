@@ -33,6 +33,8 @@ var tests = new (string Name, Action Body)[]
     ("Authoritative resync removes colliding active", ResyncCollision),
     ("Unexpected NEXT transition enters recovery", UnexpectedNext),
     ("Single NEXT shift recovers CURRENT after a missed lock input", NaturalQueueShiftRecoversCurrent),
+    ("Skipped NEXT frames promote the last consumed piece, not the predecessor", SkippedNextRecoversCurrent),
+    ("Unexpected NEXT cannot revive an old CURRENT on board reseed", UnexpectedNextCannotReviveCurrent),
     ("Retry resets all flow state", Retry),
     ("Retry hard reset bypasses stale timestamp", RetryBypassesStaleTimestamp),
     ("Non-tetromino NEXT is rejected", InvalidQueue),
@@ -240,7 +242,8 @@ static void UnexpectedNextCancelsUnknownCurrentHold()
     var unexpected = tracker.ApplyNext(Next(
         [CellKind.J, CellKind.L, CellKind.O, CellKind.S, CellKind.Z],
         5));
-    Equal(TrackingEventKind.Desynchronized, unexpected.Kind);
+    Equal(TrackingEventKind.Synchronized, unexpected.Kind);
+    Equal(CellKind.I, unexpected.Snapshot.CurrentPieceKind);
     False(unexpected.Snapshot.HasAuthoritativeBoard);
     Equal(TrackerSyncState.Recovering, unexpected.Snapshot.SyncState);
 
@@ -747,6 +750,51 @@ static void NaturalQueueShiftRecoversCurrent()
     Equal(CellKind.J, reseeded.Snapshot.CurrentPieceKind);
     Equal(TrackerSyncState.Tracking, reseeded.Snapshot.SyncState);
     True(reseeded.Snapshot.HasAuthoritativeBoard);
+}
+
+static void SkippedNextRecoversCurrent()
+{
+    foreach (var predictFirstDrop in new[] { false, true })
+    {
+        var tracker = Synchronized(CellKind.I);
+        if (predictFirstDrop) tracker.ApplyInput(Down(GameAction.HardDrop, 10));
+        var shifted = tracker.ApplyNext(Next(
+            [CellKind.O, CellKind.S, CellKind.Z, CellKind.T, CellKind.I], 20));
+        Equal(CellKind.L, shifted.Snapshot.CurrentPieceKind);
+        False(shifted.Snapshot.HasAuthoritativeBoard);
+        False(shifted.Snapshot.AwaitingQueueRefresh);
+        var seeded = tracker.SeedBoard(new BoardSnapshot(), 21);
+        Equal(CellKind.L, seeded.Snapshot.CurrentPieceKind);
+        Equal(TrackerSyncState.Tracking, seeded.Snapshot.SyncState);
+        tracker.ApplyInput(Down(GameAction.HardDrop, 22));
+        Equal(CellKind.O, tracker.Snapshot.CurrentPieceKind);
+        tracker.ApplyNext(Next([CellKind.S, CellKind.Z, CellKind.T, CellKind.I, CellKind.J], 23));
+        False(tracker.Snapshot.AwaitingQueueRefresh);
+    }
+}
+
+static void UnexpectedNextCannotReviveCurrent()
+{
+    foreach (var predictFirstDrop in new[] { false, true })
+    {
+        var tracker = Synchronized(CellKind.O);
+        if (predictFirstDrop) tracker.ApplyInput(Down(GameAction.HardDrop, 10));
+        var invalid = tracker.ApplyNext(Next(
+            [CellKind.Z, CellKind.I, CellKind.T, CellKind.J, CellKind.L], 20));
+        Equal(TrackingEventKind.Desynchronized, invalid.Kind);
+        Null(invalid.Snapshot.CurrentPieceKind);
+        Null(invalid.Snapshot.ActivePiece);
+        False(invalid.Snapshot.HasAuthoritativeBoard);
+        Null(tracker.SeedBoard(new BoardSnapshot(), 21).Snapshot.CurrentPieceKind);
+        var recovered = tracker.ApplyNext(Next(
+            [CellKind.I, CellKind.T, CellKind.J, CellKind.L, CellKind.S], 22));
+        Equal(CellKind.Z, recovered.Snapshot.CurrentPieceKind);
+    }
+
+    var ambiguous = new DeterministicBoardTracker();
+    ambiguous.ApplyNext(Next([CellKind.T, CellKind.I, CellKind.T, CellKind.I, CellKind.T], 1));
+    ambiguous.ApplyNext(Next([CellKind.I, CellKind.T, CellKind.I, CellKind.T, CellKind.Z], 2));
+    Null(ambiguous.Snapshot.CurrentPieceKind);
 }
 
 static void DeterministicReplay()
