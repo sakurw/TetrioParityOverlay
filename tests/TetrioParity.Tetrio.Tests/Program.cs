@@ -49,6 +49,7 @@ internal static class Program
             var synthetic = BuildSynthetic(atlasFrame);
             AssertLocate(locator, synthetic.AsFrame(), 19f, 21f, "synthetic");
             AssertLeftmostLayoutSelection(locator, atlasFrame);
+            AssertFloorUnaffectedByTerrain(locator, atlasFrame);
             AssertDynamicLeftmostRecognition(classifier, atlasFrame);
             AssertMissingLayoutSearchBackoff(classifier, atlasFrame);
             AssertGarbagePixelRecognition(classifier);
@@ -94,6 +95,36 @@ internal static class Program
             $"{name}: board rectangle is too small.");
         Console.WriteLine(
             $"{name}: cell={layout.CellSize:F2} board={layout.Board.X},{layout.Board.Y},{layout.Board.Width}x{layout.Board.Height} confidence={layout.Confidence:P1}");
+    }
+
+    private static void AssertFloorUnaffectedByTerrain(TetrioLayoutLocator locator, BgraFrame atlas)
+    {
+        foreach (var cell in new[] { 12, 20, 24 })
+        foreach (var filledRows in new[] { 0, 1, 2, 3, 8 })
+        {
+            const int left = 480;
+            var scene = BuildLayoutScene(atlas,
+                new SyntheticLayout(left, left + (int)MathF.Round(12.85f * cell), CellSize: cell));
+            var bottom = (int)MathF.Round(scene.Height * 0.5f + 9.45f * cell);
+            // Real fields have a faint floor, not the bright test-only border.
+            Fill(scene.Pixels, scene.Width, scene.Height, scene.Stride,
+                left - 2, bottom - 1, 10 * cell + 4, 2, new Bgra32(24, 24, 27));
+            for (var row = 0; row < filledRows; row++)
+            for (var column = 0; column < 10; column++)
+            {
+                if (column == 4) continue;
+                Fill(scene.Pixels, scene.Width, scene.Height, scene.Stride,
+                    left + column * cell + 1, bottom - (row + 1) * cell + 1,
+                    cell - 2, cell - 2, AtlasColor(atlas, row % 2 == 0 ? TetrominoKind.O : TetrominoKind.I));
+            }
+            Assert(locator.TryLocate(scene.AsFrame(), out var layout) && layout is not null,
+                $"Terrain frame not located: cell={cell}, rows={filledRows}.");
+            Assert(Math.Abs(layout!.Board.Bottom - bottom) <= 2 &&
+                   Math.Abs(layout.Board.Y - (bottom - 20 * cell)) <= 2 &&
+                   Math.Abs(layout.Board.X - left) <= 2,
+                $"Terrain moved the grid: cell={cell}, rows={filledRows}, board={layout.Board}, expected bottom={bottom}.");
+        }
+        Console.WriteLine("PASS faint floor remains anchored with bright stacks and garbage-like rows");
     }
 
     private static void AssertLeftmostLayoutSelection(

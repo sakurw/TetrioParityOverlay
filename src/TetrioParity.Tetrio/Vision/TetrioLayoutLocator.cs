@@ -477,7 +477,7 @@ public sealed class TetrioLayoutLocator
         var refinedGrid = RefineBoardGrid(frame, boardCenterX, boardBottom, cellSize);
         cellSize = refinedGrid.CellSize;
         boardCenterX = refinedGrid.Left + (5f * cellSize);
-        bottomEvidence = FindBoardBottom(frame, boardCenterX, cellSize);
+        bottomEvidence = FindBoardBottom(frame, boardCenterX, cellSize, verifyLattice: true);
         boardBottom = bottomEvidence.Bottom;
         var boardLeft = (int)MathF.Round(refinedGrid.Left);
         var boardTop = (int)MathF.Round(boardBottom - (20f * cellSize));
@@ -901,7 +901,8 @@ public sealed class TetrioLayoutLocator
     private static (float Bottom, float EdgeStrength) FindBoardBottom(
         BgraFrame frame,
         float centerX,
-        float cellSize)
+        float cellSize,
+        bool verifyLattice = false)
     {
         var left = Math.Clamp((int)MathF.Round(centerX - (5.1f * cellSize)), 0, frame.Width - 1);
         var right = Math.Clamp((int)MathF.Round(centerX + (5.1f * cellSize)), left + 1, frame.Width);
@@ -912,6 +913,7 @@ public sealed class TetrioLayoutLocator
         var bestY = (int)MathF.Round(predicted);
         var bestScore = float.NegativeInfinity;
         var bestEdgeStrength = 0f;
+        var candidates = verifyLattice ? new List<(int Bottom, float Edge, float Score)>() : null;
 
         for (var y = top; y <= bottom; y++)
         {
@@ -926,11 +928,37 @@ public sealed class TetrioLayoutLocator
             var normalizedEdge = samples == 0 ? 0f : edge / samples;
             var positionPenalty = 1.5f * MathF.Abs(y - predicted) / MathF.Max(1f, cellSize);
             var score = normalizedEdge - positionPenalty;
+            if (normalizedEdge >= 1f)
+            {
+                candidates?.Add((y + 1, normalizedEdge, score));
+            }
             if (score > bestScore)
             {
                 bestScore = score;
                 bestY = y + 1;
                 bestEdgeStrength = normalizedEdge;
+            }
+        }
+
+        if (candidates is not null)
+        {
+            // A coloured stack/garbage edge is much brighter than the actual
+            // floor. Require the corresponding complete 10x20 lattice before
+            // letting brightness select a different row. Bound this refinement
+            // independently of frame size and retain the border-only fallback
+            // for skins with no visible internal grid.
+            var bestLatticeScore = float.NegativeInfinity;
+            foreach (var candidate in candidates.OrderByDescending(item => item.Score).Take(24))
+            {
+                var lattice = MeasureBoardLattice(frame, centerX - 5f * cellSize,
+                    candidate.Bottom, cellSize);
+                if (lattice is not { IsAccepted: true }) continue;
+                var score = lattice.Score -
+                    0.001f * MathF.Abs(candidate.Bottom - predicted) / MathF.Max(1f, cellSize);
+                if (score <= bestLatticeScore) continue;
+                bestLatticeScore = score;
+                bestY = candidate.Bottom;
+                bestEdgeStrength = candidate.Edge;
             }
         }
 
