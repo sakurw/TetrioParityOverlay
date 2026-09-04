@@ -103,18 +103,23 @@ public sealed class TetrioVisionSessionState
 
     private bool TrySetObservedLayoutCore(TetrioScreenLayout layout)
     {
-        if (_layout is null || IsEquivalentLayout(_layout, layout))
+        if (_layout is null ||
+            (IsEquivalentLayout(_layout, layout) && SamplingGeometryIsClose(_layout, layout)))
         {
             ClearPendingLayoutChange();
             return SetLayoutCore(layout);
         }
 
+        // Apply the same confirmation to cell-sized sampling shifts within one
+        // playfield. Identity equivalence alone does not prove cell alignment:
+        // immediately accepting it can shift all 200 samples and lose history.
         // A single grid search can momentarily lock on to an internal grid or
         // another player's field while NEXT is animating. Do not destroy board,
         // NEXT and CURRENT lineage until the same distinct leftmost field has
         // been found in three independent layout searches.
         if (_pendingLayoutChange is null ||
-            !IsEquivalentLayout(_pendingLayoutChange, layout))
+            !IsEquivalentLayout(_pendingLayoutChange, layout) ||
+            !SamplingGeometryIsClose(_pendingLayoutChange, layout))
         {
             _pendingLayoutChange = layout;
             _pendingLayoutChangeFrames = 1;
@@ -136,6 +141,15 @@ public sealed class TetrioVisionSessionState
     {
         _pendingLayoutChange = null;
         _pendingLayoutChangeFrames = 0;
+    }
+
+    private static bool SamplingGeometryIsClose(TetrioScreenLayout left, TetrioScreenLayout right)
+    {
+        var tolerance = MathF.Max(1.5f, MathF.Min(left.CellSize, right.CellSize) * 0.15f);
+        return Math.Abs(left.Board.X - right.Board.X) <= tolerance &&
+            Math.Abs(left.Board.Y - right.Board.Y) <= tolerance &&
+            Math.Abs(left.Board.Right - right.Board.Right) <= tolerance &&
+            Math.Abs(left.Board.Bottom - right.Board.Bottom) <= tolerance;
     }
 
     private bool SetLayoutCore(TetrioScreenLayout layout)

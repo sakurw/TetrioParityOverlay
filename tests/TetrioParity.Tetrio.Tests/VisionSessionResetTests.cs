@@ -345,6 +345,23 @@ internal static class VisionSessionResetTests
             CellSize = 15.5f,
             Board = new PixelRect(908, 219, 155, 310),
         };
+        for (var frame = 0; frame < 8; frame++)
+        {
+            var transient = oldLayout.Layout! with
+            {
+                Board = oldLayout.Layout!.Board with { Y = oldLayout.Layout.Board.Y + (frame % 2 == 0 ? 14 : -14) },
+            };
+            Assert(state.TrySetLayout(transient, sessionId, out var retained, out _, out _) &&
+                retained.Board == oldLayout.Layout.Board &&
+                state.GetLayoutState().SamplingGeometryRevision == preRefinementLayoutState.SamplingGeometryRevision,
+                "An unstable internal-row detection displaced the sampled board or discarded frame evidence.");
+        }
+        for (var frame = 0; frame < 2; frame++)
+        {
+            Assert(state.TrySetLayout(jitteredSameBoard, sessionId, out var retained, out _, out _) &&
+                retained.Board == oldLayout.Layout!.Board,
+                "Sampling refinement was accepted before three consistent observations.");
+        }
         Assert(state.TrySetLayout(
                 jitteredSameBoard,
                 sessionId,
@@ -567,6 +584,15 @@ internal static class VisionSessionResetTests
                 .ToArray(),
             0.95f));
         var oldGeometry = state.GetLayoutState();
+        for (var frame = 0; frame < 2; frame++)
+        {
+            state.TrySetLayout(oldGeometry.Layout! with
+            {
+                Board = new PixelRect(908, 219, 155, 310),
+                CellSize = 15.5f,
+                Confidence = 0.96f,
+            }, sessionId, out _, out _, out _);
+        }
         Assert(state.TrySetLayout(
                 oldGeometry.Layout! with
                 {
