@@ -4,6 +4,7 @@ using TetrioParity.Core.Gameplay;
 using TetrioParity.Search.Bitboards;
 using TetrioParity.Search.Models;
 using TetrioParity.Search.Ordering;
+using TetrioParity.Search.Patterns;
 using TetrioParity.Search.PieceFlow;
 
 namespace TetrioParity.Search.Planning;
@@ -24,7 +25,8 @@ public sealed record PersistentSearchOptions(
     bool EnablePatternDatabase = false,
     bool EnableHeuristicPortfolio = false,
     bool EnableMitm = true,
-    ParkingSearchOptions? ParkingOptions = null)
+    ParkingSearchOptions? ParkingOptions = null,
+    string? PatternDatabasePath = null)
 {
     public static PersistentSearchOptions ForProfile(SearchExecutionProfile profile) => profile switch
     {
@@ -48,6 +50,8 @@ public sealed record PersistentSearchOptions(
     {
         Slice.Validate();
         ParkingOptions?.Validate();
+        if (PatternDatabasePath is not null && string.IsNullOrWhiteSpace(PatternDatabasePath))
+            throw new ArgumentException("A pattern database path must be nonempty when supplied.", nameof(PatternDatabasePath));
         if (!Enum.IsDefined(Profile) || !Enum.IsDefined(ConstructionPolicy) ||
             CumulativeCpuLimit <= TimeSpan.Zero || CumulativeStateLimit <= 0 ||
             CumulativeOrderedLimit <= 0 || MaxEstimatedResidentBytes <= 0 || ReachabilityCacheBytes < 0 ||
@@ -115,6 +119,7 @@ public sealed record SearchSessionMetrics(long SliceCount, TimeSpan ActiveElapse
     public StructuralSharingMetrics Sharing { get; init; } = new();
     public StructuralSolverMetrics Solvers { get; init; } = new();
     public ParkingMetrics Parking { get; init; } = new(0, 0, 0, 0, 0, 0, false);
+    public PatternRuntimeMetrics Patterns { get; init; } = new();
     public IReadOnlyList<GeneratorExecutionMetrics> Generators { get; init; } = [];
 }
 

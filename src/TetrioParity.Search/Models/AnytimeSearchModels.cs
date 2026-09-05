@@ -59,7 +59,7 @@ public sealed record CandidateProvenance(
     int RestartIndex = 0,
     string? PatternId = null)
 {
-    public bool IsHeuristic => GeneratorKind is
+    public bool IsHeuristic => ConstructionPolicy == ConstructionPolicy.HeuristicTwoParking || GeneratorKind is
         CandidateGeneratorKind.HeuristicTwoParking or CandidateGeneratorKind.HeuristicPortfolio;
 
     public static CandidateProvenance GoalDirectedDfs { get; } =

@@ -226,3 +226,17 @@ and physical path dedup, retained for suffix rerooting, and included in work/mem
 metrics. Relevance is an effective option across structural and ordered removal
 passes; core/connectivity/support safety conditions remain unchanged.
 See [parking scope, verification and limitations](TSPIN_PARKING_AND_PATTERN_DB.md).
+
+## Phase I — offline pattern database
+
+A deterministic offline generator, bounded versioned binary codec, normalized
+templates and exact-runtime adapter now supply an optional pattern lane. The
+embedded test pack has 30 templates from four explicit seeds, including real SRS
+TSD/TST and 24 one-setup constructions. Every runtime embedding is reverified on
+the actual board and NEXT/HOLD flow; a pack's finite offline completion is never
+a runtime certificate. Corrupt/absent/oversized packs fall back to exact search.
+Search (197 checks), Desktop and Realtime Release suites pass. See
+[the DB scope, ablation and evidence](TSPIN_PARKING_AND_PATTERN_DB.md) and
+[generation commands/schema](../tools/TetrioParity.PatternDb.Generator/README.md).
+The measured four-seed ablation does not establish a candidate-count improvement,
+so the DB feature flag remains disabled by default until the final wider comparison.

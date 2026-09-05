@@ -4,6 +4,7 @@ using TetrioParity.Core.Domain;
 using TetrioParity.Search.Evaluation;
 using TetrioParity.Search.Models;
 using TetrioParity.Search.PieceFlow;
+using TetrioParity.Search.Patterns;
 using TetrioParity.Search.Ranking;
 using TetrioParity.Search.Reachability;
 using TetrioParity.Search.Structural;
@@ -22,6 +23,9 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
     private readonly PlacementCatalogCache _catalogCache;
     private readonly DirectTerrainAssessment _terrain;
     private GoalDirectedDiscoveryWork? _work;
+    private PatternCandidateWork? _patterns;
+    private long TotalStates => (_work?.StructuralStates ?? 0) + (_patterns?.States ?? 0);
+    private long TotalStructuralResults => (_work?.StructuralResults ?? 0) + (_patterns?.MatchedEmbeddings ?? 0);
     private PieceFlowAnalysis? _flow;
     private SameCurrentTSpinSearchResult _sameCurrent = SameCurrentTSpinAnalyzer.Empty();
     private SearchLayerMetrics? _immediateMetrics;
@@ -42,8 +46,8 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
     {
         Request = request ?? throw new ArgumentNullException(nameof(request));
         Options = options.Validate();
-        if (Options.EnablePatternDatabase || Options.EnableHeuristicPortfolio)
-            throw new NotSupportedException("Pattern and portfolio generators require their implementation phases.");
+        if (Options.EnableHeuristicPortfolio)
+            throw new NotSupportedException("The heuristic portfolio requires its implementation phase.");
         if (request.Objective != SearchObjective.CandidateDiscovery)
             throw new ArgumentException("Use the exact one-shot facade for proof objectives.", nameof(request));
         Key = SearchSessionKey.Create(request, Options.ConstructionPolicy);
@@ -63,7 +67,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
         (_work is null ? _catalogCache.EstimatedRetainedBytes : 0) +
         _reachability.EstimatedRetainedBytes + CandidatePool.Count * 65536L +
         _evaluated.Sum(key => 80L + key.Length * 2L) + _recent.Count * 256L +
-        VerifiedPlans.EstimatedMemoryBytes + _pendingSuffixes.Count * 65536L;
+        VerifiedPlans.EstimatedMemoryBytes + _pendingSuffixes.Count * 65536L + (_patterns?.EstimatedMemoryBytes ?? 0);
 
     public PersistentSearchSnapshot Advance(SearchSliceBudget budget, CancellationToken cancellationToken = default)
     {
@@ -73,8 +77,8 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
         var started = Stopwatch.GetTimestamp();
         var startCpu = ThreadCpuClock.Read();
         var startAllocation = GC.GetAllocatedBytesForCurrentThread();
-        var startStates = _work?.StructuralStates ?? 0;
-        var startResults = _work?.StructuralResults ?? 0;
+        var startStates = TotalStates;
+        var startResults = TotalStructuralResults;
         var startOrdered = TotalOrderedVerifications;
         var startPaths = _evaluated.Count;
         var startFirst = CandidatePool.Aggregate().DistinctFirstMoveCount;
@@ -89,18 +93,35 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             if (CanContinue && !_initialized) Initialize(cancellationToken);
             CheckCeilings();
             if (CanContinue) AdvanceReusedSuffixes(budget, started, startOrdered, cancellationToken);
+            if (CanContinue && _patterns is { IsComplete: false })
+            {
+                var time = budget.TimeQuantum - Stopwatch.GetElapsedTime(started);
+                var states = Math.Min(budget.StructuralStateQuantum - (TotalStates - startStates),
+                    Options.CumulativeStateLimit - TotalStates);
+                var ordered = Math.Min(budget.OrderedVerificationQuantum - (TotalOrderedVerifications - startOrdered),
+                    Options.CumulativeOrderedLimit - TotalOrderedVerifications);
+                if (time > TimeSpan.Zero && states > 0 && ordered > 0)
+                    _patterns.Advance(new(time < TimeSpan.FromMilliseconds(5) ? time : TimeSpan.FromMilliseconds(5),
+                        Math.Min(64, states), Math.Min(4, budget.StructuralResultQuantum), Math.Min(2, ordered)),
+                        CandidatePool, _evaluated, VerifiedPlans.Add, cancellationToken);
+                CheckCeilings();
+            }
             var remainingTime = budget.TimeQuantum - Stopwatch.GetElapsedTime(started);
             var remainingOrdered = Math.Min(budget.OrderedVerificationQuantum - (TotalOrderedVerifications - startOrdered),
                 Options.CumulativeOrderedLimit - TotalOrderedVerifications);
-            if (CanContinue && _work is { IsComplete: false } && remainingTime > TimeSpan.Zero && remainingOrdered > 0)
+            var remainingStates = Math.Min(budget.StructuralStateQuantum - (TotalStates - startStates),
+                Options.CumulativeStateLimit - TotalStates);
+            var remainingResults = budget.StructuralResultQuantum - (TotalStructuralResults - startResults);
+            if (CanContinue && _work is { IsComplete: false } && remainingTime > TimeSpan.Zero && remainingOrdered > 0 &&
+                remainingStates > 0 && remainingResults > 0)
             {
                 _work.Advance(new SearchSliceBudget(remainingTime,
-                    Math.Min(budget.StructuralStateQuantum, Options.CumulativeStateLimit - _work.StructuralStates),
-                    budget.StructuralResultQuantum,
+                    remainingStates, (int)remainingResults,
                     remainingOrdered),
                     CandidatePool, _evaluated, cancellationToken);
             }
-            if (CanContinue && _work?.IsComplete == true && _pendingSuffixes.Count == 0) FinishKnownScope();
+            if (CanContinue && _work?.IsComplete == true && (_patterns is null || _patterns.IsComplete) &&
+                _pendingSuffixes.Count == 0) FinishKnownScope();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -123,8 +144,8 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             _peakMemory = Math.Max(_peakMemory, EstimatedResidentBytes);
             var best = CandidatePool.Paths.FirstOrDefault()?.Rank;
             _recent.Enqueue(new SearchSliceMetrics(_sliceCount, elapsed, cpu,
-                (_work?.StructuralStates ?? 0) - startStates,
-                (int)Math.Min(int.MaxValue, (_work?.StructuralResults ?? 0) - startResults),
+                TotalStates - startStates,
+                (int)Math.Min(int.MaxValue, TotalStructuralResults - startResults),
                 TotalOrderedVerifications - startOrdered,
                 _evaluated.Count - startPaths,
                 Math.Max(0, CandidatePool.Aggregate().DistinctFirstMoveCount - startFirst),
@@ -181,8 +202,14 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             _terminalCoverage = SearchCoverageStatus.NoReachableTargetT;
             _completeness = SearchCompleteness.NoReachableTargetT;
         }
-        else _work = new GoalDirectedDiscoveryWork(Request, _flow, _reachability, VerifiedPlans.Add, _catalogCache,
-            Options.EnableMitm, Options.MaxEstimatedResidentBytes / 4, Options.ConstructionPolicy, Options.ParkingOptions);
+        else
+        {
+            _work = new GoalDirectedDiscoveryWork(Request, _flow, _reachability, VerifiedPlans.Add, _catalogCache,
+                Options.EnableMitm, Options.MaxEstimatedResidentBytes / 4, Options.ConstructionPolicy, Options.ParkingOptions);
+            if (Options.EnablePatternDatabase)
+                _patterns = new PatternCandidateWork(Request, _flow, Options.ConstructionPolicy,
+                    PatternDatabaseSource.Load(Options.PatternDatabasePath, Math.Max(1, Options.MaxEstimatedResidentBytes / 4)), _reachability);
+        }
     }
 
     private void FinishKnownScope()
@@ -215,7 +242,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             Limit(SearchCompleteness.MemoryLimitReached, "Estimated retained payload reached the configured memory ceiling.");
         else if (_budgetCpu >= Options.CumulativeCpuLimit)
             Limit(SearchCompleteness.TimeLimitReached, "The cumulative CPU allowance was reached.");
-        else if ((_work?.StructuralStates ?? 0) >= Options.CumulativeStateLimit ||
+        else if (TotalStates >= Options.CumulativeStateLimit ||
                  TotalOrderedVerifications >= Options.CumulativeOrderedLimit)
             Limit(SearchCompleteness.NodeLimitReached, "The cumulative structural/ordered allowance was reached.");
     }
@@ -248,12 +275,13 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
         var changed = !string.Equals(signature, _publishedSignature, StringComparison.Ordinal);
         _publishedSignature = signature;
         var metrics = new SearchSessionMetrics(_sliceCount, _activeElapsed, _cpuAvailable ? _budgetCpu : null,
-            _work?.StructuralStates ?? 0, _work?.StructuralResults ?? 0, TotalOrderedVerifications,
+            TotalStates, TotalStructuralResults, TotalOrderedVerifications,
             _allocated, EstimatedResidentBytes, _peakMemory, _reachability.Hits, _reachability.Misses,
             _reachability.Evictions, _evaluated.Count, Array.AsReadOnly(_recent.ToArray()),
             _work?.Scheduler.BucketMetrics ?? [])
         { Reuse = _reuse, Sharing = _work?.SharingMetrics ?? new(), Solvers = _work?.SolverMetrics ?? new(),
-            Generators = _work?.GeneratorMetrics ?? [], Parking = _work?.ParkingMetrics ?? new(0, 0, 0, 0, 0, 0, false) };
+            Generators = (_work?.GeneratorMetrics ?? []).Concat(_patterns?.GeneratorMetrics ?? []).ToArray(),
+            Parking = _work?.ParkingMetrics ?? new(0, 0, 0, 0, 0, 0, false), Patterns = _patterns?.Metrics ?? new() };
         return new(result, metrics, changed, CanContinue);
     }
 
@@ -262,6 +290,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
         if (_disposed) return;
         _disposed = true;
         _work?.Dispose();
+        _patterns?.Dispose();
     }
 }
 

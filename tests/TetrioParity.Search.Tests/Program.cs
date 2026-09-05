@@ -27,6 +27,8 @@ StructuralSolverPlannerTests.Register(Run);
 MeetInTheMiddleTests.Register(Run);
 ParkingVerifierTests.Register(Run);
 ParkingIntegrationTests.Register(Run);
+PatternDatabaseCodecTests.Register(Run);
+PatternRuntimeTests.Register(Run);
 
 if (failures.Count > 0)
 {

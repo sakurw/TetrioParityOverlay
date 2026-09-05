@@ -91,8 +91,83 @@ to fresh search; no old-root candidate is copied without proof. See
 
 ## Pattern database
 
-The offline database and its independently exact runtime adapter are introduced in
-Phase I. Parking support by itself does not claim that a production database exists.
+Phase I adds the [offline generator](../tools/TetrioParity.PatternDb.Generator/README.md),
+versioned binary codec, normalized templates, an immutable multiset/rule index and
+the optional `PatternCandidateWork` runtime lane. `EnablePatternDatabase` is a
+feature flag; `PatternDatabasePath=null` selects the embedded deterministic **test**
+pack. A missing, stale, corrupt, oversized or unsupported pack produces a diagnostic
+and leaves exact goal-directed discovery active.
+
+The runtime enumerates in-bounds translations and both prepared reflections, checks
+required support, added-cell collisions and required-empty cells, then binds every
+compatible **actual** NEXT/HOLD plan. It rebuilds the full-width clear goal and
+structural relevance on the current board. The shared ordered verifier re-proves
+spawn reachability, every setup lock, legal final SRS rotation, spin classification,
+actual clears and the after-board. The normal direct parity evaluator and global
+gameplay-path ledger handle the result. Stored terminal witnesses, support order,
+classification and `PatternScopeComplete` are discovery evidence, never permission
+to skip any of those checks. Pattern provenance uses the original DB PatternId,
+including when a reflected template supplied the geometry.
+
+Normalization translates the local mechanism, canonicalizes equivalent non-T masks
+and same-kind occurrence labels, and chooses a deterministic reflected identity
+(J/L and S/Z swap). All source T final-rotation witnesses are retained. Support-order
+edges refer only to contacts already present in the verified setup order; future
+interlocking geometry cannot invent a cyclic dependency. Floor provenance is
+conservative: a floor-origin window stays at Y=0, and an elevated window is not
+translated onto the floor. Runtime verification still remains mandatory after any
+translation or reflection.
+
+The checked-in 2,741-byte pack contains 30 normalized templates: 28 single-clear,
+one TSD and one TST; six use only terminal T and 24 have one setup piece. Its complete
+scope is exactly four named seed boards, all selected terminal goals, all setup
+multisets and distinct no-HOLD orders with at most two total pieces, strict policy,
+the declared rules and a 10x8 local window. It is **not** a production seven-piece
+database or a proof covering arbitrary root boards. The CLI supports up to seven
+pieces, explicit input boards, clear/orientation/window/rule/policy selection and
+state/time/ordered/result/estimated-memory limits. A limit marks the offline scope
+incomplete; two-parking generation is always provisional.
+
+## Phase I verification and measured ablation
+
+All 197 Search checks pass, including regenerated-vs-embedded byte equality,
+version/hash/length/collection/UTF-8/Brotli rejection, reflection/translation,
+same-kind and non-T alias normalization, actual HOLD binding, mask filters, and
+agreement with fresh exact path keys. A matching local template with a newly blocked
+spawn is rejected by the real verifier. A complete offline pack cannot certify an
+unfinished runtime scope. Desktop and Realtime suites pass; this physical run's four
+change-to-publication measurements were 32.68 / 32.18 / 47.43 / 86.20 ms. Earlier
+intermittent physical SLO failures remain documented; this run does not prove them fixed.
+
+The DB-off/on ablation used the same Release build and Windows Balanced power plan,
+one warm-up and three retained trials per variant. Both variants used strict MaxN=7
+sessions, identical 10ms observation quanta and cumulative resource allowances.
+The following are retained verified-path counts, not counts of all possible solutions:
+
+| Seed | 100ms off / on, range of 3 | 2s off / on, range of 3 | 2s allocation off / on, median MiB |
+| --- | --- | --- | --- |
+| ready TSS | 1 / 1 | 1 / 1 | 1274.8 / 1320.9 |
+| ready TSD | 4 / 4 | 4 / 4 | 1056.0 / 1045.4 |
+| ready TST kick | 2 / 2 | 2 / 2 | 1136.5 / 1160.6 |
+| one-setup fixed well | 1–3 / 1–3 | 29 / 29 | 1514.0 / 1511.8 |
+
+DB provenance contributed seven new-to-ledger paths in each two-second fixed-well
+trial, but this tiny corpus did not increase the final retained set; immediate TSD
+and TST were already found by the exact current-T path. First-publication medians
+were lower with the DB lane, but that lane also changes slice scheduling, so this
+is not evidence that DB lookup accelerated the same-current verifier. Allocations
+are cumulative transient allocation, not retained memory. The shared process-lifetime
+peak working set was 128,589,824 bytes. No universal speedup is claimed, and the
+feature remains disabled by default pending the wider Phase K corpus.
+
+Reproduce with `dotnet run --project benchmarks/TetrioParity.Search.Benchmarks -c Release -- --pattern-database --samples 3 --warmup 1 --source-revision 98c89c1+phase-i-v1 --output artifacts/benchmarks/persistent-phase-i-pattern-ablation.json --no-stdout`.
+The raw JSON preserves all 100/500/1000/2000ms checkpoints, exact rank vectors,
+actual elapsed times, first-result upper bounds, allocations, states, ordered calls,
+pattern metrics, generator work and assembly checksum. Generation receipt:
+`artifacts/benchmarks/persistent-phase-i-embedded-generation-final.json`. Test logs:
+`persistent-phase-i-search-final.log`, `persistent-phase-i-desktop-final.log` and
+`persistent-phase-i-realtime-tests.log` in the same artifacts directory. Initial
+generation and failed-test logs are retained alongside the successful evidence.
 
 ## Phase H verification
 

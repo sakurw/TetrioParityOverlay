@@ -10,5 +10,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="TetrioParity.Search.Tests" />
+    <EmbeddedResource Include="Patterns\Data\test-patterns-v1.tspdb"
+                      LogicalName="TetrioParity.Search.Patterns.test-patterns-v1.tspdb" />
   </ItemGroup>
 </Project>

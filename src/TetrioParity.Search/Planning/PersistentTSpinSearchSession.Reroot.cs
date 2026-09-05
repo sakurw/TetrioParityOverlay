@@ -14,7 +14,8 @@ public sealed partial class PersistentTSpinSearchSession
     private readonly Queue<VerifiedTerminalSuffix> _pendingSuffixes = new();
     private SearchReuseMetrics _reuse = new();
     private long _suffixOrderedVerifications;
-    private long TotalOrderedVerifications => (_work?.OrderedVerifications ?? 0) + _suffixOrderedVerifications;
+    private long TotalOrderedVerifications => (_work?.OrderedVerifications ?? 0) + _suffixOrderedVerifications +
+        (_patterns?.OrderedCalls ?? 0);
 
     /// <summary>
     /// Creates a new-root session. Only a fully matched authoritative child/state may

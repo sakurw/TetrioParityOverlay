@@ -10,6 +10,11 @@ using TetrioParity.Search.Models;
 using TetrioParity.Search.Planning;
 using TetrioParity.Search.Structural;
 
+if (args.Contains("--pattern-database", StringComparer.Ordinal))
+{
+    PatternDatabaseBenchmark.Run(BenchmarkOptions.Parse(args.Where(arg => arg != "--pattern-database").ToArray()));
+    return;
+}
 var options = BenchmarkOptions.Parse(args);
 var corpus = BenchmarkCorpus.Create();
 
