@@ -208,6 +208,7 @@ static SearchRunMeasurement RunSearch(
         candidate.Rank.IsQualityConfirmed,
         candidate.Rank.Quality.ToString(),
         candidate.Rank.TotalPieceCount,
+        candidate.Rank.LineClearCount,
         candidate.TotalPathCount)).ToArray();
 
     var workMetricsComplete = result.Completeness is not
@@ -251,7 +252,8 @@ static SearchRunMeasurement RunSearch(
             ? new RankMeasurement(
                 bound.IsQualityConfirmed,
                 bound.Quality.ToString(),
-                bound.TotalPieceCount)
+                bound.TotalPieceCount,
+                bound.LineClearCount)
             : null,
         metrics,
         top);
@@ -563,7 +565,8 @@ internal sealed record CorpusExerciseMeasurement(
 internal sealed record RankMeasurement(
     bool IsQualityConfirmed,
     string Quality,
-    int TotalPieceCount);
+    int TotalPieceCount,
+    int LineClearCount);
 
 internal sealed record TopCandidateMeasurement(
     bool UsesHoldBeforePlacement,
@@ -574,4 +577,5 @@ internal sealed record TopCandidateMeasurement(
     bool IsQualityConfirmed,
     string Quality,
     int TotalPieceCount,
+    int LineClearCount,
     long TotalPathCount);
