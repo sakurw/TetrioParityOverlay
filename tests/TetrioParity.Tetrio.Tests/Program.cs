@@ -51,6 +51,7 @@ internal static class Program
             AssertLeftmostLayoutSelection(locator, atlasFrame);
             AssertFloorUnaffectedByTerrain(locator, atlasFrame);
             AssertFloorRejectsOneRowAliases(locator, atlasFrame);
+            AssertManualBoardRecognition(classifier, atlasFrame);
             AssertDynamicLeftmostRecognition(classifier, atlasFrame);
             AssertMissingLayoutSearchBackoff(classifier, atlasFrame);
             AssertGarbagePixelRecognition(classifier);
@@ -96,6 +97,53 @@ internal static class Program
             $"{name}: board rectangle is too small.");
         Console.WriteLine(
             $"{name}: cell={layout.CellSize:F2} board={layout.Board.X},{layout.Board.Y},{layout.Board.Width}x{layout.Board.Height} confidence={layout.Confidence:P1}");
+    }
+
+    private static void AssertManualBoardRecognition(ColorPieceClassifier classifier, BgraFrame atlas)
+    {
+        const int cell = 14, left = 1030;
+        var scene = BuildLayoutScene(atlas, new SyntheticLayout(80, 260),
+            new SyntheticLayout(left, left + 180, DrawInternalGrid: false));
+        var bottom = (int)MathF.Round(scene.Height * 0.5f + 9.45f * cell);
+        var region = new ManualBoardRegion(scene.Width, scene.Height, new PixelRect(left, bottom - 20 * cell, 10 * cell, 20 * cell));
+        var state = new TetrioVisionSessionState();
+        var oldSession = state.GetSessionId();
+        var session = state.SetManualBoardRegion(region);
+        Assert(session > oldSession && state.GetLayout()?.Board == region.Board,
+            "Manual ROI did not start an independent pinned geometry session.");
+        var recognizer = new TetrioNextQueueRecognizer(classifier, state);
+        var frame = new CapturedFrame(scene.Pixels, scene.Width, scene.Height, scene.Stride, 100);
+        var next = recognizer.ClassifyNextAsync(frame, CancellationToken.None).Result;
+        next ??= recognizer.ClassifyNextAsync(frame with { TimestampTicks = 101 }, CancellationToken.None).Result;
+        Assert(next is not null && next.Pieces.SequenceEqual(new[] { CellKind.S, CellKind.O, CellKind.Z, CellKind.I, CellKind.T }) &&
+            state.GetLayout()?.Board == region.Board, "Pinned gridless right board lost NEXT or reverted to the auto-leftmost board.");
+        var pinned = state.GetLayout()!;
+        var revision = state.GetLayoutState().Revision;
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            Assert(!state.TrySetLayout(pinned with { Board = pinned.Board with { Y = pinned.Board.Y + cell } },
+                session, out _, out _, out _), "Automatic locator moved a manually pinned field.");
+        }
+        Assert(state.GetLayoutState().Revision == revision, "Rejected auto geometry changed the pinned epoch.");
+        Fill(scene.Pixels, scene.Width, scene.Height, scene.Stride,
+            left + 1, bottom - cell + 1, cell - 2, cell - 2, AtlasColor(atlas, TetrominoKind.Z));
+        var boardRecognizer = new TetrioBoardRecognizer(classifier, state);
+        boardRecognizer.ObserveCapturedFrame(frame);
+        var evidence = state.TakeBoardFrameEvidence(100, session, revision);
+        Assert(evidence.Length == 1 && evidence[0].Cells[190] == CellKind.Z,
+            "Manually selected bottom row was clipped or sampled one row above.");
+        // Two consecutive resized frames must not touch old NEXT rectangles even
+        // during the 50 ms layout refresh backoff.
+        for (var time = 200; time <= 201; time++)
+            Assert(recognizer.ClassifyNextAsync(frame with { Width = 800, TimestampTicks = time }, CancellationToken.None).Result is null,
+                "Resized capture was read using stale pinned rectangles.");
+        _ = state.ResetForRetry(300);
+        Assert(state.GetLayout()?.Board == region.Board && state.GetManualBoardRegion() == region,
+            "Retry erased a user's calibrated board.");
+        _ = state.SetManualBoardRegion(null);
+        Assert(state.GetLayout() is null && state.GetManualBoardRegion() is null,
+            "Returning to automatic mode retained a stale pin.");
+        Console.WriteLine("PASS manual board pin, independent NEXT, bottom row, Retry, resize and auto reset");
     }
 
     private static void AssertFloorRejectsOneRowAliases(TetrioLayoutLocator locator, BgraFrame atlas)

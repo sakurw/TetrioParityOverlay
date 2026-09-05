@@ -84,7 +84,7 @@ public sealed class TetrioNextQueueRecognizer : IPieceClassifier
             }
         }
 
-        if (layout is null)
+        if (layout is null || !layout.MatchesFrame(frame.Width, frame.Height))
         {
             _failedFrames++;
             return ValueTask.FromResult<NextObservation?>(null);
@@ -201,7 +201,7 @@ QueueRecognized:
     {
         _lastLayoutSearchAtTicks = frameTimestampTicks;
         LayoutSearchCount++;
-        if (!_locator.TryLocate(pixels, out var candidate) || candidate is null ||
+        if (!_locator.TryLocate(pixels, out var candidate, _state.GetManualBoardRegion()) || candidate is null ||
             !_state.TrySetLayout(
                 candidate,
                 sessionId,

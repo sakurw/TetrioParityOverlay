@@ -11,6 +11,19 @@ public sealed class TetrioVisionSessionState
     private const int LayoutChangeConfirmationCount = 3;
 
     private readonly object _gate = new();
+    private ManualBoardRegion? _manualBoardRegion;
+
+    public ManualBoardRegion? GetManualBoardRegion() { lock (_gate) return _manualBoardRegion; }
+
+    public long SetManualBoardRegion(ManualBoardRegion? region)
+    {
+        region?.Validate();
+        lock (_gate)
+        {
+            _manualBoardRegion = region;
+            return Reset(); // New pixel geometry cannot inherit the old board or player's piece flow.
+        }
+    }
     private CellKind? _knownCurrent;
     private long _knownCurrentAt = long.MinValue;
     private long _knownCurrentSession;
@@ -104,6 +117,8 @@ public sealed class TetrioVisionSessionState
         ArgumentNullException.ThrowIfNull(layout);
         lock (_gate)
         {
+            if (_manualBoardRegion is { } manual &&
+                (!manual.MatchesFrame(layout.FrameWidth, layout.FrameHeight) || layout.Board != manual.Board)) return;
             ClearPendingLayoutChange();
             SetLayoutCore(layout);
         }
@@ -119,7 +134,8 @@ public sealed class TetrioVisionSessionState
         ArgumentNullException.ThrowIfNull(layout);
         lock (_gate)
         {
-            if (_sessionId != expectedSessionId)
+            if (_sessionId != expectedSessionId || _manualBoardRegion is { } manual &&
+                (!manual.MatchesFrame(layout.FrameWidth, layout.FrameHeight) || layout.Board != manual.Board))
             {
                 effectiveLayout = layout;
                 layoutRevision = _layoutRevision;
@@ -869,7 +885,7 @@ public sealed class TetrioVisionSessionState
     {
         lock (_gate)
         {
-            _layout = null;
+            _layout = _manualBoardRegion?.ToLayout();
             ClearPendingLayoutChange();
             _layoutRevision++;
             _samplingGeometryRevision++;
@@ -897,9 +913,9 @@ public sealed class TetrioVisionSessionState
     {
         lock (_gate)
         {
-            // Force a fresh leftmost-board decision at every Retry. A replay can
-            // change from a single-board to a multi-board scene without resizing.
-            _layout = null;
+            // Automatic mode makes a fresh leftmost decision. A user's explicit
+            // visible-cell rectangle survives Retry but never scales on resize.
+            _layout = _manualBoardRegion?.ToLayout();
             ClearPendingLayoutChange();
             _layoutRevision++;
             _samplingGeometryRevision++;

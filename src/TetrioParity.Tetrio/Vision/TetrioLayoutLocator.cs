@@ -28,8 +28,14 @@ public sealed class TetrioLayoutLocator
         _classifier.WarmPixelLookup();
     }
 
-    public bool TryLocate(BgraFrame frame, out TetrioScreenLayout? layout)
+    public bool TryLocate(BgraFrame frame, out TetrioScreenLayout? layout, ManualBoardRegion? manualRegion = null)
     {
+        manualRegion?.Validate();
+        if (manualRegion is not null && !manualRegion.MatchesFrame(frame.Width, frame.Height))
+        {
+            layout = null;
+            return false;
+        }
         var searchTop = Math.Clamp((int)(frame.Height * 0.06f), 0, frame.Height - 1);
         var searchBottom = Math.Clamp((int)(frame.Height * 0.90f), searchTop + 1, frame.Height);
         var search = new PixelRect(
@@ -56,13 +62,22 @@ public sealed class TetrioLayoutLocator
         foreach (var sequence in FindFiveSequences(candidates, frame.Height))
         {
             if (sequence.Score < 0.55f ||
-                !TryCreateLayout(frame, sequence, out var candidateLayout) ||
+                !TryCreateLayout(frame, sequence, out var candidateLayout, manualRegion) ||
                 candidateLayout is null)
             {
                 continue;
             }
 
             AddOrReplaceDuplicate(layouts, candidateLayout);
+        }
+
+        if (manualRegion is not null)
+        {
+            // User-defined cells need no floor inference. NEXT still requires
+            // five real colour components adjacent to this particular board.
+            layout = layouts.OrderByDescending(candidate => candidate.Confidence).FirstOrDefault()
+                ?? manualRegion.ToLayout();
+            return true;
         }
 
         // A replay or analysis scene can show a field whose NEXT column is
@@ -494,10 +509,25 @@ public sealed class TetrioLayoutLocator
     private static bool TryCreateLayout(
         BgraFrame frame,
         Sequence sequence,
-        out TetrioScreenLayout? layout)
+        out TetrioScreenLayout? layout,
+        ManualBoardRegion? manualRegion = null)
     {
         var cellSize = sequence.CellSize;
         var nextCenterX = sequence.Components.Average(component => component.CenterX);
+        if (manualRegion is not null)
+        {
+            var pinned = manualRegion.ToLayout();
+            var expectedNextX = pinned.Board.X + 12.85f * pinned.CellSize;
+            var expectedFirstY = pinned.Board.Y + 3f * pinned.CellSize;
+            if (MathF.Abs(nextCenterX - expectedNextX) > 1.25f * pinned.CellSize ||
+                MathF.Abs(sequence.InterceptY - expectedFirstY) > 1.5f * pinned.CellSize ||
+                MathF.Abs(sequence.CellSize - pinned.CellSize) > 0.25f * pinned.CellSize)
+            {
+                layout = null;
+                return false;
+            }
+            return TryCreateNextSlots(frame, sequence, nextCenterX, pinned.CellSize, pinned.Board, out layout);
+        }
         var inferredBoardCenterX = nextCenterX - (7.85f * cellSize);
         var boardCenterX = inferredBoardCenterX;
 
@@ -523,7 +553,12 @@ public sealed class TetrioLayoutLocator
         }
 
         var board = new PixelRect(boardLeft, boardTop, boardWidth, boardHeight);
+        return TryCreateNextSlots(frame, sequence, nextCenterX, cellSize, board, out layout);
+    }
 
+    private static bool TryCreateNextSlots(BgraFrame frame, Sequence sequence,
+        float nextCenterX, float cellSize, PixelRect board, out TetrioScreenLayout? layout)
+    {
         var firstCenterY = sequence.InterceptY;
         var slotWidth = Math.Max(8, (int)MathF.Round(cellSize * 5f));
         var slotHeight = Math.Max(8, (int)MathF.Round(cellSize * 2.55f));
