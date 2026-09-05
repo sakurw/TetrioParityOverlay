@@ -76,11 +76,14 @@ public sealed record PostSpinParityAssessment(
 public readonly record struct ParityRank(
     bool IsQualityConfirmed,
     TerrainQuality Quality,
-    int TotalPieceCount)
+    int TotalPieceCount,
+    int LineClearCount = 0)
 {
-    public static ParityRank From(PostSpinParityAssessment assessment, int totalPieceCount)
+    public static ParityRank From(PostSpinParityAssessment assessment, int totalPieceCount, int lineClearCount = 0)
     {
         ArgumentNullException.ThrowIfNull(assessment);
+        if (lineClearCount is < 0 or > 3)
+            throw new ArgumentOutOfRangeException(nameof(lineClearCount));
         if (totalPieceCount is < 1 or > 7)
         {
             throw new ArgumentOutOfRangeException(nameof(totalPieceCount));
@@ -89,7 +92,8 @@ public readonly record struct ParityRank(
         return new(
             assessment.IsQualityConfirmed,
             assessment.IsQualityConfirmed ? assessment.Quality : TerrainQuality.Unknown,
-            totalPieceCount);
+            totalPieceCount,
+            lineClearCount);
     }
 }
 
@@ -109,7 +113,7 @@ public sealed class RankedTerminalPath
         }
 
         InputCost = inputCost;
-        Rank = ParityRank.From(parity, construction.ActualTotalPieceCount);
+        Rank = ParityRank.From(parity, construction.ActualTotalPieceCount, construction.ActualClearCount);
         HoldUseCount = construction.Steps.Count(static step => step.UsesHold);
         PathMultiplicity = SaturatingMultiply(
             construction.EquivalentPathCount,

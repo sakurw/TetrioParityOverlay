@@ -85,7 +85,8 @@ public sealed class ParityRankComparer : IComparer<ParityRank>
             return quality;
         }
 
-        return left.TotalPieceCount.CompareTo(right.TotalPieceCount);
+        var clears = right.LineClearCount.CompareTo(left.LineClearCount);
+        return clears != 0 ? clears : left.TotalPieceCount.CompareTo(right.TotalPieceCount);
     }
 }
 

@@ -18,6 +18,7 @@ internal static class Phase7Tests
     public static void Register(Action<string, Action> run)
     {
         run("quality uses the asymmetric even and odd acceptance sets", QualityAcceptanceSets);
+        run("line clears outrank piece count without overriding certainty or quality", ClearCountRank);
         run("post-spin quality comes from an independent direct recount", DirectRecountIsAuthoritative);
         run("invalid unified evidence fails closed despite a possible recount", InvalidTransitionFailsClosed);
         run("event axis never falls back to the post-board leftmost axis", EventAxisDoesNotUsePostTieBreak);
@@ -37,11 +38,30 @@ internal static class Phase7Tests
         run("piece-flow NoReachableTargetT exits before board exploration", NoReachableTargetTPrepass);
         run("layer-boundary Top K uses only an admissible semantic upper bound", LayerBoundaryTopKCertification);
         run("layer-boundary best certificate requires strict semantic dominance", LayerBoundaryBestCertification);
-        run("real current-T Balanced one-move spin certifies before deeper search", RealCurrentTBalancedOneMoveStopsEarly);
+        run("real Balanced single still checks deeper layers for more clears", RealCurrentTBalancedOneMoveStopsEarly);
         run("logged max-three search retains SAME while bounding structural work", LoggedMaxThreeRetainsSameCandidate);
         run("request reachability cache is bounded and avoids duplicate BFS calls", RequestReachabilityCacheCallCount);
         run("default top-level search shares SAME and layer-one BFS once per request", DefaultTopLevelSharesSameAndLayerOneReachability);
         run("different custom reachability implementations never share results", CustomReachabilityImplementationsAreIsolated);
+    }
+
+    private static void ClearCountRank()
+    {
+        var single = CreateRankedPath(1, 0, 0, TerrainQuality.Balanced, lineClearCount: 1);
+        var triple = CreateRankedPath(3, 1, 0, TerrainQuality.Balanced, lineClearCount: 3);
+        var doubleFast = CreateRankedPath(1, 2, 0, TerrainQuality.Balanced, lineClearCount: 2);
+        var doubleSlow = CreateRankedPath(2, 3, 0, TerrainQuality.Balanced, lineClearCount: 2);
+        var worseTriple = CreateRankedPath(1, 4, 0, TerrainQuality.OneSideDisturbed, lineClearCount: 3);
+        var unknownTriple = CreateRankedPath(1, 5, 0, TerrainQuality.Unknown, lineClearCount: 3);
+        var ranked = new FirstMoveAggregator().Aggregate([single, unknownTriple, doubleSlow, worseTriple, triple, doubleFast]);
+        SequenceEqual(new[] { triple, doubleFast, doubleSlow, single, worseTriple, unknownTriple },
+            ranked.RankedFirstMoves.Select(item => item.BestPath));
+
+        var explorer = new RecordingLayerExplorer(layer => layer == 1
+            ? CompletedLayer(1, [single]) : CompletedLayer(2, [CreateRankedPath(2, 1, 0, TerrainQuality.Balanced, lineClearCount: 3)]));
+        var result = CreateSearch(CreateCompleteFlow(2), explorer).Search(CreateRequest(maxTotalPieces: 2));
+        SequenceEqual(new[] { 1, 2 }, explorer.VisitedLayers);
+        Equal(3, result.TopCandidates[0].Rank.LineClearCount);
     }
 
     private static void QualityAcceptanceSets()
@@ -230,10 +250,10 @@ internal static class Phase7Tests
     private static void BalancedFiveCertification()
     {
         var layerOne = Enumerable.Range(0, 4)
-            .Select(id => CreateRankedPath(1, id, 0, TerrainQuality.Balanced))
+            .Select(id => CreateRankedPath(1, id, 0, TerrainQuality.Balanced, lineClearCount: 3))
             .ToArray();
         var layerTwo =
-            new[] { CreateRankedPath(2, 7, 0, TerrainQuality.Balanced) };
+            new[] { CreateRankedPath(2, 7, 0, TerrainQuality.Balanced, lineClearCount: 3) };
         var flow = CreateCompleteFlow(maxTotalPieces: 3);
         var explorer = new RecordingLayerExplorer(layer => layer switch
         {
@@ -467,16 +487,14 @@ internal static class Phase7Tests
         Equal(1, result.TopCandidates.Count);
         True(result.TopCandidates[0].Rank.IsQualityConfirmed);
         Equal(TerrainQuality.Balanced, result.TopCandidates[0].Rank.Quality);
-        Equal(SearchCompleteness.CertifiedBest, result.Completeness);
-        Equal(1, result.LayerMetrics.Count);
+        Equal(SearchCompleteness.CompleteAutoScope, result.Completeness);
+        Equal(3, result.LayerMetrics.Count);
         True(result.LayerMetrics[0].Completed);
-        Equal(
-            new ParityRank(true, TerrainQuality.Balanced, 2),
-            result.FrontierUpperBound);
+        Equal(null, result.FrontierUpperBound);
         False(result.IsProvisional);
-        False(result.TieSetFullyEnumerated);
+        True(result.TieSetFullyEnumerated);
         True(result.IsBestCertified);
-        False(result.IsTopFiveCertified);
+        True(result.IsTopFiveCertified);
     }
 
     private static void LoggedMaxThreeRetainsSameCandidate()
@@ -604,7 +622,7 @@ internal static class Phase7Tests
             CreateLoggedCurrentTBoard().WithCell(6, 2));
 
         var first = search.Search(request);
-        Equal(SearchCompleteness.CertifiedBest, first.Completeness);
+        Equal(SearchCompleteness.CompleteAutoScope, first.Completeness);
         Equal(1, first.SameCurrentTSpinCount);
         Equal(1, first.TopCandidates.Count);
         Equal(
@@ -614,7 +632,7 @@ internal static class Phase7Tests
                 CellKind.T));
 
         var repeated = search.Search(request);
-        Equal(SearchCompleteness.CertifiedBest, repeated.Completeness);
+        Equal(SearchCompleteness.CompleteAutoScope, repeated.Completeness);
         SequenceEqual(
             first.TopCandidates.Select(static candidate => candidate.Key),
             repeated.TopCandidates.Select(static candidate => candidate.Key));
@@ -698,7 +716,7 @@ internal static class Phase7Tests
     {
         var flow = CreateCompleteFlow(maxTotalPieces: 2);
         var balanced = Enumerable.Range(0, 5)
-            .Select(id => CreateRankedPath(1, id, 0, TerrainQuality.Balanced))
+            .Select(id => CreateRankedPath(1, id, 0, TerrainQuality.Balanced, lineClearCount: 3))
             .ToArray();
         var balancedExplorer = new RecordingLayerExplorer(layer =>
             layer == 1
@@ -707,7 +725,7 @@ internal static class Phase7Tests
         var certified = CreateSearch(flow, balancedExplorer).Search(CreateRequest(maxTotalPieces: 2));
         Equal(SearchCompleteness.CertifiedTopK, certified.Completeness);
         Equal(
-            new ParityRank(true, TerrainQuality.Balanced, 2),
+            new ParityRank(true, TerrainQuality.Balanced, 2, LineClearCount: 3),
             certified.FrontierUpperBound);
         True(certified.HasAdmissibleTopKFrontierBound);
         SequenceEqual([1], balancedExplorer.VisitedLayers);
@@ -747,7 +765,7 @@ internal static class Phase7Tests
     private static void LayerBoundaryBestCertification()
     {
         var flow = CreateCompleteFlow(maxTotalPieces: 2);
-        var balanced = CreateRankedPath(1, 0, 0, TerrainQuality.Balanced);
+        var balanced = CreateRankedPath(1, 0, 0, TerrainQuality.Balanced, lineClearCount: 3);
         var certifiedExplorer = new RecordingLayerExplorer(layer =>
             layer == 1
                 ? CompletedLayer(1, [balanced])
@@ -760,7 +778,7 @@ internal static class Phase7Tests
         Equal(1, certified.TopCandidates.Count);
         Equal(balanced.FirstMove, certified.TopCandidates[0].Key);
         Equal(
-            new ParityRank(true, TerrainQuality.Balanced, 2),
+            new ParityRank(true, TerrainQuality.Balanced, 2, LineClearCount: 3),
             certified.FrontierUpperBound);
         SequenceEqual([1], certifiedExplorer.VisitedLayers);
         False(certified.TieSetFullyEnumerated);
@@ -881,7 +899,8 @@ internal static class Phase7Tests
         int routeCount = 1,
         bool usesHold = false,
         int? inputCost = null,
-        OrderedTerminalKind terminalKind = OrderedTerminalKind.PlannedGoal)
+        OrderedTerminalKind terminalKind = OrderedTerminalKind.PlannedGoal,
+        int lineClearCount = 1)
     {
         var construction = CreateConstruction(
             totalPieces,
@@ -892,7 +911,8 @@ internal static class Phase7Tests
             terminalVariant,
             equivalentPaths,
             routeCount,
-            usesHold);
+            usesHold,
+            lineClearCount);
         return new RankedTerminalPath(
             construction,
             CreateAssessment(quality),
@@ -928,7 +948,8 @@ internal static class Phase7Tests
         int terminalVariant = 0,
         long equivalentPaths = 1,
         int routeCount = 1,
-        bool usesHold = false)
+        bool usesHold = false,
+        int lineClearCount = 1)
     {
         var terminalRotation = (RotationState)(terminalVariant % 4);
         var terminalX = 3 + (terminalVariant % 3);
@@ -1009,7 +1030,7 @@ internal static class Phase7Tests
             true,
             afterBoard,
             afterBoard,
-            [0],
+            Enumerable.Range(0, lineClearCount).ToArray(),
             null);
         return new VerifiedOrderedConstruction(
             terminalKind,

@@ -319,7 +319,7 @@ internal sealed class DecisionAnalysisPresentation
     private static string FormatFrontierUpperBound(GoalDirectedTSpinSearchResult result) =>
         result.FrontierUpperBound is { } bound
             ? $"confirmed={bound.IsQualityConfirmed}, quality={bound.Quality}, " +
-              $"minimum total={bound.TotalPieceCount}"
+              $"maximum clear={bound.LineClearCount}, minimum total={bound.TotalPieceCount}"
             : "—";
 
     private static string FormatQualityTransition(TerrainQuality before, TerrainQuality after)

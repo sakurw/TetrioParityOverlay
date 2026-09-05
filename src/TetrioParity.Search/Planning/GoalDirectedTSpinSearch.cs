@@ -180,7 +180,8 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                         ? new ParityRank(
                             IsQualityConfirmed: true,
                             TerrainQuality.Balanced,
-                            TotalPieceCount: totalPieceCount + 1)
+                            TotalPieceCount: totalPieceCount + 1,
+                            LineClearCount: 3)
                         : null;
                 if (request.TopKOptions.EnableLayerBoundaryTopKCertification &&
                     frontierUpperBound is { } upperBound &&
@@ -317,7 +318,8 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
         if (top.Length != resultLimit ||
             top.Any(candidate =>
                 !candidate.Rank.IsQualityConfirmed ||
-                candidate.Rank.Quality != TerrainQuality.Balanced))
+                candidate.Rank.Quality != TerrainQuality.Balanced ||
+                candidate.Rank.LineClearCount != 3))
         {
             return false;
         }
