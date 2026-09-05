@@ -19,6 +19,15 @@ next frame, normally about 16.7 ms later at 60 Hz. Stale frames are discarded;
 full BGRA images are never queued and replayed after recognition falls behind.
 An unchanged, confidently classified NEXT is refreshed every 50 ms. This reuses
 the same semantic queue revision, never invents a lock, and does not delay new shifts.
+
+The desktop forwards confident NEXT changes to the decision coordinator on this
+recognition thread before dispatching any UI work. Active search is cancelled
+without waiting for a board commit, recovery, or the WPF dispatcher. A timestamp
+barrier rejects old-queue UI requests and a context check rejects old publications;
+unchanged refreshes preserve existing work. The live computation budget is 100 ms
+(including immediate-T elapsed time), not a 100 ms capture/display delay. See
+[event quality and NEXT search guard](EVENT_QUALITY_AND_NEXT_SEARCH_GUARD.md).
+
 Before they can be dropped, however, their classified 10 x 20 board evidence is
 copied into a small chronological ring for legal-placement recovery.
 

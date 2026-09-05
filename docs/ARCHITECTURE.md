@@ -143,19 +143,31 @@ observation metadata without restarting completed or active work. A result is pu
 only when it is not cancelled and its `ContextId` is still latest; the Desktop dispatcher
 checks the same identity again.
 
+Recognized NEXT changes also call `ObserveNext` on the recognition thread, before
+WPF dispatch and board-history reconstruction. A fresh, confident changed queue
+advances the context and cancels active work immediately. Duplicate refreshes,
+old timestamps, uncertain observations, and foreign host/session callbacks do not.
+Each live request carries the timestamp of the NEXT actually applied by the UI;
+a newer input/board timestamp cannot disguise a stale queue submission. Such
+submissions are rejected without cancelling newer valid work. Desktop publication
+checks the coordinator's current identity as well as its displayed snapshot.
+
 Latest-only publication is not a production cost bound by itself. Live requests therefore
-default to `DecisionAnalysisExecutionProfiles`: a 60 ms time limit, request-wide limits of
+default to `DecisionAnalysisExecutionProfiles`: a 100 ms time limit, request-wide limits of
 1,500 visited states and 40 results, plus a 100-entry memo limit for each structural solver
 invocation. `DecisionAnalysisRequest` owns the resolved values,
 `LatestDecisionAnalysisCoordinator.BuildSearchRequest` forwards them without replacing
 them, and the decision fingerprint includes both the time limit and budget. A caller may
 still provide explicit alternatives for controlled analysis.
 
-The 60 ms value is the deeper construction budget, not a debounce, capture delay, or
+The 100 ms value is a computation budget, not a debounce, capture delay, or
 presentation delay. The finite immediate-T movement query completes first and seeds the
-ranked candidates without structural node/memo limits; caller cancellation applies to it.
-Cancellation is cooperative, so total search time (including the immediate phase) is not
-guaranteed to be at most 60 ms. In the historical Phase 9 comparison, the selected
+ranked candidates without structural node/memo limits; NEXT/caller cancellation applies to it.
+Its elapsed time is subtracted from the same 100 ms budget before construction begins.
+Cancellation is cooperative, so total search time is not guaranteed to be at most 100 ms.
+The new 60/100 ms comparison is recorded in
+[event quality and NEXT search guard](EVENT_QUALITY_AND_NEXT_SEARCH_GUARD.md).
+In the historical Phase 9 comparison, the former 60 ms
 profile observed P95/P99/max search times of 69.228/74.264/74.891 ms over 210 calls.
 This is search-call timing on one machine and corpus, not capture-to-display latency or a
 cross-machine guarantee. Board publication and the latest-only search worker are asynchronous,
@@ -192,6 +204,12 @@ lower band and use an automatically derived full-width construction envelope. St
 geometry is verified again in exact CURRENT/NEXT/HOLD order and through shared SRS/spin
 rules. Every accepted terminal passes through `UnifiedTerrainTransitionEngine`; ranking
 quality is authoritative only from a separate recount of `Simulation.AfterBoard`.
+
+Normally this recount uses the independently resolved next-TSD frame. If that
+future frame is absent but the engine has already proven an `ExactAffine` event
+frame and canonical post parity, the same recount/classifier can use that event
+frame (`ResolvedEventFrame`). No future axis or row is invented, Invalid evidence
+still fails closed, and existing resolved next-frame results are unchanged.
 
 Results are grouped by distinct `FirstMoveKey`. Semantic rank is quality certainty,
 fewer SFinder post-spin holes, `Balanced > OneSideDisturbed > BothSidesDisturbed`,

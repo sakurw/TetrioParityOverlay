@@ -89,6 +89,12 @@ frontierより「少ない総使用ミノ数」で厳密に上位になるため
 
 各 exact piece-flow plan について、終端 T の全回転、全合法 X、safe Y 範囲、T セルを含む1～3本の消去行部分集合を列挙します。goal mask、固定井戸検証、piece-specific lower bound、自動 construction envelope の詳細は [TSPIN_AUTO_SEARCH_REGION.md](TSPIN_AUTO_SEARCH_REGION.md) を参照してください。
 
+使用ミノ数の反復深化は維持し、各layerでは全planを横断して3ライン、2ライン、1ラインの順で
+goalを探索します。同じ消去数の向きは下・左右・上の既存順です。全goalの先行生成やsortはせず、
+指定消去数のmaskだけを遅延生成します。即時Tの有限lock集合も実消去数の多い順に検証・評価し、
+HOLD有無を含む即時候補、ordered verifierが返した終端候補も同じ処理順にします。
+これは計算順の変更であり、候補集合の除外や最終`ParityRank`の比較順の変更ではありません。
+
 ### 4. 構造探索
 
 `LineFillExactCoverSolver` は対象消去行の不足セルを piece occurrence で exact cover します。配置 signature の事前生成、MRV、同種 occurrence の正準化、memoization を使います。
@@ -127,9 +133,15 @@ setup 中の T が先にライン消去付き T-Spin を成立させた場合は
 4. even-width side は residue `0/1/3`、odd-width side は `0/1` を受理します。
 5. 両側受理を `Balanced`、片側だけを `OneSideDisturbed`、両側不受理を `BothSidesDisturbed` とします。
 
+次のTSD用frameが存在しない場合、今回の遷移が`ExactAffine`で、canonicalなevent frameと
+post parityが共通エンジンで検証済みなら、そのframeで同じ式を直接再計数します。
+`FrameResolution.Status=ResolvedEventFrame`として評価の基準を明示します。通常のnext frameが
+得られる盤面は従来どおりで、未検証のevent軸・床・未来のTSDを補って確定にはしません。
+提供画像の再現テストと原因は[品質確定の修正記録](EVENT_QUALITY_AND_NEXT_SEARCH_GUARD.md)を参照。
+
 event axis と発火後の next-frame axis は別の情報です。event axis には request の既知軸を優先し、planned goal では検証済み fixed-well axis を使用できます。early terminal へ未来 goal の軸を流用せず、floor-level で既知軸がない場合に next-frame の左端 tie-break を event 軸として推測しません。
 
-transition が `Invalid` の候補は、direct recount が得られても rank を `Unknown` にして fail closed します。`OutOfScope`、`Ambiguous`、`DirectRecountOnly` でも after-board が確定し direct recount ができる場合は、raw transition の診断を保持したまま品質だけを `QualityConfirmed` として利用できます。transition と direct recount が同一 target frame・同一値で一致するときは `ExactAffine` です。
+transition が `Invalid` の候補は、direct recount が得られても rank を `Unknown` にして fail closed します。`OutOfScope`、`Ambiguous`、`DirectRecountOnly` でも after-board が確定しnext frameでdirect recountができる場合は、raw transition の診断を保持したまま品質だけを `QualityConfirmed` として利用できます。transition と direct recount が同一の検証済みtarget/event frame・同一値で一致するときは `ExactAffine` です。遷移とnext frameの両方が証明不能なら、探索で候補が見つかっても品質は未確定のままです。
 
 ## FirstMove 集約と順位
 
@@ -192,7 +204,7 @@ quality confirmed + 0 post-spin holes + Balanced + 3 cleared lines + Full + tota
 
 ## resource limit と cancellation
 
-- `TimeLimit` は即時Tの有限移動グラフ探索を完了してから開始する構築側の計算予算です。goal、structural、orderingへlinked cancellationを伝播します。呼び出し元tokenは即時段階を含む全段階へ渡します。`PieceFlowAnalyzer.Analyze` 自体はtokenを受けず、前後で確認します。総経過時間には即時段階と協調的キャンセルの遅れも含むため、`TimeLimit`以内の完了は保証しません。
+- 実時間`TimeLimit`は100msです。即時Tの有限移動グラフ探索を先に完了して候補を保持しますが、その経過時間も同じ100msから差し引き、残りだけを構築探索へ渡します。即時段階で予算を使い切ったら構築へ進みません。goal、structural、orderingへlinked cancellationを伝播し、NEXT変化・新contextのtokenは即時段階も中断します。`PieceFlowAnalyzer.Analyze`自体はtokenを受けず前後で確認します。キャンセルは協調的なため、`TimeLimit`以内の実経過時間を保証しません。100ms待ってから処理や表示を始める仕様ではありません。
 - `OperationCanceledException` を処理する時点で、timeout token が要求済みかつ呼び出し元 token が未要求なら `TimeLimitReached`、それ以外は `CancelledByNewerContext` です。両 token の「どちらが先だったか」という時系列は記録しません。
 - request-wide structural state/result budget を使い切ると `NodeLimitReached` です。
 - structural memo 上限到達では新規キャッシュ追加だけを止め、state/result/time上限内で未キャッシュ探索を続けます。未登録を探索済み扱いせず、memo有無で完全性を変えません。`MemoryLimitReached` は旧版/custom componentとの結果互換のため残します。

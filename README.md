@@ -116,6 +116,8 @@ TETR.IO の表示と設定済み操作キーをリアルタイムに観測し、
   許可せず、固定井戸goal、自動construction envelope、structural MRV、厳密なNEXT/HOLD順、
   SRS+到達性、共通T-Spin rule、統一地形遷移、発火後direct recountを一つのpipelineで扱う
 - goalは決定順を保った遅延列挙とし、lower-band結果および1 goal内のplacement catalogを共有する。
+  各使用ミノ数のlayerで全piece-flow planを横断し、TST → TSD → TSS・TSMの順に探索する。
+  即時T候補の評価も実消去数の降順で進めるが、最終ランキングの比較順は変更しない。
   成功leafを不要にmemo化せず、最後の1ミノでrequired cellを覆えない枝などをleaf生成前に除外して、
   構造探索の一時割当を抑える。既知piece-flowの完了layerで最善が品質確定済み・発火後hole 0・
   `Balanced`・Fullの3ライン消去なら、未探索layerの楽観上限と比較して、その1位だけを
@@ -127,11 +129,13 @@ TETR.IO の表示と設定済み操作キーをリアルタイムに観測し、
   pivot/fill/roof範囲はgoalごとに自動算出し、手入力設定を追加しない。latest-onlyは
   stale結果の公開を防ぐ仕組みであり、それ単体はCPU/GC/latency上限ではない。実時間requestは
   即時Tは現在盤面の有限移動グラフから先に求めてランキングへ保存し、構築上限で候補を失わない。
-  その後の構築に `60 ms / 1,500 states / 40 results / 100 memo entries` の明示profileを使う。60 msは表示を
+  計算予算は即時T探索も含めて `100 ms / 1,500 states / 40 results / 100 memo entries`。100 msは表示を
   待たせるdelayではなく、探索を直ちに開始した上で打ち切る計算上限である。cancellationは
-  協調的なので実経過時間を60 ms以内に保証する値ではなく、比較実測と制約は
+  協調的なので実経過時間を100 ms以内に保証する値ではなく、比較実測と制約は
   Architectureとbenchmark文書に明記する。`CertifiedBest`はTop 1だけの証明でTop 5は未確定。
-  また軽量化後も複雑な3ミノ盤面は既定budgetでresource stopし得る
+  また軽量化後も複雑な盤面は既定budgetでresource stopし得る。認識threadで新しいNEXTを
+  確認した時点でUI・盤面再取得を待たず打ち切り、古いNEXTのUI要求による再探索も拒否する。
+  同じNEXTの定期通知、古いcapture、低信頼度の観測では探索を再開始しない
 - 主表示は現在のdecision contextを最優先する。推薦があれば`PARITY BEST`と最善発火後品質を表示し、
   探索中・条件未確定・候補なしでは現在盤面の左右屋根を表示しつつ探索状態を併記する。これと
   独立した`検知`行には、直近の確定T境界のTSM/TSS/TSD/TST、R/F、A/B状態、イベント軸/基準段、
@@ -145,7 +149,10 @@ TETR.IO の表示と設定済み操作キーをリアルタイムに観測し、
   消去数評価は`TST > TSD > TSS > TSM`（同じ1ラインならFullをMiniより優先）とする。
   [再取得ガード・同型統合・新順位・深掘り案と比較結果](docs/LIVE_RECOGNITION_SEARCH_FIXES.md)、
   [即時探索・NEXT/HOLD履歴・Mini区別の追加改善](docs/LIVE_NEXT_IMMEDIATE_SEARCH.md)、
-  [SFinder準拠のhole評価と盤面指定](docs/HOLE_RANKING_AND_BOARD_CALIBRATION.md) を参照
+  [SFinder準拠のhole評価と盤面指定](docs/HOLE_RANKING_AND_BOARD_CALIBRATION.md)、
+  [1手TSDの品質確定・100ms予算・NEXT安全ガード](docs/EVENT_QUALITY_AND_NEXT_SEARCH_GUARD.md) を参照。
+  発火後に次のTSD基準段が存在しない場合も、今回の発火で軸・段と遷移がExactAffineとして
+  検証済みなら、そのevent frameで従来式を直接再計数して品質を確定する。基準を推測しない
 - 表面が最も深い列を軸に選び、同じ深さなら最も左の列を選択
 - 通常は物理的な `LEFT 屋根`、`RIGHT 屋根`、`軸 n 列目` を常時手前の独立ウィンドウに表示。
   T配置の統一遷移が確定すると、同じ欄を直接再計数した発火後の左右状態とイベント軸へ
