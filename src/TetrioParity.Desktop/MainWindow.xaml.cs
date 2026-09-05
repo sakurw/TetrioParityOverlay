@@ -17,6 +17,7 @@ using TetrioParity.Engine.Models;
 using TetrioParity.Engine.Realtime;
 using TetrioParity.Input.Windows;
 using TetrioParity.Search.Bitboards;
+using TetrioParity.Search.Models;
 using TetrioParity.Search.Planning;
 using TetrioParity.Tetrio.Vision;
 using TetrioParity.Tracking;
@@ -82,6 +83,14 @@ public partial class MainWindow : Window
     private DecisionAnalysisTelemetry? _pendingDecisionPublication;
     private bool _decisionDispatchScheduled;
     private int _maxTotalPieces = 7;
+    private SearchExecutionProfile _searchExecutionProfile =
+        SearchExecutionProfile.LivePreview;
+    private ConstructionPolicy _searchConstructionPolicy =
+        ConstructionPolicy.StrictRelevant;
+    private bool _enableSearchMitm;
+    private bool _enablePatternDatabase;
+    private bool _enableHeuristicPortfolio;
+    private bool _updatingSearchSettings;
 
     public MainWindow()
     {
@@ -95,6 +104,13 @@ public partial class MainWindow : Window
         PaintPieceCombo.SelectedItem = CellKind.Garbage;
         MaxTotalPiecesCombo.ItemsSource = Enumerable.Range(1, 7);
         MaxTotalPiecesCombo.SelectedItem = _maxTotalPieces;
+        SearchProfileCombo.ItemsSource =
+            Enum.GetValues<SearchExecutionProfile>();
+        ConstructionPolicyCombo.ItemsSource =
+            Enum.GetValues<ConstructionPolicy>();
+        ApplySearchProfile(
+            SearchExecutionProfile.LivePreview,
+            restartSearch: false);
 
         SeedBindings();
         BuildColumnHeaders();
@@ -451,6 +467,7 @@ public partial class MainWindow : Window
             DecisionSearchStateText.Text = "待機";
             DecisionMoveText.Text = "探索開始待ち";
             DecisionTerminalText.Text = "—";
+            DecisionTotalPiecesHeadingText.Text = "総使用ミノ数";
             DecisionTotalPiecesText.Text = "—";
             DecisionQualityText.Text = "品質 —";
             DecisionCompletenessText.Text = "探索結果待ち";
@@ -474,6 +491,9 @@ public partial class MainWindow : Window
         };
         DecisionMoveText.Text = presentation.MoveText;
         DecisionTerminalText.Text = presentation.TerminalText;
+        DecisionTotalPiecesHeadingText.Text = presentation.IsRerooted
+            ? "残り使用ミノ数"
+            : "総使用ミノ数";
         DecisionTotalPiecesText.Text = presentation.TotalPiecesText;
         DecisionQualityText.Text = presentation.QualityText;
         DecisionCompletenessText.Text = presentation.CompletenessText;
@@ -504,7 +524,8 @@ public partial class MainWindow : Window
         TransitionClassText.Text = candidate.EventClass;
         TransitionResultText.Text = candidate.PostState;
         TransitionFrameText.Text = candidate.TotalPieces;
-        TransitionCandidateText.Text = $"現在手{decision.Candidates.Count}";
+        TransitionCandidateText.Text = $"TOP表示 {decision.Candidates.Count}";
+        TransitionCandidateText.ToolTip = decision.CountsText;
         ConfidenceText.Text = _snapshot is null ? "—" : $"{_snapshot.Confidence:P1}";
         StatusText.Text = "PARITY BEST";
 
@@ -1390,6 +1411,7 @@ public partial class MainWindow : Window
     private DecisionAnalysisRequest CreateDecisionAnalysisRequest(BoardSnapshot committedBoard, BoardTrackerSnapshot tracker)
     {
         var flow = _pieceFlowHistory?.Snapshot;
+        var executionOptions = BuildDecisionSearchOptions();
         var held = flow is null ? tracker.HeldPiece : flow.Held;
         var holdUnknown = flow?.HoldUnknown ?? tracker.HoldContainsUnknownPiece;
         var holdKnowledge = holdUnknown
@@ -1409,7 +1431,16 @@ public partial class MainWindow : Window
             Math.Max(tracker.TimestampTicks, flow?.LastNextAtTicks ?? long.MinValue),
             _snapshot?.CurrentSpinRecognition?.Candidates.Count ?? 0,
             knownEventAxisColumn: _snapshot?.AxisColumn,
+            timeLimit: executionOptions.Slice.TimeQuantum,
+            structuralBudget: DecisionAnalysisExecutionProfiles.RealtimeStructuralBudget with
+            {
+                MaxVisitedStates =
+                    executionOptions.Slice.StructuralStateQuantum,
+                MaxResults =
+                    executionOptions.Slice.StructuralResultQuantum,
+            },
             sourceNextTimestampTicks: _lastAcceptedNextForDecisionTicks,
+            persistentSearchOptions: executionOptions,
             authoritativeLock: _lastDecisionLockBoundary,
             sourceSessionId: _liveVisionSessionId);
     }
@@ -1582,6 +1613,100 @@ public partial class MainWindow : Window
             ScheduleDecisionAnalysis();
             RenderAll();
         }
+    }
+
+    private void SearchProfileCombo_SelectionChanged(
+        object sender,
+        SelectionChangedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        if (_updatingSearchSettings ||
+            SearchProfileCombo.SelectedItem is not SearchExecutionProfile profile ||
+            profile == _searchExecutionProfile)
+            return;
+        ApplySearchProfile(profile, restartSearch: true);
+    }
+
+    private void SearchFeatures_Changed(
+        object sender,
+        RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        if (_updatingSearchSettings ||
+            ConstructionPolicyCombo.SelectedItem is not ConstructionPolicy policy)
+            return;
+        _searchConstructionPolicy = policy;
+        _enableSearchMitm = EnableMitmCheckBox.IsChecked == true;
+        _enablePatternDatabase =
+            EnablePatternDatabaseCheckBox.IsChecked == true;
+        _enableHeuristicPortfolio =
+            EnableHeuristicPortfolioCheckBox.IsChecked == true;
+        RefreshEffectiveSearchSettingsText();
+        RestartDecisionSearchForSettings();
+    }
+
+    private void ApplySearchProfile(
+        SearchExecutionProfile profile,
+        bool restartSearch)
+    {
+        var defaults = PersistentSearchOptions.ForProfile(profile);
+        _updatingSearchSettings = true;
+        try
+        {
+            _searchExecutionProfile = profile;
+            _searchConstructionPolicy = defaults.ConstructionPolicy;
+            _enableSearchMitm = defaults.EnableMitm;
+            _enablePatternDatabase = defaults.EnablePatternDatabase;
+            _enableHeuristicPortfolio =
+                defaults.EnableHeuristicPortfolio;
+            SearchProfileCombo.SelectedItem = profile;
+            ConstructionPolicyCombo.SelectedItem =
+                _searchConstructionPolicy;
+            EnableMitmCheckBox.IsChecked = _enableSearchMitm;
+            EnablePatternDatabaseCheckBox.IsChecked =
+                _enablePatternDatabase;
+            EnableHeuristicPortfolioCheckBox.IsChecked =
+                _enableHeuristicPortfolio;
+            RefreshEffectiveSearchSettingsText();
+        }
+        finally
+        {
+            _updatingSearchSettings = false;
+        }
+        if (restartSearch) RestartDecisionSearchForSettings();
+    }
+
+    private PersistentSearchOptions BuildDecisionSearchOptions() =>
+        (PersistentSearchOptions.ForProfile(_searchExecutionProfile) with
+        {
+            ConstructionPolicy = _searchConstructionPolicy,
+            EnableMitm = _enableSearchMitm,
+            EnablePatternDatabase = _enablePatternDatabase,
+            EnableHeuristicPortfolio = _enableHeuristicPortfolio,
+        }).Validate();
+
+    private void RefreshEffectiveSearchSettingsText()
+    {
+        var options = BuildDecisionSearchOptions();
+        EffectiveSearchSettingsText.Text =
+            $"{options.Profile} / {options.ConstructionPolicy} / " +
+            $"MITM {(options.EnableMitm ? "ON" : "OFF")} / " +
+            $"DB {(options.EnablePatternDatabase ? "ON" : "OFF")} / " +
+            $"Heuristic {(options.EnableHeuristicPortfolio ? "ON" : "OFF")}";
+        EffectiveSearchSettingsText.ToolTip =
+            $"slice {options.Slice.TimeQuantum.TotalMilliseconds:F0}ms · " +
+            $"states {options.Slice.StructuralStateQuantum:N0} · " +
+            $"results {options.Slice.StructuralResultQuantum:N0} · " +
+            $"ordered {options.Slice.OrderedVerificationQuantum:N0}";
+    }
+
+    private void RestartDecisionSearchForSettings()
+    {
+        if (_decisionCoordinator is null) return;
+        ScheduleDecisionAnalysis();
+        RenderAll();
     }
 
     private async Task StopLiveAsync()

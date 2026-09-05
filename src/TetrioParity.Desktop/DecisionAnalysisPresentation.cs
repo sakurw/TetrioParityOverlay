@@ -16,16 +16,24 @@ internal sealed record DecisionCandidatePresentation(
     string Terminal,
     string TotalPieces,
     string PostState,
+    string ProjectedState,
     string Quality,
     string EventClass,
     string ReflectionClass,
+    string Certainty,
     string Completeness,
     RankedFirstMove Source)
 {
     public string Holes => $"hole {Source.Rank.PostSpinHoleCount}";
     public string Summary =>
-        $"{Rank}. {FirstMove}  |  {Terminal} / {Holes} / {TotalPieces} / {PostState} / {Quality} / " +
-        $"{EventClass}{(string.IsNullOrEmpty(ReflectionClass) ? string.Empty : $" / {ReflectionClass}")} / {Completeness}";
+        $"{Rank}. {FirstMove}  |  {Terminal} / {Holes} / {TotalPieces} / " +
+        $"{PostState}/{ProjectedState} / {EventClass}" +
+        $"{(string.IsNullOrEmpty(ReflectionClass) ? string.Empty : $"/{ReflectionClass}")} / " +
+        $"{Quality} / {Certainty}";
+    public string DetailSummary =>
+        $"{Summary}{Environment.NewLine}post parity={PostState}; projected={ProjectedState}; " +
+        $"verification={Source.BestPath.VerificationStatus}; coverage={Completeness}; " +
+        $"generator={Source.BestPath.Provenance.GeneratorKind}";
 }
 
 /// <summary>Pure projection shared by the main Guide/Detail view and OBS overlay.</summary>
@@ -42,7 +50,8 @@ internal sealed class DecisionAnalysisPresentation
         IReadOnlyList<DecisionCandidatePresentation> candidates,
         FirstMoveKey? selectedFirstMove,
         ParityAnalysis? selectedPostParity,
-        bool hasRecommendation)
+        bool hasRecommendation,
+        bool isRerooted)
     {
         MoveText = moveText;
         TerminalText = terminalText;
@@ -55,6 +64,7 @@ internal sealed class DecisionAnalysisPresentation
         SelectedFirstMove = selectedFirstMove;
         SelectedPostParity = selectedPostParity;
         HasRecommendation = hasRecommendation;
+        IsRerooted = isRerooted;
     }
 
     public string MoveText { get; }
@@ -79,6 +89,8 @@ internal sealed class DecisionAnalysisPresentation
 
     public bool HasRecommendation { get; }
 
+    public bool IsRerooted { get; }
+
     public static DecisionAnalysisPresentation Create(DecisionAnalysisTelemetry telemetry)
     {
         ArgumentNullException.ThrowIfNull(telemetry);
@@ -101,15 +113,24 @@ internal sealed class DecisionAnalysisPresentation
         }
 
         var result = telemetry.Result;
-        var completeness = result.CoverageStatus == SearchCoverageMapping.FromLegacy(result.Completeness)
-            ? FormatCompleteness(result.Completeness, result.MaxTotalPieces)
-            : FormatCoverage(result.CoverageStatus, result.MaxTotalPieces);
+        // Coverage is the publication contract. Legacy completeness is retained
+        // for diagnostics only and must not promote a provisional candidate set.
+        var baseCompleteness = FormatCoverage(
+            result.CoverageStatus,
+            result.MaxTotalPieces);
+        var rerooted = IsSuccessfulReroot(telemetry);
+        var completeness = FormatSearchStatus(
+            telemetry,
+            result,
+            baseCompleteness,
+            rerooted);
         var counts = FormatCounts(telemetry, result);
         var candidates = result.TopCandidates
             .Select((candidate, index) => CreateCandidate(
                 candidate,
                 index + 1,
-                completeness))
+                completeness,
+                rerooted))
             .ToArray();
         if (candidates.Length == 0)
         {
@@ -124,7 +145,8 @@ internal sealed class DecisionAnalysisPresentation
                 Array.Empty<DecisionCandidatePresentation>(),
                 null,
                 null,
-                false);
+                false,
+                rerooted);
         }
 
         var best = candidates[0];
@@ -132,7 +154,7 @@ internal sealed class DecisionAnalysisPresentation
         return new DecisionAnalysisPresentation(
             best.FirstMove,
             $"{best.Terminal}を評価",
-            $"合計{bestPath.Construction.ActualTotalPieceCount}ミノ後",
+            $"{(rerooted ? "残り" : "合計")}{bestPath.Construction.ActualTotalPieceCount}ミノ後",
             FormatQualityTransition(result.CurrentTerrain.Quality, bestPath.Parity.Quality),
             completeness,
             counts,
@@ -140,7 +162,8 @@ internal sealed class DecisionAnalysisPresentation
             new ReadOnlyCollection<DecisionCandidatePresentation>(candidates),
             best.Source.Key,
             bestPath.Parity.DirectParity,
-            true);
+            true,
+            rerooted);
     }
 
     public static string FormatFirstMove(FirstMoveKey move)
@@ -156,8 +179,8 @@ internal sealed class DecisionAnalysisPresentation
             SearchCompleteness.NoReachableTargetT => $"最大{maxTotalPieces}ミノ内にTなし",
             SearchCompleteness.CompleteAutoScope => "自動範囲を完全探索",
             SearchCompleteness.CertifiedBest => "最善手を確定（Top 5は未確定）",
-            SearchCompleteness.CertifiedTopK => "最高評価5件を確定",
-            SearchCompleteness.CertifiedParityMax5 => "最高評価候補5件を確定（同順位の全件列挙は未実施）",
+            SearchCompleteness.CertifiedTopK => "上位5件を確定",
+            SearchCompleteness.CertifiedParityMax5 => "良好候補あり / 上位集合は未証明",
             SearchCompleteness.UnknownCurrentPiece => "CURRENT未確定（推測なし）",
             SearchCompleteness.UnknownHold => "既知手のみ探索（HOLD未取得）",
             SearchCompleteness.UnknownQueueSuffix => "既知NEXTまで探索（続き未取得）",
@@ -172,20 +195,63 @@ internal sealed class DecisionAnalysisPresentation
 
     public static string FormatCoverage(SearchCoverageStatus status, int maxTotalPieces) => status switch
     {
-        SearchCoverageStatus.Searching => "候補を探索中",
+        SearchCoverageStatus.Searching => "探索継続中",
         SearchCoverageStatus.BestFound => "発見済み最善 / 未証明",
         SearchCoverageStatus.HighQualitySet => "良好候補あり / 上位集合は未証明",
         SearchCoverageStatus.CertifiedBest => "最善手を確定（Top 5は未確定）",
-        SearchCoverageStatus.CertifiedTopK => "最高評価5件を確定",
-        SearchCoverageStatus.CompleteInScope => "設定範囲を完全探索",
+        SearchCoverageStatus.CertifiedTopK => "上位5件を確定",
+        SearchCoverageStatus.CompleteInScope => "自動範囲を完全探索",
         SearchCoverageStatus.NoReachableTargetT => $"最大{maxTotalPieces}ミノ内にTなし",
-        SearchCoverageStatus.ResourceLimited => "暫定（累積資源上限）",
+        SearchCoverageStatus.ResourceLimited => "resource上限 / 暫定",
         SearchCoverageStatus.UnknownPieceFlow => "既知手のみ探索（続き未確定）",
         SearchCoverageStatus.Cancelled => "探索を停止",
         SearchCoverageStatus.Superseded => "新しい盤面へ更新",
         SearchCoverageStatus.UnsupportedRules => "探索規則が未対応",
         _ => "探索状態不明",
     };
+
+    public static string FormatCertainty(
+        ParityEvaluationCertainty certainty) => certainty switch
+        {
+            ParityEvaluationCertainty.ExactAffine =>
+                "ExactAffine（遷移まで厳密）",
+            ParityEvaluationCertainty.QualityConfirmed =>
+                "QualityConfirmed（品質を直接確認）",
+            _ => "未確定",
+        };
+
+    private static string FormatSearchStatus(
+        DecisionAnalysisTelemetry telemetry,
+        GoalDirectedTSpinSearchResult result,
+        string baseCompleteness,
+        bool rerooted)
+    {
+        var displayed = telemetry.SessionMetrics?.Candidates.DisplayedFirstMoves;
+        if (displayed is null or <= 0)
+            displayed = result.TopCandidates.Count;
+        var status = telemetry.State == DecisionAnalysisState.Searching
+            ? result.CoverageStatus switch
+            {
+                SearchCoverageStatus.BestFound =>
+                    "発見済み最善 / 未証明 / 探索継続中",
+                SearchCoverageStatus.HighQualitySet =>
+                    $"高評価候補{displayed}件 / 上位集合は未証明 / 探索継続中",
+                _ when displayed > 0 =>
+                    $"候補{displayed}件 / 未証明 / 探索継続中",
+                _ => "探索継続中",
+            }
+            : baseCompleteness;
+        return rerooted ? $"手順を引継ぎ / {status}" : status;
+    }
+
+    private static bool IsSuccessfulReroot(
+        DecisionAnalysisTelemetry telemetry)
+    {
+        var status = telemetry.SessionMetrics?.Reuse.Status ??
+            telemetry.RerootStatus;
+        return status is SearchRerootStatus.ExactChild or
+            SearchRerootStatus.ExactTransposition;
+    }
 
     public static string FormatTerminal(int clearCount, TSpinClassification classification = TSpinClassification.Full) =>
         classification == TSpinClassification.Mini
@@ -201,22 +267,30 @@ internal sealed class DecisionAnalysisPresentation
     private static DecisionCandidatePresentation CreateCandidate(
         RankedFirstMove candidate,
         int rank,
-        string completeness)
+        string completeness,
+        bool rerooted)
     {
         var path = candidate.BestPath;
         var transition = path.Parity.Transition;
         var projection = transition.Targets
             .Select(static target => target.Projection)
             .FirstOrDefault(static value => value?.Sign == -1);
+        var projectedState = path.Parity.DirectParity is { } directParity
+            ? PttProjection.Project(new PtVector(
+                directParity.EvenWidthSide.Difference,
+                directParity.OddWidthSide.Difference)).StateName
+            : "A/B—";
         return new DecisionCandidatePresentation(
             rank,
             FormatFirstMove(candidate.Key),
             FormatTerminal(path.Construction.ActualClearCount, path.Construction.BestClassification),
-            $"合計{path.Construction.ActualTotalPieceCount}ミノ",
+            $"{(rerooted ? "残り" : "合計")}{path.Construction.ActualTotalPieceCount}ミノ",
             path.Parity.DirectParity?.StateName ?? "状態—",
+            projectedState,
             FormatQuality(path.Parity.Quality),
             transition.EventClass?.ToString() ?? "R/F—",
             projection is { } reflected ? FormatReflectionClass(reflected) : string.Empty,
+            FormatCertainty(path.Parity.Certainty),
             completeness,
             candidate);
     }
@@ -225,8 +299,10 @@ internal sealed class DecisionAnalysisPresentation
         string move,
         string total,
         string completeness,
-        DecisionAnalysisTelemetry telemetry) =>
-        new(
+        DecisionAnalysisTelemetry telemetry)
+    {
+        var rerooted = IsSuccessfulReroot(telemetry);
+        return new(
             move,
             "—",
             total,
@@ -234,11 +310,16 @@ internal sealed class DecisionAnalysisPresentation
             completeness,
             $"OBS {telemetry.ObservationInterpretationCount} / SAME — / FIRST — / PATH — / GOAL —",
             $"context={telemetry.ContextId} / board revision={telemetry.SourceBoardRevision}\n" +
+            $"reroot publication={telemetry.RerootStatus}\n" +
+            $"{FormatExecutionOptions(telemetry.ExecutionOptions)}\n" +
+            $"{FormatSessionMetrics(telemetry.SessionMetrics)}\n" +
             $"stop reason={completeness}\nsource timestamp={telemetry.SourceTimestampTicks}",
             Array.Empty<DecisionCandidatePresentation>(),
             null,
             null,
-            false);
+            false,
+            rerooted);
+    }
 
     private static string BuildEmptyDetail(
         DecisionAnalysisTelemetry telemetry,
@@ -249,6 +330,9 @@ internal sealed class DecisionAnalysisPresentation
         $"piece-flow plans: {result.PieceFlowAnalysis?.Plans.Count.ToString() ?? "—"}\n" +
         $"frontier upper bound: {FormatFrontierUpperBound(result)}\n" +
         $"{FormatLayerMetrics(result)}\n" +
+        $"{FormatExecutionOptions(telemetry.ExecutionOptions)}\n" +
+        $"{FormatSessionMetrics(telemetry.SessionMetrics)}\n" +
+        $"reroot publication: {telemetry.RerootStatus}\n" +
         $"stop reason: {completeness}\n" +
         $"diagnostic: {result.Diagnostic ?? "—"}";
 
@@ -306,21 +390,31 @@ internal sealed class DecisionAnalysisPresentation
             $"paths={selected.TotalPathCount}; terminal candidates={selected.TerminalCandidateCount}; " +
             $"input cost={path.InputCost?.ToString() ?? "—"}\n" +
             $"coverage: {result.CoverageStatus}; objective: {result.Objective}; " +
-            $"verification: {path.VerificationStatus}; provenance: {path.Provenance.GeneratorKind}\n" +
+            $"verification: {path.VerificationStatus}; certainty: {FormatCertainty(path.Parity.Certainty)}\n" +
+            $"{FormatProvenance(path.Provenance)}\n" +
             $"frontier upper bound: {FormatFrontierUpperBound(result)}\n" +
             $"{FormatLayerMetrics(result)}\n" +
+            $"{FormatExecutionOptions(telemetry.ExecutionOptions)}\n" +
+            $"{FormatSessionMetrics(telemetry.SessionMetrics)}\n" +
+            $"reroot publication: {telemetry.RerootStatus}\n" +
             $"stop reason: {completeness}\n" +
             $"diagnostic: {result.Diagnostic ?? path.Parity.Diagnostic ?? "—"}";
     }
 
     private static string FormatCounts(
         DecisionAnalysisTelemetry telemetry,
-        GoalDirectedTSpinSearchResult result) =>
-        $"OBS {telemetry.ObservationInterpretationCount} / " +
-        $"SAME {result.SameCurrentTSpinCount} / " +
-        $"FIRST {result.DistinctFirstMoveCount} / " +
-        $"PATH {result.TotalTerminalPathCount} / " +
-        $"GOAL {result.GeneratedGoalCount}";
+        GoalDirectedTSpinSearchResult result)
+    {
+        var legacy =
+            $"OBS {telemetry.ObservationInterpretationCount} / " +
+            $"SAME {result.SameCurrentTSpinCount} / " +
+            $"FIRST {result.DistinctFirstMoveCount} / " +
+            $"PATH {result.TotalTerminalPathCount} / " +
+            $"GOAL {result.GeneratedGoalCount}";
+        if (telemetry.SessionMetrics is not { } metrics) return legacy;
+        return $"{legacy} / RETAINED {metrics.Candidates.RetainedPaths}/{metrics.Candidates.InternalCapacity} / " +
+            $"DISPLAY {metrics.Candidates.DisplayedFirstMoves}";
+    }
 
     private static string FormatLayerMetrics(GoalDirectedTSpinSearchResult result)
     {
@@ -343,6 +437,142 @@ internal sealed class DecisionAnalysisPresentation
                 $"alloc={metric.AllocatedBytes} elapsed={metric.Elapsed.TotalMilliseconds:F1}ms " +
                 $"completed={metric.Completed}"));
     }
+
+    private static string FormatProvenance(CandidateProvenance provenance) =>
+        $"provenance: generator={provenance.GeneratorKind}; policy={provenance.ConstructionPolicy}; " +
+        $"seed={(provenance.Seed is { } seed ? $"0x{seed:X16}" : "—")}; " +
+        $"restart={provenance.RestartIndex}; pattern={provenance.PatternId ?? "—"}";
+
+    private static string FormatExecutionOptions(
+        PersistentSearchOptions? options)
+    {
+        if (options is null)
+            return "execution profile: legacy one-shot / persistent options unavailable";
+        return $"execution profile: {options.Profile}; policy={options.ConstructionPolicy}; " +
+            $"slice={options.Slice.TimeQuantum.TotalMilliseconds:F0}ms/" +
+            $"{options.Slice.StructuralStateQuantum} states/" +
+            $"{options.Slice.StructuralResultQuantum} results/" +
+            $"{options.Slice.OrderedVerificationQuantum} ordered; " +
+            $"cumulative CPU={options.CumulativeCpuLimit.TotalSeconds:F1}s/" +
+            $"{options.CumulativeStateLimit} states/{options.CumulativeOrderedLimit} ordered; " +
+            $"resident limit={FormatBytes(options.MaxEstimatedResidentBytes)}; " +
+            $"cache limit={FormatBytes(options.ReachabilityCacheBytes)}; duty={options.DutyCycle:P0}; " +
+            $"MITM={OnOff(options.EnableMitm)} DB={OnOff(options.EnablePatternDatabase)} " +
+            $"heuristic={OnOff(options.EnableHeuristicPortfolio)}";
+    }
+
+    private static string FormatSessionMetrics(
+        SearchSessionMetrics? metrics)
+    {
+        if (metrics is null)
+            return "session metrics: unavailable (legacy one-shot)";
+        var candidates = metrics.Candidates;
+        var reuse = metrics.Reuse;
+        var sharing = metrics.Sharing;
+        var solvers = metrics.Solvers;
+        var parking = metrics.Parking;
+        var patterns = metrics.Patterns;
+        var cursor = metrics.Cursors;
+        var lines = new List<string>
+        {
+            $"session: slices={metrics.SliceCount}; active={metrics.ActiveElapsed.TotalMilliseconds:F1}ms; " +
+            $"cpu={(metrics.Cpu is { } cpu ? $"{cpu.TotalMilliseconds:F1}ms" : "—")}; " +
+            $"states={metrics.StructuralStates}; structural={metrics.StructuralResults}; " +
+            $"ordered={metrics.OrderedVerifications}",
+            $"memory: alloc={FormatBytes(metrics.AllocatedBytes)}; resident estimate={FormatBytes(metrics.EstimatedResidentBytes)}; " +
+            $"peak estimate={FormatBytes(metrics.PeakEstimatedResidentBytes)}",
+            $"reachability cache: hit={metrics.ReachabilityHits}; miss={metrics.ReachabilityMisses}; " +
+            $"evict={metrics.ReachabilityEvictions}",
+            $"candidate pool: retained paths={candidates.RetainedPaths}/{candidates.InternalCapacity}; " +
+            $"displayed FirstMove={candidates.DisplayedFirstMoves}; distinct FirstMove={candidates.DistinctFirstMoves}; " +
+            $"terminal paths: " +
+            $"TST={candidates.TstPaths}; TSD={candidates.TsdPaths}; TSS={candidates.TssPaths}; " +
+            $"TSM={candidates.TsmPaths}; evicted={candidates.EvictedPaths}",
+            $"candidate certainty: quality confirmed (includes ExactAffine)={candidates.QualityConfirmedPaths}; " +
+            $"ExactAffine={candidates.ExactAffinePaths}",
+            $"candidate generator retained paths (sources may overlap): " +
+            $"{FormatGeneratorSources(candidates.GeneratorSources)}",
+            $"reroot: status={reuse.Status}; attempts={reuse.ExactRerootAttempts}; " +
+            $"success={reuse.ExactRerootSuccesses}; transposition={reuse.TranspositionRerootSuccesses}; " +
+            $"suffixes={reuse.ReusedTerminalSuffixes}; reusedStates={reuse.ReusedStructuralStates}; " +
+            $"suffixOrdered={reuse.SuffixOrderedVerifications}; reason={reuse.Reason ?? "—"}",
+            $"cursors (exact structural): created={cursor.Created}; resumed={cursor.ResumeCalls}; " +
+            $"completed={cursor.Completed}; evicted={cursor.Evicted}",
+            $"solvers: DFS={solvers.DfsFamilies}; MITM={solvers.MitmFamilies}; " +
+            $"halves={solvers.MitmLeftHalves}+{solvers.MitmRightHalves}; " +
+            $"joins={solvers.MitmJoinAttempts}/{solvers.MitmAcceptedJoins}",
+            $"sharing: families={sharing.GeometryFamilies}; planSolvesAvoided={sharing.PlanSolvesAvoided}; " +
+            $"lineFillReuses={sharing.LineFillReuses}; catalog=" +
+            $"{sharing.CatalogHits}/{sharing.CatalogMisses}/{sharing.CatalogEvictions}; " +
+            $"catalogBytes={FormatBytes(sharing.CatalogEstimatedBytes)}",
+            $"parking: locks={parking.AttemptedParkingLocks}/{parking.AcceptedParkingLocks}; " +
+            $"states={parking.VisitedStates}; beamPrunes={parking.BeamPrunes}; " +
+            $"ordered={parking.ExactVerifierCalls}; verified={parking.GeneratedVerifiedCandidates}; " +
+            $"provisional={parking.IsProvisional}",
+            $"pattern DB: status={patterns.Status}; templates={patterns.DatabaseTemplates}; " +
+            $"offlineScopeComplete={patterns.PatternScopeComplete}; embeddings=" +
+            $"{patterns.EmbeddingsChecked}/{patterns.MatchedEmbeddings}; ordered={patterns.OrderedCalls}; " +
+            $"verified={patterns.VerifiedConstructions}; new={patterns.NewVerifiedPaths}; " +
+            $"resident={FormatBytes(patterns.EstimatedResidentBytes)}; diagnostic={patterns.Diagnostic ?? "—"}",
+            $"generator schedule: {FormatGeneratorSchedule(metrics.GeneratorSchedule)}",
+            $"generator depth/clear: {FormatGeneratorDepthClear(metrics.Generators)}",
+            $"depth/clear buckets: {FormatBuckets(metrics.Buckets)}",
+        };
+        if (metrics.Heuristics is { } heuristic)
+            lines.Add(
+                $"heuristic portfolio: seed=0x{heuristic.RootSeed:X16}; status={heuristic.Status}; " +
+                $"provisional={heuristic.IsProvisional}; exhausted={heuristic.IsExhausted}; " +
+                $"plans={heuristic.PlansConsidered - heuristic.PlansNotSelected}/{heuristic.PlansConsidered}; " +
+                $"goals={heuristic.GoalsSelected}/{heuristic.GoalsConsidered}; restarts={heuristic.RestartsStarted}; " +
+                $"frontierDrops={heuristic.GoalEnumerationFrontiersDropped + heuristic.StructuralFrontiersDropped}; " +
+                $"states={heuristic.StructuralStates}; ordered={heuristic.OrderedCalls}; " +
+                $"verified={heuristic.ExactVerifiedCandidates}; new={heuristic.NewVerifiedPaths}; " +
+                $"resident={FormatBytes(heuristic.EstimatedResidentBytes)}");
+        else
+            lines.Add("heuristic portfolio: disabled / no metrics");
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    private static string FormatGeneratorSources(
+        IReadOnlyList<CandidateGeneratorPathCount> sources) =>
+        sources.Count == 0
+            ? "—"
+            : string.Join(", ", sources.Select(source =>
+                $"{source.GeneratorKind}={source.RetainedPaths}"));
+
+    private static string FormatGeneratorSchedule(
+        IReadOnlyList<GeneratorSchedulingMetrics> schedule) =>
+        schedule.Count == 0
+            ? "—"
+            : string.Join(", ", schedule.Select(item =>
+                $"{item.GeneratorKind}[q={item.Quanta},state={item.States}," +
+                $"result={item.StructuralResults},ordered={item.OrderedCalls},new={item.NewVerifiedPaths}]"));
+
+    private static string FormatGeneratorDepthClear(
+        IReadOnlyList<GeneratorExecutionMetrics> generators) =>
+        generators.Count == 0
+            ? "—"
+            : string.Join(", ", generators.Select(item =>
+                $"{item.GeneratorKind}/N{item.TotalPieceCount}/C{item.TargetClearCount}" +
+                $"[q={item.Advances},state={item.StructuralStates},result={item.StructuralResults}," +
+                $"ordered={item.OrderedCalls},new={item.NewVerifiedPaths}]"));
+
+    private static string FormatBuckets(
+        IReadOnlyList<GoalWorkBucketMetrics> buckets) =>
+        buckets.Count == 0
+            ? "—"
+            : string.Join(", ", buckets.Select(item =>
+                $"N{item.Key.TotalPieceCount}/C{item.Key.TargetClearCount}/{item.Key.GeneratorKind}" +
+                $"[q={item.Quanta},state={item.States},new={item.NewPaths},done={item.Completed}]"));
+
+    private static string FormatBytes(long value) =>
+        value >= 1024 * 1024
+            ? $"{value / (1024d * 1024d):F1} MiB"
+            : value >= 1024
+                ? $"{value / 1024d:F1} KiB"
+                : $"{value} B";
+
+    private static string OnOff(bool value) => value ? "on" : "off";
 
     private static string FormatFrontierUpperBound(GoalDirectedTSpinSearchResult result) =>
         result.FrontierUpperBound is { } bound
@@ -415,7 +645,8 @@ internal sealed class DecisionAnalysisPresentation
         var projection = PttProjection.Project(new PtVector(
             parity.EvenWidthSide.Difference,
             parity.OddWidthSide.Difference));
-        return $"q={projection.Q}, group={projection.Group}, phase={projection.Phase}";
+        return $"state={projection.StateName}, q={projection.Q}, " +
+            $"group={projection.Group}, phase={projection.Phase}";
     }
 
     private static string FormatTransform(PtTransform? transform) => transform is { } value

@@ -25,7 +25,7 @@ public sealed record PersistentSearchOptions(
     ConstructionPolicy ConstructionPolicy = ConstructionPolicy.StrictRelevant,
     bool EnablePatternDatabase = false,
     bool EnableHeuristicPortfolio = false,
-    bool EnableMitm = true,
+    bool EnableMitm = false,
     ParkingSearchOptions? ParkingOptions = null,
     string? PatternDatabasePath = null,
     HeuristicPortfolioOptions? HeuristicOptions = null)
@@ -33,9 +33,11 @@ public sealed record PersistentSearchOptions(
     public static PersistentSearchOptions ForProfile(SearchExecutionProfile profile) => profile switch
     {
         // Phase-A measured 1,500 states / 40 results / 100ms with p95 105.2ms.
-        // Session allowances are 20 / 80 / 300 such quanta; final corpus tuning is documented separately.
-        SearchExecutionProfile.LivePreview => Create(profile, 20, 64, 8, 0.50),
-        SearchExecutionProfile.ReviewBalanced => Create(profile, 80, 128, 16, 0.65) with
+        // Phase K: 64/128 MiB stopped held-T at ~73/135 MiB after 0.18/0.31s.
+        // 128/192/256 MiB retain useful work; optional MITM/DB/heuristics stay off
+        // pending a repeatable end-to-end gain. See TSPIN_ANYTIME_FINAL_BENCHMARKS.md.
+        SearchExecutionProfile.LivePreview => Create(profile, 20, 128, 8, 0.50),
+        SearchExecutionProfile.ReviewBalanced => Create(profile, 80, 192, 16, 0.65) with
             { ConstructionPolicy = ConstructionPolicy.ExactOneParking },
         SearchExecutionProfile.ReviewDeep => Create(profile, 300, 256, 32, 0.75) with
             { ConstructionPolicy = ConstructionPolicy.ExactOneParking },
@@ -126,7 +128,24 @@ public sealed record SearchSessionMetrics(long SliceCount, TimeSpan ActiveElapse
     public HeuristicPortfolioMetrics? Heuristics { get; init; }
     public IReadOnlyList<GeneratorSchedulingMetrics> GeneratorSchedule { get; init; } = [];
     public IReadOnlyList<GeneratorExecutionMetrics> Generators { get; init; } = [];
+    public CandidateRetentionMetrics Candidates { get; init; } = new();
+    public StructuralCursorReuseMetrics Cursors { get; init; } = new();
 }
+
+/// <summary>Counts retained exact paths, not a coverage proof. Source counts may overlap.</summary>
+public sealed record CandidateRetentionMetrics(int RetainedPaths = 0, int InternalCapacity = 64,
+    int DisplayedFirstMoves = 0, int DistinctFirstMoves = 0, int TstPaths = 0, int TsdPaths = 0,
+    int TssPaths = 0, int TsmPaths = 0, int QualityConfirmedPaths = 0, int ExactAffinePaths = 0,
+    long EvictedPaths = 0)
+{
+    public IReadOnlyList<CandidateGeneratorPathCount> GeneratorSources { get; init; } = [];
+}
+
+public sealed record CandidateGeneratorPathCount(CandidateGeneratorKind GeneratorKind, int RetainedPaths);
+
+/// <summary>Exact structural cursor lifecycle calls. Resume excludes the first Advance.</summary>
+public sealed record StructuralCursorReuseMetrics(long Created = 0, long ResumeCalls = 0,
+    long Completed = 0, long Evicted = 0);
 
 public sealed record GeneratorSchedulingMetrics(CandidateGeneratorKind GeneratorKind, long Quanta,
     TimeSpan ActiveElapsed, long States, long StructuralResults, long OrderedCalls, long NewVerifiedPaths);

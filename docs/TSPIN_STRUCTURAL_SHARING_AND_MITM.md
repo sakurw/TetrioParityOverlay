@@ -57,7 +57,7 @@ against brute force. Existing N1/N2 legacy-first-move/rank/path-count regression
 Counters distinguish geometry families, avoided repeated plan solves, actual shared
 line-fill partial deliveries, and catalog hit/miss/eviction/retained bytes. These prove
 that shared work is exercised; they do not by themselves establish a speedup. Timed
-expanded-corpus comparison and default tuning are performed in Phase K.
+expanded-corpus comparison and final default tuning are recorded in the Phase K section below.
 
 ## Phase G: exact meet-in-the-middle
 
@@ -89,7 +89,7 @@ allowance (one quarter of the configured session resident ceiling). A forced or 
 required-cell domain, a larger half estimate, or `EnableMitm=false` chooses indexed
 DFS. Zero through three setup pieces use shared line-fill/roof DFS. This is an exact
 backend choice, not scope pruning; the selector can conservatively overestimate cost.
-Final corpus measurements may further tune the operational default in Phase K.
+Phase K sets `EnableMitm=false` by default; explicit enabling retains this exact selector.
 
 Actual backend metrics include half counts, join attempts and accepted joins, plus
 separate (depth, clear count, generator) advances, states, structural results, ordered
@@ -115,3 +115,19 @@ capture and any previous-frame board recognition before the next NEXT publicatio
 The search workers are disposed/awaited before this physical test. Production capture,
 recognition and the 100 ms assertion were not changed; only failure diagnostics were
 expanded. Final validation keeps the same SLO and reports any recurrence.
+
+## Phase K: measured operational choice
+
+MITM remains implemented and exact, but is OFF by default. The runtime ablation
+selected zero MITM families, so it cannot establish a solver speedup. A separate
+positive forced-MITM microbenchmark compares complete constrained O-setup sets
+against DFS (one structural solution each, 2 warm-ups and 10 samples).
+For 4/5/6 setups the DFS/MITM median times were 0.40/2.43, 0.66/5.90 and
+1.57/10.97ms; MITM also allocated more memory. These are structural, not full-game,
+measurements. See [the complete table and raw](TSPIN_ANYTIME_FINAL_BENCHMARKS.md).
+
+Sharing is exercised in actual runtime searches: deep-six-tsd at 2s had median
+129 exact cursors created, 438 actual resume calls, and 1973 repeated plan solves
+avoided. A counter is evidence of reuse, not a causal end-to-end speedup estimate.
+The final Realtime run passed the unchanged physical SLO; the earlier intermittent
+failures above remain a known risk.

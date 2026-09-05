@@ -210,7 +210,8 @@ public sealed record DecisionAnalysisTelemetry(
     GoalDirectedTSpinSearchResult? Result,
     string? Reason,
     TimeSpan Elapsed,
-    SearchSessionMetrics? SessionMetrics = null)
+    SearchSessionMetrics? SessionMetrics = null,
+    PersistentSearchOptions? ExecutionOptions = null)
 {
     public SearchRerootStatus RerootStatus { get; init; } = SearchRerootStatus.None;
 
@@ -230,7 +231,8 @@ public sealed record DecisionAnalysisTelemetry(
             request.ObservationInterpretationCount,
             null,
             null,
-            TimeSpan.Zero);
+            TimeSpan.Zero,
+            ExecutionOptions: request.PersistentSearchOptions);
 
     public static DecisionAnalysisTelemetry Unavailable(
         long contextId,

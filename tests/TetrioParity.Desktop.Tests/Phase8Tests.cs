@@ -14,8 +14,10 @@ using TetrioParity.Engine.Realtime;
 using TetrioParity.Search.Bitboards;
 using TetrioParity.Search.Evaluation;
 using TetrioParity.Search.Goals;
+using TetrioParity.Search.Heuristics;
 using TetrioParity.Search.Ordering;
 using TetrioParity.Search.Models;
+using TetrioParity.Search.Patterns;
 using TetrioParity.Search.PieceFlow;
 using TetrioParity.Search.Planning;
 using TetrioParity.Search.Ranking;
@@ -52,6 +54,7 @@ internal static class Phase8Tests
             AssertConfirmedSpinEventSurvivesDecisionLifecycle(window);
             AssertStructuredSpinCommitLog();
             AssertNoPreviousOrIndependentNextMoveFields(window);
+            AssertPersistentSearchUi(window);
             Console.WriteLine("PASS phase8 Guide/Detail and OBS latest-decision presentation");
         }
         finally
@@ -68,7 +71,7 @@ internal static class Phase8Tests
         string Format(SearchCoverageStatus status) => InvokePrivateStaticResult<string>(presentation, "FormatCoverage", status, 7);
         Assert(Format(SearchCoverageStatus.BestFound) == "発見済み最善 / 未証明", "Discovery best was presented as certified.");
         Assert(Format(SearchCoverageStatus.HighQualitySet).Contains("未証明", StringComparison.Ordinal), "A good set was presented as a complete Top 5.");
-        Assert(Format(SearchCoverageStatus.Searching).Contains("探索中", StringComparison.Ordinal), "Continuing search lost its active label.");
+        Assert(Format(SearchCoverageStatus.Searching).Contains("探索継続中", StringComparison.Ordinal), "Continuing search lost its active label.");
         Assert(Format(SearchCoverageStatus.CertifiedBest).Contains("Top 5は未確定", StringComparison.Ordinal), "Best-only proof certified all five.");
     }
 
@@ -252,6 +255,93 @@ internal static class Phase8Tests
             "Collapsing ParityDetail also hid the always-on evaluation ranking.");
     }
 
+    private static void AssertPersistentSearchUi(MainWindow window)
+    {
+        var previousSnapshot = GetPrivateField<AnalysisSnapshot?>(window, "_snapshot");
+        var profileCombo = RequireElement<ComboBox>(window, "SearchProfileCombo");
+        var previousProfile = (SearchExecutionProfile)profileCombo.SelectedItem;
+        var overlay = new OverlayWindow();
+        try
+        {
+            var settings = PersistentSearchOptions.ForProfile(SearchExecutionProfile.ReviewDeep) with
+            {
+                Slice = new(TimeSpan.FromMilliseconds(17), 211, 7, 9),
+                ConstructionPolicy = ConstructionPolicy.HeuristicTwoParking,
+                EnableMitm = false, EnablePatternDatabase = true, EnableHeuristicPortfolio = true,
+            };
+            var metrics = new SearchSessionMetrics(9, TimeSpan.FromMilliseconds(730), null,
+                1280, 18, 22, 2_000_000, 3_000_000, 4_000_000, 17, 5, 2, 8, [],
+                [new(new(7,3), 4,4,128,1,1,1,1,false,false,0,5)])
+            {
+                Candidates = new(8,64,5,5,2,3,2,1,7,2,3)
+                { GeneratorSources = [new(CandidateGeneratorKind.PatternDatabase,3), new(CandidateGeneratorKind.HeuristicPortfolio,2)] },
+                Reuse = new(1,1,0,3,0,SearchRerootStatus.ExactChild,null,3),
+                Cursors = new(7,20,4), Solvers = new(5,2,10,11,16,2),
+                Sharing = new(7,8,9,10,2,1,4096),
+                Parking = new(20,8,500,3,5,2,true),
+                Patterns = new("Loaded",DatabaseTemplates:30,PatternScopeComplete:true,MatchedEmbeddings:4,NewVerifiedPaths:2),
+                Heuristics = new(0x7b,1,0,5,4,2,2,0,1,0,0,0,1,10,2,0,0,1,1,0,1,1,4096,false),
+                Generators = [new(7,3,CandidateGeneratorKind.HeuristicPortfolio,2,10,2,1,1)],
+                GeneratorSchedule = [new(CandidateGeneratorKind.PatternDatabase,2,TimeSpan.FromMilliseconds(5),7,2,1,1)],
+            };
+            var telemetry = CreateRecommendation(SearchCompleteness.TimeLimitReached, 5, SearchCoverageStatus.HighQualitySet,
+                new(CandidateGeneratorKind.HeuristicPortfolio, ConstructionPolicy.HeuristicTwoParking, 123, 2, "fixture-pattern")) with
+            { State = DecisionAnalysisState.Searching, SessionMetrics = metrics, ExecutionOptions = settings };
+            var snapshot = CreateSnapshot(CreateParity(1,2), telemetry);
+            SetPrivateField(window, "_snapshot", snapshot);
+            InvokePrivate(window, "RenderAll");
+            var status = Text(window,"DecisionCompletenessText");
+            Assert(status.Contains("引継ぎ",StringComparison.Ordinal) && status.Contains("未証明",StringComparison.Ordinal) &&
+                status.Contains("探索継続中",StringComparison.Ordinal), "Active rerooted candidates lost their continuation/provisional status.");
+            Assert(Text(window,"DecisionMoveText") == "Oを2列・上向き" && Text(window,"DecisionTotalPiecesText") == "残り2ミノ後" &&
+                Text(window,"DecisionTotalPiecesHeadingText") == "残り使用ミノ数", "Reroot did not show the new current move and remaining pieces.");
+            Assert(RequireElement<ItemsControl>(window,"DecisionCandidatesItems").Items.Count == 5, "Main Guide lost Top 5 while search continues.");
+            var detail = Text(window,"DecisionDetailText");
+            foreach (var token in new[] { "coverage: HighQualitySet", "verification: FullyVerified", "generator=HeuristicPortfolio",
+                "policy=HeuristicTwoParking", "restart=2", "pattern=fixture-pattern", "slices=9", "cpu=—", "resident estimate=",
+                "TST=2", "TSD=3", "TSS=2", "TSM=1", "ExactAffine=2", "sources may overlap", "suffixes=3", "resumed=20",
+                "N7/C3", "beamPrunes=3", "offlineScopeComplete=True", "provisional=True", "ReviewDeep", "slice=17ms/211 states/7 results/9 ordered",
+                "cumulative CPU=", "raw parity:" })
+                Assert(detail.Contains(token,StringComparison.Ordinal), $"Persistent detail omitted {token}.");
+            var guide = string.Join(' ', Text(window,"DecisionMoveText"), Text(window,"DecisionQualityText"), status);
+            Assert(!guide.Contains("raw parity",StringComparison.Ordinal) && !guide.Contains("PT transform",StringComparison.Ordinal), "Guide leaked raw PT diagnostics.");
+            overlay.Present(snapshot);
+            Assert(OverlayText(overlay,"OverlayTopCandidates").Contains("+2",StringComparison.Ordinal) &&
+                RequireOverlayElement<TextBlock>(overlay,"OverlayTopCandidates").Inlines.OfType<Run>().Count() == 3,
+                "Compact overlay did not show exactly Top 3 and remaining +2.");
+            Assert(OverlayText(overlay,"OverlaySearchBudget").Contains("ReviewDeep 17ms",StringComparison.Ordinal) &&
+                OverlayText(overlay,"OverlaySearchBudget").Contains("211",StringComparison.Ordinal), "Overlay showed duplicated default budgets instead of actual settings.");
+            Assert(OverlayText(overlay,"OverlaySearchState").Contains("未証明",StringComparison.Ordinal) &&
+                OverlayText(overlay,"OverlaySearchState").Contains("探索継続中",StringComparison.Ordinal), "Overlay promoted provisional coverage or hid continuation.");
+            var bestFound = telemetry with { Result = CreateRecommendation(SearchCompleteness.TimeLimitReached, 5, SearchCoverageStatus.BestFound).Result };
+            overlay.Present(CreateSnapshot(CreateParity(1,2),bestFound));
+            Assert(OverlayText(overlay,"OverlaySearchState").Contains("探索継続中",StringComparison.Ordinal), "BestFound compact label hid active continuation.");
+            overlay.Present(CreateSnapshot(CreateParity(1,2),telemetry with { State = DecisionAnalysisState.Completed }));
+            Assert(!OverlayText(overlay,"OverlaySearchState").Contains("探索継続中",StringComparison.Ordinal), "Completed provisional data was shown as still running.");
+
+            foreach (var profile in Enum.GetValues<SearchExecutionProfile>())
+            {
+                profileCombo.SelectedItem = profile;
+                var actual = (PersistentSearchOptions)typeof(MainWindow).GetMethod("BuildDecisionSearchOptions", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window,null)!;
+                Assert(actual == PersistentSearchOptions.ForProfile(profile), "Profile control did not resolve its real defaults.");
+            }
+            RequireElement<CheckBox>(window,"EnablePatternDatabaseCheckBox").IsChecked = true;
+            var changed = (PersistentSearchOptions)typeof(MainWindow).GetMethod("BuildDecisionSearchOptions", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window,null)!;
+            Assert(changed.EnablePatternDatabase && changed.Profile == SearchExecutionProfile.ReviewDeep,
+                "Feature control did not reach the execution options.");
+            SetPrivateField(window,"_snapshot",CreateSnapshot(CreateParity(1,2), CreateRecommendation(SearchCompleteness.CompleteAutoScope)));
+            InvokePrivate(window,"RenderAll");
+            Assert(Text(window,"DecisionDetailText").Contains("session metrics: unavailable (legacy one-shot)",StringComparison.Ordinal),
+                "Legacy telemetry invented unavailable session measurements.");
+        }
+        finally
+        {
+            InvokePrivate(window,"ApplySearchProfile",previousProfile,false);
+            SetPrivateField(window,"_snapshot",previousSnapshot);
+            overlay.Close();
+        }
+    }
+
     private static void AssertCurrentDecisionGuideAndDetail(MainWindow window)
     {
         var currentParity = CreateParity(1, 2);
@@ -271,8 +361,9 @@ internal static class Phase8Tests
             "Guide did not show total consumed pieces including T.");
         Assert(Text(window, "DecisionQualityText") == "△ → ◎ 改善",
             "Guide did not show the current-to-post quality transition.");
-        Assert(Text(window, "DecisionCompletenessText").Contains("同順位の全件列挙は未実施", StringComparison.Ordinal),
-            "CertifiedParityMax5 was presented as complete tie enumeration.");
+        Assert(Text(window, "DecisionCompletenessText").Contains("未証明", StringComparison.Ordinal) &&
+               !Text(window, "DecisionCompletenessText").Contains("確定", StringComparison.Ordinal),
+            "Legacy CertifiedParityMax5 was presented as a current coverage proof.");
         var presentationType = typeof(MainWindow).Assembly.GetType(
             "TetrioParity.Desktop.DecisionAnalysisPresentation",
             throwOnError: true)!;
@@ -411,9 +502,10 @@ internal static class Phase8Tests
                    OverlayText(overlay, "OverlayTransitionFrame") == $"軸{frame.AxisColumn + 1} / 段{frame.ReferenceRow + 1}",
                 "OBS overlay did not use the selected event axis/reference row.");
             Assert(OverlayText(overlay, "OverlayRankingSummary").Contains("△ → ◎ 改善", StringComparison.Ordinal) &&
-                   OverlayText(overlay, "OverlayRankingSummary").Contains("最高5件確定", StringComparison.Ordinal),
-                "OBS ranking omitted quality or completeness.");
-            Assert(OverlayText(overlay, "OverlayTransitionCandidate") == "初手1" &&
+                   OverlayText(overlay, "OverlayRankingSummary").Contains("未証明", StringComparison.Ordinal) &&
+                   !OverlayText(overlay, "OverlayRankingSummary").Contains("確定", StringComparison.Ordinal),
+                "OBS ranking omitted quality or presented provisional coverage as certified.");
+            Assert(OverlayText(overlay, "OverlayTransitionCandidate") == "TOP 1/1" &&
                    RequireOverlayElement<TextBlock>(overlay, "OverlayTransitionCandidate").ToolTip!.ToString()!.Contains("PATH 3", StringComparison.Ordinal),
                 "OBS overlay omitted candidate count or diagnostic tooltip.");
             Assert(overlay.Width >= 960 && overlay.Height >= 360 &&
@@ -425,7 +517,7 @@ internal static class Phase8Tests
                 "OBS overlay did not prioritize the first recommendation's typography.");
 
             var searchState = OverlayText(overlay, "OverlaySearchState");
-            foreach (var token in new[] { "候補あり", "最大3ミノ", "最高5件確定" })
+            foreach (var token in new[] { "候補あり", "最大3ミノ", "未証明" })
             {
                 Assert(searchState.Contains(token, StringComparison.Ordinal),
                     $"OBS overlay search state omitted '{token}'.");
@@ -1308,8 +1400,16 @@ internal static class Phase8Tests
                 null),
         };
 
-    private static DecisionAnalysisTelemetry CreateRecommendation(SearchCompleteness completeness)
+    private static DecisionAnalysisTelemetry CreateRecommendation(
+        SearchCompleteness completeness,
+        int candidateCount = 1,
+        SearchCoverageStatus? coverageStatus = null,
+        CandidateProvenance? provenance = null,
+        ParityEvaluationCertainty certainty =
+            ParityEvaluationCertainty.QualityConfirmed)
     {
+        if (candidateCount is < 1 or > 5)
+            throw new ArgumentOutOfRangeException(nameof(candidateCount));
         var sourceParity = CreateParity(1, 2);
         var targetParity = CreateParity(0, 0);
         var frame = new ParityFrame(4, 2);
@@ -1346,16 +1446,10 @@ internal static class Phase8Tests
             frameResolution,
             targetParity,
             TerrainQuality.Balanced,
-            ParityEvaluationCertainty.QualityConfirmed,
+            certainty,
             "fixture parity");
 
-        var firstPose = TetrominoGeometry.CreatePose(CellKind.O, RotationState.Spawn, 1, 0);
         var terminalPose = TetrominoGeometry.CreatePose(CellKind.T, RotationState.Right, 4, 1);
-        var steps = new[]
-        {
-            new OrderedPlacementStep(0, PieceFlowHoldAction.None, firstPose, null),
-            new OrderedPlacementStep(1, PieceFlowHoldAction.None, terminalPose, null),
-        };
         var plan = new PieceFlowPlan(
             [
                 new PieceTurn(0, CellKind.O, PieceFlowHoldAction.None),
@@ -1394,25 +1488,42 @@ internal static class Phase8Tests
                 UpgradedByKick: false,
                 Diagnostic: null));
         var emptyBoard = new BoardSnapshot();
-        var construction = new VerifiedOrderedConstruction(
-            OrderedTerminalKind.PlannedGoal,
-            goal,
-            steps,
-            SearchBoard.Empty,
-            [route],
-            new LockedPlacementSimulationResult(
-                true,
-                emptyBoard,
-                emptyBoard,
-                [0, 1],
-                null),
-            equivalentPathCount: 3);
-        var path = new RankedTerminalPath(construction, parityAssessment);
-        var firstMove = new RankedFirstMove(
-            construction.FirstMove,
-            path,
-            totalPathCount: 3,
-            terminalCandidateCount: 1);
+        var firstMoves = new List<RankedFirstMove>(candidateCount);
+        for (var index = 0; index < candidateCount; index++)
+        {
+            var firstPose = TetrominoGeometry.CreatePose(
+                CellKind.O,
+                RotationState.Spawn,
+                1 + index,
+                0);
+            var steps = new[]
+            {
+                new OrderedPlacementStep(0, PieceFlowHoldAction.None, firstPose, null),
+                new OrderedPlacementStep(1, PieceFlowHoldAction.None, terminalPose, null),
+            };
+            var construction = new VerifiedOrderedConstruction(
+                OrderedTerminalKind.PlannedGoal,
+                goal,
+                steps,
+                SearchBoard.Empty,
+                [route],
+                new LockedPlacementSimulationResult(
+                    true,
+                    emptyBoard,
+                    emptyBoard,
+                    [0, 1],
+                    null),
+                equivalentPathCount: 3);
+            var path = new RankedTerminalPath(
+                construction,
+                parityAssessment,
+                provenance: provenance);
+            firstMoves.Add(new RankedFirstMove(
+                construction.FirstMove,
+                path,
+                totalPathCount: 3,
+                terminalCandidateCount: 1));
+        }
         var metrics = new SearchLayerMetrics(
             TotalPieceCount: 2,
             PieceFlowPlans: 1,
@@ -1423,8 +1534,8 @@ internal static class Phase8Tests
             StructuralCandidates: 3,
             OrderedCandidates: 2,
             ReachableTerminalTs: 1,
-            ExactParityCandidates: 1,
-            DistinctFirstMoves: 1,
+            ExactParityCandidates: candidateCount,
+            DistinctFirstMoves: candidateCount,
             TranspositionHits: 4,
             PeakFrontier: null,
             AllocatedBytes: 1234,
@@ -1432,7 +1543,7 @@ internal static class Phase8Tests
             Completed: true);
         var result = new GoalDirectedTSpinSearchResult(
             completeness,
-            new FirstMoveAggregationResult([firstMove]),
+            new FirstMoveAggregationResult(firstMoves),
             [metrics],
             maxTotalPieces: 3,
             new DirectTerrainAssessment(
@@ -1442,7 +1553,8 @@ internal static class Phase8Tests
             new SameCurrentTSpinSearchResult([], 0, 0, 0),
             new PieceFlowAnalysis([plan], PieceFlowAnalysisStatus.Complete),
             "phase8 fixture",
-            new ParityRank(true, TerrainQuality.Balanced, 3));
+            new ParityRank(true, TerrainQuality.Balanced, 3),
+            coverageStatus);
         return new DecisionAnalysisTelemetry(
             91,
             DecisionAnalysisState.Completed,

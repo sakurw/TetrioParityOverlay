@@ -242,7 +242,8 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
                                     snapshot.CanContinue ? DecisionAnalysisState.Searching : DecisionAnalysisState.Completed,
                                     item.Request.MaxTotalPieces, item.Request.SourceBoardRevision,
                                     item.Request.SourceTimestampTicks, item.Request.ObservationInterpretationCount,
-                                    snapshot.Result, snapshot.Result.Diagnostic, Stopwatch.GetElapsedTime(started), snapshot.Metrics)
+                                    snapshot.Result, snapshot.Result.Diagnostic, Stopwatch.GetElapsedTime(started),
+                                    snapshot.Metrics, session.Options)
                                 { RerootStatus = snapshot.Metrics.Reuse.Status };
                                 StorePublication(update, snapshot.PublicationChanged || !snapshot.CanContinue);
                                 if (!snapshot.CanContinue) break;

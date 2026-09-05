@@ -1,3 +1,4 @@
+using TetrioParity.Core.Gameplay;
 using TetrioParity.Search.Models;
 using TetrioParity.Search.Ordering;
 using TetrioParity.Search.Ranking;
@@ -47,6 +48,23 @@ public sealed class CandidatePool
     public long EvictedPaths { get; private set; }
     public FirstMoveAggregationResult Aggregate() => new FirstMoveAggregator().Aggregate(_paths);
     public IReadOnlyList<RankedFirstMove> TopCandidates => Aggregate().TakeTop(Options.DisplayCount);
+
+    public CandidateRetentionMetrics GetMetrics()
+    {
+        var distinct = _paths.Select(path => path.FirstMove).Distinct().Count();
+        return new(Count, Options.InternalCapacity, Math.Min(Options.DisplayCount, distinct), distinct,
+            _paths.Count(path => path.Construction.ActualClearCount == 3),
+            _paths.Count(path => path.Construction.ActualClearCount == 2),
+            _paths.Count(path => path.Construction.ActualClearCount == 1 && path.Construction.BestClassification == TSpinClassification.Full),
+            _paths.Count(path => path.Construction.ActualClearCount == 1 && path.Construction.BestClassification == TSpinClassification.Mini),
+            _paths.Count(path => path.Rank.IsQualityConfirmed),
+            _paths.Count(path => path.Parity.Certainty == ParityEvaluationCertainty.ExactAffine), EvictedPaths)
+        {
+            GeneratorSources = _entries.Values.SelectMany(entry => entry.Provenances
+                .Select(source => source.GeneratorKind).Distinct()).GroupBy(kind => kind).OrderBy(group => group.Key)
+                .Select(group => new CandidateGeneratorPathCount(group.Key, group.Count())).ToArray(),
+        };
+    }
 
     /// <summary>Add discovery evidence to a retained exact path without changing multiplicity or rank.</summary>
     public bool AddProvenance(string gameplayPathKey, CandidateProvenance provenance)

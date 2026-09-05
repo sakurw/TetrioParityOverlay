@@ -103,5 +103,11 @@ failures are not erased by this successful sample.
 
 Logs: `artifacts/benchmarks/persistent-phase-j-search-nonempty.log`,
 `persistent-phase-j-desktop-tests.log`, and `persistent-phase-j-realtime-tests.log`.
-The final expanded benchmark evaluates whether to enable this feature by default;
-implementation alone is not evidence of a performance improvement.
+The final expanded benchmark leaves this feature OFF by default. In held-t it
+finds a depth-7 path, but retains 23 paths versus 29 exact-only and peaks at about
+164 versus 100 MiB estimated resident payload. In deep-six-tsd it records 41 new
+ledger paths but retains 37 versus 40, with 126 versus 67 MiB estimated peak.
+These bounded-time results vary across runs and do not establish a universal gain.
+See [the complete ablation and raw evidence](TSPIN_ANYTIME_FINAL_BENCHMARKS.md).
+Implementation and exact candidate legality are not evidence of improved coverage
+or performance; enabling the feature does not weaken the exact verification gate.

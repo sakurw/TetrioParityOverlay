@@ -158,7 +158,7 @@ were lower with the DB lane, but that lane also changes slice scheduling, so thi
 is not evidence that DB lookup accelerated the same-current verifier. Allocations
 are cumulative transient allocation, not retained memory. The shared process-lifetime
 peak working set was 128,589,824 bytes. No universal speedup is claimed, and the
-feature remains disabled by default pending the wider Phase K corpus.
+feature remains disabled by default; the wider Phase K corpus retained that choice.
 
 Reproduce with `dotnet run --project benchmarks/TetrioParity.Search.Benchmarks -c Release -- --pattern-database --samples 3 --warmup 1 --source-revision 98c89c1+phase-i-v1 --output artifacts/benchmarks/persistent-phase-i-pattern-ablation.json --no-stdout`.
 The raw JSON preserves all 100/500/1000/2000ms checkpoints, exact rank vectors,
@@ -185,3 +185,22 @@ entry points. Structural true/false tests compare legacy DFS, resumable DFS, sha
 families and MITM. Desktop and Realtime suites pass; the Phase H physical run's four
 change-to-publication measurements were 44.48 / 33.83 / 28.42 / 56.42 ms. This sample
 does not erase the intermittent physical-capture SLO risk recorded in Phase G.
+
+## Phase K: expanded Core-verified fixtures and defaults
+
+The expanded corpus contains independently Core-verified N2/N5/N6 TSD and N2/N7
+kicked TST witnesses. TSD witnesses also pass strict structural relevance. The
+TST witnesses are physically legal, but their O overhang is `RedundantPlacement`
+under the legacy strict geometry rule. Their discovery with ExactOneParking is
+therefore reported as a scope extension, not as strict-scope completeness.
+
+Final ReviewBalanced discovers seven TST paths in rare-tst and one N7 TST plus
+41 TSD in deep-seven-tst before its state ceiling; ReviewDeep retains one N7 TST
+plus 45 TSD at 2s. LivePreview uses strict policy and does not find those TSTs.
+Explicit one-parking and two-parking runs retain seven and 39 TSD paths respectively;
+both are resource limited, and the two-parking beam is never a completeness proof.
+
+DB-on contributes seven new-to-ledger held-t paths and raises its 2s retained
+median from 29 to 30 in the final ablation, but does not improve deep-six-tsd.
+The pack remains optional and OFF by default; exact runtime verification remains
+mandatory. See [the final measurements, scope notes and commands](TSPIN_ANYTIME_FINAL_BENCHMARKS.md).

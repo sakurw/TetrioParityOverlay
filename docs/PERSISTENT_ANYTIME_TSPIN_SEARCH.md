@@ -136,9 +136,10 @@ The session ceilings allocate 20 / 80 / 300 such work quanta: 2 / 8 / 30 CPU sec
 30,000 / 120,000 / 450,000 states and 800 / 3,200 / 12,000 ordered verifications.
 Duty limits are 50% / 65% / 75%, with an asynchronous cancellation-aware yield after
 every slice. These are operational allocation choices, not a claim that any scope can
-finish in those budgets. Final expanded-corpus measurements and tuning belong to Phase K.
+finish in those budgets. Phase K measurements and final tuning are recorded below.
 
-Retained payload estimates are capped at 64 / 128 / 256 MiB, with byte-bounded LRU
+Phase D initially capped retained payload estimates at 64 / 128 / 256 MiB.
+Phase K raises the current defaults to 128 / 192 / 256 MiB, with byte-bounded LRU
 reachability caches of 8 / 16 / 32 MiB inside those limits. Zero cache capacity disables
 admission. A miss is recomputed, so eviction never creates a negative proof. The legacy
 entry-count cache constructor preserves its original stop-admission behavior. Exact keys
@@ -239,7 +240,8 @@ Search (197 checks), Desktop and Realtime Release suites pass. See
 [the DB scope, ablation and evidence](TSPIN_PARKING_AND_PATTERN_DB.md) and
 [generation commands/schema](../tools/TetrioParity.PatternDb.Generator/README.md).
 The measured four-seed ablation does not establish a candidate-count improvement,
-so the DB feature flag remains disabled by default until the final wider comparison.
+so the DB feature flag remains disabled by default. Phase K retains that decision
+after the wider comparison; the small local gain is not a universal improvement.
 
 ## Phase J — deterministic restart portfolio
 
@@ -252,3 +254,30 @@ all auxiliary work shares session ceilings. Heuristic exhaustion does not finish
 an incomplete exact search. Only independent exact exhaustion can justify a strict
 scope certificate. Search (206 checks), Desktop and Realtime Release suites pass.
 See [the portfolio algorithm, bounds and proof boundary](TSPIN_HEURISTIC_PORTFOLIO.md).
+
+## Phase K — final UI, measured defaults and acceptance
+
+The Guide presents current PARITY BEST, verified provisional recommendations,
+search continuation and rerooted remaining depth. Main displays Top 5; the overlay
+displays Top 3 with an additional-count marker. Detail includes real execution
+options, cumulative/slice work, retained path/clear/quality/source counts, exact
+cursor lifecycle, sharing, parking, DB, heuristic and reuse metrics. Null legacy
+telemetry is explicitly unavailable, not replaced by invented counters.
+
+Runtime controls resolve each profile's defaults and expose policy and optional
+features. Final defaults are 128/192/256 MiB resident estimates and 8/16/32 MiB
+per reachability/catalog cache, with MITM/DB/heuristic OFF. The measured memory
+stops motivating the adjustment and the feature tradeoffs are in the
+[final benchmark](TSPIN_ANYTIME_FINAL_BENCHMARKS.md).
+
+All ten Release test projects pass, including 252 Search checks and the final
+Desktop settings rerun. Real persistent N1/N2 searches match baseline on all 42
+expanded-corpus conditions, with full gameplay/rank equality and no pool eviction.
+A separate saved-candidate audit validates 581 distinct scenario/gameplay paths
+and rejects all three negative controls, with zero invalid candidates.
+The 21-case timed corpus covers all 100/500/1000/2000ms checkpoints, policy/profile
+variants, actual reroot transitions and a positive exact MITM microbenchmark.
+No result count, resource stop or heuristic output is mislabeled as a certificate.
+The [final implementation report](TSPIN_ANYTIME_IMPLEMENTATION_REPORT.md) contains
+the phase/commit map, architecture mapping, settings, complete test summary,
+changed-file inventory and remaining limitations.

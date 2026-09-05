@@ -1,4 +1,4 @@
-# Architecture v4
+# Architecture v5
 
 ## Design goals
 
@@ -7,8 +7,9 @@ The production path is organized around four invariants:
 1. No fixed 100 ms wait is inserted. The newest available frame is processed.
 2. Image observations are authoritative for the settled board; input is a low-latency prediction.
 3. Axis, reference row, and parity are derived from each confirmed board; visual board lineage is tracked separately.
-4. User configuration remains limited to gameplay key bindings and the bounded
-   `MaxTotalPieces=1..7`; T-Spin pivot/fill/roof regions remain automatic.
+4. Search configuration exposes bounded `MaxTotalPieces=1..7`, execution profiles,
+   construction policy and optional feature flags, alongside gameplay key bindings.
+   T-Spin pivot/fill/roof regions remain automatic.
 
 The real-time path is enabled only after acknowledging that it is for permitted
 solo, replay, and development use. It must not be used during competitive or
@@ -105,7 +106,7 @@ rather than a 100 ms timer.
 There is no replay-file parser or replay-control subsystem. Replay analysis uses the
 same capture path against the board and any NEXT currently rendered by the TETR.IO client.
 
-## Latest-only goal-directed decision analysis
+## Latest-only publication and persistent anytime decision analysis
 
 Decision search is downstream of an image-authoritative settled board. It never advances
 or replaces tracker state.
@@ -119,15 +120,17 @@ confirmed BoardSnapshot + tracked CURRENT/NEXT/HOLD + MaxTotalPieces
                        ▼
  LatestDecisionAnalysisCoordinator (capacity 1, DropOldest)
                        │
-                       ├─ cancel active older context
+                       ├─ invalidate older publication / PendingReroot
                        └─ worker Task, not capture/vision/UI thread
                                       │
                                       ▼
- PieceFlowAnalyzer -> TerminalTGoalGenerator -> automatic envelope
-   -> line-fill exact cover/MRV -> scaffold/roof
+ PersistentTSpinSearchSession (same context -> repeated budgeted slices)
+   -> weighted depth / clear / generator scheduler
+   -> shared multiset geometry -> resumable line-fill/MRV + scaffold/roof / MITM
+   -> optional parking / pattern DB / deterministic heuristic candidates
    -> ordered NEXT/HOLD + SRS reachability + spin rule
    -> UnifiedTerrainTransitionEngine -> after-board direct recount
-   -> FirstMove aggregation -> certified/complete/provisional result
+   -> verified prefix trie + bounded candidate pool -> Top 5 + separate coverage
                                       │
                                       ▼
               ContextId recheck before publication
@@ -152,20 +155,22 @@ a newer input/board timestamp cannot disguise a stale queue submission. Such
 submissions are rejected without cancelling newer valid work. Desktop publication
 checks the coordinator's current identity as well as its displayed snapshot.
 
-Latest-only publication is not a production cost bound by itself. Live requests therefore
-default to `DecisionAnalysisExecutionProfiles`: a 100 ms time limit, request-wide limits of
-1,500 visited states and 40 results, plus a 100-entry memo limit for each structural solver
-invocation. `DecisionAnalysisRequest` owns the resolved values,
-`LatestDecisionAnalysisCoordinator.BuildSearchRequest` forwards them without replacing
-them, and the decision fingerprint includes both the time limit and budget. A caller may
-still provide explicit alternatives for controlled analysis.
+Latest-only publication is not a cost bound. `PersistentSearchOptions` resolves the
+LivePreview/ReviewBalanced/ReviewDeep slice, cumulative CPU/state/ordered, resident
+memory, cache and duty limits independently. The execution options are part of the
+decision fingerprint and are shown from actual telemetry, not duplicated UI constants.
+The initial 100 ms / 1,500-state / 40-result quantum is a slice, not a session lifetime.
+Unfinished structural stacks, pending exact checks, the candidate pool and exact-key
+caches survive it. A cancellation-aware asynchronous yield enforces the duty setting.
+The measured default choices and optional generator flags are recorded in
+[the final anytime benchmark](TSPIN_ANYTIME_FINAL_BENCHMARKS.md).
 
-The 100 ms value is a computation budget, not a debounce, capture delay, or
+The slice time is a computation budget, not a debounce, capture delay, or
 presentation delay. The finite immediate-T movement query completes first and seeds the
 ranked candidates without structural node/memo limits; NEXT/caller cancellation applies to it.
-Its elapsed time is subtracted from the same 100 ms budget before construction begins.
+Its elapsed time is charged to that slice and to the cumulative session allowance.
 Cancellation is cooperative, so total search time is not guaranteed to be at most 100 ms.
-The new 60/100 ms comparison is recorded in
+The historical 60/100 ms one-shot comparison is recorded in
 [event quality and NEXT search guard](EVENT_QUALITY_AND_NEXT_SEARCH_GUARD.md).
 In the historical Phase 9 comparison, the former 60 ms
 profile observed P95/P99/max search times of 69.228/74.264/74.891 ms over 210 calls.
@@ -173,14 +178,11 @@ This is search-call timing on one machine and corpus, not capture-to-display lat
 cross-machine guarantee. Board publication and the latest-only search worker are asynchronous,
 so maxima from separate microbenchmarks are not added and presented as an end-to-end result.
 
-The selected profile deliberately trades some candidate coverage for the observed tail and
-allocation. Resource stops (`NodeLimitReached`, `MemoryLimitReached`, and
-`TimeLimitReached`) are provisional results: candidates from completed layers may be
-shown, but the unexplored scope is not certified absent. Capacity-one/latest-only
-coordination still prevents stale publication and queue growth; the explicit execution
-profile bounds stable-context work independently. Full measurements and the 80 ms
-alternative are recorded in
-[TSPIN_SEARCH_BENCHMARKS.md](TSPIN_SEARCH_BENCHMARKS.md).
+Resource stops (`NodeLimitReached`, `MemoryLimitReached`, and `TimeLimitReached`)
+are provisional: every returned candidate is exactly verified, including candidates
+found in an unfinished layer, but the unexplored scope is not certified absent.
+Capacity-one/latest-only coordination prevents stale publication and queue growth;
+the explicit cumulative profile bounds stable-context work independently.
 
 Goal production is a deterministic lazy enumeration, so cancellation or an earlier
 certificate does not materialize later unused goals. Fixed-lower-band validation is
@@ -198,7 +200,7 @@ profile, an independently known event axis when available, and total-piece limit
 The terminal T counts toward this limit. Manual pivot, fill, margin, or roof settings are
 not part of the request.
 
-The search uses iterative deepening and stops at the first line-clear T-Spin on each
+Candidate discovery schedules all reachable depths fairly and stops at the first line-clear T-Spin on each
 physical path. Setup line clears are outside this model. Goals require the fixed-well
 lower band and use an automatically derived full-width construction envelope. Structural
 geometry is verified again in exact CURRENT/NEXT/HOLD order and through shared SRS/spin
@@ -236,9 +238,31 @@ The current decision boundary has primary-display priority:
    following non-T locks, then clears at the next T boundary or explicit reset. This latch
    never replaces current parity or `PARITY BEST` and is not a separate previous-result panel.
 4. The main application keeps the ranked Top 5 in an always-visible panel outside
-   `ParityDetail`; the expander is reserved for region, stage, and stop diagnostics.
+   `ParityDetail`; the expander includes raw parity, coverage, provenance, actual profile,
+   retained clear classes, per-depth/generator work, cursor/cache/reroot reuse and resource diagnostics.
    The 960 x 430 default OBS overlay adds search state, max-piece bound, board revision,
-   elapsed time, live budget, and the first three ranked moves to the parity/event fields.
+   elapsed time, effective budget, and the first three ranked moves plus the remaining-count
+   indicator. Guide text distinguishes continuing unproved results and rerooted remaining depth.
+
+Verified paths and search coverage are separate. `CandidateDiscovery` never stops because
+one best candidate or five representatives exist. Its pool retains at most 64 paths and
+protects the best five distinct current moves before applying diversity reserves; neither
+discovery order nor source changes semantic rank. Auxiliary heuristic exhaustion cannot
+certify coverage. Exact one-shot proof objectives remain explicitly available; independent
+exhaustion of the declared exact scope may certify it even when a supplementary generator
+was only heuristic.
+
+NEXT invalidation retains the old session only for a later authoritative single-lock
+boundary. `VerifiedPlanTrie` matches every board cell, CURRENT/NEXT/HOLD state and rules;
+an exact child or exact state transposition supplies suffix geometry, never an unverified
+new-root result. The successor checks SRS, spin, simulation and parity again, and rebases
+turn indices, first move and remaining count. Unknown evidence, mismatches, garbage or
+intermediate clears reject reuse and fall back to a fresh session. Structural root-negative
+memo/frontier does not cross boards; immutable catalog/reachability entries only hit on
+their full keys. See [reroot contracts](TSPIN_SEARCH_REROOT.md),
+[structural sharing/MITM](TSPIN_STRUCTURAL_SHARING_AND_MITM.md),
+[parking and patterns](TSPIN_PARKING_AND_PATTERN_DB.md), and
+[deterministic heuristic discovery](TSPIN_HEURISTIC_PORTFOLIO.md).
 
 Detailed algorithms and measured limits are documented in
 [TSPIN_GOAL_DIRECTED_SEARCH.md](TSPIN_GOAL_DIRECTED_SEARCH.md),
@@ -586,11 +610,15 @@ boundary; Core and Tracking remain unchanged.
 
 ## User-visible configuration
 
-Only action-to-key bindings and the total-piece search bound `1..7` are intended as
-normal settings. Capture target selection, layout, colour prototypes, confidence
-policy, reconciliation, and T-Spin pivot/fill/roof regions are automatic or
-profile-owned. Extending hidden-row, lower-hole-axis, or skin support should preserve
-that property.
+Normal settings include action-to-key bindings, the total-piece bound `1..7`,
+LivePreview/ReviewBalanced/ReviewDeep, construction policy, and MITM/DB/heuristic
+feature flags. Profile selection resolves actual defaults through `ForProfile`;
+subsequent overrides are included in the context fingerprint and displayed telemetry.
+These search controls are runtime settings, not a new persisted configuration file.
+Capture target selection, layout, colour prototypes, confidence policy,
+reconciliation, and T-Spin pivot/fill/roof regions remain automatic or profile-owned.
+The [final implementation report](TSPIN_ANYTIME_IMPLEMENTATION_REPORT.md) lists
+current defaults, phase commits, exactness boundaries, tests and changed files.
 
 ## Sources
 

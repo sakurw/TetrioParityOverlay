@@ -10,6 +10,53 @@ using TetrioParity.Search.Models;
 using TetrioParity.Search.Planning;
 using TetrioParity.Search.Structural;
 
+if (args.Contains("--anytime-audit", StringComparer.Ordinal))
+{
+    var remaining = args.Where(arg => arg != "--anytime-audit").ToList();
+    var inputs = new List<string>();
+    while (remaining.IndexOf("--audit-input") is var index && index >= 0)
+    {
+        if (index + 1 >= remaining.Count) throw new ArgumentException("Missing audit input path.");
+        inputs.Add(remaining[index + 1]); remaining.RemoveRange(index,2);
+    }
+    AnytimeCandidateAudit.Run(BenchmarkOptions.Parse(remaining),inputs);
+    return;
+}
+if (args.Contains("--persistent-exact-corpus", StringComparer.Ordinal))
+{
+    PersistentExactCorpusBenchmark.Run(BenchmarkOptions.Parse(args.Where(arg => arg != "--persistent-exact-corpus").ToArray()));
+    return;
+}
+if (args.Contains("--anytime-mitm", StringComparer.Ordinal))
+{
+    MitmStructuralBenchmark.Run(BenchmarkOptions.Parse(args.Where(arg => arg != "--anytime-mitm").ToArray()));
+    return;
+}
+if (args.Contains("--anytime-reroot", StringComparer.Ordinal))
+{
+    RerootTransitionBenchmark.Run(BenchmarkOptions.Parse(args.Where(arg => arg != "--anytime-reroot").ToArray()));
+    return;
+}
+if (args.Contains("--persistent-anytime", StringComparer.Ordinal) || args.Contains("--anytime-ablation", StringComparer.Ordinal) || args.Contains("--anytime-profiles", StringComparer.Ordinal))
+{
+    var mode = args.Contains("--anytime-ablation", StringComparer.Ordinal) ? "ablation" :
+        args.Contains("--anytime-profiles", StringComparer.Ordinal) ? "profiles" : "corpus";
+    PersistentAnytimeBenchmark.Run(BenchmarkOptions.Parse(args.Where(arg => arg is not ("--persistent-anytime" or "--anytime-ablation" or "--anytime-profiles")).ToArray()), mode);
+    return;
+}
+if (args.Contains("--legacy-anytime", StringComparer.Ordinal) || args.Contains("--exact-corpus", StringComparer.Ordinal))
+{
+    LegacyAnytimeBenchmark.Run(BenchmarkOptions.Parse(args.Where(arg => arg is not ("--legacy-anytime" or "--exact-corpus")).ToArray()),
+        args.Contains("--exact-corpus", StringComparer.Ordinal));
+    return;
+}
+if (args.Contains("--anytime-fixtures", StringComparer.Ordinal))
+{
+    var receipts = AnytimeFixtureVerification.Verify();
+    Console.WriteLine(JsonSerializer.Serialize(receipts, new JsonSerializerOptions { WriteIndented = true }));
+    if (receipts.Any(receipt => receipt.VerifiedPaths == 0)) Environment.ExitCode = 1;
+    return;
+}
 if (args.Contains("--pattern-database", StringComparer.Ordinal))
 {
     PatternDatabaseBenchmark.Run(BenchmarkOptions.Parse(args.Where(arg => arg != "--pattern-database").ToArray()));

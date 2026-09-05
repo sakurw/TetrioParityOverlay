@@ -1,8 +1,12 @@
 # T-Spin goal-directed search benchmark
 
-最新の`7cecb5a`で同じコードの60ms/100msを各210回比較した結果は
+継続探索の現行測定（21ケース、旧版比較、再root、profile/機能別比較）は
+[Phase Kの最終検証](TSPIN_ANYTIME_FINAL_BENCHMARKS.md)を参照してください。
+100msは現在、累積上限と分離したslice上限であり、セッション全体の打ち切りではありません。
+
+以前の`7cecb5a`で同じコードの60ms/100msを各210回比較した結果は
 [1手品質・NEXT安全ガードの記録](EVENT_QUALITY_AND_NEXT_SEARCH_GUARD.md)を参照してください。
-現行実時間予算は即時T探索の経過時間も含む100msです。
+その当時のone-shot実時間予算は即時T探索の経過時間も含む100msでした。
 
 発火後hole評価追加後の`d1fd23a`・210 sampleの測定は
 [hole評価と盤面指定の検証記録](HOLE_RANKING_AND_BOARD_CALIBRATION.md)を参照してください。

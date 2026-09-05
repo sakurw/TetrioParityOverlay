@@ -7,6 +7,8 @@
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\benchmarks\TetrioParity.Search.Benchmarks\AnytimeBenchmarkCorpus.cs" Link="BenchmarkFixtures\AnytimeBenchmarkCorpus.cs" />
+    <Compile Include="..\..\benchmarks\TetrioParity.Search.Benchmarks\AnytimeFixtureVerification.cs" Link="BenchmarkFixtures\AnytimeFixtureVerification.cs" />
     <ProjectReference Include="..\..\src\TetrioParity.Search\TetrioParity.Search.csproj" />
   </ItemGroup>
 </Project>

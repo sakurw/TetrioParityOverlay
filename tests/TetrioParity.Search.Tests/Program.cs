@@ -31,6 +31,8 @@ PatternDatabaseCodecTests.Register(Run);
 PatternRuntimeTests.Register(Run);
 HeuristicPortfolioTests.Register(Run);
 HeuristicSessionTests.Register(Run);
+FinalAcceptanceTests.Register(Run);
+PersistentExpandedExactTests.Register(Run);
 
 if (failures.Count > 0)
 {

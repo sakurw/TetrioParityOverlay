@@ -187,8 +187,15 @@ public partial class OverlayWindow : Window, IOverlaySink
         OverlayTransitionResult.Text = candidate.PostState;
         OverlayTransitionFrame.Text = transition.EventFrame is { } frame
             ? $"軸{frame.AxisColumn + 1} / 段{frame.ReferenceRow + 1}" : "—";
-        OverlayTransitionCandidate.Text = $"初手{decision.Candidates.Count}";
-        OverlayTransitionCandidate.ToolTip = decision.CountsText;
+        var displayedFirstMoves = snapshot.CurrentDecisionAnalysis?
+            .SessionMetrics?.Candidates.DisplayedFirstMoves;
+        var totalDisplayed = displayedFirstMoves is > 0
+            ? Math.Max(displayedFirstMoves.Value, decision.Candidates.Count)
+            : decision.Candidates.Count;
+        OverlayTransitionCandidate.Text =
+            $"TOP {Math.Min(3, decision.Candidates.Count)}/{totalDisplayed}";
+        OverlayTransitionCandidate.ToolTip =
+            $"{decision.CountsText}{Environment.NewLine}{decision.DetailText}";
     }
 
     private void PresentTransition(TerrainTransitionPresentation transition)
@@ -233,11 +240,28 @@ public partial class OverlayWindow : Window, IOverlaySink
 
     private void PresentSupplementalSearch(DecisionAnalysisTelemetry? telemetry)
     {
-        var budget = DecisionAnalysisExecutionProfiles.RealtimeStructuralBudget;
-        OverlaySearchBudget.Text =
-            $"既定予算 {DecisionAnalysisExecutionProfiles.RealtimeTimeLimit.TotalMilliseconds:F0}ms · " +
-            $"states {budget.MaxVisitedStates:N0} · results {budget.MaxResults:N0} · " +
-            $"memo {budget.MaxMemoEntries:N0}";
+        if (telemetry?.ExecutionOptions is { } options)
+        {
+            OverlaySearchBudget.Text =
+                $"{options.Profile} {options.Slice.TimeQuantum.TotalMilliseconds:F0}ms · " +
+                $"states {options.Slice.StructuralStateQuantum:N0} · " +
+                $"results {options.Slice.StructuralResultQuantum:N0} · " +
+                $"ordered {options.Slice.OrderedVerificationQuantum:N0}";
+            OverlaySearchBudget.ToolTip =
+                $"policy {options.ConstructionPolicy} · MITM {(options.EnableMitm ? "ON" : "OFF")} · " +
+                $"DB {(options.EnablePatternDatabase ? "ON" : "OFF")} · " +
+                $"Heuristic {(options.EnableHeuristicPortfolio ? "ON" : "OFF")}";
+        }
+        else
+        {
+            var budget = DecisionAnalysisExecutionProfiles.RealtimeStructuralBudget;
+            OverlaySearchBudget.Text =
+                $"既定予算 {DecisionAnalysisExecutionProfiles.RealtimeTimeLimit.TotalMilliseconds:F0}ms · " +
+                $"states {budget.MaxVisitedStates:N0} · results {budget.MaxResults:N0} · " +
+                $"memo {budget.MaxMemoEntries:N0}";
+            OverlaySearchBudget.ToolTip =
+                "persistent execution options unavailable (legacy one-shot)";
+        }
 
         if (telemetry is null)
         {
@@ -262,8 +286,11 @@ public partial class OverlayWindow : Window, IOverlaySink
         OverlaySearchState.Text =
             $"探索 {state} · 最大{telemetry.MaxTotalPieces}ミノ · " +
             CompactCompleteness(presentation.CompletenessText);
-        OverlaySearchState.ToolTip = $"rev {telemetry.SourceBoardRevision} · " +
-            $"{telemetry.Elapsed.TotalMilliseconds:F1}ms · {telemetry.Reason}";
+        var detail =
+            $"rev {telemetry.SourceBoardRevision} · " +
+            $"{telemetry.Elapsed.TotalMilliseconds:F1}ms · {telemetry.Reason ?? "—"}" +
+            $"{Environment.NewLine}{presentation.DetailText}";
+        OverlaySearchState.ToolTip = detail;
         OverlayRankingSummary.Text = presentation.HasRecommendation
             ? $"{presentation.QualityText} · {CompactCompleteness(presentation.CompletenessText)}"
             : presentation.CompletenessText;
@@ -278,9 +305,14 @@ public partial class OverlayWindow : Window, IOverlaySink
             foreach (var candidate in presentation.Candidates.Take(3))
             {
                 if (candidate.Rank > 1) OverlayTopCandidates.Inlines.Add(new LineBreak());
+                var hiddenSuffix =
+                    candidate.Rank == Math.Min(3, presentation.Candidates.Count) &&
+                    presentation.Candidates.Count > 3
+                        ? $"  +{presentation.Candidates.Count - 3}"
+                        : string.Empty;
                 OverlayTopCandidates.Inlines.Add(new Run(
                     $"{candidate.Rank}. {candidate.FirstMove} · {candidate.Terminal} · " +
-                    $"{candidate.Holes} · {candidate.Quality} · {candidate.TotalPieces}")
+                    $"{candidate.Holes} · {candidate.Quality} · {candidate.TotalPieces}{hiddenSuffix}")
                 {
                     FontSize = candidate.Rank == 1 ? 26 : 18,
                     FontWeight = candidate.Rank == 1 ? FontWeights.Bold : FontWeights.Normal,
@@ -288,7 +320,10 @@ public partial class OverlayWindow : Window, IOverlaySink
             }
         }
         OverlayTopCandidates.ToolTip = presentation.HasRecommendation
-            ? string.Join(Environment.NewLine, presentation.Candidates.Take(3).Select(candidate => candidate.Summary))
+            ? $"{string.Join(
+                Environment.NewLine,
+                presentation.Candidates.Take(3).Select(candidate => candidate.DetailSummary))}" +
+              $"{Environment.NewLine}{Environment.NewLine}{presentation.DetailText}"
             : $"{presentation.MoveText} · {presentation.CompletenessText}";
     }
 
@@ -310,22 +345,43 @@ public partial class OverlayWindow : Window, IOverlaySink
 
     private static string CompactCompleteness(string value)
     {
-        if (value.StartsWith("最善手を確定", StringComparison.Ordinal))
+        const string rerootPrefix = "手順を引継ぎ / ";
+        var rerooted = value.StartsWith(rerootPrefix, StringComparison.Ordinal);
+        var core = rerooted ? value[rerootPrefix.Length..] : value;
+        var compact = core;
+        if (core.StartsWith("最善手を確定", StringComparison.Ordinal))
         {
-            return "最善手確定";
+            compact = "最善手確定";
+        }
+        else if (core.StartsWith("上位5件", StringComparison.Ordinal))
+        {
+            compact = "上位5件確定";
+        }
+        else if (core.StartsWith("自動範囲", StringComparison.Ordinal))
+        {
+            compact = "自動範囲完了";
+        }
+        else if (core.StartsWith("良好候補あり", StringComparison.Ordinal) ||
+                 core.StartsWith("高評価候補", StringComparison.Ordinal))
+        {
+            compact = "良好候補・未証明" +
+                (core.Contains("探索継続中", StringComparison.Ordinal) ? " / 探索継続中" : string.Empty);
+        }
+        else if (core.StartsWith("発見済み最善", StringComparison.Ordinal))
+        {
+            compact = "発見済み最善・未証明" +
+                (core.Contains("探索継続中", StringComparison.Ordinal) ? " / 探索継続中" : string.Empty);
+        }
+        else if (core.StartsWith("resource上限", StringComparison.Ordinal))
+        {
+            compact = "resource上限・暫定";
+        }
+        else if (core.Length > 20)
+        {
+            compact = core[..20] + "…";
         }
 
-        if (value.StartsWith("最高評価候補5件", StringComparison.Ordinal))
-        {
-            return "最高5件確定";
-        }
-
-        if (value.StartsWith("自動範囲", StringComparison.Ordinal))
-        {
-            return "自動範囲完了";
-        }
-
-        return value.Length <= 14 ? value : value[..14] + "…";
+        return rerooted ? $"引継ぎ / {compact}" : compact;
     }
 
     private static Point ChooseOverlayPosition(

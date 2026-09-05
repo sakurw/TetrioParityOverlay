@@ -84,6 +84,11 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
     public ParkingMetrics ParkingMetrics => _buckets.Values.Select(bucket => bucket.Parking)
         .Aggregate(new ParkingMetrics(0, 0, 0, 0, 0, 0, false), AddParking);
 
+    public StructuralCursorReuseMetrics CursorMetrics => new(
+        _buckets.Values.Sum(bucket => bucket.CursorsCreated),
+        _buckets.Values.Sum(bucket => bucket.CursorResumeCalls),
+        _buckets.Values.Sum(bucket => bucket.CursorsCompleted));
+
     public StructuralSharingMetrics SharingMetrics => new(_buckets.Values.Sum(bucket => bucket.Families),
         _buckets.Values.Sum(bucket => bucket.PlanSolvesAvoided),
         _buckets.Values.Sum(bucket => bucket.LineFillReuses + ((bucket.Cursor as GoalFamilySearchCursor)?.LineFillReuses ?? 0)),
@@ -265,6 +270,7 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
                     var generator = bucket.Generator(bucket.ActiveGenerator);
                     var beforeAdvance = bucket.LineStates + bucket.RoofStates;
                     StructuralSliceResult slice;
+                    if (bucket.CursorAdvanceCalls++ > 0) bucket.CursorResumeCalls++;
                     try
                     {
                         slice = bucket.Cursor.Advance(new SearchSliceBudget(remainingTime,
@@ -317,6 +323,8 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
                     bucket.ActiveGenerator = CandidateGeneratorKind.GoalDirectedDfs;
                     bucket.DfsFamilies++;
                 }
+                bucket.CursorsCreated++;
+                bucket.CursorAdvanceCalls = 0;
             }
         }
         finally
@@ -410,6 +418,7 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
         public long CompletedLineStates, CompletedRoofStates, CompletedTranspositionHits, OrderedTranspositionHits, Allocated;
         public long Families, PlanSolvesAvoided, LineFillReuses;
         public long DfsFamilies, MitmFamilies, MitmLeft, MitmRight, MitmJoins, MitmAccepted;
+        public long CursorsCreated, CursorResumeCalls, CursorsCompleted, CursorAdvanceCalls;
         public CandidateGeneratorKind ActiveGenerator;
         public Dictionary<CandidateGeneratorKind, GeneratorCounters> Generators { get; } = [];
         public GeneratorCounters Generator(CandidateGeneratorKind kind)
@@ -423,6 +432,7 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
         public long TranspositionHits => CompletedTranspositionHits + OrderedTranspositionHits + (Cursor?.Diagnostics.TranspositionHits ?? 0);
         public void FinishCursor()
         {
+            CursorsCompleted++;
             var diagnostics = Cursor!.Diagnostics;
             CompletedLineStates += diagnostics.LineFillStates;
             CompletedRoofStates += diagnostics.ScaffoldStates;

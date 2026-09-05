@@ -260,7 +260,8 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             Generators = (_work?.GeneratorMetrics ?? []).Concat(_patterns?.GeneratorMetrics ?? [])
                 .Concat(_heuristics?.GeneratorMetrics ?? []).ToArray(),
             Parking = _work?.ParkingMetrics ?? new(0, 0, 0, 0, 0, 0, false), Patterns = _patterns?.Metrics ?? new(),
-            Heuristics = _heuristics?.Metrics, GeneratorSchedule = GeneratorScheduleMetrics };
+            Heuristics = _heuristics?.Metrics, GeneratorSchedule = GeneratorScheduleMetrics,
+            Candidates = CandidatePool.GetMetrics(), Cursors = _work?.CursorMetrics ?? new() };
         return new(result, metrics, changed, CanContinue);
     }
 

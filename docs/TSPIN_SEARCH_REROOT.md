@@ -61,3 +61,19 @@ ranks and represented path counts. Same-board reroot saves fresh BFS work. Cance
 retains verified proofs. Default-coordinator tests cover NEXT-before-lock, revision/session
 mismatch, missing boundary, low confidence and fake-clock expiry; desktop tests reject
 seed/clear/garbage/ambiguous/hidden-unknown commit inputs.
+
+## Phase K transition measurements
+
+The real L-to-held-T fixture matched an exact child in all three measured runs;
+the hidden-row mismatch rejected transfer in all three runs. All six first-result
+first-move/rank sets matched a fresh search. Successful transfer required zero
+additional BFS misses versus one fresh miss, with median first publication
+0.73ms versus 1.81ms. Parent preparation is recorded separately and is not
+included in these transition timings. Suffix rebinding still performs exact
+ordered work, so not every counter is lower.
+
+`Reuse.ReusedStructuralStates` remains zero. The final benchmark calls newly
+performed child work `ReusedSessionNewStructuralStates` and
+`ReusedSessionNewOrderedCalls`, avoiding confusion with transferred frontier state.
+Raw data, full-state mismatch controls and reproduction commands are in the
+[final benchmark report](TSPIN_ANYTIME_FINAL_BENCHMARKS.md).

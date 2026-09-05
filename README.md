@@ -112,38 +112,38 @@ TETR.IO の表示と設定済み操作キーをリアルタイムに観測し、
   オーバーレイを発火後表示へ切り替え、全候補がraw一致した場合だけ左右屋根を表示。
   群確定、条件分岐、判定不能では一候補を選ばず左右を`—`にして状態を明示する
 - authoritativeな確定盤面、CURRENT、NEXT、HOLDから、終端Tを含む総使用ミノ数1～7を
-  反復深化するgoal-first exact searchをcapture/vision/UI thread外で実行。途中line clearを
+  継続セッションで探索するgoal-first searchをcapture/vision/UI thread外で実行。途中line clearを
   許可せず、固定井戸goal、自動construction envelope、structural MRV、厳密なNEXT/HOLD順、
   SRS+到達性、共通T-Spin rule、統一地形遷移、発火後direct recountを一つのpipelineで扱う
-- goalは決定順を保った遅延列挙とし、lower-band結果および1 goal内のplacement catalogを共有する。
-  各使用ミノ数のlayerで全piece-flow planを横断し、TST → TSD → TSS・TSMの順に探索する。
-  即時T候補の評価も実消去数の降順で進めるが、最終ランキングの比較順は変更しない。
-  成功leafを不要にmemo化せず、最後の1ミノでrequired cellを覆えない枝などをleaf生成前に除外して、
-  構造探索の一時割当を抑える。既知piece-flowの完了layerで最善が品質確定済み・発火後hole 0・
-  `Balanced`・Fullの3ライン消去なら、未探索layerの楽観上限と比較して、その1位だけを
-  `CertifiedBest`として確定できる。holeが残る候補を最高評価として早期終了しない
-- decision searchは容量1・`DropOldest`で最新contextだけを保持し、新しい盤面では実行中探索を
-  cancel。publish時にも`ContextId`を照合するため、古い盤面の候補で現在表示を上書きしない。
-  `PARITY BEST`は異なる`FirstMoveKey`を最大5件返し、`CompleteAutoScope`、証明済み最善手、証明済みTop 5、
-  未知情報、node/time/memory上限を区別する。探索ミノ数はUIで1～7を選択できるが、
-  pivot/fill/roof範囲はgoalごとに自動算出し、手入力設定を追加しない。latest-onlyは
-  stale結果の公開を防ぐ仕組みであり、それ単体はCPU/GC/latency上限ではない。実時間requestは
-  即時Tは現在盤面の有限移動グラフから先に求めてランキングへ保存し、構築上限で候補を失わない。
-  計算予算は即時T探索も含めて `100 ms / 1,500 states / 40 results / 100 memo entries`。100 msは表示を
-  待たせるdelayではなく、探索を直ちに開始した上で打ち切る計算上限である。cancellationは
-  協調的なので実経過時間を100 ms以内に保証する値ではなく、比較実測と制約は
-  Architectureとbenchmark文書に明記する。`CertifiedBest`はTop 1だけの証明でTop 5は未確定。
-  また軽量化後も複雑な盤面は既定budgetでresource stopし得る。認識threadで新しいNEXTを
-  確認した時点でUI・盤面再取得を待たず打ち切り、古いNEXTのUI要求による再探索も拒否する。
-  同じNEXTの定期通知、古いcapture、低信頼度の観測では探索を再開始しない
+- 同じcontextではgoal列挙、line-fill/roofの再開可能cursor、検証待ち構造、候補poolを保持。
+  全到達可能depthに初回量子を配り、TST → TSD → TSS/TSMを重み付きで巡回する。
+  geometryを同multisetのpiece-flow間で共有し、corner alternativeのline-fill、配置catalog、
+  完全キー付き到達性LRUも再利用する。厳密DFS/MITM、1個parking、版管理されたpattern DB、
+  決定的heuristic portfolioの候補は、公開前に必ず実際のNEXT/HOLD/SRS/spin/after-boardを再検証する。
+  2個parkingとheuristicの探索範囲は未証明であり、候補の正しさとは区別する
+- `CandidateDiscovery`は最善1件やTop 5発見で終了しない。内部64経路・表示5現在手を保持し、
+  最終順位を変更せず消去種別・現在手・生成元の多様性を確保する。`BestFound`は発見済み最善で
+  未証明。旧one-shotの`CertifiedBest`/`CertifiedTopFive`/`ExhaustiveInScope`も明示指定できるが、
+  最善1件の証明をTop 5の証明として扱わない
+- decision searchは最新要求の容量1・`DropOldest`と公開時の`ContextId`照合を維持する。
+  NEXT先行変化で旧contextの公開を直ちに止め、旧セッションは`PendingReroot`として保持。
+  authoritativeな単一lockと盤面・CURRENT/NEXT/HOLD・規則が厳密に一致した場合だけ、
+  検証済みsuffixを新rootの現在手・残りミノ数・順位で再検証して引き継ぐ。
+  不一致、未知、garbage、中間clearでは新規探索へ戻り、別盤面の負のmemoは流用しない
+- `LivePreview`/`ReviewBalanced`/`ReviewDeep`はsliceと累積CPU・state・ordered・memory上限を
+  分離し、slice間に非同期yieldを入れる。100 msはセッション全体の寿命でも表示delayでもない。
+  即時T候補は有限移動グラフから先に保存し、協調cancelとatomic処理のため実経過時間の厳密な
+  上限は保証しない。同一NEXTのrefreshでは再始動せず、古いNEXTのUI要求は拒否する。
+  実測、標準profile、feature flagの判断は[継続探索の最終検証](docs/TSPIN_ANYTIME_FINAL_BENCHMARKS.md)を参照
 - 主表示は現在のdecision contextを最優先する。推薦があれば`PARITY BEST`と最善発火後品質を表示し、
   探索中・条件未確定・候補なしでは現在盤面の左右屋根を表示しつつ探索状態を併記する。これと
   独立した`検知`行には、直近の確定T境界のTSM/TSS/TSD/TST、R/F、A/B状態、イベント軸/基準段、
   候補数を次のT境界または明示resetまで保持するため、探索開始で結果が一瞬で消えない。
   地形評価が得られない境界も認識保証水準を表示する。評価順Top 5は`ParityDetail`を開かなくても
-  読める常設panelに表示し、詳細欄には自動領域・stage metrics・停止理由だけを置く
+  読める常設panelに表示。Guideは品質・継続中/未証明・引き継ぎを簡潔に示し、
+  raw PT、coverage、provenance、reuse、slice/depth/消去種別ごとの実測は詳細欄へ分離する
 - OBS向けoverlayは960 x 430を既定サイズとし、上から評価順Top 3（1位を最大表示）、
-  CLEAR/CLASS/STATE/イベントFRAME/候補数、検知と探索状態、左右屋根と軸の4段とする。
+  残り候補の`+N`、CLEAR/CLASS/STATE/イベントFRAME/候補数、検知と探索状態、左右屋根と軸を表示する。
   推薦中も最下段の現在屋根を維持し、予測発火結果と区別する。各候補に発火後の`hole`数を表示。
   評価順は「評価確定 → 発火後holeが少ない → 発火品質 → 消去数が多い → 使用ミノ数が少ない」。
   消去数評価は`TST > TSD > TSS > TSM`（同じ1ラインならFullをMiniより優先）とする。
@@ -351,21 +351,25 @@ dotnet run --project .\tests\TetrioParity.Search.Tests\TetrioParity.Search.Tests
 dotnet run --project .\tests\TetrioParity.Desktop.Tests\TetrioParity.Desktop.Tests.csproj -c Release
 ```
 
-実際の`GoalDirectedTSpinSearch`を代表3盤面・`MaxTotalPieces=1..7`で短く確認する
-benchmarkコマンド:
+21ケースの継続探索を100/500/1000/2000 msで確認するbenchmarkコマンド:
 
 ```powershell
 dotnet run --project .\benchmarks\TetrioParity.Search.Benchmarks\TetrioParity.Search.Benchmarks.csproj -c Release -- `
-  --samples 3 --warmup 1 --timeout-ms 250 `
-  --max-states 2500 --max-results 100 --max-memo 1000
+  --persistent-anytime --samples 3 --warmup 1 `
+  --output artifacts/benchmarks/anytime-local.json --no-stdout
 ```
 
-記録用runは`--samples 10`以上と`--output <path> --no-stdout`を使い、
+旧3盤面モードも互換維持しています。記録用runは`--samples 10`以上と`--output <path> --no-stdout`を使い、
 stop reasonとraw sampleを保存してください。既定budgetでresource stopしたsampleを
 完全探索済みと解釈しないでください。
 
 Windowsのキャプチャ／入力／リアルタイム統合テストは、GUIセッション上で実行して
 ください。
+
+継続探索のPhase A〜Kの実装、全テスト、設定、変更ファイル一覧は
+[最終実装レポート](docs/TSPIN_ANYTIME_IMPLEMENTATION_REPORT.md)、
+旧版比較・深度別候補・profile/機能別測定・raw保存先は
+[最終benchmark](docs/TSPIN_ANYTIME_FINAL_BENCHMARKS.md)を参照してください。
 
 ## 参考資料
 
