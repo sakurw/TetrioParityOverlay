@@ -117,6 +117,11 @@ internal static class Phase8Tests
             InvokePrivate(window, "PublishCommittedBoard", seed);
             Assert(Request().CurrentPiece == CellKind.L && Request().HeldPiece == CellKind.T,
                 "History reseed reverted to stale pose-tracker CURRENT/HOLD.");
+            var beforeRefresh = GetPrivateField<AnalysisSnapshot>(window, "_snapshot");
+            InvokePrivate(window, "ApplyLiveNextObservation", Next("JSOZT", 110));
+            Assert(history.Snapshot.LastNextAtTicks == 110 &&
+                ReferenceEquals(beforeRefresh, GetPrivateField<AnalysisSnapshot>(window, "_snapshot")),
+                "Unchanged NEXT refresh unnecessarily repainted or resubmitted the decision context.");
             InvokePrivate(window, "ApplyLiveNextObservation", Next("LJSOZ", 75));
             Assert(GetPrivateField<IReadOnlyList<CellKind>>(window, "_liveNextQueue").SequenceEqual(Next("JSOZT", 90).Pieces),
                 "Late journal evidence rolled back the visible NEXT strip.");

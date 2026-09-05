@@ -89,6 +89,12 @@ internal static class CausalPieceFlowHistoryTests
                 $"Causal flow drifted at turn {turn}.");
             Assert(snapshot.Next.SequenceEqual(stream.Skip(cursor).Take(5)), $"NEXT suffix drifted at turn {turn}.");
             Assert(snapshot.BufferedEvents <= 384, "History exceeded its capacity.");
+            for (var refresh = 1; refresh <= 8; refresh++)
+                history.ObserveNext(image with { TimestampTicks = time + 30 + refresh });
+            var refreshed = history.Snapshot;
+            Assert(refreshed.Current == current && refreshed.Held == held &&
+                refreshed.Next.SequenceEqual(snapshot.Next) && refreshed.BufferedEvents <= 384,
+                $"Unchanged NEXT refresh drifted after journal checkpoint at turn {turn}.");
         }
         var final = history.Snapshot;
         Assert(!history.ObserveInput(Down(GameAction.HardDrop, 2)), "Input older than checkpoint was accepted.");
@@ -118,4 +124,3 @@ internal static class CausalPieceFlowHistoryTests
         history.ObserveNext(new(queue.Select(letter => Enum.Parse<CellKind>(letter.ToString())).ToArray(), 1, time, "test", 0, 1));
     private static void Assert(bool value, string message) { if (!value) throw new InvalidOperationException(message); }
 }
-

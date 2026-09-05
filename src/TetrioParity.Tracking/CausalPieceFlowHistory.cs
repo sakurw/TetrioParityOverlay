@@ -77,31 +77,39 @@ public sealed class CausalPieceFlowHistory
 
     private void Insert(Entry entry)
     {
-        _entries.Add(entry);
-        _entries.Sort(static (left, right) =>
+        if (_entries.Count == 0 || CompareEntries(_entries[^1], entry) < 0)
         {
-            var time = left.Timestamp.CompareTo(right.Timestamp);
-            if (time != 0) return time;
-            // A capture-start at the same boundary observes that input at most
-            // once. Stable sequence resolves only genuinely identical kinds.
-            var input = (left.Action is null).CompareTo(right.Action is null);
-            return input != 0 ? input : left.Sequence.CompareTo(right.Sequence);
-        });
+            _entries.Add(entry);
+            _state = Apply(_state, entry);
+        }
+        else
+        {
+            // Only a late callback needs bounded replay. Ordinary 20 Hz NEXT
+            // refreshes and ordered keys take one state transition each.
+            var index = _entries.FindIndex(existing => CompareEntries(existing, entry) > 0);
+            _entries.Insert(index, entry);
+            _state = _anchor;
+            foreach (var item in _entries) _state = Apply(_state, item);
+        }
         var trim = _entries.Count > Capacity ? _entries.Count - RetainedEvents : 0;
         while (trim > 0 && trim < _entries.Count &&
                _entries[trim].Timestamp == _entries[trim - 1].Timestamp) trim++;
-        var state = _anchor;
-        for (var index = 0; index < _entries.Count; index++)
+        if (trim != 0)
         {
-            state = Apply(state, _entries[index]);
-            if (trim != 0 && index == trim - 1)
-            {
-                _anchor = state;
-                _anchorAt = _entries[index].Timestamp;
-            }
+            for (var index = 0; index < trim; index++) _anchor = Apply(_anchor, _entries[index]);
+            _anchorAt = _entries[trim - 1].Timestamp;
+            _entries.RemoveRange(0, trim);
         }
-        _state = state;
-        if (trim != 0) _entries.RemoveRange(0, trim);
+    }
+
+    private static int CompareEntries(Entry left, Entry right)
+    {
+        var time = left.Timestamp.CompareTo(right.Timestamp);
+        if (time != 0) return time;
+        // An equal-time capture observes the input first; stable sequence
+        // resolves only genuinely identical kinds of event.
+        var input = (left.Action is null).CompareTo(right.Action is null);
+        return input != 0 ? input : left.Sequence.CompareTo(right.Sequence);
     }
 
     private static ReplayState Apply(ReplayState state, Entry entry)

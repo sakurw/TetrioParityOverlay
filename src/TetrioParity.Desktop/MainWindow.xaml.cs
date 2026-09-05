@@ -898,6 +898,7 @@ public partial class MainWindow : Window
     private bool ApplyLiveNextObservation(NextObservation observation)
     {
         if (_boardTracker is null) return false;
+        var beforeFlow = _pieceFlowHistory?.Snapshot;
         if (_pieceFlowHistory is { } history)
         {
             if (!history.ObserveNext(observation)) return false;
@@ -920,6 +921,14 @@ public partial class MainWindow : Window
             return false;
         }
         _liveNextConfidence = observation.Confidence;
+        var afterFlow = _pieceFlowHistory?.Snapshot;
+        var unchangedRefresh = beforeFlow is not null && afterFlow is not null &&
+            _liveNextQueue.SequenceEqual(observation.Pieces) &&
+            beforeFlow.Current == afterFlow.Current && beforeFlow.Held == afterFlow.Held &&
+            beforeFlow.HoldUnknown == afterFlow.HoldUnknown && beforeFlow.HoldAvailable == afterFlow.HoldAvailable &&
+            beforeFlow.AwaitingNext == afterFlow.AwaitingNext && beforeFlow.LastLockAtTicks == afterFlow.LastLockAtTicks &&
+            beforeFlow.Next.SequenceEqual(afterFlow.Next);
+        if (unchangedRefresh) return false; // Refresh knowledge without repainting/logging/re-submitting at 20 Hz.
         _liveNextQueue = observation.Pieces.ToArray();
         NextConfidenceText.Text = $"{observation.Confidence:P1}";
         RefreshNextDisplay(update);
