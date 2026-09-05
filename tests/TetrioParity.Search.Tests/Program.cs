@@ -13,6 +13,7 @@ Phase5Tests.Register(Run);
 Phase5OracleTests.Register(Run);
 Phase7Tests.Register(Run);
 Phase6Tests.Register(Run);
+PersistentSearchTests.Register(Run);
 
 if (failures.Count > 0)
 {

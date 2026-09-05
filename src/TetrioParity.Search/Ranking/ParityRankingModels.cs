@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using TetrioParity.Core.Domain;
 using TetrioParity.Core.ParityTracking;
 using TetrioParity.Search.Ordering;
+using TetrioParity.Search.Models;
 
 namespace TetrioParity.Search.Ranking;
 
@@ -110,7 +111,8 @@ public sealed class RankedTerminalPath
     public RankedTerminalPath(
         VerifiedOrderedConstruction construction,
         PostSpinParityAssessment parity,
-        int? inputCost = null)
+        int? inputCost = null,
+        CandidateProvenance? provenance = null)
     {
         Construction = construction ?? throw new ArgumentNullException(nameof(construction));
         Parity = parity ?? throw new ArgumentNullException(nameof(parity));
@@ -120,6 +122,7 @@ public sealed class RankedTerminalPath
         }
 
         InputCost = inputCost;
+        Provenance = provenance ?? CandidateProvenance.GoalDirectedDfs;
         Rank = ParityRank.From(parity, construction.ActualTotalPieceCount, construction.ActualClearCount,
             construction.BestClassification == TetrioParity.Core.Gameplay.TSpinClassification.Mini,
             PostSpinHoleCounter.Count(construction.Simulation.AfterBoard
@@ -131,6 +134,13 @@ public sealed class RankedTerminalPath
     }
 
     public VerifiedOrderedConstruction Construction { get; }
+
+    public CandidateVerificationStatus VerificationStatus => CandidateVerificationStatus.FullyVerified;
+
+    public CandidateProvenance Provenance { get; }
+
+    public RankedTerminalPath WithProvenance(CandidateProvenance provenance) =>
+        new(Construction, Parity, InputCost, provenance ?? throw new ArgumentNullException(nameof(provenance)));
 
     public FirstMoveKey FirstMove => Construction.FirstMove;
 

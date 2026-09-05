@@ -2,6 +2,7 @@ using TetrioParity.Core.Domain;
 using TetrioParity.Search.Bitboards;
 using TetrioParity.Search.Evaluation;
 using TetrioParity.Search.Goals;
+using TetrioParity.Search.Models;
 using TetrioParity.Search.Ordering;
 using TetrioParity.Search.PieceFlow;
 using TetrioParity.Search.Ranking;
@@ -55,7 +56,8 @@ internal static class ImmediateTSpinLayer
                 [new OrderedPlacementStep(0, action, candidate.Pose, null)], request.InitialBoard,
                 candidate.Routes.Select(route => new OrderedTSpinRoute(route.FinalRotationEdge, route.SpinRuleResult)),
                 candidate.Simulation);
-            yield return evaluator.Evaluate(construction, request.KnownEventAxisColumn);
+            yield return evaluator.Evaluate(construction, request.KnownEventAxisColumn)
+                .WithProvenance(CandidateProvenance.SameCurrentExact);
         }
     }
 }

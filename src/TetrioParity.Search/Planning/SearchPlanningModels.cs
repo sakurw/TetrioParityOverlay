@@ -74,7 +74,8 @@ public sealed record GoalDirectedSearchRequest
         TopKSearchOptions? topKOptions = null,
         SearchBudget? structuralBudget = null,
         int? knownEventAxisColumn = null,
-        TimeSpan? timeLimit = null)
+        TimeSpan? timeLimit = null,
+        SearchObjective objective = SearchObjective.CertifiedBest)
     {
         InitialBoard = initialBoard;
         PieceFlow = pieceFlow ?? throw new ArgumentNullException(nameof(pieceFlow));
@@ -100,6 +101,8 @@ public sealed record GoalDirectedSearchRequest
 
         KnownEventAxisColumn = knownEventAxisColumn;
         TimeLimit = timeLimit;
+        if (!Enum.IsDefined(objective)) throw new ArgumentOutOfRangeException(nameof(objective));
+        Objective = objective;
     }
 
     public SearchBoard InitialBoard { get; }
@@ -123,6 +126,8 @@ public sealed record GoalDirectedSearchRequest
     public int? KnownEventAxisColumn { get; }
 
     public TimeSpan? TimeLimit { get; }
+
+    public SearchObjective Objective { get; }
 }
 
 public sealed class SearchLayerExploration
@@ -226,7 +231,9 @@ public sealed class GoalDirectedTSpinSearchResult
         Evaluation.SameCurrentTSpinSearchResult sameCurrentSearch,
         PieceFlowAnalysis? pieceFlowAnalysis,
         string? diagnostic = null,
-        ParityRank? frontierUpperBound = null)
+        ParityRank? frontierUpperBound = null,
+        SearchCoverageStatus? coverageStatus = null,
+        SearchObjective objective = SearchObjective.CertifiedBest)
     {
         ArgumentNullException.ThrowIfNull(aggregation);
         ArgumentNullException.ThrowIfNull(layerMetrics);
@@ -250,9 +257,15 @@ public sealed class GoalDirectedTSpinSearchResult
         PieceFlowAnalysis = pieceFlowAnalysis;
         Diagnostic = diagnostic;
         FrontierUpperBound = frontierUpperBound;
+        CoverageStatus = coverageStatus ?? SearchCoverageMapping.FromLegacy(completeness);
+        Objective = objective;
     }
 
     public SearchCompleteness Completeness { get; }
+
+    public SearchCoverageStatus CoverageStatus { get; }
+
+    public SearchObjective Objective { get; }
 
     public SearchCompleteness StopReason => Completeness;
 

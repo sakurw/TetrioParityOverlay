@@ -306,7 +306,8 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                 sameCurrent,
                 pieceFlow,
                 diagnostic,
-                frontierUpperBound);
+                frontierUpperBound,
+                objective: request.Objective);
     }
 
     private static bool CanCertifyTopK(
