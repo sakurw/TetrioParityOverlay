@@ -36,6 +36,7 @@ internal static class Phase7Tests
         run("disabled tie-subset stop exhausts MaxTotalPieces one through seven", IterativeDeepeningOneThroughSeven);
         run("resource and cancellation results remain provisional", ResourceAndCancellation);
         run("linked timeout cancels an in-progress search stage", LinkedTimeoutCancellation);
+        run("immediate exploration is charged to the same request time budget", ImmediateTimeBudget);
         run("same-current fast path remains a separate SAME count", SameCurrentMetric);
         run("immediate T spins bypass construction limits and survive unknown suffix/HOLD", ImmediateTSpinsBypassConstruction);
         run("a known held T can fire without knowing CURRENT or NEXT", ImmediateHeldT);
@@ -142,6 +143,20 @@ internal static class Phase7Tests
         Equal(TerrainQuality.OneSideDisturbed, classifier.Classify(CreateParity(evenResidue: 2, oddResidue: 1)));
         Equal(TerrainQuality.OneSideDisturbed, classifier.Classify(CreateParity(evenResidue: 1, oddResidue: 3)));
         Equal(TerrainQuality.BothSidesDisturbed, classifier.Classify(CreateParity(evenResidue: 2, oddResidue: 2)));
+    }
+
+    private static void ImmediateTimeBudget()
+    {
+        var explorer = new RecordingLayerExplorer(_ => throw new InvalidOperationException("Expired budget entered a construction layer."));
+        var search = new GoalDirectedTSpinSearch(layerExplorer: explorer);
+        var result = search.Search(new GoalDirectedSearchRequest(
+            SearchBoard.FromBoardSnapshot(BoardSnapshot.FromBottomRows("OOLIIII.JJ", "OOLLLZ...J", ".....ZZ..J", "......Z...")),
+            new PieceFlowInput(CellKind.T, [CellKind.O, CellKind.I]), MovementRuleProfile.TetrioSrsPlus,
+            SpinRuleProfile.TetrioAllMiniPlus, new TSpinSearchOptions(MaxTotalPieces: 2),
+            knownEventAxisColumn: 7, timeLimit: TimeSpan.FromTicks(1)));
+        Equal(SearchCompleteness.TimeLimitReached, result.Completeness);
+        True(result.TopCandidates.Any(move => move.BestPath.Construction.ActualClearCount == 2));
+        Equal(0, explorer.VisitedLayers.Count);
     }
 
     private static void ReportedTsdQuality()

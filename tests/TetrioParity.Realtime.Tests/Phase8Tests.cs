@@ -22,6 +22,7 @@ internal static partial class Program
         await AssertUnknownPieceFlowFailsClosedAsync();
         await AssertKnownEventAxisIsPropagatedAsync();
         await AssertRealtimeResourceLimitsArePropagatedAsync();
+        await AssertNextChangeCancelsBeforeUiOrBoardAsync();
         AssertMaxTotalPiecesValidation();
         Console.WriteLine("PASS phase8 latest-only decision coordinator");
     }
@@ -230,6 +231,47 @@ internal static partial class Program
             knownEventAxisColumn: BoardSnapshot.StandardWidth));
     }
 
+    private static async Task AssertNextChangeCancelsBeforeUiOrBoardAsync()
+    {
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var cancelled = new ManualResetEventSlim();
+        var search = new BlockingDecisionSearch(started, release, cancelled);
+        await using var coordinator = new LatestDecisionAnalysisCoordinator(search);
+        var published = new ConcurrentQueue<DecisionAnalysisTelemetry>();
+        coordinator.Updated += (_, value) => published.Enqueue(value);
+        NextObservation Next(string text, long time, double confidence = 1) => new(
+            text.Select(letter => Enum.Parse<CellKind>(letter.ToString())).ToArray(), confidence, time, "next-guard");
+        DecisionAnalysisRequest Request(long nextTime) => new(new BoardSnapshot(), CellKind.T,
+            [CellKind.I, CellKind.J], DecisionHoldKnowledge.KnownEmpty, null, true, 1, 1,
+            sourceTimestampTicks: 1_000_000, sourceNextTimestampTicks: nextTime);
+        try
+        {
+            Assert(coordinator.ObserveNext(Next("IJLOS", 10)), "Initial queue not recorded.");
+            var first = coordinator.Submit(Request(10));
+            Assert(started.Wait(TimeSpan.FromSeconds(2)), "Guard fixture search did not start.");
+            Assert(!coordinator.ObserveNext(Next("IJLOS", 20)), "Unchanged refresh invalidated work.");
+            Assert(!coordinator.ObserveNext(Next("JLOST", 15)), "An old capture rewound the guard.");
+            Assert(!coordinator.ObserveNext(Next("JLOST", 25, 0.2)), "Low-confidence pixels cancelled valid work.");
+            Assert(!cancelled.IsSet && coordinator.LatestContextId == first.ContextId,
+                "An unchanged/old/uncertain queue cancelled the search.");
+            Assert(coordinator.ObserveNext(Next("JLOST", 30)), "New NEXT did not invalidate work.");
+            Assert(cancelled.IsSet, "Cancellation waited for a UI submission or board update.");
+            var stale = coordinator.Submit(Request(10));
+            Assert(stale.State == DecisionAnalysisState.Unavailable,
+                "A new input timestamp allowed an old NEXT callback to restart work.");
+            var newest = coordinator.Submit(Request(30));
+            var newestId = coordinator.LatestContextId;
+            _ = coordinator.Submit(Request(20));
+            Assert(coordinator.LatestContextId == newestId, "Stale UI submission invalidated fresh work.");
+            release.Set();
+            await WaitUntilAsync(() => published.Any(item => item.ContextId == newest.ContextId), TimeSpan.FromSeconds(5));
+            Assert(published.All(item => item.ContextId == newest.ContextId), "Pre-NEXT result escaped publication guard.");
+        }
+        finally { release.Set(); }
+        Console.WriteLine("PASS NEXT-change immediate cancellation, unchanged refresh, stale submission and publication guards");
+    }
+
     private static async Task AssertRealtimeResourceLimitsArePropagatedAsync()
     {
         var search = new RequestCapturingDecisionSearch();
@@ -253,6 +295,7 @@ internal static partial class Program
             "The live structural budget was not propagated to goal-directed search.");
         Assert(observed.TimeLimit == DecisionAnalysisExecutionProfiles.RealtimeTimeLimit,
             "The live wall-clock limit was not propagated to goal-directed search.");
+        Assert(observed.TimeLimit == TimeSpan.FromMilliseconds(100), "Live computation budget is not 100 ms.");
 
         var changedTime = coordinator.Submit(new DecisionAnalysisRequest(
             board,

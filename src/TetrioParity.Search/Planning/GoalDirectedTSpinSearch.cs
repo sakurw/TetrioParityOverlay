@@ -86,6 +86,7 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        var requestStarted = Stopwatch.GetTimestamp();
         var paths = new Dictionary<string, RankedTerminalPath>(StringComparer.Ordinal);
         var evaluatedGameplayPathKeys = new HashSet<string>(StringComparer.Ordinal);
         var budgetLedger = new SearchBudgetLedger(request.StructuralBudget);
@@ -140,10 +141,15 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                 paths.Values.Select(path => path.FirstMove).Distinct().Count(), 0, null,
                 GC.GetAllocatedBytesForCurrentThread() - immediateAllocated,
                 Stopwatch.GetElapsedTime(immediateStarted), true));
-            // The bounded single-piece movement query is always completed
-            // before starting the deeper construction time budget. Newer
-            // context cancellation still applies to both phases.
-            if (request.TimeLimit is { } constructionTime) timeoutSource!.CancelAfter(constructionTime);
+            // Retain the bounded immediate-T result, but charge its elapsed
+            // time to the SAME request budget. NEXT/context cancellation also
+            // interrupts this initial movement query; it has no artificial wait.
+            if (request.TimeLimit is { } timeBudget)
+            {
+                var remaining = timeBudget - Stopwatch.GetElapsedTime(requestStarted);
+                if (remaining <= TimeSpan.Zero) timeoutSource!.Cancel();
+                else timeoutSource!.CancelAfter(remaining);
+            }
             workToken.ThrowIfCancellationRequested();
             pieceFlow = _pieceFlowAnalyzer.Analyze(
                 request.PieceFlow,

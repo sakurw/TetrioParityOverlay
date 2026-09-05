@@ -28,6 +28,9 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
     private DecisionAnalysisTelemetry? _latestTelemetry;
     private long _latestContextId;
     private int _disposeSignaled;
+    private CellKind[]? _observedNext;
+    private long _lastNextObservedAtTicks = long.MinValue;
+    private long _lastNextChangedAtTicks = long.MinValue;
 
     public LatestDecisionAnalysisCoordinator(IGoalDirectedTSpinSearch? search = null)
     {
@@ -46,6 +49,34 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
 
     public long LatestContextId => Interlocked.Read(ref _latestContextId);
 
+    /// <summary>
+    /// Recognition-thread safety barrier, independent of board recovery/UI dispatch.
+    /// Only a fresh confidently recognized queue change invalidates work. Unchanged
+    /// refreshes preserve the search, and old observations cannot rewind the barrier.
+    /// </summary>
+    public bool ObserveNext(NextObservation observation)
+    {
+        ArgumentNullException.ThrowIfNull(observation);
+        if (!double.IsFinite(observation.Confidence) || observation.Confidence is < 0.70 or > 1 || observation.Pieces.Count == 0 ||
+            observation.Pieces.Any(piece => piece is not (CellKind.I or CellKind.J or CellKind.L or
+                CellKind.O or CellKind.S or CellKind.T or CellKind.Z))) return false;
+        lock (_submissionGate)
+        {
+            if (Volatile.Read(ref _disposeSignaled) != 0 ||
+                observation.TimestampTicks <= _lastNextObservedAtTicks) return false;
+            _lastNextObservedAtTicks = observation.TimestampTicks;
+            if (_observedNext is not null && _observedNext.SequenceEqual(observation.Pieces)) return false;
+            _observedNext = observation.Pieces.ToArray();
+            _lastNextChangedAtTicks = observation.TimestampTicks;
+            DecisionAnalysisTelemetry? previous;
+            lock (_stateGate) previous = _latestTelemetry;
+            InvalidateUnderSubmissionGate(previous?.MaxTotalPieces ?? 1,
+                previous?.SourceBoardRevision ?? 0, observation.TimestampTicks,
+                "NEXT変化 / 古い探索を打ち切り、新しい盤面・NEXTの反映待ち");
+            return true;
+        }
+    }
+
     public DecisionAnalysisTelemetry Submit(DecisionAnalysisRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -54,6 +85,14 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
         lock (_submissionGate)
         {
             ThrowIfDisposed();
+            if (_lastNextChangedAtTicks != long.MinValue &&
+                (request.SourceNextTimestampTicks ?? long.MinValue) < _lastNextChangedAtTicks)
+            {
+                // A queued UI callback must not restart work from the queue that
+                // recognition has already replaced. Do not cancel newer valid work.
+                return DecisionAnalysisTelemetry.Unavailable(LatestContextId, request.MaxTotalPieces,
+                    request.SourceBoardRevision, request.SourceTimestampTicks, "新しいNEXTの反映待ち");
+            }
             var searchBoard = SearchBoard.FromBoardSnapshot(request.Board);
             var fingerprint = DecisionFingerprint.Create(request, searchBoard);
             long contextId;
@@ -103,29 +142,28 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
         lock (_submissionGate)
         {
             ThrowIfDisposed();
-            long contextId;
-            DecisionAnalysisTelemetry unavailable;
-            lock (_stateGate)
-            {
-                contextId = Interlocked.Increment(ref _latestContextId);
-                unavailable = DecisionAnalysisTelemetry.Unavailable(
-                    contextId,
-                    maxTotalPieces,
-                    sourceBoardRevision,
-                    sourceTimestampTicks,
-                    reason);
-                _latestFingerprint = null;
-                _latestTelemetry = unavailable;
-            }
-
-            CancelActiveSearch();
-            if (!_work.Writer.TryWrite(new WorkItem(contextId, null, default)))
-            {
-                throw new InvalidOperationException("The decision-search queue is no longer accepting work.");
-            }
-
-            return unavailable;
+            return InvalidateUnderSubmissionGate(maxTotalPieces, sourceBoardRevision, sourceTimestampTicks, reason);
         }
+    }
+
+    private DecisionAnalysisTelemetry InvalidateUnderSubmissionGate(
+        int maxTotalPieces, long sourceBoardRevision, long sourceTimestampTicks, string reason)
+    {
+        long contextId;
+        DecisionAnalysisTelemetry unavailable;
+        lock (_stateGate)
+        {
+            contextId = Interlocked.Increment(ref _latestContextId);
+            unavailable = DecisionAnalysisTelemetry.Unavailable(
+                contextId, maxTotalPieces, sourceBoardRevision, sourceTimestampTicks, reason);
+            _latestFingerprint = null;
+            _latestTelemetry = unavailable;
+        }
+
+        CancelActiveSearch();
+        if (!_work.Writer.TryWrite(new WorkItem(contextId, null, default)))
+            throw new InvalidOperationException("The decision-search queue is no longer accepting work.");
+        return unavailable;
     }
 
     private async Task ProcessAsync()

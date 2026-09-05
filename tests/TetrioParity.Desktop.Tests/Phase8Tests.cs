@@ -35,6 +35,7 @@ internal static class Phase8Tests
         {
             AssertDefaultBindingsAndLiveEdits(window);
             CalibrationTests.Run(window);
+            NextSearchGuardTests.Run(window);
             AssertKnownPrefixLabels();
             AssertIndependentFlowSurvivesRecovery(window);
             AssertMaxTotalPiecesSetting(window);
@@ -422,7 +423,7 @@ internal static class Phase8Tests
                 "OBS overlay lost revision/timing diagnostics when simplifying its search status.");
 
             var budget = OverlayText(overlay, "OverlaySearchBudget");
-            foreach (var token in new[] { "60ms", "states 1,500", "results 40", "memo 100" })
+            foreach (var token in new[] { "100ms", "states 1,500", "results 40", "memo 100" })
             {
                 Assert(budget.Contains(token, StringComparison.Ordinal),
                     $"OBS overlay operational budget omitted '{token}'.");

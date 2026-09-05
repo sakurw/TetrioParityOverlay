@@ -69,6 +69,7 @@ public partial class MainWindow : Window
     private double _liveBoardConfidence;
     private double _liveNextConfidence;
     private IReadOnlyList<CellKind> _liveNextQueue = Array.Empty<CellKind>();
+    private long _lastAcceptedNextForDecisionTicks = long.MinValue;
     private bool _liveUseConfirmed;
     private bool _historyReseedPending;
     private bool _historyReseedResetsPieceFlow = true;
@@ -798,6 +799,12 @@ public partial class MainWindow : Window
 
     private void LiveHost_Updated(object? sender, RealtimeAnalysisUpdate update)
     {
+        // Do not wait for the dispatcher or for board-history reconstruction.
+        // The host publishes NEXT before it starts expensive board recognition.
+        if (ReferenceEquals(sender, _liveHost) && update.Next is { } observedNext &&
+            update.SourceTimestampTicks >= Interlocked.Read(ref _liveResetAtTicks) &&
+            (observedNext.SessionId == 0 || observedNext.SessionId == Interlocked.Read(ref _liveVisionSessionId)))
+            _decisionCoordinator?.ObserveNext(observedNext);
         _ = Dispatcher.BeginInvoke(
             DispatcherPriority.Normal,
             () =>
@@ -926,6 +933,7 @@ public partial class MainWindow : Window
             return false;
         }
         _liveNextConfidence = observation.Confidence;
+        _lastAcceptedNextForDecisionTicks = observation.TimestampTicks;
         var afterFlow = _pieceFlowHistory?.Snapshot;
         var unchangedRefresh = beforeFlow is not null && afterFlow is not null &&
             _liveNextQueue.SequenceEqual(observation.Pieces) &&
@@ -1395,7 +1403,8 @@ public partial class MainWindow : Window
             Math.Max(0, _boardCommitGate?.CommittedVisualRevision ?? 0),
             Math.Max(tracker.TimestampTicks, flow?.LastNextAtTicks ?? long.MinValue),
             _snapshot?.CurrentSpinRecognition?.Candidates.Count ?? 0,
-            knownEventAxisColumn: _snapshot?.AxisColumn);
+            knownEventAxisColumn: _snapshot?.AxisColumn,
+            sourceNextTimestampTicks: _lastAcceptedNextForDecisionTicks);
     }
 
     private static CellKind? ResolveDecisionHeldPiece(
@@ -1468,6 +1477,7 @@ public partial class MainWindow : Window
 
         if (telemetry is null ||
             !ReferenceEquals(sender, _decisionCoordinator) ||
+            telemetry.ContextId != _decisionCoordinator?.LatestContextId ||
             _snapshot?.CurrentDecisionAnalysis?.ContextId != telemetry.ContextId)
         {
             return;

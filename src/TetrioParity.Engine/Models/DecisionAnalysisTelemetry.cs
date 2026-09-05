@@ -33,7 +33,7 @@ public static class DecisionAnalysisExecutionProfiles
         MaxResults: 40,
         MaxMemoEntries: 100);
 
-    public static TimeSpan RealtimeTimeLimit { get; } = TimeSpan.FromMilliseconds(60);
+    public static TimeSpan RealtimeTimeLimit { get; } = TimeSpan.FromMilliseconds(100);
 }
 
 /// <summary>
@@ -59,7 +59,8 @@ public sealed class DecisionAnalysisRequest
         MovementRuleProfile? movementRules = null,
         SpinRuleProfile? spinRules = null,
         TimeSpan? timeLimit = null,
-        SearchBudget? structuralBudget = null)
+        SearchBudget? structuralBudget = null,
+        long? sourceNextTimestampTicks = null)
     {
         Board = board ?? throw new ArgumentNullException(nameof(board));
         ArgumentNullException.ThrowIfNull(nextQueue);
@@ -118,6 +119,7 @@ public sealed class DecisionAnalysisRequest
         MaxTotalPieces = maxTotalPieces;
         SourceBoardRevision = sourceBoardRevision;
         SourceTimestampTicks = sourceTimestampTicks;
+        SourceNextTimestampTicks = sourceNextTimestampTicks;
         ObservationInterpretationCount = observationInterpretationCount;
         KnownEventAxisColumn = knownEventAxisColumn;
         MovementRules = movementRules ?? MovementRuleProfile.TetrioSrsPlus;
@@ -144,6 +146,9 @@ public sealed class DecisionAnalysisRequest
     public long SourceBoardRevision { get; }
 
     public long SourceTimestampTicks { get; }
+
+    /// <summary>Last NEXT observation applied by the submitter, not a newer input/board timestamp.</summary>
+    public long? SourceNextTimestampTicks { get; }
 
     public int ObservationInterpretationCount { get; }
 
