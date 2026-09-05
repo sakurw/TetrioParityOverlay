@@ -17,6 +17,7 @@ namespace TetrioParity.Engine.Realtime;
 public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
 {
     private readonly IGoalDirectedTSpinSearch _search;
+    private readonly Func<GoalDirectedSearchRequest, PersistentSearchOptions, IPersistentTSpinSearchSession>? _sessionFactory;
     private readonly Channel<WorkItem> _work;
     private readonly CancellationTokenSource _lifetimeCancellation = new();
     private readonly object _activeGate = new();
@@ -32,9 +33,12 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
     private long _lastNextObservedAtTicks = long.MinValue;
     private long _lastNextChangedAtTicks = long.MinValue;
 
-    public LatestDecisionAnalysisCoordinator(IGoalDirectedTSpinSearch? search = null)
+    public LatestDecisionAnalysisCoordinator(IGoalDirectedTSpinSearch? search = null,
+        Func<GoalDirectedSearchRequest, PersistentSearchOptions, IPersistentTSpinSearchSession>? sessionFactory = null)
     {
         _search = search ?? new GoalDirectedTSpinSearch();
+        _sessionFactory = sessionFactory ?? (search is null
+            ? static (request, options) => new PersistentTSpinSearchSession(request, options) : null);
         _work = Channel.CreateBounded<WorkItem>(new BoundedChannelOptions(1)
         {
             FullMode = BoundedChannelFullMode.DropOldest,
@@ -195,20 +199,40 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
                 try
                 {
                     var request = BuildSearchRequest(item.Request, item.SearchBoard);
-                    var result = _search.Search(request, searchCancellation.Token);
-                    if (!searchCancellation.IsCancellationRequested &&
-                        result.Completeness != SearchCompleteness.CancelledByNewerContext)
+                    if (_sessionFactory is not null)
                     {
-                        publication = new DecisionAnalysisTelemetry(
-                            item.ContextId,
-                            DecisionAnalysisState.Completed,
-                            item.Request.MaxTotalPieces,
-                            item.Request.SourceBoardRevision,
-                            item.Request.SourceTimestampTicks,
-                            item.Request.ObservationInterpretationCount,
-                            result,
-                            result.Diagnostic,
-                            Stopwatch.GetElapsedTime(started));
+                        var options = item.Request.PersistentSearchOptions with
+                        {
+                            Slice = new SearchSliceBudget(item.Request.TimeLimit,
+                                item.Request.StructuralBudget.MaxVisitedStates,
+                                item.Request.StructuralBudget.MaxResults,
+                                item.Request.PersistentSearchOptions.Slice.OrderedVerificationQuantum),
+                        };
+                        using var session = _sessionFactory(request, options);
+                        do
+                        {
+                            searchCancellation.Token.ThrowIfCancellationRequested();
+                            var snapshot = session.Advance(options.Slice, searchCancellation.Token);
+                            if (searchCancellation.IsCancellationRequested || item.ContextId != LatestContextId) break;
+                            var update = new DecisionAnalysisTelemetry(item.ContextId,
+                                snapshot.CanContinue ? DecisionAnalysisState.Searching : DecisionAnalysisState.Completed,
+                                item.Request.MaxTotalPieces, item.Request.SourceBoardRevision,
+                                item.Request.SourceTimestampTicks, item.Request.ObservationInterpretationCount,
+                                snapshot.Result, snapshot.Result.Diagnostic, Stopwatch.GetElapsedTime(started), snapshot.Metrics);
+                            StorePublication(update, snapshot.PublicationChanged || !snapshot.CanContinue);
+                            if (!snapshot.CanContinue) break;
+                            var sliceElapsed = snapshot.Metrics.RecentSlices.LastOrDefault()?.Elapsed ?? options.Slice.TimeQuantum;
+                            await Task.Delay(options.YieldAfter(sliceElapsed), searchCancellation.Token).ConfigureAwait(false);
+                        } while (session.CanContinue);
+                    }
+                    else
+                    {
+                        var result = _search.Search(request, searchCancellation.Token);
+                        if (!searchCancellation.IsCancellationRequested &&
+                            result.Completeness != SearchCompleteness.CancelledByNewerContext)
+                            publication = new DecisionAnalysisTelemetry(item.ContextId, DecisionAnalysisState.Completed,
+                                item.Request.MaxTotalPieces, item.Request.SourceBoardRevision, item.Request.SourceTimestampTicks,
+                                item.Request.ObservationInterpretationCount, result, result.Diagnostic, Stopwatch.GetElapsedTime(started));
                     }
                 }
                 catch (OperationCanceledException) when (searchCancellation.IsCancellationRequested)
@@ -238,29 +262,7 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
                     }
                 }
 
-                DecisionAnalysisTelemetry? currentPublication = null;
-                if (publication is not null)
-                {
-                    lock (_stateGate)
-                    {
-                        if (item.ContextId == LatestContextId &&
-                            Volatile.Read(ref _disposeSignaled) == 0)
-                        {
-                            if (_latestTelemetry is { } latest)
-                            {
-                                publication = MergeObservationMetadata(publication, latest);
-                            }
-
-                            _latestTelemetry = publication;
-                            currentPublication = publication;
-                        }
-                    }
-                }
-
-                if (currentPublication is not null)
-                {
-                    Publish(currentPublication);
-                }
+                if (publication is not null) StorePublication(publication, notify: true);
             }
         }
         catch (OperationCanceledException) when (_lifetimeCancellation.IsCancellationRequested)
@@ -294,6 +296,17 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
             structuralBudget: input.StructuralBudget,
             knownEventAxisColumn: input.KnownEventAxisColumn,
             timeLimit: input.TimeLimit);
+    }
+
+    private void StorePublication(DecisionAnalysisTelemetry publication, bool notify)
+    {
+        lock (_stateGate)
+        {
+            if (publication.ContextId != LatestContextId || Volatile.Read(ref _disposeSignaled) != 0) return;
+            if (_latestTelemetry is { } latest) publication = MergeObservationMetadata(publication, latest);
+            _latestTelemetry = publication;
+        }
+        if (notify) Publish(publication);
     }
 
     private static DecisionAnalysisTelemetry RefreshObservationMetadata(
@@ -398,60 +411,22 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
     }
 
     private readonly record struct DecisionFingerprint(
-        SearchBoard Board,
+        SearchSessionKey SearchContext,
         long CommittedVisualRevision,
-        CellKind? CurrentPiece,
-        string NextQueue,
-        DecisionHoldKnowledge HoldKnowledge,
-        CellKind? HeldPiece,
-        bool HoldAvailable,
-        int MaxTotalPieces,
-        int? KnownEventAxisColumn,
-        string MovementProfile,
-        string SpinProfile,
         TimeSpan TimeLimit,
-        SearchBudget StructuralBudget)
+        SearchBudget StructuralBudget,
+        PersistentSearchOptions PersistentOptions)
     {
         public static DecisionFingerprint Create(
             DecisionAnalysisRequest request,
             SearchBoard board)
         {
-            var nextQueue = string.Join(',', request.NextQueue.Select(piece => (byte)piece));
-            var movementProfile = string.Join(
-                '|',
-                request.MovementRules.Id,
-                request.MovementRules.KickProvider.ProfileId,
-                request.MovementRules.Allow180);
-            var upgrades = request.SpinRules.UpgradeRules
-                .OrderBy(rule => rule.MovementProfileId, StringComparer.Ordinal)
-                .ThenBy(rule => rule.Transition.From)
-                .ThenBy(rule => rule.Transition.To)
-                .ThenBy(rule => rule.DirectExcludedKickIndex)
-                .ThenBy(rule => rule.RequiredOffset.X)
-                .ThenBy(rule => rule.RequiredOffset.Y)
-                .Select(rule =>
-                    $"{rule.MovementProfileId}:{(byte)rule.Transition.From}>{(byte)rule.Transition.To}:" +
-                    $"{rule.DirectExcludedKickIndex}:{rule.RequiredOffset.X},{rule.RequiredOffset.Y}");
-            var spinProfile = string.Join(
-                '|',
-                request.SpinRules.Id,
-                request.SpinRules.RecognitionRule,
-                request.SpinRules.MiniPolicy,
-                string.Join(';', upgrades));
             return new DecisionFingerprint(
-                board,
+                SearchSessionKey.Create(BuildSearchRequest(request, board), request.PersistentSearchOptions.ConstructionPolicy),
                 request.SourceBoardRevision,
-                request.CurrentPiece,
-                nextQueue,
-                request.HoldKnowledge,
-                request.HeldPiece,
-                request.HoldAvailable,
-                request.MaxTotalPieces,
-                request.KnownEventAxisColumn,
-                movementProfile,
-                spinProfile,
                 request.TimeLimit,
-                request.StructuralBudget);
+                request.StructuralBudget,
+                request.PersistentSearchOptions);
         }
     }
 

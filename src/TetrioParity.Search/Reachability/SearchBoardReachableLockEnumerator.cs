@@ -27,6 +27,13 @@ public sealed class SearchBoardReachableLockEnumerator : ISearchReachableLockEnu
         _inner = inner ?? new ReachableLockEnumerator();
     }
 
+    /// <summary>
+    /// Gets whether this adapter delegates to the built-in Core reachability
+    /// implementation. Separate adapters over that immutable implementation
+    /// have identical enumeration semantics and may safely share cache entries.
+    /// </summary>
+    internal bool UsesDefaultInner => _inner is ReachableLockEnumerator;
+
     public ReachabilityEnumeration Enumerate(
         SearchBoard board,
         CellKind piece,

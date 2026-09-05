@@ -17,6 +17,8 @@ PersistentSearchTests.Register(Run);
 GoalWorkSchedulerTests.Register(Run);
 StructuralCursorTests.Register(Run);
 DiscoveryWorkTests.Register(Run);
+SearchReachabilityCacheTests.Register(Run);
+PersistentSessionTests.Register(Run);
 
 if (failures.Count > 0)
 {

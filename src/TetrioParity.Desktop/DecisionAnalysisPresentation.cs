@@ -82,7 +82,7 @@ internal sealed class DecisionAnalysisPresentation
     public static DecisionAnalysisPresentation Create(DecisionAnalysisTelemetry telemetry)
     {
         ArgumentNullException.ThrowIfNull(telemetry);
-        if (telemetry.State == DecisionAnalysisState.Searching)
+        if (telemetry.State == DecisionAnalysisState.Searching && telemetry.Result is null)
         {
             return Empty(
                 "最新盤面を探索中",

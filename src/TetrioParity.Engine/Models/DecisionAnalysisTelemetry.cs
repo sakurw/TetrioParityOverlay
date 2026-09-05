@@ -60,7 +60,8 @@ public sealed class DecisionAnalysisRequest
         SpinRuleProfile? spinRules = null,
         TimeSpan? timeLimit = null,
         SearchBudget? structuralBudget = null,
-        long? sourceNextTimestampTicks = null)
+        long? sourceNextTimestampTicks = null,
+        PersistentSearchOptions? persistentSearchOptions = null)
     {
         Board = board ?? throw new ArgumentNullException(nameof(board));
         ArgumentNullException.ThrowIfNull(nextQueue);
@@ -124,7 +125,9 @@ public sealed class DecisionAnalysisRequest
         KnownEventAxisColumn = knownEventAxisColumn;
         MovementRules = movementRules ?? MovementRuleProfile.TetrioSrsPlus;
         SpinRules = spinRules ?? SpinRuleProfile.TetrioAllMiniPlus;
-        TimeLimit = timeLimit ?? DecisionAnalysisExecutionProfiles.RealtimeTimeLimit;
+        PersistentSearchOptions = (persistentSearchOptions ??
+            TetrioParity.Search.Planning.PersistentSearchOptions.ForProfile(SearchExecutionProfile.LivePreview)).Validate();
+        TimeLimit = timeLimit ?? PersistentSearchOptions.Slice.TimeQuantum;
         StructuralBudget = (structuralBudget ??
             DecisionAnalysisExecutionProfiles.RealtimeStructuralBudget).Validate();
     }
@@ -166,6 +169,8 @@ public sealed class DecisionAnalysisRequest
 
     public SearchBudget StructuralBudget { get; }
 
+    public PersistentSearchOptions PersistentSearchOptions { get; }
+
     private static void ValidatePiece(
         CellKind? piece,
         string parameterName,
@@ -196,10 +201,11 @@ public sealed record DecisionAnalysisTelemetry(
     int ObservationInterpretationCount,
     GoalDirectedTSpinSearchResult? Result,
     string? Reason,
-    TimeSpan Elapsed)
+    TimeSpan Elapsed,
+    SearchSessionMetrics? SessionMetrics = null)
 {
     public bool HasRecommendation =>
-        State == DecisionAnalysisState.Completed &&
+        State is DecisionAnalysisState.Searching or DecisionAnalysisState.Completed &&
         Result?.TopCandidates.Count > 0;
 
     public static DecisionAnalysisTelemetry Searching(

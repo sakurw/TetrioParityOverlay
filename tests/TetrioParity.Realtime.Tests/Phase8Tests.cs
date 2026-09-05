@@ -16,6 +16,7 @@ internal static partial class Program
     /// <summary>Phase 8 registration point; Program.cs intentionally remains root-owned.</summary>
     private static async Task AssertPhase8LatestDecisionAnalysisAsync()
     {
+        await AssertPersistentCoordinatorAsync();
         await AssertLatestContextWinsAndBoardIsNotMutatedAsync();
         await AssertEquivalentInFlightContextRefreshesObservationMetadataAsync();
         await AssertConcurrentSubmitPreservesNewestAsync();

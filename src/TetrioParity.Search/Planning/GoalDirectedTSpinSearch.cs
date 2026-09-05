@@ -23,7 +23,7 @@ public interface IGoalDirectedTSpinSearch
 /// </summary>
 public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
 {
-    private const int RequestReachabilityCacheCapacity = 16;
+    private const long RequestReachabilityCacheBytes = 8L * 1024 * 1024;
     private readonly IPieceFlowAnalyzer _pieceFlowAnalyzer;
     private readonly IGoalDirectedSearchLayerExplorer _layerExplorer;
     private readonly IFirstMoveAggregator _aggregator;
@@ -110,7 +110,7 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
         var requestReachabilityCache =
             _cacheAwareLayerExplorer is not null &&
             _cacheAwareSameCurrentAnalyzer is not null
-                ? new SearchReachabilityCache(RequestReachabilityCacheCapacity)
+                ? new SearchReachabilityCache(RequestReachabilityCacheBytes)
                 : null;
         using var timeoutSource = request.TimeLimit is { } timeLimit
             ? new CancellationTokenSource()

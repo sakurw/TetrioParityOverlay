@@ -1,0 +1,265 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using TetrioParity.Core.Domain;
+using TetrioParity.Search.Evaluation;
+using TetrioParity.Search.Models;
+using TetrioParity.Search.PieceFlow;
+using TetrioParity.Search.Ranking;
+using TetrioParity.Search.Reachability;
+
+namespace TetrioParity.Search.Planning;
+
+/// <summary>
+/// Single-worker, resumable exact discovery. A time quantum yields live cursors;
+/// only a context cancellation or a cumulative ceiling ends their lifetime.
+/// </summary>
+public sealed class PersistentTSpinSearchSession : IPersistentTSpinSearchSession
+{
+    private readonly HashSet<string> _evaluated = new(StringComparer.Ordinal);
+    private readonly Queue<SearchSliceMetrics> _recent = new();
+    private readonly SearchReachabilityCache _reachability;
+    private readonly DirectTerrainAssessment _terrain;
+    private GoalDirectedDiscoveryWork? _work;
+    private PieceFlowAnalysis? _flow;
+    private SameCurrentTSpinSearchResult _sameCurrent = SameCurrentTSpinAnalyzer.Empty();
+    private SearchLayerMetrics? _immediateMetrics;
+    private SearchCompleteness _completeness = SearchCompleteness.TimeLimitReached;
+    private SearchCoverageStatus? _terminalCoverage;
+    private string? _diagnostic;
+    private string? _publishedSignature;
+    private bool _initialized, _disposed;
+    private long _sliceCount, _allocated, _peakMemory;
+    private TimeSpan _activeElapsed, _budgetCpu;
+    private bool _cpuAvailable = true;
+
+    public PersistentTSpinSearchSession(GoalDirectedSearchRequest request, PersistentSearchOptions? options = null)
+        : this(request, options ?? PersistentSearchOptions.ForProfile(SearchExecutionProfile.LivePreview), null) { }
+
+    internal PersistentTSpinSearchSession(GoalDirectedSearchRequest request, PersistentSearchOptions options,
+        SearchReachabilityCache? sharedReachability)
+    {
+        Request = request ?? throw new ArgumentNullException(nameof(request));
+        Options = options.Validate();
+        if (Options.ConstructionPolicy != ConstructionPolicy.StrictRelevant || Options.EnableMitm ||
+            Options.EnablePatternDatabase || Options.EnableHeuristicPortfolio)
+            throw new NotSupportedException("This implementation phase supports strict exact DFS only; optional generators require their implementation phases.");
+        if (request.Objective != SearchObjective.CandidateDiscovery)
+            throw new ArgumentException("Use the exact one-shot facade for proof objectives.", nameof(request));
+        Key = SearchSessionKey.Create(request, Options.ConstructionPolicy);
+        _reachability = sharedReachability ?? new SearchReachabilityCache(Options.ReachabilityCacheBytes);
+        _terrain = new DirectTerrainEvaluator().Evaluate(request.InitialBoard.ToBoardSnapshot());
+    }
+
+    public GoalDirectedSearchRequest Request { get; }
+    public PersistentSearchOptions Options { get; }
+    public SearchSessionKey Key { get; }
+    public CandidatePool CandidatePool { get; } = new();
+    public bool CanContinue => !_disposed && _terminalCoverage is null;
+    public long EstimatedResidentBytes => 8192 + (_work?.EstimatedMemoryBytes ?? 0) +
+        _reachability.EstimatedRetainedBytes + CandidatePool.Count * 65536L +
+        _evaluated.Sum(key => 80L + key.Length * 2L) + _recent.Count * 256L;
+
+    public PersistentSearchSnapshot Advance(SearchSliceBudget budget, CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        budget.Validate();
+        if (!CanContinue) return Snapshot();
+        var started = Stopwatch.GetTimestamp();
+        var startCpu = ThreadCpuClock.Read();
+        var startAllocation = GC.GetAllocatedBytesForCurrentThread();
+        var startStates = _work?.StructuralStates ?? 0;
+        var startResults = _work?.StructuralResults ?? 0;
+        var startOrdered = _work?.OrderedVerifications ?? 0;
+        var startPaths = _evaluated.Count;
+        var startFirst = CandidatePool.Aggregate().DistinctFirstMoveCount;
+        var previousBest = CandidatePool.Paths.FirstOrDefault()?.Rank;
+        var hits = _reachability.Hits;
+        var misses = _reachability.Misses;
+        var evictions = _reachability.Evictions;
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            CheckCeilings();
+            if (CanContinue && !_initialized) Initialize(cancellationToken);
+            CheckCeilings();
+            var remainingTime = budget.TimeQuantum - Stopwatch.GetElapsedTime(started);
+            if (CanContinue && _work is { IsComplete: false } && remainingTime > TimeSpan.Zero)
+            {
+                _work.Advance(new SearchSliceBudget(remainingTime,
+                    Math.Min(budget.StructuralStateQuantum, Options.CumulativeStateLimit - _work.StructuralStates),
+                    budget.StructuralResultQuantum,
+                    Math.Min(budget.OrderedVerificationQuantum, Options.CumulativeOrderedLimit - _work.OrderedVerifications)),
+                    CandidatePool, _evaluated, cancellationToken);
+            }
+            if (CanContinue && _work?.IsComplete == true) FinishKnownScope();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            _terminalCoverage = SearchCoverageStatus.Cancelled;
+            _completeness = SearchCompleteness.CancelledByNewerContext;
+            _diagnostic = "Context work was cancelled; no stale publication is authorized.";
+        }
+        finally
+        {
+            var elapsed = Stopwatch.GetElapsedTime(started);
+            var endCpu = ThreadCpuClock.Read();
+            TimeSpan? cpu = startCpu is { } before && endCpu is { } after ? after - before : null;
+            _cpuAvailable &= cpu is not null;
+            _activeElapsed += elapsed;
+            // On unsupported platforms only active elapsed is available, explicitly labelled in metrics.
+            _budgetCpu += cpu ?? elapsed;
+            var allocated = Math.Max(0, GC.GetAllocatedBytesForCurrentThread() - startAllocation);
+            _allocated += allocated;
+            _sliceCount++;
+            _peakMemory = Math.Max(_peakMemory, EstimatedResidentBytes);
+            var best = CandidatePool.Paths.FirstOrDefault()?.Rank;
+            _recent.Enqueue(new SearchSliceMetrics(_sliceCount, elapsed, cpu,
+                (_work?.StructuralStates ?? 0) - startStates,
+                (int)Math.Min(int.MaxValue, (_work?.StructuralResults ?? 0) - startResults),
+                (_work?.OrderedVerifications ?? 0) - startOrdered,
+                _evaluated.Count - startPaths,
+                Math.Max(0, CandidatePool.Aggregate().DistinctFirstMoveCount - startFirst),
+                best is { } next && (previousBest is not { } previous ||
+                    ParityRankComparer.Instance.Compare(next, previous) < 0) ? 1 : 0,
+                allocated, EstimatedResidentBytes, _reachability.Hits - hits,
+                _reachability.Misses - misses, _reachability.Evictions - evictions));
+            while (_recent.Count > 64) _recent.Dequeue();
+            _peakMemory = Math.Max(_peakMemory, EstimatedResidentBytes);
+            CheckCeilings();
+        }
+        return Snapshot();
+    }
+
+    private void Initialize(CancellationToken token)
+    {
+        var started = Stopwatch.GetTimestamp();
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        if (!Request.MovementRules.IsSupportedTetrioRecognitionProfile || !Request.SpinRules.IsSupported)
+        {
+            _terminalCoverage = SearchCoverageStatus.UnsupportedRules;
+            _completeness = !Request.MovementRules.IsSupportedTetrioRecognitionProfile
+                ? SearchCompleteness.UnsupportedMovementRules : SearchCompleteness.UnsupportedSpinRules;
+            _initialized = true;
+            return;
+        }
+        var actions = ImmediateTSpinLayer.Actions(Request.PieceFlow);
+        if (actions.Count > 0)
+        {
+            var immediateRequest = Request.PieceFlow.CurrentPiece == CellKind.T ? Request :
+                new GoalDirectedSearchRequest(Request.InitialBoard, new PieceFlowInput(CellKind.T, []),
+                    Request.MovementRules, Request.SpinRules, Request.SearchOptions, Request.TopKOptions,
+                    Request.StructuralBudget, Request.KnownEventAxisColumn);
+            var immediate = new SameCurrentTSpinAnalyzer().AnalyzeWithCache(immediateRequest,
+                _terrain, _reachability, token);
+            if (Request.PieceFlow.CurrentPiece == CellKind.T) _sameCurrent = immediate;
+            foreach (var path in ImmediateTSpinLayer.Rank(Request, immediate, actions, token))
+            {
+                CandidatePool.Add(path);
+                _evaluated.Add(path.GameplayPathKey);
+            }
+        }
+        _flow = new PieceFlowAnalyzer().Analyze(Request.PieceFlow, Request.SearchOptions.MaxTotalPieces);
+        _immediateMetrics = new SearchLayerMetrics(1, actions.Count, CandidatePool.Count, null, 0, 0, 0,
+            CandidatePool.Count, CandidatePool.Count,
+            CandidatePool.Paths.Count(path => path.Parity.Certainty == ParityEvaluationCertainty.ExactAffine),
+            CandidatePool.Aggregate().DistinctFirstMoveCount, 0, null,
+            GC.GetAllocatedBytesForCurrentThread() - allocated, Stopwatch.GetElapsedTime(started),
+            _flow.Status == PieceFlowAnalysisStatus.Complete);
+        _initialized = true;
+        if (_flow.Status == PieceFlowAnalysisStatus.NoReachableTargetT)
+        {
+            _terminalCoverage = SearchCoverageStatus.NoReachableTargetT;
+            _completeness = SearchCompleteness.NoReachableTargetT;
+        }
+        else _work = new GoalDirectedDiscoveryWork(Request, _flow, _reachability);
+    }
+
+    private void FinishKnownScope()
+    {
+        if (_flow!.Status == PieceFlowAnalysisStatus.Complete)
+        {
+            _terminalCoverage = SearchCoverageStatus.CompleteInScope;
+            _completeness = SearchCompleteness.CompleteAutoScope;
+            _diagnostic = "All exact work in the declared construction scope was exhausted.";
+        }
+        else
+        {
+            _terminalCoverage = SearchCoverageStatus.UnknownPieceFlow;
+            _completeness = _flow.IncompleteReasons.Contains(PieceFlowCompleteness.UnknownCurrentPiece)
+                ? SearchCompleteness.UnknownCurrentPiece
+                : _flow.IncompleteReasons.Contains(PieceFlowCompleteness.UnknownHold)
+                    ? SearchCompleteness.UnknownHold : SearchCompleteness.UnknownQueueSuffix;
+            _diagnostic = "All known piece-flow work was exhausted; unknown pieces were not invented.";
+        }
+    }
+
+    private void CheckCeilings()
+    {
+        if (!CanContinue) return;
+        if (EstimatedResidentBytes >= Options.MaxEstimatedResidentBytes)
+            Limit(SearchCompleteness.MemoryLimitReached, "Estimated retained payload reached the configured memory ceiling.");
+        else if (_budgetCpu >= Options.CumulativeCpuLimit)
+            Limit(SearchCompleteness.TimeLimitReached, "The cumulative CPU allowance was reached.");
+        else if ((_work?.StructuralStates ?? 0) >= Options.CumulativeStateLimit ||
+                 (_work?.OrderedVerifications ?? 0) >= Options.CumulativeOrderedLimit)
+            Limit(SearchCompleteness.NodeLimitReached, "The cumulative structural/ordered allowance was reached.");
+    }
+
+    private void Limit(SearchCompleteness reason, string diagnostic)
+    {
+        _completeness = reason;
+        _terminalCoverage = SearchCoverageStatus.ResourceLimited;
+        _diagnostic = diagnostic;
+    }
+
+    private PersistentSearchSnapshot Snapshot()
+    {
+        var aggregation = CandidatePool.Aggregate();
+        var top = aggregation.TakeTop(5);
+        var coverage = _terminalCoverage ?? (top.Count >= 5 && top.All(candidate =>
+            candidate.Rank.IsQualityConfirmed && candidate.Rank.Quality == TerrainQuality.Balanced &&
+            candidate.Rank.PostSpinHoleCount == 0) ? SearchCoverageStatus.HighQualitySet :
+            top.Count > 0 ? SearchCoverageStatus.BestFound : SearchCoverageStatus.Searching);
+        var layers = (_immediateMetrics is null ? Array.Empty<SearchLayerMetrics>() : new[] { _immediateMetrics })
+            .Concat(_work?.LayerMetrics ?? []).ToArray();
+        var result = new GoalDirectedTSpinSearchResult(_completeness, aggregation, layers,
+            Request.SearchOptions.MaxTotalPieces, _terrain, _sameCurrent, _flow,
+            _diagnostic ?? "Exact discovery continues from retained cursors; no best/Top-5 proof is claimed.",
+            coverageStatus: coverage, objective: Request.Objective);
+        // Progress-only counters do not trigger UI repaint. Coverage, visible routes/rank and depth state do.
+        var signature = $"{coverage}|" + string.Join(';', top.Select(candidate =>
+            $"{candidate.BestPath.GameplayPathKey}:{candidate.Rank}")) + "|" +
+            string.Join(';', layers.Select(layer => $"{layer.TotalPieceCount}:{layer.Completed}"));
+        var changed = !string.Equals(signature, _publishedSignature, StringComparison.Ordinal);
+        _publishedSignature = signature;
+        var metrics = new SearchSessionMetrics(_sliceCount, _activeElapsed, _cpuAvailable ? _budgetCpu : null,
+            _work?.StructuralStates ?? 0, _work?.StructuralResults ?? 0, _work?.OrderedVerifications ?? 0,
+            _allocated, EstimatedResidentBytes, _peakMemory, _reachability.Hits, _reachability.Misses,
+            _reachability.Evictions, _evaluated.Count, Array.AsReadOnly(_recent.ToArray()),
+            _work?.Scheduler.BucketMetrics ?? []);
+        return new(result, metrics, changed, CanContinue);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _work?.Dispose();
+    }
+}
+
+internal static class ThreadCpuClock
+{
+    internal static TimeSpan? Read()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        return GetThreadTimes(GetCurrentThread(), out _, out _, out var kernel, out var user)
+            ? TimeSpan.FromTicks(kernel + user) : null;
+    }
+
+    [DllImport("kernel32.dll")] private static extern IntPtr GetCurrentThread();
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetThreadTimes(IntPtr thread, out long creation, out long exit,
+        out long kernel, out long user);
+}

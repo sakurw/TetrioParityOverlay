@@ -34,7 +34,7 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
     private bool _disposed;
 
     public GoalDirectedDiscoveryWork(GoalDirectedSearchRequest request, PieceFlowAnalysis flow)
-        : this(request, flow, new SearchReachabilityCache(16)) { }
+        : this(request, flow, new SearchReachabilityCache(8L * 1024 * 1024)) { }
 
     internal GoalDirectedDiscoveryWork(GoalDirectedSearchRequest request, PieceFlowAnalysis flow,
         SearchReachabilityCache reachability)

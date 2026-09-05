@@ -119,3 +119,53 @@ the structural generation quota, within the remaining time/ordering allowance. L
 completion requires **all** its clear-class lanes, including untouched lanes, to finish.
 Explicit context cancellation is forwarded into goal lower-bound calculations and ends
 that work lifetime; ordinary slice expiry does not cancel its generator or cursors.
+
+## Phase D: persistent sessions and bounded execution
+
+The default realtime coordinator owns one `PersistentTSpinSearchSession` per authoritative
+context, and advances it repeatedly. A 100 ms slice is **not** the lifetime of the session.
+The candidate pool, goal enumerators, structural stacks, pending exact verification and
+reachability cache survive slices. Unchanged board/CURRENT/NEXT/HOLD/rules/options keep
+the same session; observation metadata can refresh without restarting it. The explicit
+`IGoalDirectedTSpinSearch` injection and one-shot API remain available for legacy callers.
+
+LivePreview, ReviewBalanced and ReviewDeep have independent slice and cumulative limits.
+Their initial slice envelope retains the Phase-A measured 100 ms / 1,500 structural states /
+40 constructions settings (p95 elapsed 105.2 ms, including atomic-operation overrun).
+The session ceilings allocate 20 / 80 / 300 such work quanta: 2 / 8 / 30 CPU seconds,
+30,000 / 120,000 / 450,000 states and 800 / 3,200 / 12,000 ordered verifications.
+Duty limits are 50% / 65% / 75%, with an asynchronous cancellation-aware yield after
+every slice. These are operational allocation choices, not a claim that any scope can
+finish in those budgets. Final expanded-corpus measurements and tuning belong to Phase K.
+
+Retained payload estimates are capped at 64 / 128 / 256 MiB, with byte-bounded LRU
+reachability caches of 8 / 16 / 32 MiB inside those limits. Zero cache capacity disables
+admission. A miss is recomputed, so eviction never creates a negative proof. The legacy
+entry-count cache constructor preserves its original stop-admission behavior. Exact keys
+include all 40 rows, piece, 180/recognition flags, kick variant, provider reference,
+spawn constants and enumerator semantic identity. Unknown mutable custom kick providers
+bypass the cache. Different boards never reuse a root-negative reachability answer.
+
+Per-slice metrics include elapsed time, Windows per-thread CPU time, thread allocations,
+structural states/results, ordered calls, new retained first moves, path discoveries,
+best improvements and cache activity. Other platforms expose CPU as unavailable and use
+active elapsed only for budget enforcement. Cumulative counters survive history trimming;
+only the last 64 slice records are retained. Memory figures are conservative retained
+payload estimates, **not** managed-heap measurements or process working set. Checking
+occurs at atomic work boundaries, so one in-flight operation can exceed a quantum or
+resident threshold; candidates remain provisional on a resource-limited stop.
+
+Only changed visible routes/ranks, coverage or visited/completed depth states notify the
+UI. Progress-only snapshots refresh internal telemetry without repainting it. Searching
+snapshots may carry fully verified current-context recommendations; the Guide keeps those
+candidates visible while work continues. Candidate counts never end discovery or imply
+proof. NEXT cancellation, context checks before storage/notification and the UI's latest
+context barrier remain in place. Authoritative lock reuse is added separately in Phase E.
+
+Verification includes complete N1/N2 one-shot-versus-arbitrary-slice result, state-count
+and ordered-call equality; continuation after five retained representatives; separate
+slice/cumulative-state/memory stops; bounded metric history; publication coalescing;
+unknown-flow and cancellation behavior; full-key isolation; LRU hit/touch/evict behavior,
+oversized admission rejection and cancellation-safe admission. The Top-5 continuation
+quota test seeds ranking fixtures; real-candidate legality is tested independently by
+the unchanged exact movement/order/spin/after-board differential suites.

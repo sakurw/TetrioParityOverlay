@@ -1,0 +1,179 @@
+using TetrioParity.Core.Domain;
+using TetrioParity.Core.Gameplay;
+using TetrioParity.Search.Bitboards;
+using TetrioParity.Search.Models;
+using TetrioParity.Search.PieceFlow;
+using TetrioParity.Search.Planning;
+using TetrioParity.Search.Structural;
+
+internal static class PersistentSessionTests
+{
+    public static void Register(Action<string, Action> run)
+    {
+        run("persistent arbitrary slices preserve complete small-scope results and work", SlicedDifferential);
+        run("slice expiry preserves context and does not report resource exhaustion", SliceExpiry);
+        run("persistent search continues after five verified candidates", FiveDoesNotStop);
+        run("persistent cumulative state and memory limits are terminal and honest", CumulativeCeilings);
+        run("persistent cancellation cannot publish an exhaustive result", Cancellation);
+        run("persistent context uses full board flow policy and rule semantics", FullContextKey);
+        run("persistent metrics retain bounded history and coalesce unchanged display", MetricsAndPublication);
+        run("persistent unknown pieces remain unknown", UnknownFlow);
+        run("execution profiles separate slice from cumulative allowance", ProfileLimits);
+    }
+
+    private static GoalDirectedSearchRequest Small(int maximum = 2) => new(
+        SearchBoard.FromBoardSnapshot(BoardSnapshot.FromBottomRows("####.#####", "####.#####", "####.#####")),
+        new PieceFlowInput(CellKind.L, [CellKind.I, CellKind.O, CellKind.S, CellKind.Z], HoldKnowledge.KnownPiece, CellKind.T),
+        MovementRuleProfile.TetrioSrsPlus, SpinRuleProfile.TetrioAllMiniPlus,
+        new TSpinSearchOptions(MaxTotalPieces: maximum),
+        structuralBudget: new SearchBudget(MaxVisitedStates: 2_000_000, MaxResults: 50_000));
+
+    private static PersistentSearchOptions LargeOptions() =>
+        PersistentSearchOptions.ForProfile(SearchExecutionProfile.ReviewDeep) with
+        {
+            CumulativeCpuLimit = TimeSpan.FromMinutes(5), CumulativeStateLimit = 2_000_000,
+            CumulativeOrderedLimit = 100_000, MaxEstimatedResidentBytes = 256L * 1024 * 1024,
+        };
+
+    private static void SlicedDifferential()
+    {
+        for (var maximum = 1; maximum <= 2; maximum++)
+        {
+            using var full = new PersistentTSpinSearchSession(Small(maximum), LargeOptions());
+            var expected = Exhaust(full, new SearchSliceBudget(TimeSpan.FromSeconds(30), long.MaxValue, int.MaxValue, long.MaxValue));
+            using var sliced = new PersistentTSpinSearchSession(Small(maximum), LargeOptions());
+            var actual = Exhaust(sliced, new SearchSliceBudget(TimeSpan.FromMilliseconds(20), 17, 3, 2));
+            Require(actual.Result.CoverageStatus == SearchCoverageStatus.CompleteInScope, "Small scope was not complete.");
+            Require(expected.Result.AllFirstMoves.Select(move => (move.Key, move.Rank, move.TotalPathCount))
+                .SequenceEqual(actual.Result.AllFirstMoves.Select(move => (move.Key, move.Rank, move.TotalPathCount))),
+                "Slicing changed exact first moves / ranking / multiplicity.");
+            Require(expected.Metrics.StructuralStates == actual.Metrics.StructuralStates,
+                "Slicing restarted already explored structural states.");
+            Require(expected.Metrics.OrderedVerifications == actual.Metrics.OrderedVerifications,
+                "Slicing repeated or dropped ordered constructions.");
+        }
+    }
+
+    private static PersistentSearchSnapshot Exhaust(PersistentTSpinSearchSession session, SearchSliceBudget budget)
+    {
+        PersistentSearchSnapshot? snapshot = null;
+        for (var i = 0; session.CanContinue && i < 10_000; i++) snapshot = session.Advance(budget);
+        Require(snapshot is not null && !session.CanContinue, "The bounded small fixture did not terminate.");
+        return snapshot!;
+    }
+
+    private static void SliceExpiry()
+    {
+        using var session = new PersistentTSpinSearchSession(Small(7), LargeOptions());
+        var snapshot = session.Advance(new SearchSliceBudget(TimeSpan.FromTicks(1), 1, 1, 1));
+        Require(snapshot.CanContinue && snapshot.Result.CoverageStatus != SearchCoverageStatus.ResourceLimited,
+            "A quantum was confused with the session lifetime.");
+        var later = session.Advance(new SearchSliceBudget(TimeSpan.FromSeconds(1), 1, 1, 1));
+        Require(later.Metrics.SliceCount == 2 && later.Metrics.StructuralStates > 0,
+            "The next quantum did not resume the same session.");
+        Require(!later.Result.IsBestCertified && !later.Result.IsTopFiveCertified, "Discovery claimed a proof.");
+    }
+
+    private static void FiveDoesNotStop()
+    {
+        var board = SearchBoard.FromBoardSnapshot(BoardSnapshot.FromBottomRows(
+            "OOLIIII.JJ", "OOLLLZ...J", ".....ZZ..J", "......Z..."));
+        var request = new GoalDirectedSearchRequest(board,
+            new PieceFlowInput(CellKind.T, [CellKind.O, CellKind.L, CellKind.S, CellKind.I, CellKind.T, CellKind.Z, CellKind.J]),
+            MovementRuleProfile.TetrioSrsPlus, SpinRuleProfile.TetrioAllMiniPlus, new TSpinSearchOptions(MaxTotalPieces: 7));
+        using var session = new PersistentTSpinSearchSession(request, LargeOptions());
+        var first = session.Advance(new SearchSliceBudget(TimeSpan.FromTicks(1), 1, 1, 1));
+        Require(first.Result.TopCandidates.Count > 0, "Immediate verified fixture has no candidate.");
+        // The retention pool's already-verified independent first moves simulate any earlier generator's discoveries.
+        foreach (var firstMove in Enumerable.Range(0, 5))
+            session.CandidatePool.Add(Phase7Tests.CreateRankedPath(3, firstMove, 0,
+                TetrioParity.Search.Ranking.TerrainQuality.Balanced));
+        Require(session.CandidatePool.TopCandidates.Count == 5, "Fixture did not retain five first moves.");
+        var next = session.Advance(new SearchSliceBudget(TimeSpan.FromSeconds(1), 1, 1, 1));
+        Require(next.CanContinue && next.Metrics.StructuralStates > first.Metrics.StructuralStates,
+            "Five candidate representatives stopped candidate discovery.");
+    }
+
+    private static void CumulativeCeilings()
+    {
+        using var stateLimited = new PersistentTSpinSearchSession(Small(7), LargeOptions() with { CumulativeStateLimit = 1 });
+        var state = stateLimited.Advance(new SearchSliceBudget(TimeSpan.FromSeconds(1), 128, 8, 8));
+        Require(!state.CanContinue && state.Result.CoverageStatus == SearchCoverageStatus.ResourceLimited &&
+            state.Metrics.StructuralStates == 1, "Cumulative state ceiling was not respected.");
+        using var memoryLimited = new PersistentTSpinSearchSession(Small(7), LargeOptions() with
+            { MaxEstimatedResidentBytes = 1024, ReachabilityCacheBytes = 0 });
+        var memory = memoryLimited.Advance(new SearchSliceBudget(TimeSpan.FromSeconds(1), 128, 8, 8));
+        Require(!memory.CanContinue && memory.Result.Completeness == SearchCompleteness.MemoryLimitReached,
+            "Memory pressure silently completed or discarded proof work.");
+    }
+
+    private static void Cancellation()
+    {
+        using var session = new PersistentTSpinSearchSession(Small(7), LargeOptions());
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        var cancelled = session.Advance(SearchSliceBudget.Unlimited, stop.Token);
+        Require(!cancelled.CanContinue && cancelled.Result.CoverageStatus == SearchCoverageStatus.Cancelled &&
+            !cancelled.Result.IsBestCertified, "Cancelled work claimed exact coverage.");
+    }
+
+    private static void FullContextKey()
+    {
+        var request = Small();
+        var original = SearchSessionKey.Create(request);
+        Require(original == SearchSessionKey.Create(Small()), "Equal immutable context missed.");
+        Require(original != original with { Board = original.Board.WithCell(0, 39) }, "Hidden occupancy was ignored.");
+        Require(original != original with { NextIndex = 1 }, "NEXT position was ignored.");
+        Require(original != original with { HoldAvailable = false }, "HOLD availability was ignored.");
+        Require(original != original with { HeldPiece = CellKind.I }, "Held piece was ignored.");
+        Require(original != original with { HoldKnowledge = HoldKnowledge.Unknown }, "HOLD knowledge was ignored.");
+        Require(original != original with { KnownNextPrefix = original.KnownNextPrefix + 'T' }, "Known NEXT suffix was ignored.");
+        Require(original != original with { ConstructionPolicy = ConstructionPolicy.ExactOneParking }, "Policy was ignored.");
+        Require(original != original with { Objective = SearchObjective.CertifiedBest }, "Objective was ignored.");
+        var movement = new MovementRuleProfile(request.MovementRules.Id, request.MovementRules.KickProvider, false, true);
+        Require(original.Rules != SearchRuleKey.Create(movement, request.SpinRules), "180 semantics were ignored.");
+        var spin = new SpinRuleProfile(request.SpinRules.Id, request.SpinRules.RecognitionRule, MiniPolicy.AlwaysFull);
+        Require(original.Rules != SearchRuleKey.Create(request.MovementRules, spin), "Spin semantics were ignored.");
+    }
+
+    private static void MetricsAndPublication()
+    {
+        using var session = new PersistentTSpinSearchSession(Small(7), LargeOptions());
+        var first = session.Advance(new SearchSliceBudget(TimeSpan.FromTicks(1), 1, 1, 1));
+        Require(first.PublicationChanged, "Initial snapshot was suppressed.");
+        PersistentSearchSnapshot latest = first;
+        for (var i = 0; i < 80; i++) latest = session.Advance(new SearchSliceBudget(TimeSpan.FromTicks(1), 1, 1, 1));
+        Require(latest.Metrics.RecentSlices.Count <= 64 && latest.Metrics.SliceCount == 81,
+            "Metric history grew without a bound or lost its cumulative counter.");
+        Require(!latest.PublicationChanged, "Unchanged candidates / coverage triggered repeated UI updates.");
+        Require(latest.Metrics.AllocatedBytes > 0 && latest.Metrics.PeakEstimatedResidentBytes > 0,
+            "Measured allocation or resident estimate is absent.");
+        if (OperatingSystem.IsWindows()) Require(latest.Metrics.Cpu is not null, "Windows per-thread CPU time was unavailable.");
+    }
+
+    private static void UnknownFlow()
+    {
+        var request = new GoalDirectedSearchRequest(SearchBoard.Empty, new PieceFlowInput(null, [], HoldKnowledge.Unknown),
+            MovementRuleProfile.TetrioSrsPlus, SpinRuleProfile.TetrioAllMiniPlus);
+        using var session = new PersistentTSpinSearchSession(request);
+        var result = session.Advance(SearchSliceBudget.Unlimited);
+        Require(result.Result.CoverageStatus == SearchCoverageStatus.UnknownPieceFlow &&
+            result.Result.TopCandidates.Count == 0 && !result.CanContinue, "Unknown pieces were invented.");
+    }
+
+    private static void ProfileLimits()
+    {
+        foreach (var profile in Enum.GetValues<SearchExecutionProfile>())
+        {
+            var options = PersistentSearchOptions.ForProfile(profile).Validate();
+            Require(options.CumulativeCpuLimit > options.Slice.TimeQuantum &&
+                options.CumulativeStateLimit > options.Slice.StructuralStateQuantum, "Session is a renamed single slice.");
+            Require(options.YieldAfter(TimeSpan.FromMilliseconds(100)) > TimeSpan.Zero, "Worker has no duty-cycle yield.");
+        }
+    }
+
+    private static void Require(bool value, string reason)
+    {
+        if (!value) throw new InvalidOperationException(reason);
+    }
+}
