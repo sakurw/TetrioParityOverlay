@@ -18,6 +18,7 @@ internal static class PersistentSessionTests
         run("persistent context uses full board flow policy and rule semantics", FullContextKey);
         run("persistent metrics retain bounded history and coalesce unchanged display", MetricsAndPublication);
         run("persistent unknown pieces remain unknown", UnknownFlow);
+        run("persistent immediate held-T proof survives unknown CURRENT", UnknownCurrentHeldT);
         run("execution profiles separate slice from cumulative allowance", ProfileLimits);
     }
 
@@ -170,6 +171,19 @@ internal static class PersistentSessionTests
                 options.CumulativeStateLimit > options.Slice.StructuralStateQuantum, "Session is a renamed single slice.");
             Require(options.YieldAfter(TimeSpan.FromMilliseconds(100)) > TimeSpan.Zero, "Worker has no duty-cycle yield.");
         }
+    }
+
+    private static void UnknownCurrentHeldT()
+    {
+        var board = SearchBoard.FromBoardSnapshot(BoardSnapshot.FromBottomRows(
+            "OOLIIII.JJ", "OOLLLZ...J", ".....ZZ..J", "......Z..."));
+        var request = new GoalDirectedSearchRequest(board,
+            new PieceFlowInput(null, [], HoldKnowledge.KnownPiece, CellKind.T),
+            MovementRuleProfile.TetrioSrsPlus, SpinRuleProfile.TetrioAllMiniPlus, new TSpinSearchOptions(MaxTotalPieces: 1));
+        using var session = new PersistentTSpinSearchSession(request);
+        var snapshot = session.Advance(SearchSliceBudget.Unlimited);
+        Require(snapshot.Result.TopCandidates.Count > 0 && snapshot.Result.CoverageStatus == SearchCoverageStatus.UnknownPieceFlow &&
+            session.VerifiedPlans.NodeCount == 1, "Immediate exact HOLD T was lost or unknown flow created a child state.");
     }
 
     private static void Require(bool value, string reason)

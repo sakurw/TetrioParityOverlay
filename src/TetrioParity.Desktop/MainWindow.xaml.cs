@@ -16,6 +16,8 @@ using TetrioParity.Engine;
 using TetrioParity.Engine.Models;
 using TetrioParity.Engine.Realtime;
 using TetrioParity.Input.Windows;
+using TetrioParity.Search.Bitboards;
+using TetrioParity.Search.Planning;
 using TetrioParity.Tetrio.Vision;
 using TetrioParity.Tracking;
 using TetrioParity.Vision.Recognition;
@@ -75,6 +77,7 @@ public partial class MainWindow : Window
     private bool _historyReseedResetsPieceFlow = true;
     private readonly object _decisionDispatchGate = new();
     private LatestDecisionAnalysisCoordinator? _decisionCoordinator;
+    private AuthoritativeSearchLock? _lastDecisionLockBoundary;
     private object? _pendingDecisionPublicationSender;
     private DecisionAnalysisTelemetry? _pendingDecisionPublication;
     private bool _decisionDispatchScheduled;
@@ -1158,6 +1161,7 @@ public partial class MainWindow : Window
             CommittedTerrainTransition = committedTerrainTransition,
             CurrentSpinRecognition = currentSpinRecognition,
         }, parityEvaluation);
+        _lastDecisionLockBoundary = CreateDecisionLockBoundary(commit);
         ScheduleDecisionAnalysis();
         var boundaryLabel = commit.Generation > 0
             ? $"G{commit.Generation}"
@@ -1205,7 +1209,7 @@ public partial class MainWindow : Window
             CommittedTerrainTransition = retainedTerrainTransition,
             CurrentSpinRecognition = retainedSpinRecognition,
         });
-        InvalidateDecisionAnalysis("配置後の盤面確定待ち", signal.TimestampTicks);
+        InvalidateDecisionAnalysis("配置後の盤面確定待ち", signal.TimestampTicks, preserveForReroot: true);
         if (pending.LockedPiece == CellKind.T)
         {
             DiagnosticLog.Info(
@@ -1368,7 +1372,8 @@ public partial class MainWindow : Window
                 _snapshot.SyncState == SyncState.Recovering ||
                 !tracker.HasAuthoritativeBoard || tracker.SyncState == TrackerSyncState.Recovering))
         {
-            InvalidateDecisionAnalysis("確定した盤面履歴を待機中", tracker.TimestampTicks);
+            InvalidateDecisionAnalysis("確定した盤面履歴を待機中", tracker.TimestampTicks,
+                preserveForReroot: !_historyReseedPending);
             return;
         }
 
@@ -1404,7 +1409,47 @@ public partial class MainWindow : Window
             Math.Max(tracker.TimestampTicks, flow?.LastNextAtTicks ?? long.MinValue),
             _snapshot?.CurrentSpinRecognition?.Candidates.Count ?? 0,
             knownEventAxisColumn: _snapshot?.AxisColumn,
-            sourceNextTimestampTicks: _lastAcceptedNextForDecisionTicks);
+            sourceNextTimestampTicks: _lastAcceptedNextForDecisionTicks,
+            authoritativeLock: _lastDecisionLockBoundary,
+            sourceSessionId: _liveVisionSessionId);
+    }
+
+    private static AuthoritativeSearchLock? CreateDecisionLockBoundary(BoardCommitResult commit)
+    {
+        if (!commit.IsCommitted || commit.Board is null || commit.Outcome is not
+            (BoardCommitOutcome.ConfirmedPrediction or BoardCommitOutcome.AcceptedLegalRecovery) ||
+            commit.PlacementCount != 1 || commit.GarbageRowsAdded != 0 || commit.ClearedRowsBeforeCollapse.Count != 0)
+            return null;
+        var transitions = commit.PlacementTransitions.Count > 0 ? commit.PlacementTransitions :
+            commit.PlacementTransition is { } only ? new[] { only } : [];
+        if (transitions.Count == 0) return null;
+        var first = transitions[0];
+        if (first.BeforeBoard.Width != SearchBitboard.Width || first.BeforeBoard.Height != SearchBitboard.Height ||
+            first.AfterBoard.Width != SearchBitboard.Width || first.AfterBoard.Height != SearchBitboard.Height)
+            return null; // An absent hidden band is never padded into reroot evidence.
+        var cells = SearchBitboard.Empty;
+        foreach (var cell in first.PlacedCells)
+        {
+            if ((uint)cell.X >= SearchBitboard.Width || (uint)cell.Y >= SearchBitboard.Height) return null;
+            cells = cells.WithCell(cell.X, cell.Y);
+        }
+        if (cells.OccupiedCount != 4) return null;
+        var before = SearchBoard.FromBoardSnapshot(first.BeforeBoard);
+        var after = SearchBoard.FromBoardSnapshot(first.AfterBoard);
+        if (commit.Board.Width != SearchBitboard.Width || commit.Board.Height != SearchBitboard.Height ||
+            after != SearchBoard.FromBoardSnapshot(commit.Board) || transitions.Any(transition =>
+            transition.Piece != first.Piece || transition.ClearedRows.Count != 0 ||
+            transition.BeforeBoard.Width != SearchBitboard.Width || transition.BeforeBoard.Height != SearchBitboard.Height ||
+            transition.AfterBoard.Width != SearchBitboard.Width || transition.AfterBoard.Height != SearchBitboard.Height ||
+            SearchBoard.FromBoardSnapshot(transition.BeforeBoard) != before ||
+            SearchBoard.FromBoardSnapshot(transition.AfterBoard) != after ||
+            !transition.PlacedCells.ToHashSet().SetEquals(first.PlacedCells))) return null;
+        var pose = first.PoseEvidence;
+        if (transitions.Any(transition => transition.PoseEvidence is not { } other || pose is null ||
+            other.Rotation != pose.Rotation || other.OriginX != pose.OriginX || other.OriginY != pose.OriginY)) pose = null;
+        return new AuthoritativeSearchLock(before, after, first.Piece, cells, HoldAction: null, pose,
+            commit.SessionId, commit.ParentBoardRevision, commit.BoardRevision, commit.Generation,
+            commit.VisualTimestampTicks);
     }
 
     private static CellKind? ResolveDecisionHeldPiece(
@@ -1414,7 +1459,7 @@ public partial class MainWindow : Window
             ? heldPiece
             : null;
 
-    private void InvalidateDecisionAnalysis(string reason, long timestampTicks)
+    private void InvalidateDecisionAnalysis(string reason, long timestampTicks, bool preserveForReroot = false)
     {
         if (_decisionCoordinator is not { } coordinator || _snapshot is null)
         {
@@ -1426,7 +1471,8 @@ public partial class MainWindow : Window
             _maxTotalPieces,
             revision,
             timestampTicks,
-            reason);
+            reason,
+            preserveForReroot);
         _snapshot = _snapshot with { CurrentDecisionAnalysis = unavailable };
     }
 

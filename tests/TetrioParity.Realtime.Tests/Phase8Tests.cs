@@ -17,6 +17,7 @@ internal static partial class Program
     private static async Task AssertPhase8LatestDecisionAnalysisAsync()
     {
         await AssertPersistentCoordinatorAsync();
+        await AssertRerootCoordinatorAsync();
         await AssertLatestContextWinsAndBoardIsNotMutatedAsync();
         await AssertEquivalentInFlightContextRefreshesObservationMetadataAsync();
         await AssertConcurrentSubmitPreservesNewestAsync();

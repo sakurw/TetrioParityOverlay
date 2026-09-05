@@ -39,6 +39,7 @@ internal static class Phase8Tests
             NextSearchGuardTests.Run(window);
             AssertKnownPrefixLabels();
             AssertAnytimeCoverageLabels();
+            RerootBoundaryTests.Run();
             AssertIndependentFlowSurvivesRecovery(window);
             AssertMaxTotalPiecesSetting(window);
             AssertReadableMainLayout(window);

@@ -13,7 +13,7 @@ namespace TetrioParity.Search.Planning;
 /// Single-worker, resumable exact discovery. A time quantum yields live cursors;
 /// only a context cancellation or a cumulative ceiling ends their lifetime.
 /// </summary>
-public sealed class PersistentTSpinSearchSession : IPersistentTSpinSearchSession
+public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearchSession
 {
     private readonly HashSet<string> _evaluated = new(StringComparer.Ordinal);
     private readonly Queue<SearchSliceMetrics> _recent = new();
@@ -48,16 +48,19 @@ public sealed class PersistentTSpinSearchSession : IPersistentTSpinSearchSession
         Key = SearchSessionKey.Create(request, Options.ConstructionPolicy);
         _reachability = sharedReachability ?? new SearchReachabilityCache(Options.ReachabilityCacheBytes);
         _terrain = new DirectTerrainEvaluator().Evaluate(request.InitialBoard.ToBoardSnapshot());
+        VerifiedPlans = new VerifiedPlanTrie(request, Options.ConstructionPolicy);
     }
 
     public GoalDirectedSearchRequest Request { get; }
     public PersistentSearchOptions Options { get; }
     public SearchSessionKey Key { get; }
+    public VerifiedPlanTrie VerifiedPlans { get; }
     public CandidatePool CandidatePool { get; } = new();
     public bool CanContinue => !_disposed && _terminalCoverage is null;
     public long EstimatedResidentBytes => 8192 + (_work?.EstimatedMemoryBytes ?? 0) +
         _reachability.EstimatedRetainedBytes + CandidatePool.Count * 65536L +
-        _evaluated.Sum(key => 80L + key.Length * 2L) + _recent.Count * 256L;
+        _evaluated.Sum(key => 80L + key.Length * 2L) + _recent.Count * 256L +
+        VerifiedPlans.EstimatedMemoryBytes + _pendingSuffixes.Count * 65536L;
 
     public PersistentSearchSnapshot Advance(SearchSliceBudget budget, CancellationToken cancellationToken = default)
     {
@@ -69,7 +72,7 @@ public sealed class PersistentTSpinSearchSession : IPersistentTSpinSearchSession
         var startAllocation = GC.GetAllocatedBytesForCurrentThread();
         var startStates = _work?.StructuralStates ?? 0;
         var startResults = _work?.StructuralResults ?? 0;
-        var startOrdered = _work?.OrderedVerifications ?? 0;
+        var startOrdered = TotalOrderedVerifications;
         var startPaths = _evaluated.Count;
         var startFirst = CandidatePool.Aggregate().DistinctFirstMoveCount;
         var previousBest = CandidatePool.Paths.FirstOrDefault()?.Rank;
@@ -82,16 +85,19 @@ public sealed class PersistentTSpinSearchSession : IPersistentTSpinSearchSession
             CheckCeilings();
             if (CanContinue && !_initialized) Initialize(cancellationToken);
             CheckCeilings();
+            if (CanContinue) AdvanceReusedSuffixes(budget, started, startOrdered, cancellationToken);
             var remainingTime = budget.TimeQuantum - Stopwatch.GetElapsedTime(started);
-            if (CanContinue && _work is { IsComplete: false } && remainingTime > TimeSpan.Zero)
+            var remainingOrdered = Math.Min(budget.OrderedVerificationQuantum - (TotalOrderedVerifications - startOrdered),
+                Options.CumulativeOrderedLimit - TotalOrderedVerifications);
+            if (CanContinue && _work is { IsComplete: false } && remainingTime > TimeSpan.Zero && remainingOrdered > 0)
             {
                 _work.Advance(new SearchSliceBudget(remainingTime,
                     Math.Min(budget.StructuralStateQuantum, Options.CumulativeStateLimit - _work.StructuralStates),
                     budget.StructuralResultQuantum,
-                    Math.Min(budget.OrderedVerificationQuantum, Options.CumulativeOrderedLimit - _work.OrderedVerifications)),
+                    remainingOrdered),
                     CandidatePool, _evaluated, cancellationToken);
             }
-            if (CanContinue && _work?.IsComplete == true) FinishKnownScope();
+            if (CanContinue && _work?.IsComplete == true && _pendingSuffixes.Count == 0) FinishKnownScope();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -116,7 +122,7 @@ public sealed class PersistentTSpinSearchSession : IPersistentTSpinSearchSession
             _recent.Enqueue(new SearchSliceMetrics(_sliceCount, elapsed, cpu,
                 (_work?.StructuralStates ?? 0) - startStates,
                 (int)Math.Min(int.MaxValue, (_work?.StructuralResults ?? 0) - startResults),
-                (_work?.OrderedVerifications ?? 0) - startOrdered,
+                TotalOrderedVerifications - startOrdered,
                 _evaluated.Count - startPaths,
                 Math.Max(0, CandidatePool.Aggregate().DistinctFirstMoveCount - startFirst),
                 best is { } next && (previousBest is not { } previous ||
@@ -156,6 +162,7 @@ public sealed class PersistentTSpinSearchSession : IPersistentTSpinSearchSession
             {
                 CandidatePool.Add(path);
                 _evaluated.Add(path.GameplayPathKey);
+                VerifiedPlans.Add(path);
             }
         }
         _flow = new PieceFlowAnalyzer().Analyze(Request.PieceFlow, Request.SearchOptions.MaxTotalPieces);
@@ -171,7 +178,7 @@ public sealed class PersistentTSpinSearchSession : IPersistentTSpinSearchSession
             _terminalCoverage = SearchCoverageStatus.NoReachableTargetT;
             _completeness = SearchCompleteness.NoReachableTargetT;
         }
-        else _work = new GoalDirectedDiscoveryWork(Request, _flow, _reachability);
+        else _work = new GoalDirectedDiscoveryWork(Request, _flow, _reachability, VerifiedPlans.Add);
     }
 
     private void FinishKnownScope()
@@ -201,7 +208,7 @@ public sealed class PersistentTSpinSearchSession : IPersistentTSpinSearchSession
         else if (_budgetCpu >= Options.CumulativeCpuLimit)
             Limit(SearchCompleteness.TimeLimitReached, "The cumulative CPU allowance was reached.");
         else if ((_work?.StructuralStates ?? 0) >= Options.CumulativeStateLimit ||
-                 (_work?.OrderedVerifications ?? 0) >= Options.CumulativeOrderedLimit)
+                 TotalOrderedVerifications >= Options.CumulativeOrderedLimit)
             Limit(SearchCompleteness.NodeLimitReached, "The cumulative structural/ordered allowance was reached.");
     }
 
@@ -233,10 +240,10 @@ public sealed class PersistentTSpinSearchSession : IPersistentTSpinSearchSession
         var changed = !string.Equals(signature, _publishedSignature, StringComparison.Ordinal);
         _publishedSignature = signature;
         var metrics = new SearchSessionMetrics(_sliceCount, _activeElapsed, _cpuAvailable ? _budgetCpu : null,
-            _work?.StructuralStates ?? 0, _work?.StructuralResults ?? 0, _work?.OrderedVerifications ?? 0,
+            _work?.StructuralStates ?? 0, _work?.StructuralResults ?? 0, TotalOrderedVerifications,
             _allocated, EstimatedResidentBytes, _peakMemory, _reachability.Hits, _reachability.Misses,
             _reachability.Evictions, _evaluated.Count, Array.AsReadOnly(_recent.ToArray()),
-            _work?.Scheduler.BucketMetrics ?? []);
+            _work?.Scheduler.BucketMetrics ?? []) { Reuse = _reuse };
         return new(result, metrics, changed, CanContinue);
     }
 

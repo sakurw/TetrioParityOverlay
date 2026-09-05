@@ -18,6 +18,9 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
 {
     private readonly IGoalDirectedTSpinSearch _search;
     private readonly Func<GoalDirectedSearchRequest, PersistentSearchOptions, IPersistentTSpinSearchSession>? _sessionFactory;
+    private readonly bool _usesDefaultPersistentSessions;
+    private readonly TimeProvider _clock;
+    private RetainedSession? _retainedSession; // Owned exclusively by the worker.
     private readonly Channel<WorkItem> _work;
     private readonly CancellationTokenSource _lifetimeCancellation = new();
     private readonly object _activeGate = new();
@@ -32,11 +35,15 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
     private CellKind[]? _observedNext;
     private long _lastNextObservedAtTicks = long.MinValue;
     private long _lastNextChangedAtTicks = long.MinValue;
+    private long _pendingRerootSince = long.MinValue; // Protected by submissionGate.
 
     public LatestDecisionAnalysisCoordinator(IGoalDirectedTSpinSearch? search = null,
-        Func<GoalDirectedSearchRequest, PersistentSearchOptions, IPersistentTSpinSearchSession>? sessionFactory = null)
+        Func<GoalDirectedSearchRequest, PersistentSearchOptions, IPersistentTSpinSearchSession>? sessionFactory = null,
+        TimeProvider? clock = null)
     {
         _search = search ?? new GoalDirectedTSpinSearch();
+        _usesDefaultPersistentSessions = search is null && sessionFactory is null;
+        _clock = clock ?? TimeProvider.System;
         _sessionFactory = sessionFactory ?? (search is null
             ? static (request, options) => new PersistentTSpinSearchSession(request, options) : null);
         _work = Channel.CreateBounded<WorkItem>(new BoundedChannelOptions(1)
@@ -76,7 +83,7 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
             lock (_stateGate) previous = _latestTelemetry;
             InvalidateUnderSubmissionGate(previous?.MaxTotalPieces ?? 1,
                 previous?.SourceBoardRevision ?? 0, observation.TimestampTicks,
-                "NEXT変化 / 古い探索を打ち切り、新しい盤面・NEXTの反映待ち");
+                "NEXT変化 / 探索を止め、確定lockによる再接続を待機", preserveForReroot: true);
             return true;
         }
     }
@@ -121,7 +128,9 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
             }
 
             CancelActiveSearch();
-            if (!_work.Writer.TryWrite(new WorkItem(contextId, request, searchBoard)))
+            var pendingSince = _pendingRerootSince == long.MinValue ? (long?)null : _pendingRerootSince;
+            _pendingRerootSince = long.MinValue;
+            if (!_work.Writer.TryWrite(new WorkItem(contextId, request, searchBoard, PendingRerootSince: pendingSince)))
             {
                 throw new InvalidOperationException("The decision-search queue is no longer accepting work.");
             }
@@ -134,7 +143,8 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
         int maxTotalPieces,
         long sourceBoardRevision,
         long sourceTimestampTicks,
-        string reason)
+        string reason,
+        bool preserveForReroot = false)
     {
         ThrowIfDisposed();
         if (maxTotalPieces is < TSpinSearchOptions.MinimumTotalPieces or
@@ -146,12 +156,13 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
         lock (_submissionGate)
         {
             ThrowIfDisposed();
-            return InvalidateUnderSubmissionGate(maxTotalPieces, sourceBoardRevision, sourceTimestampTicks, reason);
+            return InvalidateUnderSubmissionGate(maxTotalPieces, sourceBoardRevision, sourceTimestampTicks, reason, preserveForReroot);
         }
     }
 
     private DecisionAnalysisTelemetry InvalidateUnderSubmissionGate(
-        int maxTotalPieces, long sourceBoardRevision, long sourceTimestampTicks, string reason)
+        int maxTotalPieces, long sourceBoardRevision, long sourceTimestampTicks, string reason,
+        bool preserveForReroot = false)
     {
         long contextId;
         DecisionAnalysisTelemetry unavailable;
@@ -159,13 +170,17 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
         {
             contextId = Interlocked.Increment(ref _latestContextId);
             unavailable = DecisionAnalysisTelemetry.Unavailable(
-                contextId, maxTotalPieces, sourceBoardRevision, sourceTimestampTicks, reason);
+                contextId, maxTotalPieces, sourceBoardRevision, sourceTimestampTicks, reason) with
+            { RerootStatus = preserveForReroot ? SearchRerootStatus.PendingReroot : SearchRerootStatus.None };
             _latestFingerprint = null;
             _latestTelemetry = unavailable;
         }
 
         CancelActiveSearch();
-        if (!_work.Writer.TryWrite(new WorkItem(contextId, null, default)))
+        if (preserveForReroot && _pendingRerootSince == long.MinValue) _pendingRerootSince = _clock.GetTimestamp();
+        if (!preserveForReroot) _pendingRerootSince = long.MinValue;
+        if (!_work.Writer.TryWrite(new WorkItem(contextId, null, default, preserveForReroot,
+                _pendingRerootSince == long.MinValue ? null : _pendingRerootSince)))
             throw new InvalidOperationException("The decision-search queue is no longer accepting work.");
         return unavailable;
     }
@@ -177,8 +192,15 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
             await foreach (var item in _work.Reader.ReadAllAsync(
                                _lifetimeCancellation.Token).ConfigureAwait(false))
             {
-                if (item.Request is null || item.ContextId != LatestContextId)
+                if (item.ContextId != LatestContextId)
                 {
+                    continue;
+                }
+                if (item.Request is null)
+                {
+                    if (item.PreserveForReroot && _retainedSession is { } retained)
+                        _retainedSession = retained with { PendingSince = item.PendingRerootSince ?? retained.PendingSince ?? _clock.GetTimestamp() };
+                    else DisposeRetainedSession();
                     continue;
                 }
 
@@ -208,22 +230,37 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
                                 item.Request.StructuralBudget.MaxResults,
                                 item.Request.PersistentSearchOptions.Slice.OrderedVerificationQuantum),
                         };
-                        using var session = _sessionFactory(request, options);
-                        do
+                        var session = CreatePersistentSession(item.Request, request, options, item.PendingRerootSince);
+                        try
                         {
-                            searchCancellation.Token.ThrowIfCancellationRequested();
-                            var snapshot = session.Advance(options.Slice, searchCancellation.Token);
-                            if (searchCancellation.IsCancellationRequested || item.ContextId != LatestContextId) break;
-                            var update = new DecisionAnalysisTelemetry(item.ContextId,
-                                snapshot.CanContinue ? DecisionAnalysisState.Searching : DecisionAnalysisState.Completed,
-                                item.Request.MaxTotalPieces, item.Request.SourceBoardRevision,
-                                item.Request.SourceTimestampTicks, item.Request.ObservationInterpretationCount,
-                                snapshot.Result, snapshot.Result.Diagnostic, Stopwatch.GetElapsedTime(started), snapshot.Metrics);
-                            StorePublication(update, snapshot.PublicationChanged || !snapshot.CanContinue);
-                            if (!snapshot.CanContinue) break;
-                            var sliceElapsed = snapshot.Metrics.RecentSlices.LastOrDefault()?.Elapsed ?? options.Slice.TimeQuantum;
-                            await Task.Delay(options.YieldAfter(sliceElapsed), searchCancellation.Token).ConfigureAwait(false);
-                        } while (session.CanContinue);
+                            do
+                            {
+                                searchCancellation.Token.ThrowIfCancellationRequested();
+                                var snapshot = session.Advance(options.Slice, searchCancellation.Token);
+                                if (searchCancellation.IsCancellationRequested || item.ContextId != LatestContextId) break;
+                                var update = new DecisionAnalysisTelemetry(item.ContextId,
+                                    snapshot.CanContinue ? DecisionAnalysisState.Searching : DecisionAnalysisState.Completed,
+                                    item.Request.MaxTotalPieces, item.Request.SourceBoardRevision,
+                                    item.Request.SourceTimestampTicks, item.Request.ObservationInterpretationCount,
+                                    snapshot.Result, snapshot.Result.Diagnostic, Stopwatch.GetElapsedTime(started), snapshot.Metrics)
+                                { RerootStatus = snapshot.Metrics.Reuse.Status };
+                                StorePublication(update, snapshot.PublicationChanged || !snapshot.CanContinue);
+                                if (!snapshot.CanContinue) break;
+                                var sliceElapsed = snapshot.Metrics.RecentSlices.LastOrDefault()?.Elapsed ?? options.Slice.TimeQuantum;
+                                await Task.Delay(options.YieldAfter(sliceElapsed), searchCancellation.Token).ConfigureAwait(false);
+                            } while (session.CanContinue);
+                        }
+                        finally
+                        {
+                            if (_usesDefaultPersistentSessions && session is PersistentTSpinSearchSession exact &&
+                                !_lifetimeCancellation.IsCancellationRequested)
+                            {
+                                DisposeRetainedSession();
+                                _retainedSession = new RetainedSession(exact, item.Request,
+                                    searchCancellation.IsCancellationRequested ? _clock.GetTimestamp() : null);
+                            }
+                            else session.Dispose();
+                        }
                     }
                     else
                     {
@@ -268,6 +305,37 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
         catch (OperationCanceledException) when (_lifetimeCancellation.IsCancellationRequested)
         {
         }
+        finally { DisposeRetainedSession(); }
+    }
+
+    private IPersistentTSpinSearchSession CreatePersistentSession(DecisionAnalysisRequest input,
+        GoalDirectedSearchRequest request, PersistentSearchOptions options, long? pendingRerootSince)
+    {
+        if (!_usesDefaultPersistentSessions || _retainedSession is not { } retained)
+            return _sessionFactory!(request, options);
+        _retainedSession = null;
+        try
+        {
+            var boundary = input.AuthoritativeLock;
+            var rejection = boundary is null ? "No authoritative lock accompanied the new context." :
+                (pendingRerootSince ?? retained.PendingSince) is { } pending && _clock.GetElapsedTime(pending) > TimeSpan.FromSeconds(5)
+                    ? "Pending reroot expired after five seconds." :
+                boundary.ParentBoardRevision != retained.Input.SourceBoardRevision ||
+                boundary.BoardRevision != boundary.ParentBoardRevision + 1 || boundary.BoardRevision != input.SourceBoardRevision
+                    ? "The exact next authoritative visual revision did not match." :
+                boundary.SessionId != retained.Input.SourceSessionId || boundary.SessionId != input.SourceSessionId
+                    ? "The visual session lineage changed." :
+                boundary.TimestampTicks <= retained.Input.SourceTimestampTicks
+                    ? "The lock predates the retained search root." : null;
+            return retained.Session.CreateSuccessor(request, options, boundary, rejection);
+        }
+        finally { retained.Session.Dispose(); }
+    }
+
+    private void DisposeRetainedSession()
+    {
+        _retainedSession?.Session.Dispose();
+        _retainedSession = null;
     }
 
     private static GoalDirectedSearchRequest BuildSearchRequest(
@@ -412,6 +480,7 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
 
     private readonly record struct DecisionFingerprint(
         SearchSessionKey SearchContext,
+        long SourceSessionId,
         long CommittedVisualRevision,
         TimeSpan TimeLimit,
         SearchBudget StructuralBudget,
@@ -423,6 +492,7 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
         {
             return new DecisionFingerprint(
                 SearchSessionKey.Create(BuildSearchRequest(request, board), request.PersistentSearchOptions.ConstructionPolicy),
+                request.SourceSessionId,
                 request.SourceBoardRevision,
                 request.TimeLimit,
                 request.StructuralBudget,
@@ -433,5 +503,10 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
     private sealed record WorkItem(
         long ContextId,
         DecisionAnalysisRequest? Request,
-        SearchBoard SearchBoard);
+        SearchBoard SearchBoard,
+        bool PreserveForReroot = false,
+        long? PendingRerootSince = null);
+
+    private sealed record RetainedSession(PersistentTSpinSearchSession Session, DecisionAnalysisRequest Input,
+        long? PendingSince);
 }

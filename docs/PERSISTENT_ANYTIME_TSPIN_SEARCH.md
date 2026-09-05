@@ -169,3 +169,23 @@ unknown-flow and cancellation behavior; full-key isolation; LRU hit/touch/evict 
 oversized admission rejection and cancellation-safe admission. The Top-5 continuation
 quota test seeds ranking fixtures; real-candidate legality is tested independently by
 the unchanged exact movement/order/spin/after-board differential suites.
+
+## Phase E — authoritative lock rerooting
+
+Verified paths now populate a full-state prefix trie and transposition index. NEXT changes
+still cancel publication immediately, while one bounded previous session may remain pending
+for up to five seconds until an authoritative single-piece lock confirms the next root.
+Matching requires the exact board, piece flow, hold knowledge, rule/scope key and visual
+session/revision lineage. Hidden-cell uncertainty, clears, garbage, ambiguous flow or a
+missing/stale boundary starts a fresh session instead. See [the reroot contract](TSPIN_SEARCH_REROOT.md).
+
+Matched suffixes are rebound to the new ordered piece flow and reverified through SRS+,
+spin, cleared rows, after-board and direct parity before entering the new candidate pool.
+Their first move, depth and ranking are recalculated. Immutable full-key reachability
+answers may be reused; root-relative structural frontiers and negative memo entries are
+not transferred, and reused structural states are explicitly reported as zero.
+
+Search, realtime and desktop Release suites pass. Tests compare rerooted and fresh
+candidate keys/ranks/path counts, unfinished-session cancellation, rotation-alias
+transpositions, queue extension/conflicts, TTL and lineage rejection, authoritative
+boundary conversion, cache work reduction and stale-publication guards.

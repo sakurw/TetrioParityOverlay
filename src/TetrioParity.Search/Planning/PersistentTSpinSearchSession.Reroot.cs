@@ -1,0 +1,124 @@
+using System.Diagnostics;
+using TetrioParity.Core.Gameplay;
+using TetrioParity.Search.Bitboards;
+using TetrioParity.Search.Goals;
+using TetrioParity.Search.Ordering;
+using TetrioParity.Search.PieceFlow;
+using TetrioParity.Search.Ranking;
+using TetrioParity.Search.Structural;
+
+namespace TetrioParity.Search.Planning;
+
+public sealed partial class PersistentTSpinSearchSession
+{
+    private readonly Queue<VerifiedTerminalSuffix> _pendingSuffixes = new();
+    private SearchReuseMetrics _reuse = new();
+    private long _suffixOrderedVerifications;
+    private long TotalOrderedVerifications => (_work?.OrderedVerifications ?? 0) + _suffixOrderedVerifications;
+
+    /// <summary>
+    /// Creates a new-root session. Only a fully matched authoritative child/state may
+    /// transfer suffix geometry. Old root-dependent frontier and negative memos never transfer.
+    /// </summary>
+    public PersistentTSpinSearchSession CreateSuccessor(GoalDirectedSearchRequest nextRequest,
+        PersistentSearchOptions options, AuthoritativeSearchLock? boundary, string? lineageRejection = null)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var match = lineageRejection is null && boundary is not null
+            ? VerifiedPlans.TryMatch(boundary, nextRequest, options.ConstructionPolicy) : null;
+        var successor = new PersistentTSpinSearchSession(nextRequest, options,
+            options.ReachabilityCacheBytes == _reachability.CapacityBytes ? _reachability : null);
+        successor._reuse = _reuse with
+        {
+            ExactRerootAttempts = _reuse.ExactRerootAttempts + 1,
+            ExactRerootSuccesses = _reuse.ExactRerootSuccesses + (match?.Kind == SearchRootMatchKind.ExactChild ? 1 : 0),
+            TranspositionRerootSuccesses = _reuse.TranspositionRerootSuccesses + (match?.Kind == SearchRootMatchKind.ExactTransposition ? 1 : 0),
+            Status = match?.Kind switch
+            {
+                SearchRootMatchKind.ExactChild => SearchRerootStatus.ExactChild,
+                SearchRootMatchKind.ExactTransposition => SearchRerootStatus.ExactTransposition,
+                _ => SearchRerootStatus.Rejected,
+            },
+            Reason = match is not null ? "Full authoritative state matched; ordered suffix rebinding is queued." :
+                lineageRejection ?? (boundary is null ? "No authoritative lock boundary." : "Lock/flow/rules did not match an indexed exact state."),
+        };
+        if (match is not null)
+            foreach (var suffix in match.Suffixes.DistinctBy(suffix => (suffix.Path.GameplayPathKey, suffix.ConsumedPlacements)))
+                successor._pendingSuffixes.Enqueue(suffix);
+        return successor;
+    }
+
+    private void AdvanceReusedSuffixes(SearchSliceBudget budget, long started, long startOrdered, CancellationToken token)
+    {
+        while (_pendingSuffixes.TryPeek(out var suffix) && Stopwatch.GetElapsedTime(started) < budget.TimeQuantum &&
+               TotalOrderedVerifications - startOrdered < budget.OrderedVerificationQuantum &&
+               TotalOrderedVerifications < Options.CumulativeOrderedLimit)
+        {
+            token.ThrowIfCancellationRequested();
+            var original = suffix.Path.Construction;
+            var steps = original.Steps.Skip(suffix.ConsumedPlacements).ToArray();
+            if (steps.Length == 0 || steps.Length > Request.SearchOptions.MaxTotalPieces)
+            { _pendingSuffixes.Dequeue(); continue; }
+            var plan = new PieceFlowPlan(steps.Select((step, index) =>
+                new PieceTurn(index, step.Pose.Piece, step.HoldAction)), steps.Length - 1);
+            // Rebind against the exact newly observed queue; no unknown suffix is filled in.
+            if (_flow is null || !_flow.Plans.Any(known => known.Turns.SequenceEqual(plan.Turns)))
+            { _pendingSuffixes.Dequeue(); continue; }
+            var templates = steps.Take(steps.Length - 1).Select((step, index) => new PlacedPieceTemplate(
+                new PieceOccurrence(index, step.Pose.Piece), step.Pose.Rotation, step.Pose.OriginX, step.Pose.OriginY)).ToArray();
+            var goal = RebindGoal(original, plan);
+            if (goal is null || templates.Any(template => template.Cells.Any(cell => !goal.Envelope.Contains(cell.X, cell.Y))) ||
+                !new ConstructionRelevanceValidator().Validate(Request.InitialBoard, goal, templates).IsValid)
+            { _pendingSuffixes.Dequeue(); continue; }
+            var verified = new OrderedConstructionVerifier().Verify(Request.InitialBoard, goal, templates, plan,
+                Request.MovementRules, Request.SpinRules, _reachability, token);
+            _suffixOrderedVerifications++;
+            _pendingSuffixes.Dequeue();
+            var reused = false;
+            foreach (var construction in verified.Constructions)
+            {
+                token.ThrowIfCancellationRequested();
+                var isSameTerminal = construction.BeforeTerminalBoard == original.BeforeTerminalBoard &&
+                    SearchBoard.FromBoardSnapshot(construction.Simulation.AfterBoard!) ==
+                    SearchBoard.FromBoardSnapshot(original.Simulation.AfterBoard!) &&
+                    construction.Simulation.ClearedRows.SequenceEqual(original.Simulation.ClearedRows);
+                if (!isSameTerminal) continue;
+                reused = true;
+                var path = new OrderedParityEvaluator().Evaluate(construction, Request.KnownEventAxisColumn)
+                    .WithProvenance(suffix.Path.Provenance);
+                if (_evaluated.Add(path.GameplayPathKey))
+                {
+                    CandidatePool.Add(path);
+                    VerifiedPlans.Add(path);
+                }
+            }
+            _reuse = _reuse with
+            {
+                ReusedTerminalSuffixes = _reuse.ReusedTerminalSuffixes + (reused ? 1 : 0),
+                SuffixOrderedVerifications = _reuse.SuffixOrderedVerifications + 1,
+            };
+        }
+    }
+
+    private TSpinGoal? RebindGoal(VerifiedOrderedConstruction original, PieceFlowPlan plan)
+    {
+        var terminal = original.TerminalPose;
+        var terminalMask = SearchBitboard.Empty;
+        foreach (var cell in terminal.Cells) terminalMask = terminalMask.WithCell(cell.X, cell.Y);
+        var rows = original.Simulation.ClearedRows;
+        var rowsMask = SearchBitboard.Empty;
+        foreach (var row in rows)
+            for (var x = 0; x < SearchBitboard.Width; x++) rowsMask = rowsMask.WithCell(x, row);
+        var corners = SearchBitboard.Empty;
+        foreach (var x in new[] { terminal.OriginX, terminal.OriginX + 2 })
+        foreach (var y in new[] { terminal.OriginY, terminal.OriginY + 2 })
+            if ((uint)x < SearchBitboard.Width && (uint)y < SearchBitboard.Height) corners = corners.WithCell(x, y);
+        var line = rowsMask & ~terminalMask;
+        var core = new TSpinGoalCore(terminal, rows, line,
+            line | (corners & original.BeforeTerminalBoard.Occupancy), terminalMask, corners, rowsMask | terminalMask | corners);
+        var lowerBand = new FixedWellLowerBandValidator().Validate(Request.InitialBoard, rows[0]);
+        if (!lowerBand.IsValid) return null;
+        return new TSpinGoal(core, new AutoConstructionEnvelopeBuilder().Build(Request.InitialBoard, core, plan.TotalPieceCount - 1),
+            plan, minLineFillPieces: 0, lowerBand.AxisColumn);
+    }
+}

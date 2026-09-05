@@ -61,7 +61,9 @@ public sealed class DecisionAnalysisRequest
         TimeSpan? timeLimit = null,
         SearchBudget? structuralBudget = null,
         long? sourceNextTimestampTicks = null,
-        PersistentSearchOptions? persistentSearchOptions = null)
+        PersistentSearchOptions? persistentSearchOptions = null,
+        AuthoritativeSearchLock? authoritativeLock = null,
+        long sourceSessionId = 0)
     {
         Board = board ?? throw new ArgumentNullException(nameof(board));
         ArgumentNullException.ThrowIfNull(nextQueue);
@@ -121,6 +123,8 @@ public sealed class DecisionAnalysisRequest
         SourceBoardRevision = sourceBoardRevision;
         SourceTimestampTicks = sourceTimestampTicks;
         SourceNextTimestampTicks = sourceNextTimestampTicks;
+        AuthoritativeLock = authoritativeLock;
+        SourceSessionId = sourceSessionId;
         ObservationInterpretationCount = observationInterpretationCount;
         KnownEventAxisColumn = knownEventAxisColumn;
         MovementRules = movementRules ?? MovementRuleProfile.TetrioSrsPlus;
@@ -152,6 +156,10 @@ public sealed class DecisionAnalysisRequest
 
     /// <summary>Last NEXT observation applied by the submitter, not a newer input/board timestamp.</summary>
     public long? SourceNextTimestampTicks { get; }
+
+    public AuthoritativeSearchLock? AuthoritativeLock { get; }
+
+    public long SourceSessionId { get; }
 
     public int ObservationInterpretationCount { get; }
 
@@ -204,6 +212,8 @@ public sealed record DecisionAnalysisTelemetry(
     TimeSpan Elapsed,
     SearchSessionMetrics? SessionMetrics = null)
 {
+    public SearchRerootStatus RerootStatus { get; init; } = SearchRerootStatus.None;
+
     public bool HasRecommendation =>
         State is DecisionAnalysisState.Searching or DecisionAnalysisState.Completed &&
         Result?.TopCandidates.Count > 0;

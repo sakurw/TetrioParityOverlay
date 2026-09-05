@@ -104,7 +104,10 @@ public sealed record SearchSessionMetrics(long SliceCount, TimeSpan ActiveElapse
     long StructuralStates, long StructuralResults, long OrderedVerifications, long AllocatedBytes,
     long EstimatedResidentBytes, long PeakEstimatedResidentBytes, long ReachabilityHits,
     long ReachabilityMisses, long ReachabilityEvictions, long VerifiedPathsSeen,
-    IReadOnlyList<SearchSliceMetrics> RecentSlices, IReadOnlyList<GoalWorkBucketMetrics> Buckets);
+    IReadOnlyList<SearchSliceMetrics> RecentSlices, IReadOnlyList<GoalWorkBucketMetrics> Buckets)
+{
+    public SearchReuseMetrics Reuse { get; init; } = new();
+}
 
 public sealed record PersistentSearchSnapshot(GoalDirectedTSpinSearchResult Result,
     SearchSessionMetrics Metrics, bool PublicationChanged, bool CanContinue);

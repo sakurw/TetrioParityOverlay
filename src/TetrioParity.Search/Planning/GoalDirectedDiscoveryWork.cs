@@ -29,6 +29,7 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
     private readonly OrderedConstructionVerifier _verifier = new();
     private readonly OrderedParityEvaluator _parity = new();
     private readonly SearchReachabilityCache _reachability;
+    private readonly Action<RankedTerminalPath>? _pathVerified;
     private readonly TerminalTGoalGenerator _generator = new();
     private readonly CancellationTokenSource _contextStop = new();
     private bool _disposed;
@@ -37,11 +38,12 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
         : this(request, flow, new SearchReachabilityCache(8L * 1024 * 1024)) { }
 
     internal GoalDirectedDiscoveryWork(GoalDirectedSearchRequest request, PieceFlowAnalysis flow,
-        SearchReachabilityCache reachability)
+        SearchReachabilityCache reachability, Action<RankedTerminalPath>? pathVerified = null)
     {
         _request = request ?? throw new ArgumentNullException(nameof(request));
         _flow = flow ?? throw new ArgumentNullException(nameof(flow));
         _reachability = reachability;
+        _pathVerified = pathVerified;
         _buckets = flow.Plans.Where(plan => plan.TotalPieceCount > 1)
             .GroupBy(plan => plan.TotalPieceCount)
             .SelectMany(group => new[] { 3, 2, 1 }.Select(clear => new Bucket(
@@ -169,6 +171,7 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
                         if (!evaluated.Add(terminal.GameplayPathKey)) continue;
                         var path = _parity.Evaluate(terminal, _request.KnownEventAxisColumn);
                         pool.Add(path);
+                        _pathVerified?.Invoke(path);
                         newPaths.Add(path);
                         bucket.FirstMoves.Add(path.FirstMove);
                         if (path.Parity.Certainty == ParityEvaluationCertainty.ExactAffine) bucket.ExactParity++;
