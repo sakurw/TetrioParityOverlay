@@ -23,6 +23,7 @@ internal static class Phase7Tests
         run("post-spin holes follow SFinder one-row shadow semantics", SfinderHoleCount);
         run("holes precede quality and clears but never certainty", HoleRankAndCertification);
         run("post-spin quality comes from an independent direct recount", DirectRecountIsAuthoritative);
+        run("reported one-move TSD retains proven event quality without a next-TSD frame", ReportedTsdQuality);
         run("invalid unified evidence fails closed despite a possible recount", InvalidTransitionFailsClosed);
         run("event axis never falls back to the post-board leftmost axis", EventAxisDoesNotUsePostTieBreak);
         run("first-move aggregation keeps its best path and counts all paths", AggregatesByFirstMove);
@@ -141,6 +142,34 @@ internal static class Phase7Tests
         Equal(TerrainQuality.OneSideDisturbed, classifier.Classify(CreateParity(evenResidue: 2, oddResidue: 1)));
         Equal(TerrainQuality.OneSideDisturbed, classifier.Classify(CreateParity(evenResidue: 1, oddResidue: 3)));
         Equal(TerrainQuality.BothSidesDisturbed, classifier.Classify(CreateParity(evenResidue: 2, oddResidue: 2)));
+    }
+
+    private static void ReportedTsdQuality()
+    {
+        // User screenshot: five locked pieces; moving S and its outline ghost are excluded.
+        var board = BoardSnapshot.FromBottomRows("OOLIIII.JJ", "OOLLLZ...J", ".....ZZ..J", "......Z...");
+        foreach (var useHold in new[] { false, true })
+        {
+            var flow = useHold
+                ? new PieceFlowInput(CellKind.S, [CellKind.T, CellKind.O, CellKind.S, CellKind.L, CellKind.J], HoldKnowledge.KnownPiece, CellKind.T)
+                : new PieceFlowInput(CellKind.T, [CellKind.O, CellKind.S, CellKind.L, CellKind.J]);
+            var result = new GoalDirectedTSpinSearch().Search(new GoalDirectedSearchRequest(
+                SearchBoard.FromBoardSnapshot(board), flow, MovementRuleProfile.TetrioSrsPlus,
+                SpinRuleProfile.TetrioAllMiniPlus, new TSpinSearchOptions(MaxTotalPieces: 1), knownEventAxisColumn: 7));
+            var candidate = result.TopCandidates.Single(move => move.BestPath.Construction.ActualClearCount == 2);
+            var path = candidate.BestPath;
+            var ordinaryFrame = new PostSpinFrameResolver().Resolve(path.Construction.Simulation.AfterBoard!);
+            Equal(0, ordinaryFrame.SelectedAxisColumn);
+            False(ordinaryFrame.IsResolved);
+            Equal(useHold, candidate.Key.UsesHoldBeforePlacement);
+            Equal(new ParityFrame(7, 0), path.Parity.Transition.EventFrame);
+            Equal(new ParityFrame(7, 0), path.Parity.FrameResolution.Frame);
+            Equal(ParityEvaluationCertainty.ExactAffine, path.Parity.Certainty);
+            Equal(TerrainQuality.OneSideDisturbed, path.Rank.Quality);
+            var expected = new CheckerboardParityAnalyzer().Analyze(path.Construction.Simulation.AfterBoard!, new ParityFrame(7, 0));
+            Equal(expected.Left.Difference, path.Parity.DirectParity!.Left.Difference);
+            Equal(expected.Right.Difference, path.Parity.DirectParity.Right.Difference);
+        }
     }
 
     private static void DirectRecountIsAuthoritative()

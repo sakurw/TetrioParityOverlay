@@ -1482,6 +1482,18 @@ public partial class MainWindow : Window
             $"first={result?.DistinctFirstMoveCount.ToString() ?? "-"} " +
             $"paths={result?.TotalTerminalPathCount.ToString() ?? "-"} " +
             $"elapsed={telemetry.Elapsed.TotalMilliseconds:F1}ms");
+        if (result is not null)
+        {
+            for (var index = 0; index < result.TopCandidates.Count; index++)
+            {
+                var path = result.TopCandidates[index].BestPath;
+                DiagnosticLog.Info($"DECISION candidate context={telemetry.ContextId} rank={index + 1} " +
+                    $"clear={path.Rank.LineClearCount} mini={path.Rank.IsMini} pieces={path.Rank.TotalPieceCount} " +
+                    $"quality={path.Rank.Quality} certainty={path.Parity.Certainty} hole={path.Rank.PostSpinHoleCount} " +
+                    $"frameBasis={path.Parity.FrameResolution.Status} frame={path.Parity.FrameResolution.Frame?.ToString() ?? "none"} " +
+                    $"transition={path.Parity.Transition.ScopeStatus} diagnostic={path.Parity.Diagnostic ?? "none"}");
+            }
+        }
         RenderAll();
     }
 

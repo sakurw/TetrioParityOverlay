@@ -30,6 +30,7 @@ public enum PostSpinFrameResolutionStatus : byte
 {
     Resolved,
     ReferenceRowUnavailable,
+    ResolvedEventFrame,
 }
 
 /// <summary>The deterministic next-terrain frame resolution for one after-board.</summary>
@@ -40,7 +41,8 @@ public sealed record PostSpinFrameResolution(
     ParityFrame? Frame,
     string? Diagnostic)
 {
-    public bool IsResolved => Status == PostSpinFrameResolutionStatus.Resolved && Frame is not null;
+    public bool IsResolved => Status is PostSpinFrameResolutionStatus.Resolved or
+        PostSpinFrameResolutionStatus.ResolvedEventFrame && Frame is not null;
 }
 
 /// <summary>A direct frame/recount assessment for a board without any event semantics.</summary>

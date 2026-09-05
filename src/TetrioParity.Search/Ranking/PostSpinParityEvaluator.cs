@@ -153,6 +153,20 @@ public sealed class OrderedParityEvaluator : IOrderedParityEvaluator
             targetFrames,
             expectedEventAxis));
 
+        // Absence of a FUTURE TSD reference is not absence of this verified
+        // event's post-board evaluation. Preserve the usual next-frame method
+        // whenever available; otherwise use only the engine's proven canonical
+        // frame, never a guessed post-board axis or an arbitrary floor row.
+        if (frameResolution.Frame is null &&
+            transition.ScopeStatus == TransitionScopeStatus.ExactAffine &&
+            transition.EventFrame is { } eventFrame &&
+            transition.CanonicalPostParity is not null)
+        {
+            frameResolution = new(PostSpinFrameResolutionStatus.ResolvedEventFrame,
+                eventFrame.AxisColumn, afterBoard.GetSurfaceHeight(eventFrame.AxisColumn), eventFrame,
+                "No next-TSD frame; post-spin quality is recounted in the proven event frame.");
+        }
+
         ParityAnalysis? directParity = null;
         var quality = TerrainQuality.Unknown;
         var certainty = ParityEvaluationCertainty.Unknown;
@@ -175,7 +189,9 @@ public sealed class OrderedParityEvaluator : IOrderedParityEvaluator
                 certainty = IsExactTransitionTarget(transition, targetFrame, directParity)
                     ? ParityEvaluationCertainty.ExactAffine
                     : ParityEvaluationCertainty.QualityConfirmed;
-                diagnostic = certainty == ParityEvaluationCertainty.ExactAffine
+                diagnostic = frameResolution.Status == PostSpinFrameResolutionStatus.ResolvedEventFrame
+                    ? frameResolution.Diagnostic
+                    : certainty == ParityEvaluationCertainty.ExactAffine
                     ? null
                     : transition.Diagnostic ??
                         "Post-spin quality is directly confirmed, but no exact affine transition is available.";
@@ -203,6 +219,9 @@ public sealed class OrderedParityEvaluator : IOrderedParityEvaluator
         {
             return false;
         }
+
+        if (transition.EventFrame == frame && transition.CanonicalPostParity is { } eventParity)
+            return SameRecount(eventParity, directParity);
 
         var matching = transition.Targets
             .Where(target => target.TargetFrame == frame)

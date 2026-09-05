@@ -278,6 +278,7 @@ internal sealed class DecisionAnalysisPresentation
             $"front={route.SpinRuleResult.OccupiedFrontCorners}; reachable=yes; " +
             $"kick={kick.From}->{kick.To} ({kick.Offset.X},{kick.Offset.Y}) index={kick.OverallAttemptIndex}\n" +
             $"source/target frame: {FormatFrame(transition.EventFrame)} -> {FormatFrame(path.Parity.FrameResolution.Frame)}\n" +
+            $"quality frame basis: {path.Parity.FrameResolution.Status}\n" +
             $"raw parity: {FormatRaw(sourceParity)} -> {FormatRaw(targetParity)}; " +
             $"16-state={targetParity?.StateName ?? "—"}; {FormatProjectedParity(targetParity)}\n" +
             $"PT transform: {FormatTransform(targetTransform)}; R/F={transition.EventClass?.ToString() ?? "—"}; " +
