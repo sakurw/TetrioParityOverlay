@@ -3,6 +3,7 @@ using TetrioParity.Core.Domain;
 using TetrioParity.Core.Gameplay;
 using TetrioParity.Search.Bitboards;
 using TetrioParity.Search.Models;
+using TetrioParity.Search.Ordering;
 using TetrioParity.Search.PieceFlow;
 
 namespace TetrioParity.Search.Planning;
@@ -22,15 +23,18 @@ public sealed record PersistentSearchOptions(
     ConstructionPolicy ConstructionPolicy = ConstructionPolicy.StrictRelevant,
     bool EnablePatternDatabase = false,
     bool EnableHeuristicPortfolio = false,
-    bool EnableMitm = true)
+    bool EnableMitm = true,
+    ParkingSearchOptions? ParkingOptions = null)
 {
     public static PersistentSearchOptions ForProfile(SearchExecutionProfile profile) => profile switch
     {
         // Phase-A measured 1,500 states / 40 results / 100ms with p95 105.2ms.
         // Session allowances are 20 / 80 / 300 such quanta; final corpus tuning is documented separately.
         SearchExecutionProfile.LivePreview => Create(profile, 20, 64, 8, 0.50),
-        SearchExecutionProfile.ReviewBalanced => Create(profile, 80, 128, 16, 0.65),
-        SearchExecutionProfile.ReviewDeep => Create(profile, 300, 256, 32, 0.75),
+        SearchExecutionProfile.ReviewBalanced => Create(profile, 80, 128, 16, 0.65) with
+            { ConstructionPolicy = ConstructionPolicy.ExactOneParking },
+        SearchExecutionProfile.ReviewDeep => Create(profile, 300, 256, 32, 0.75) with
+            { ConstructionPolicy = ConstructionPolicy.ExactOneParking },
         _ => throw new ArgumentOutOfRangeException(nameof(profile)),
     };
 
@@ -43,6 +47,7 @@ public sealed record PersistentSearchOptions(
     public PersistentSearchOptions Validate()
     {
         Slice.Validate();
+        ParkingOptions?.Validate();
         if (!Enum.IsDefined(Profile) || !Enum.IsDefined(ConstructionPolicy) ||
             CumulativeCpuLimit <= TimeSpan.Zero || CumulativeStateLimit <= 0 ||
             CumulativeOrderedLimit <= 0 || MaxEstimatedResidentBytes <= 0 || ReachabilityCacheBytes < 0 ||
@@ -109,6 +114,7 @@ public sealed record SearchSessionMetrics(long SliceCount, TimeSpan ActiveElapse
     public SearchReuseMetrics Reuse { get; init; } = new();
     public StructuralSharingMetrics Sharing { get; init; } = new();
     public StructuralSolverMetrics Solvers { get; init; } = new();
+    public ParkingMetrics Parking { get; init; } = new(0, 0, 0, 0, 0, 0, false);
     public IReadOnlyList<GeneratorExecutionMetrics> Generators { get; init; } = [];
 }
 

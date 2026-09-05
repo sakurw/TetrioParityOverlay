@@ -279,6 +279,7 @@ internal static partial class Program
         PersistentSearchOptions.ForProfile(SearchExecutionProfile.ReviewDeep) with
         {
             CumulativeCpuLimit = TimeSpan.FromMinutes(2),
+            ConstructionPolicy = ConstructionPolicy.StrictRelevant,
             CumulativeStateLimit = 2_000_000,
             CumulativeOrderedLimit = 100_000,
             DutyCycle = 1,

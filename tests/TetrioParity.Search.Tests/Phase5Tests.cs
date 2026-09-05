@@ -422,7 +422,7 @@ internal static class Phase5Tests
         return new RelevanceFixture(board, goal, placements);
     }
 
-    private static RelevanceFixture CreateParkedFixture()
+    internal static RelevanceFixture CreateParkedFixture()
     {
         var terminal = TetrominoGeometry.CreatePose(
             CellKind.T,
@@ -799,7 +799,7 @@ internal static class Phase5Tests
         SearchBitboard LinePlacement,
         SearchBitboard RoofPlacement);
 
-    private sealed record RelevanceFixture(
+    internal sealed record RelevanceFixture(
         SearchBoard Board,
         TSpinGoal Goal,
         IReadOnlyList<PlacedPieceTemplate> Placements);

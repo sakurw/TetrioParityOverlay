@@ -58,7 +58,9 @@ public sealed class StructuralExactSolver : IStructuralExactSolver
                 break;
             }
 
-            _scaffoldSolver.SolveCore(
+            var scaffold = request.RequireConstructionRelevance ? _scaffoldSolver :
+                new ScaffoldAndRoofSolver(new ConstructionRelevanceValidator(requireMinimality: false));
+            scaffold.SolveCore(
                 request.Board,
                 request.Goal,
                 lineFill,

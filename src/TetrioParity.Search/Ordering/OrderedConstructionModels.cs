@@ -34,6 +34,24 @@ public sealed record OrderedPlacementStep(
     PlacedPieceTemplate? Template)
 {
     public bool UsesHold => HoldAction != PieceFlowHoldAction.None;
+
+    /// <summary>
+    /// The concrete template is a deliberately parked setup piece. This is
+    /// proof metadata only and is excluded from physical gameplay identity.
+    /// </summary>
+    public bool IsParking { get; init; }
+}
+
+/// <summary>
+/// Options for the final ordered proof. Disabling relevance skips only the
+/// exact removal/minimality pass; movement, spin, clear-row, and goal geometry
+/// validation remain authoritative.
+/// </summary>
+public sealed record OrderedVerificationOptions(
+    bool RequireConstructionRelevance = true,
+    IReadOnlyCollection<int>? ParkingOccurrenceIds = null)
+{
+    public static OrderedVerificationOptions Strict { get; } = new();
 }
 
 /// <summary>One legal final-rotation edge and its profile-derived spin result.</summary>

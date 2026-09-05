@@ -13,6 +13,7 @@ internal sealed class MitmGoalFamilySearchCursor : IStructuralSearchCursor
     private readonly GoalPlanBinding[] _bindings;
     private readonly SearchBudget _budget;
     private readonly PlacementCatalogCache? _catalog;
+    private readonly bool _requireConstructionRelevance;
     private readonly Queue<BoundStructuralConstruction> _outbox = [];
     private IMeetInTheMiddleStructuralCursor? _cursor;
     private int _index;
@@ -20,7 +21,7 @@ internal sealed class MitmGoalFamilySearchCursor : IStructuralSearchCursor
     private MitmMetrics _completedMitm = new(0, 0, 0, 0, 0, 0, 0);
 
     public MitmGoalFamilySearchCursor(SearchBoard board, IReadOnlyList<GoalPlanBinding> bindings,
-        SearchBudget budget, PlacementCatalogCache? catalog = null)
+        SearchBudget budget, PlacementCatalogCache? catalog = null, bool requireConstructionRelevance = true)
     {
         if (bindings.Count == 0 || bindings.Any(binding => binding.CompatiblePlans.Count == 0))
             throw new ArgumentException("Nonempty bindings are required.", nameof(bindings));
@@ -29,6 +30,7 @@ internal sealed class MitmGoalFamilySearchCursor : IStructuralSearchCursor
         { CompatiblePlans = Array.AsReadOnly(binding.CompatiblePlans.ToArray()) }).ToArray();
         _budget = budget;
         _catalog = catalog;
+        _requireConstructionRelevance = requireConstructionRelevance;
     }
     private bool WorkComplete => _index >= _bindings.Length;
     public bool IsComplete => WorkComplete && _outbox.Count == 0;
@@ -53,7 +55,8 @@ internal sealed class MitmGoalFamilySearchCursor : IStructuralSearchCursor
             if (_outbox.Count >= budget.StructuralResultQuantum) { reason = StructuralYieldReason.ResultQuantum; break; }
             if (time <= TimeSpan.Zero) { reason = StructuralYieldReason.TimeQuantum; break; }
             _cursor ??= new MeetInTheMiddleStructuralCursor(new(_board,
-                _bindings[_index].Geometry.Bind(_bindings[_index].CompatiblePlans[0]), _budget) { CatalogCache = _catalog });
+                _bindings[_index].StructuralGoal(_bindings[_index].CompatiblePlans[0]), _budget)
+                { CatalogCache = _catalog, RequireConstructionRelevance = _requireConstructionRelevance });
             var slice = _cursor.Advance(new(time, states, budget.StructuralResultQuantum - _outbox.Count,
                 budget.OrderedVerificationQuantum), cancellationToken);
             foreach (var result in slice.Constructions)

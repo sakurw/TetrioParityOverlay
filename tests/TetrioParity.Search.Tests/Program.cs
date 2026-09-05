@@ -25,6 +25,8 @@ StructuralSharingTests.Register(Run);
 PlacementCatalogCacheTests.Register(Run);
 StructuralSolverPlannerTests.Register(Run);
 MeetInTheMiddleTests.Register(Run);
+ParkingVerifierTests.Register(Run);
+ParkingIntegrationTests.Register(Run);
 
 if (failures.Count > 0)
 {

@@ -33,6 +33,29 @@ public readonly record struct PieceMultiset(ulong Packed)
     }
     public static PieceMultiset FromPlan(PieceFlowPlan plan) =>
         From(plan.Turns.Take(plan.TotalPieceCount - 1).Select(turn => turn.Piece));
+
+    public PieceMultiset Without(PieceMultiset subset)
+    {
+        for (var slot = 0; slot < 7; slot++)
+            if (((Packed >> (4 * slot)) & 15) < ((subset.Packed >> (4 * slot)) & 15))
+                throw new ArgumentException("Parking pieces must be a subset of the actual setup multiset.", nameof(subset));
+        return new(Packed - subset.Packed);
+    }
+
+    public IEnumerable<PieceMultiset> Subsets(int count)
+    {
+        if (count is < 0 or > 2) throw new ArgumentOutOfRangeException(nameof(count));
+        if (count == 0) { yield return default; yield break; }
+        for (var first = 0; first < 7; first++)
+        {
+            if (((Packed >> (4 * first)) & 15) == 0) continue;
+            var one = 1UL << (4 * first);
+            if (count == 1) { yield return new(one); continue; }
+            for (var second = first; second < 7; second++)
+                if (((Packed >> (4 * second)) & 15) >= (first == second ? 2UL : 1UL))
+                    yield return new(one + (1UL << (4 * second)));
+        }
+    }
 }
 
 public sealed record TSpinGoalGeometry(TSpinGoalCore Core, AutoConstructionEnvelope Envelope,
@@ -46,7 +69,41 @@ public sealed record TSpinGoalGeometry(TSpinGoalCore Core, AutoConstructionEnvel
     }
 }
 
-public sealed record GoalPlanBinding(TSpinGoalGeometry Geometry, IReadOnlyList<PieceFlowPlan> CompatiblePlans);
+public sealed record GoalPlanBinding(TSpinGoalGeometry Geometry, IReadOnlyList<PieceFlowPlan> CompatiblePlans,
+    PieceMultiset ParkingPieces = default)
+{
+    public PieceFlowPlan StructuralPlan(PieceFlowPlan fullPlan)
+    {
+        if (PieceMultiset.FromPlan(fullPlan).Without(ParkingPieces) != Geometry.SetupPieceMultiset)
+            throw new ArgumentException("Binding must preserve structural plus parking pieces.", nameof(fullPlan));
+        return CreateStructuralPlan(fullPlan, ParkingPieces);
+    }
+
+    public TSpinGoal StructuralGoal(PieceFlowPlan fullPlan) => Geometry.Bind(StructuralPlan(fullPlan));
+
+    public TSpinGoal FullGoal(PieceFlowPlan fullPlan)
+    {
+        _ = StructuralPlan(fullPlan);
+        return new(Geometry.Core, Geometry.Envelope, fullPlan, Geometry.MinLineFillPieces, Geometry.LowerBandAxisColumn);
+    }
+
+    // This compressed plan is a geometry multiset carrier ONLY. Its hold actions
+    // are not evidence of actual flow; ordered verification always uses fullPlan.
+    public static PieceFlowPlan CreateStructuralPlan(PieceFlowPlan fullPlan, PieceMultiset parking)
+    {
+        _ = PieceMultiset.FromPlan(fullPlan).Without(parking);
+        if (parking.Count == 0) return fullPlan;
+        var remaining = parking;
+        var turns = new List<PieceTurn>();
+        foreach (var turn in fullPlan.Turns.Take(fullPlan.TotalPieceCount - 1))
+        {
+            if (remaining.Get(turn.Piece) > 0) remaining = remaining.Without(PieceMultiset.From([turn.Piece]));
+            else turns.Add(new(turns.Count, turn.Piece, PieceFlowHoldAction.None));
+        }
+        turns.Add(new(turns.Count, CellKind.T, PieceFlowHoldAction.None));
+        return new(turns, turns.Count - 1);
+    }
+}
 
 public readonly record struct TerminalPoseKey(RotationState Rotation, int OriginX, int OriginY)
 {
@@ -58,14 +115,14 @@ public readonly record struct StructuralProblemKey(SearchBoard InitialBoard, Ter
     ulong TargetRows, SearchBitboard LineRequired, SearchBitboard RequiredOccupied,
     SearchBitboard RequiredEmpty, SearchBitboard CornerMask, SearchBitboard CoreMask,
     PieceMultiset SetupPieces, AutoConstructionEnvelope Envelope, int MinLineFillPieces,
-    int? LowerBandAxisColumn, ConstructionPolicy ConstructionPolicy)
+    int? LowerBandAxisColumn, ConstructionPolicy ConstructionPolicy, bool RequireConstructionRelevance = true)
 {
     public static StructuralProblemKey Create(SearchBoard board, TSpinGoalGeometry geometry,
-        ConstructionPolicy policy = ConstructionPolicy.StrictRelevant) => new(board,
+        ConstructionPolicy policy = ConstructionPolicy.StrictRelevant, bool requireConstructionRelevance = true) => new(board,
         TerminalPoseKey.From(geometry.Core.TerminalT), Rows(geometry.Core.TargetClearRows),
         geometry.Core.LineRequiredMask, geometry.Core.RequiredOccupied, geometry.Core.RequiredEmpty,
         geometry.Core.CornerMask, geometry.Core.CoreMask, geometry.SetupPieceMultiset, geometry.Envelope,
-        geometry.MinLineFillPieces, geometry.LowerBandAxisColumn, policy);
+        geometry.MinLineFillPieces, geometry.LowerBandAxisColumn, policy, requireConstructionRelevance);
     internal static ulong Rows(IEnumerable<int> rows) => rows.Aggregate(0UL, (mask, row) => mask | (1UL << row));
 }
 

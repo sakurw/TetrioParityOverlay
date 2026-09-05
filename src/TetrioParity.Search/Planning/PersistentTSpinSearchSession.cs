@@ -42,9 +42,8 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
     {
         Request = request ?? throw new ArgumentNullException(nameof(request));
         Options = options.Validate();
-        if (Options.ConstructionPolicy != ConstructionPolicy.StrictRelevant ||
-            Options.EnablePatternDatabase || Options.EnableHeuristicPortfolio)
-            throw new NotSupportedException("This implementation phase supports strict exact structural search; parking and optional generators require their implementation phases.");
+        if (Options.EnablePatternDatabase || Options.EnableHeuristicPortfolio)
+            throw new NotSupportedException("Pattern and portfolio generators require their implementation phases.");
         if (request.Objective != SearchObjective.CandidateDiscovery)
             throw new ArgumentException("Use the exact one-shot facade for proof objectives.", nameof(request));
         Key = SearchSessionKey.Create(request, Options.ConstructionPolicy);
@@ -183,12 +182,16 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             _completeness = SearchCompleteness.NoReachableTargetT;
         }
         else _work = new GoalDirectedDiscoveryWork(Request, _flow, _reachability, VerifiedPlans.Add, _catalogCache,
-            Options.EnableMitm, Options.MaxEstimatedResidentBytes / 4);
+            Options.EnableMitm, Options.MaxEstimatedResidentBytes / 4, Options.ConstructionPolicy, Options.ParkingOptions);
     }
 
     private void FinishKnownScope()
     {
-        if (_flow!.Status == PieceFlowAnalysisStatus.Complete)
+        if (_flow!.Status == PieceFlowAnalysisStatus.Complete && Options.ConstructionPolicy == ConstructionPolicy.HeuristicTwoParking)
+        {
+            Limit(SearchCompleteness.NodeLimitReached, "All scheduled work ended, but the two-parking beam did not certify exhaustive coverage.");
+        }
+        else if (_flow!.Status == PieceFlowAnalysisStatus.Complete)
         {
             _terminalCoverage = SearchCoverageStatus.CompleteInScope;
             _completeness = SearchCompleteness.CompleteAutoScope;
@@ -250,7 +253,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             _reachability.Evictions, _evaluated.Count, Array.AsReadOnly(_recent.ToArray()),
             _work?.Scheduler.BucketMetrics ?? [])
         { Reuse = _reuse, Sharing = _work?.SharingMetrics ?? new(), Solvers = _work?.SolverMetrics ?? new(),
-            Generators = _work?.GeneratorMetrics ?? [] };
+            Generators = _work?.GeneratorMetrics ?? [], Parking = _work?.ParkingMetrics ?? new(0, 0, 0, 0, 0, 0, false) };
         return new(result, metrics, changed, CanContinue);
     }
 

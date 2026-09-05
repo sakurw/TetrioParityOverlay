@@ -33,6 +33,9 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
     private readonly PlacementCatalogCache _catalogCache;
     private readonly bool _enableMitm;
     private readonly long _maxMitmHalfBytes;
+    private readonly ConstructionPolicy _policy;
+    private readonly ParkingSearchOptions? _parkingOptions;
+    private readonly ParkingConstructionVerifier _parkingVerifier = new();
     private readonly StructuralSolverPlanner _solverPlanner = new();
     private readonly Action<RankedTerminalPath>? _pathVerified;
     private readonly TerminalTGoalGenerator _generator = new();
@@ -45,7 +48,8 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
     internal GoalDirectedDiscoveryWork(GoalDirectedSearchRequest request, PieceFlowAnalysis flow,
         SearchReachabilityCache reachability, Action<RankedTerminalPath>? pathVerified = null,
         PlacementCatalogCache? catalogCache = null, bool enableMitm = true,
-        long maxMitmHalfBytes = 16L * 1024 * 1024)
+        long maxMitmHalfBytes = 16L * 1024 * 1024,
+        ConstructionPolicy policy = ConstructionPolicy.StrictRelevant, ParkingSearchOptions? parkingOptions = null)
     {
         _request = request ?? throw new ArgumentNullException(nameof(request));
         _flow = flow ?? throw new ArgumentNullException(nameof(flow));
@@ -53,22 +57,32 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
         _catalogCache = catalogCache ?? new PlacementCatalogCache(8L * 1024 * 1024);
         _enableMitm = enableMitm;
         _maxMitmHalfBytes = maxMitmHalfBytes;
+        _policy = policy;
+        _parkingOptions = parkingOptions;
         _pathVerified = pathVerified;
+        var maxParking = policy switch { ConstructionPolicy.ExactOneParking => 1,
+            ConstructionPolicy.HeuristicTwoParking => 2, _ => 0 };
         _buckets = flow.Plans.Where(plan => plan.TotalPieceCount > 1)
             .GroupBy(plan => plan.TotalPieceCount)
-            .SelectMany(group => new[] { 3, 2, 1 }.Select(clear => new Bucket(
-                new SearchBucketKey(group.Key, clear), group.ToArray())))
+            .SelectMany(group => new[] { 3, 2, 1 }.SelectMany(clear =>
+                Enumerable.Range(0, Math.Min(maxParking, group.Key - 1) + 1).Select(parking => new Bucket(
+                    new SearchBucketKey(group.Key, clear, GeneratorKind: ParkingGenerator(parking),
+                        ConstructionPolicy: ParkingPolicy(parking)), group.ToArray(), parking))))
             .ToDictionary(bucket => bucket.Key);
         Scheduler = new GoalWorkScheduler(_buckets.Keys);
     }
 
     public GoalWorkScheduler Scheduler { get; }
     public bool IsComplete => _buckets.Values.All(bucket => bucket.Complete);
-    public long StructuralStates => _buckets.Values.Sum(bucket => bucket.LineStates + bucket.RoofStates);
+    public long StructuralStates => _buckets.Values.Sum(bucket => bucket.TotalStates);
     public long StructuralResults => _buckets.Values.Sum(bucket => bucket.StructuralResults);
     public long OrderedVerifications => _buckets.Values.Sum(bucket => bucket.OrderedVerifications);
     public long EstimatedMemoryBytes => 4096 + _catalogCache.EstimatedRetainedBytes + _buckets.Values.Sum(bucket =>
-        1024L + bucket.Plans.Count * 512L + (bucket.Cursor?.EstimatedMemoryBytes ?? 0) + bucket.Pending.Count * 8192L);
+        1024L + bucket.Plans.Count * 512L + (bucket.Cursor?.EstimatedMemoryBytes ?? 0) +
+        bucket.Pending.Sum(pending => 8192L + (pending.ParkingCursor?.EstimatedMemoryBytes ?? 0)));
+
+    public ParkingMetrics ParkingMetrics => _buckets.Values.Select(bucket => bucket.Parking)
+        .Aggregate(new ParkingMetrics(0, 0, 0, 0, 0, 0, false), AddParking);
 
     public StructuralSharingMetrics SharingMetrics => new(_buckets.Values.Sum(bucket => bucket.Families),
         _buckets.Values.Sum(bucket => bucket.PlanSolvesAvoided),
@@ -101,7 +115,7 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
             group.Sum(bucket => bucket.TranspositionHits), null, group.Sum(bucket => bucket.Allocated),
             TimeSpan.FromTicks(group.Sum(bucket => bucket.Elapsed.Ticks)),
             _buckets.Values.Where(bucket => bucket.Key.TotalPieceCount == group.Key).All(bucket => bucket.Complete) &&
-                _flow.Status == PieceFlowAnalysisStatus.Complete)).ToArray();
+                _flow.Status == PieceFlowAnalysisStatus.Complete && _policy != ConstructionPolicy.HeuristicTwoParking)).ToArray();
 
     public DiscoveryWorkSlice Advance(SearchSliceBudget budget, CandidatePool pool,
         ISet<string> evaluatedGameplayPathKeys, CancellationToken cancellationToken = default)
@@ -149,7 +163,7 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
         // A structural quota bounds generation, not verification of the result that
         // reached that quota. In particular a one-shot MaxResults=1 must not discard
         // its first construction without attempting ordered verification.
-        foreach (var bucket in _buckets.Values.Where(bucket => bucket.Pending.Count > 0))
+        foreach (var bucket in _buckets.Values.Where(bucket => bucket.Pending.Count > 0 && bucket.ParkingCount == 0))
         {
             var remaining = budget.TimeQuantum - Stopwatch.GetElapsedTime(started);
             var orderedRemaining = budget.OrderedVerificationQuantum - (OrderedVerifications - startOrdered);
@@ -168,7 +182,7 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
     {
         var started = Stopwatch.GetTimestamp();
         var allocated = GC.GetAllocatedBytesForCurrentThread();
-        var startStates = bucket.LineStates + bucket.RoofStates;
+        var startStates = bucket.TotalStates;
         var startResults = bucket.StructuralResults;
         var startOrdered = bucket.OrderedVerifications;
         var generatorSteps = 0;
@@ -177,7 +191,7 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
         {
             while (!bucket.Complete && Stopwatch.GetElapsedTime(started) < budget.TimeQuantum &&
                 (bucket.Pending.Count > 0 || (!pendingOnly &&
-                    bucket.LineStates + bucket.RoofStates - startStates < budget.StructuralStateQuantum &&
+                    bucket.TotalStates - startStates < budget.StructuralStateQuantum &&
                     bucket.StructuralResults - startResults < budget.StructuralResultQuantum)) &&
                 bucket.OrderedVerifications - startOrdered < budget.OrderedVerificationQuantum)
             {
@@ -185,28 +199,58 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
                 if (bucket.Pending.TryPeek(out var pending))
                 {
                     var goal = pending.Goal;
+                    if (bucket.ParkingCount > 0)
+                    {
+                        var states = budget.StructuralStateQuantum - (bucket.TotalStates - startStates);
+                        var time = budget.TimeQuantum - Stopwatch.GetElapsedTime(started);
+                        if (pendingOnly || states <= 0 || time <= TimeSpan.Zero) break;
+                        pending.ParkingCursor ??= _parkingVerifier.CreateCursor(_request.InitialBoard, goal,
+                            pending.Construction.Placements, goal.PieceFlowPlan, _request.MovementRules, _request.SpinRules,
+                            ParkingPolicy(bucket.ParkingCount), _request.SearchOptions.RequireConstructionRelevance,
+                            _parkingOptions, _reachability);
+                        var before = pending.ParkingCursor.Metrics;
+                        ParkingVerificationSlice parking;
+                        var counter = bucket.Generator(ParkingGenerator(bucket.ParkingCount));
+                        try
+                        {
+                            parking = pending.ParkingCursor.Advance(new(time, states, budget.StructuralResultQuantum,
+                                budget.OrderedVerificationQuantum - (bucket.OrderedVerifications - startOrdered)), cancellationToken);
+                        }
+                        finally
+                        {
+                            var after = pending.ParkingCursor.Metrics;
+                            counter.Advances++;
+                            counter.States += after.VisitedStates - before.VisitedStates;
+                            counter.Ordered += after.ExactVerifierCalls - before.ExactVerifierCalls;
+                            bucket.OrderedVerifications += after.ExactVerifierCalls - before.ExactVerifierCalls;
+                        }
+                        counter.Results += parking.VerifiedConstructions.Count;
+                        bucket.OrderedCandidates += parking.VerifiedConstructions.Count;
+                        bucket.ReachableTs += parking.VerifiedConstructions.Count;
+                        foreach (var terminal in parking.VerifiedConstructions)
+                            Accept(terminal, new(ParkingGenerator(bucket.ParkingCount), ParkingPolicy(bucket.ParkingCount),
+                                bucket.ParkingCount == 2 ? (_parkingOptions ?? new()).DeterministicSeed : null),
+                                bucket, pool, evaluated, newPaths);
+                        if (pending.ParkingCursor.IsComplete)
+                        {
+                            bucket.CompletedParking = AddParking(bucket.CompletedParking, pending.ParkingCursor.Metrics);
+                            bucket.Pending.Dequeue();
+                        }
+                        continue;
+                    }
                     bucket.OrderedVerifications++;
                     bucket.Generator(pending.Provenance?.GeneratorKind ?? CandidateGeneratorKind.GoalDirectedDfs).Ordered++;
-                    var ordered = _verifier.Verify(_request.InitialBoard, goal, pending.Construction.Placements,
-                        goal.PieceFlowPlan, _request.MovementRules, _request.SpinRules, _reachability, cancellationToken);
+                    var ordered = _verifier.VerifyWithOptions(_request.InitialBoard, goal, pending.Construction.Placements,
+                        goal.PieceFlowPlan, _request.MovementRules, _request.SpinRules,
+                        new(_request.SearchOptions.RequireConstructionRelevance), _reachability, cancellationToken);
                     // Keep pending intact until exact verification has completed successfully.
                     bucket.Pending.Dequeue();
                     bucket.OrderedCandidates += ordered.Constructions.Count;
                     bucket.ReachableTs += ordered.Diagnostics.ReachableTerminalTs;
                     bucket.OrderedTranspositionHits += ordered.Diagnostics.TranspositionHits;
                     foreach (var terminal in ordered.Constructions)
-                    {
-                        var provenance = pending.Provenance ?? CandidateProvenance.GoalDirectedDfs;
-                        if (!evaluated.Add(terminal.GameplayPathKey))
-                        { pool.AddProvenance(terminal.GameplayPathKey, provenance); continue; }
-                        var path = _parity.Evaluate(terminal, _request.KnownEventAxisColumn).WithProvenance(provenance);
-                        pool.Add(path);
-                        _pathVerified?.Invoke(path);
-                        newPaths.Add(path);
-                        bucket.Generator(provenance.GeneratorKind).NewPaths++;
-                        bucket.FirstMoves.Add(path.FirstMove);
-                        if (path.Parity.Certainty == ParityEvaluationCertainty.ExactAffine) bucket.ExactParity++;
-                    }
+                        Accept(terminal, pending.Provenance ?? CandidateProvenance.GoalDirectedDfs,
+                            bucket, pool, evaluated, newPaths);
                     continue;
                 }
                 if (bucket.Cursor is not null)
@@ -224,7 +268,7 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
                     try
                     {
                         slice = bucket.Cursor.Advance(new SearchSliceBudget(remainingTime,
-                            budget.StructuralStateQuantum - (bucket.LineStates + bucket.RoofStates - startStates),
+                            budget.StructuralStateQuantum - (bucket.TotalStates - startStates),
                             1, 1), cancellationToken);
                     }
                     finally
@@ -236,9 +280,10 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
                     foreach (var result in slice.BoundConstructions)
                     foreach (var plan in result.Binding.CompatiblePlans)
                     {
-                        var goal = result.Binding.Geometry.Bind(plan);
+                        var structuralPlan = result.Binding.StructuralPlan(plan);
+                        var goal = result.Binding.FullGoal(plan);
                         // Occurrence identities belong to ordered binding, not the shared geometry.
-                        var pieces = plan.Turns.Take(goal.SetupPieceCount)
+                        var pieces = structuralPlan.Turns.Take(structuralPlan.TotalPieceCount - 1)
                             .Select((turn, index) => new PieceOccurrence(index, turn.Piece)).ToArray();
                         var placements = StructuralPlacementHelpers.AssignOccurrences(
                             result.Construction.Placements.Select(StructuralPlacementHelpers.ToCanonical), pieces);
@@ -255,17 +300,20 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
                 bucket.Families++;
                 bucket.PlanSolvesAvoided += family.Sum(binding => binding.CompatiblePlans.Count - 1);
                 var decision = _solverPlanner.Choose(new(_request.InitialBoard,
-                    family[0].Geometry.Bind(family[0].CompatiblePlans[0]), _request.StructuralBudget)
-                    { CatalogCache = _catalogCache }, _enableMitm, _maxMitmHalfBytes, cancellationToken);
+                    family[0].StructuralGoal(family[0].CompatiblePlans[0]), _request.StructuralBudget)
+                    { CatalogCache = _catalogCache, RequireConstructionRelevance = _request.SearchOptions.RequireConstructionRelevance },
+                    _enableMitm, _maxMitmHalfBytes, cancellationToken);
                 if (decision.Kind == StructuralSolverKind.MeetInTheMiddle)
                 {
-                    bucket.Cursor = new MitmGoalFamilySearchCursor(_request.InitialBoard, family, _request.StructuralBudget, _catalogCache);
+                    bucket.Cursor = new MitmGoalFamilySearchCursor(_request.InitialBoard, family, _request.StructuralBudget,
+                        _catalogCache, _request.SearchOptions.RequireConstructionRelevance);
                     bucket.ActiveGenerator = CandidateGeneratorKind.GoalDirectedMitm;
                     bucket.MitmFamilies++;
                 }
                 else
                 {
-                    bucket.Cursor = new GoalFamilySearchCursor(_request.InitialBoard, family, _request.StructuralBudget, _catalogCache);
+                    bucket.Cursor = new GoalFamilySearchCursor(_request.InitialBoard, family, _request.StructuralBudget,
+                        _catalogCache, _request.SearchOptions.RequireConstructionRelevance);
                     bucket.ActiveGenerator = CandidateGeneratorKind.GoalDirectedDfs;
                     bucket.DfsFamilies++;
                 }
@@ -280,12 +328,15 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
 
     private IEnumerable<IReadOnlyList<GoalPlanBinding>?> EnumerateGoals(Bucket bucket)
     {
-        foreach (var plans in bucket.Plans.GroupBy(PieceMultiset.FromPlan))
+        foreach (var plans in bucket.Plans.SelectMany(plan => PieceMultiset.FromPlan(plan).Subsets(bucket.ParkingCount)
+            .Select(parking => (Plan: plan, Parking: parking, Structural: PieceMultiset.FromPlan(plan).Without(parking))))
+            .GroupBy(binding => (binding.Structural, binding.Parking)))
         {
-            var compatible = Array.AsReadOnly(plans.ToArray());
+            var compatible = Array.AsReadOnly(plans.Select(binding => binding.Plan).ToArray());
+            var structuralPlan = GoalPlanBinding.CreateStructuralPlan(compatible[0], plans.Key.Parking);
             var family = new List<GoalPlanBinding>();
             LineFillProblemKey? key = null;
-            foreach (var step in _generator.GenerateProgressively(_request.InitialBoard, compatible[0],
+            foreach (var step in _generator.GenerateProgressively(_request.InitialBoard, structuralPlan,
                 _request.MovementRules, _request.SpinRules, bucket.Key.TargetClearCount, _contextStop.Token))
             {
                 if (step is null)
@@ -297,13 +348,40 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
                 var nextKey = LineFillProblemKey.Create(_request.InitialBoard, step.Geometry);
                 if (family.Count > 0 && key != nextKey) { yield return family.ToArray(); family.Clear(); }
                 key = nextKey;
-                var structuralKey = StructuralProblemKey.Create(_request.InitialBoard, step.Geometry);
-                if (!family.Any(binding => StructuralProblemKey.Create(_request.InitialBoard, binding.Geometry) == structuralKey))
-                    family.Add(new(step.Geometry, compatible));
+                var structuralKey = StructuralProblemKey.Create(_request.InitialBoard, step.Geometry,
+                    bucket.Key.ConstructionPolicy, _request.SearchOptions.RequireConstructionRelevance);
+                if (!family.Any(binding => StructuralProblemKey.Create(_request.InitialBoard, binding.Geometry,
+                    bucket.Key.ConstructionPolicy, _request.SearchOptions.RequireConstructionRelevance) == structuralKey))
+                    family.Add(new(step.Geometry, compatible, plans.Key.Parking));
             }
             if (family.Count > 0) yield return family.ToArray();
         }
     }
+
+    private void Accept(VerifiedOrderedConstruction terminal, CandidateProvenance provenance, Bucket bucket,
+        CandidatePool pool, ISet<string> evaluated, List<RankedTerminalPath> newPaths)
+    {
+        if (!evaluated.Add(terminal.GameplayPathKey))
+        { pool.AddProvenance(terminal.GameplayPathKey, provenance); return; }
+        var path = _parity.Evaluate(terminal, _request.KnownEventAxisColumn).WithProvenance(provenance);
+        pool.Add(path);
+        _pathVerified?.Invoke(path);
+        newPaths.Add(path);
+        bucket.Generator(provenance.GeneratorKind).NewPaths++;
+        bucket.FirstMoves.Add(path.FirstMove);
+        if (path.Parity.Certainty == ParityEvaluationCertainty.ExactAffine) bucket.ExactParity++;
+    }
+
+    private static CandidateGeneratorKind ParkingGenerator(int count) => count switch
+    { 1 => CandidateGeneratorKind.ExactOneParking, 2 => CandidateGeneratorKind.HeuristicTwoParking,
+        _ => CandidateGeneratorKind.GoalDirectedDfs };
+    private static ConstructionPolicy ParkingPolicy(int count) => count switch
+    { 1 => ConstructionPolicy.ExactOneParking, 2 => ConstructionPolicy.HeuristicTwoParking,
+        _ => ConstructionPolicy.StrictRelevant };
+    private static ParkingMetrics AddParking(ParkingMetrics a, ParkingMetrics b) => new(
+        a.AttemptedParkingLocks + b.AttemptedParkingLocks, a.AcceptedParkingLocks + b.AcceptedParkingLocks,
+        a.VisitedStates + b.VisitedStates, a.BeamPrunes + b.BeamPrunes, a.ExactVerifierCalls + b.ExactVerifierCalls,
+        a.GeneratedVerifiedCandidates + b.GeneratedVerifiedCandidates, a.IsProvisional || b.IsProvisional);
 
     public void Dispose()
     {
@@ -313,10 +391,16 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
         _contextStop.Dispose();
     }
 
-    private sealed class Bucket(SearchBucketKey key, IReadOnlyList<PieceFlowPlan> plans)
+    private sealed class Bucket(SearchBucketKey key, IReadOnlyList<PieceFlowPlan> plans, int parkingCount)
     {
         public SearchBucketKey Key { get; } = key;
         public IReadOnlyList<PieceFlowPlan> Plans { get; } = plans;
+        public int ParkingCount { get; } = parkingCount;
+        public ParkingMetrics CompletedParking = new(0, 0, 0, 0, 0, 0, false);
+        public ParkingMetrics Parking => Pending.Aggregate(CompletedParking,
+            (metrics, pending) => pending.ParkingCursor is { } cursor ? AddParking(metrics, cursor.Metrics) : metrics);
+        public long TotalStates => LineStates + RoofStates + CompletedParking.VisitedStates +
+            (Pending.TryPeek(out var pending) && pending.ParkingCursor is { } cursor ? cursor.Metrics.VisitedStates : 0);
         public IEnumerator<IReadOnlyList<GoalPlanBinding>?>? GoalSteps { get; set; }
         public IStructuralSearchCursor? Cursor { get; set; }
         public Queue<PendingOrderedConstruction> Pending { get; } = [];
@@ -356,6 +440,9 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
     }
 
     private sealed record PendingOrderedConstruction(TSpinGoal Goal, StructuralConstruction Construction,
-        CandidateProvenance? Provenance = null);
+        CandidateProvenance? Provenance = null)
+    {
+        public IParkingConstructionCursor? ParkingCursor { get; set; }
+    }
     private sealed class GeneratorCounters { public long Advances, States, Results, Ordered, NewPaths; }
 }

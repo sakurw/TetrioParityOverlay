@@ -33,6 +33,7 @@ internal static class PersistentSessionTests
         PersistentSearchOptions.ForProfile(SearchExecutionProfile.ReviewDeep) with
         {
             CumulativeCpuLimit = TimeSpan.FromMinutes(5), CumulativeStateLimit = 2_000_000,
+            ConstructionPolicy = ConstructionPolicy.StrictRelevant,
             CumulativeOrderedLimit = 100_000, MaxEstimatedResidentBytes = 256L * 1024 * 1024,
         };
 

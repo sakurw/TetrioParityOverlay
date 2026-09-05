@@ -41,6 +41,25 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
         MovementRuleProfile movementRules,
         SpinRuleProfile spinRules,
         CancellationToken cancellationToken = default) =>
+        VerifyWithOptions(
+            initialBoard,
+            goal,
+            selectedPlacements,
+            pieceFlowPlan,
+            movementRules,
+            spinRules,
+            OrderedVerificationOptions.Strict,
+            cancellationToken);
+
+    public OrderedConstructionResult VerifyWithOptions(
+        SearchBoard initialBoard,
+        TSpinGoal goal,
+        IReadOnlyList<PlacedPieceTemplate> selectedPlacements,
+        PieceFlowPlan pieceFlowPlan,
+        MovementRuleProfile movementRules,
+        SpinRuleProfile spinRules,
+        OrderedVerificationOptions options,
+        CancellationToken cancellationToken = default) =>
         VerifyCore(
             initialBoard,
             goal,
@@ -48,6 +67,7 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
             pieceFlowPlan,
             movementRules,
             spinRules,
+            options,
             sharedReachabilityCache: null,
             cancellationToken);
 
@@ -67,6 +87,28 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
             pieceFlowPlan,
             movementRules,
             spinRules,
+            OrderedVerificationOptions.Strict,
+            sharedReachabilityCache,
+            cancellationToken);
+
+    internal OrderedConstructionResult VerifyWithOptions(
+        SearchBoard initialBoard,
+        TSpinGoal goal,
+        IReadOnlyList<PlacedPieceTemplate> selectedPlacements,
+        PieceFlowPlan pieceFlowPlan,
+        MovementRuleProfile movementRules,
+        SpinRuleProfile spinRules,
+        OrderedVerificationOptions options,
+        SearchReachabilityCache sharedReachabilityCache,
+        CancellationToken cancellationToken = default) =>
+        VerifyCore(
+            initialBoard,
+            goal,
+            selectedPlacements,
+            pieceFlowPlan,
+            movementRules,
+            spinRules,
+            options,
             sharedReachabilityCache,
             cancellationToken);
 
@@ -77,6 +119,7 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
         PieceFlowPlan pieceFlowPlan,
         MovementRuleProfile movementRules,
         SpinRuleProfile spinRules,
+        OrderedVerificationOptions options,
         SearchReachabilityCache? sharedReachabilityCache,
         CancellationToken cancellationToken)
     {
@@ -85,7 +128,12 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
         ArgumentNullException.ThrowIfNull(pieceFlowPlan);
         ArgumentNullException.ThrowIfNull(movementRules);
         ArgumentNullException.ThrowIfNull(spinRules);
-        ValidateInputs(goal, selectedPlacements, pieceFlowPlan);
+        ArgumentNullException.ThrowIfNull(options);
+        var parkingOccurrenceIds = ValidateInputs(
+            goal,
+            selectedPlacements,
+            pieceFlowPlan,
+            options);
 
         var templates = selectedPlacements
             .OrderBy(static placement => placement.Occurrence.Index)
@@ -175,7 +223,10 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
                             turnIndex,
                             turn.HoldAction,
                             reachableLock.Pose,
-                            template);
+                            template)
+                        {
+                            IsParking = parkingOccurrenceIds.Contains(template.Occurrence.Index),
+                        };
                         var nextBoard = new SearchBoard(entry.Key.Board.Occupancy | template.Mask);
                         if (nextBoard.HasFullRows)
                         {
@@ -191,6 +242,7 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
                                     entry.Key.Board,
                                     reachableLock,
                                     accepted,
+                                    options.RequireConstructionRelevance,
                                     context);
                             }
 
@@ -240,7 +292,8 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
                     reachableLock.Pose,
                     Template: null);
                 var steps = Append(entry.Value.Steps, terminalStep);
-                if (!IsExactlyRelevant(
+                if (options.RequireConstructionRelevance &&
+                    !IsExactlyRelevant(
                         initialBoard,
                         goal,
                         pieceFlowPlan,
@@ -325,6 +378,7 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
         SearchBoard beforeTerminalBoard,
         ReachableLockPose reachableLock,
         IDictionary<string, VerifiedOrderedConstruction> accepted,
+        bool requireConstructionRelevance,
         VerificationContext context)
     {
         var terminal = EvaluateTerminal(
@@ -339,7 +393,8 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
 
         context.ReachableTerminalTs++;
         var steps = Append(state.Steps, terminalStep);
-        if (!IsExactlyRelevant(
+        if (requireConstructionRelevance &&
+            !IsExactlyRelevant(
                 initialBoard,
                 goal,
                 plan,
@@ -438,6 +493,11 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
         foreach (var removed in setupSteps)
         {
             context.ThrowIfCancellationRequested();
+            if (removed.IsParking)
+            {
+                continue;
+            }
+
             context.RelevanceChecks++;
             var remainingTemplates = setupSteps
                 .Where(step => !ReferenceEquals(step, removed))
@@ -707,10 +767,11 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
             accepted.Values,
             context.CreateDiagnostics());
 
-    private static void ValidateInputs(
+    private static IReadOnlySet<int> ValidateInputs(
         TSpinGoal goal,
         IReadOnlyList<PlacedPieceTemplate> selectedPlacements,
-        PieceFlowPlan plan)
+        PieceFlowPlan plan,
+        OrderedVerificationOptions options)
     {
         if (plan.TerminalTurnIndex != plan.TotalPieceCount - 1 ||
             plan.Turns[^1].Piece != CellKind.T)
@@ -767,6 +828,27 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
                 "The structural placement multiset does not match the setup piece-flow multiset.",
                 nameof(selectedPlacements));
         }
+
+        var suppliedParkingIds = options.ParkingOccurrenceIds?.ToArray() ?? [];
+        var parkingIds = suppliedParkingIds.ToHashSet();
+        if (parkingIds.Count != suppliedParkingIds.Length || parkingIds.Count > 2)
+        {
+            throw new ArgumentException(
+                "Parking occurrence identities must be unique and contain at most two setup pieces.",
+                nameof(options));
+        }
+
+        var selectedIds = selectedPlacements
+            .Select(static placement => placement.Occurrence.Index)
+            .ToHashSet();
+        if (parkingIds.Any(id => id < 0 || id >= plan.TerminalTurnIndex || !selectedIds.Contains(id)))
+        {
+            throw new ArgumentException(
+                "Every parking occurrence identity must name a selected setup template.",
+                nameof(options));
+        }
+
+        return parkingIds;
     }
 
     private readonly record struct OrderedStateKey(

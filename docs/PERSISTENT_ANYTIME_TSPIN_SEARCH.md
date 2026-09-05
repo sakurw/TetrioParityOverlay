@@ -214,3 +214,15 @@ physical NEXT samples exceeded the unchanged 100 ms bound; the linked contract r
 the pass/fail measurements and the remaining intermittent physical-capture SLO risk.
 Positive structural fixtures cover all setup counts three through six. Speedup is evaluated separately in
 the final timed corpus, not inferred from algorithm choice.
+
+## Phase H — bounded parking
+
+Review profiles add exact one-parking lanes while live preview retains strict
+scope. Reduced structural multisets share geometry; original NEXT/HOLD plans are
+expanded through resumable all-lock parking cursors and the common exact ordered
+verifier. Optional two-parking uses a deterministic first-move-diverse local beam
+and cannot claim exhaustive coverage. Parking metadata is excluded from ranking
+and physical path dedup, retained for suffix rerooting, and included in work/memory
+metrics. Relevance is an effective option across structural and ordered removal
+passes; core/connectivity/support safety conditions remain unchanged.
+See [parking scope, verification and limitations](TSPIN_PARKING_AND_PATTERN_DB.md).

@@ -67,13 +67,20 @@ public sealed partial class PersistentTSpinSearchSession
             { _pendingSuffixes.Dequeue(); continue; }
             var templates = steps.Take(steps.Length - 1).Select((step, index) => new PlacedPieceTemplate(
                 new PieceOccurrence(index, step.Pose.Piece), step.Pose.Rotation, step.Pose.OriginX, step.Pose.OriginY)).ToArray();
-            var goal = RebindGoal(original, plan);
-            if (goal is null || templates.Any(template => template.Cells.Any(cell => !goal.Envelope.Contains(cell.X, cell.Y))) ||
-                !new ConstructionRelevanceValidator().Validate(Request.InitialBoard, goal, templates).IsValid)
+            var parkingIds = steps.Take(steps.Length - 1).Select((step, index) => (step, index))
+                .Where(pair => pair.step.IsParking).Select(pair => pair.index).ToArray();
+            var structural = templates.Where(template => !parkingIds.Contains(template.Occurrence.Index)).ToArray();
+            var goal = RebindGoal(original, plan, structural.Length);
+            // Only the structural subset is envelope/core constrained. Remaining
+            // parking geometry is re-proved on the new full board by the verifier.
+            if (goal is null || structural.Any(template => template.Cells.Any(cell => !goal.Envelope.Contains(cell.X, cell.Y))) ||
+                !new ConstructionRelevanceValidator(Request.SearchOptions.RequireConstructionRelevance)
+                    .Validate(Request.InitialBoard, goal, structural).IsValid)
             { _pendingSuffixes.Dequeue(); continue; }
-            var verified = new OrderedConstructionVerifier().Verify(Request.InitialBoard, goal, templates, plan,
-                Request.MovementRules, Request.SpinRules, _reachability, token);
             _suffixOrderedVerifications++;
+            var verified = new OrderedConstructionVerifier().VerifyWithOptions(Request.InitialBoard, goal, templates, plan,
+                Request.MovementRules, Request.SpinRules,
+                new(Request.SearchOptions.RequireConstructionRelevance, parkingIds), _reachability, token);
             _pendingSuffixes.Dequeue();
             var reused = false;
             foreach (var construction in verified.Constructions)
@@ -101,7 +108,7 @@ public sealed partial class PersistentTSpinSearchSession
         }
     }
 
-    private TSpinGoal? RebindGoal(VerifiedOrderedConstruction original, PieceFlowPlan plan)
+    private TSpinGoal? RebindGoal(VerifiedOrderedConstruction original, PieceFlowPlan plan, int structuralCount)
     {
         var terminal = original.TerminalPose;
         var terminalMask = SearchBitboard.Empty;
@@ -117,9 +124,12 @@ public sealed partial class PersistentTSpinSearchSession
         var line = rowsMask & ~terminalMask;
         var core = new TSpinGoalCore(terminal, rows, line,
             line | (corners & original.BeforeTerminalBoard.Occupancy), terminalMask, corners, rowsMask | terminalMask | corners);
+        // Preserve the original corner alternative: parked blocks must not be
+        // retroactively declared mandatory structure merely because they touch it.
+        if (original.TerminalKind == OrderedTerminalKind.PlannedGoal) core = original.PlannedGoal.Core;
         var lowerBand = new FixedWellLowerBandValidator().Validate(Request.InitialBoard, rows[0]);
         if (!lowerBand.IsValid) return null;
-        return new TSpinGoal(core, new AutoConstructionEnvelopeBuilder().Build(Request.InitialBoard, core, plan.TotalPieceCount - 1),
+        return new TSpinGoal(core, new AutoConstructionEnvelopeBuilder().Build(Request.InitialBoard, core, structuralCount),
             plan, minLineFillPieces: 0, lowerBand.AxisColumn);
     }
 }

@@ -33,7 +33,7 @@ public interface IConstructionRelevanceValidator
 /// Static support is necessary but not sufficient for reachability; phase 6
 /// remains authoritative for the actual NEXT/HOLD order and movement path.
 /// </summary>
-public sealed class ConstructionRelevanceValidator : IConstructionRelevanceValidator
+public sealed class ConstructionRelevanceValidator(bool requireMinimality = true) : IConstructionRelevanceValidator
 {
     public ConstructionRelevanceResult Validate(
         SearchBoard initialBoard,
@@ -82,6 +82,10 @@ public sealed class ConstructionRelevanceValidator : IConstructionRelevanceValid
             return new ConstructionRelevanceResult(
                 ConstructionRelevanceStatus.NoStaticSupportOrder);
         }
+
+        // The declared envelope/connectivity/support model remains in force.
+        // Only removal/minimality is optional, both here and in the ordered proof.
+        if (!requireMinimality) return new ConstructionRelevanceResult(ConstructionRelevanceStatus.Valid);
 
         var declaredLocalContribution =
             added &

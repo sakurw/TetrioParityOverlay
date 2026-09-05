@@ -260,7 +260,8 @@ public sealed class MeetInTheMiddleStructuralCursor : IMeetInTheMiddleStructural
         ConstructionRelevanceValidator relevance)
     {
         _request = request ?? throw new ArgumentNullException(nameof(request));
-        _relevance = relevance ?? throw new ArgumentNullException(nameof(relevance));
+        ArgumentNullException.ThrowIfNull(relevance);
+        _relevance = request.RequireConstructionRelevance ? relevance : new(requireMinimality: false);
         _context = new StructuralSearchContext(request.Budget with
         {
             MaxVisitedStates = long.MaxValue,

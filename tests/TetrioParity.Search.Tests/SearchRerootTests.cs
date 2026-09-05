@@ -19,6 +19,7 @@ internal static class SearchRerootTests
     private static PersistentSearchOptions Options => PersistentSearchOptions.ForProfile(SearchExecutionProfile.ReviewDeep) with
     {
         CumulativeCpuLimit = TimeSpan.FromMinutes(2), CumulativeStateLimit = 2_000_000,
+        ConstructionPolicy = ConstructionPolicy.StrictRelevant,
         CumulativeOrderedLimit = 100_000,
     };
 

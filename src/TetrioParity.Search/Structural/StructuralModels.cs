@@ -251,6 +251,7 @@ public sealed record StructuralSearchRequest
     public SearchBudget Budget { get; }
 
     internal PlacementCatalogCache? CatalogCache { get; init; }
+    public bool RequireConstructionRelevance { get; init; } = true;
 }
 
 public interface ILineFillExactCoverSolver

@@ -19,7 +19,7 @@ public sealed class GoalFamilySearchCursor : IStructuralSearchCursor
     private readonly StructuralSearchContext _context;
     private readonly CanonicalPlacementCatalog _catalog;
     private readonly LineFillSearchCursor _lineFill;
-    private readonly ConstructionRelevanceValidator _relevance = new();
+    private readonly ConstructionRelevanceValidator _relevance;
     private readonly HashSet<(int Alternative, CompactPlacementSet Placements)> _published = [];
     private readonly Queue<BoundStructuralConstruction> _outbox = [];
     private PartialConstruction? _partial;
@@ -27,22 +27,24 @@ public sealed class GoalFamilySearchCursor : IStructuralSearchCursor
     private int _alternative;
 
     public GoalFamilySearchCursor(SearchBoard board, IReadOnlyList<GoalPlanBinding> bindings,
-        SearchBudget? budget = null) : this(board, bindings, budget ?? new(), null) { }
+        SearchBudget? budget = null, bool requireConstructionRelevance = true)
+        : this(board, bindings, budget ?? new(), null, requireConstructionRelevance) { }
 
     internal GoalFamilySearchCursor(SearchBoard board, IReadOnlyList<GoalPlanBinding> bindings,
-        SearchBudget budget, PlacementCatalogCache? catalogCache)
+        SearchBudget budget, PlacementCatalogCache? catalogCache, bool requireConstructionRelevance = true)
     {
         if (bindings.Count == 0 || bindings.Any(binding => binding.CompatiblePlans.Count == 0))
             throw new ArgumentException("A goal family requires nonempty plan bindings.", nameof(bindings));
         _board = board;
-        _bindings = bindings.Select(binding => new GoalPlanBinding(binding.Geometry,
-            Array.AsReadOnly(binding.CompatiblePlans.ToArray()))).ToArray();
+        _relevance = new(requireConstructionRelevance);
+        _bindings = bindings.Select(binding => binding with
+            { CompatiblePlans = Array.AsReadOnly(binding.CompatiblePlans.ToArray()) }).ToArray();
         var key = LineFillProblemKey.Create(board, _bindings[0].Geometry);
         if (_bindings.Any(binding => LineFillProblemKey.Create(board, binding.Geometry) != key))
             throw new ArgumentException("Only exactly equal line-fill problems may share a frontier.", nameof(bindings));
         foreach (var binding in _bindings)
-            foreach (var plan in binding.CompatiblePlans) _ = binding.Geometry.Bind(plan);
-        _goals = _bindings.Select(binding => binding.Geometry.Bind(binding.CompatiblePlans[0])).ToArray();
+            foreach (var plan in binding.CompatiblePlans) _ = binding.StructuralGoal(plan);
+        _goals = _bindings.Select(binding => binding.StructuralGoal(binding.CompatiblePlans[0])).ToArray();
         _pieces = _goals[0].PieceFlowPlan.Turns.Take(_goals[0].SetupPieceCount)
             .Select((turn, index) => new PieceOccurrence(index, turn.Piece)).ToArray();
         _context = new(budget with { MaxVisitedStates = long.MaxValue, MaxResults = int.MaxValue }, CancellationToken.None);

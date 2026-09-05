@@ -50,7 +50,7 @@ public sealed class ExactStructuralSearchCursor : IStructuralSearchCursor
     internal ExactStructuralSearchCursor(StructuralSearchRequest request, ConstructionRelevanceValidator relevance)
     {
         _request = request ?? throw new ArgumentNullException(nameof(request));
-        _relevance = relevance;
+        _relevance = request.RequireConstructionRelevance ? relevance : new(requireMinimality: false);
         // Request state/result limits belong to the caller's cumulative ledger.
         // Memo admission remains bounded and may saturate without losing exactness.
         _context = new StructuralSearchContext(request.Budget with

@@ -136,7 +136,7 @@ public sealed class GoalDirectedSearchLayerExplorer : IGoalDirectedSearchLayerEx
                     new StructuralSearchRequest(
                         request.InitialBoard,
                         goal,
-                        remainingBudget),
+                        remainingBudget) { RequireConstructionRelevance = request.SearchOptions.RequireConstructionRelevance },
                     cancellationToken);
                 budgetLedger.Consume(structural);
                 lineFillStates = SaturatingAdd(lineFillStates, structural.Diagnostics.LineFillStates);
@@ -153,15 +153,20 @@ public sealed class GoalDirectedSearchLayerExplorer : IGoalDirectedSearchLayerEx
                     cancellationToken.ThrowIfCancellationRequested();
                     var ordered = concreteOrderedVerifier is not null &&
                         sharedReachabilityCache is not null
-                            ? concreteOrderedVerifier.Verify(
+                            ? concreteOrderedVerifier.VerifyWithOptions(
                                 request.InitialBoard,
                                 goal,
                                 construction.Placements,
                                 plan,
                                 request.MovementRules,
                                 request.SpinRules,
+                                new OrderedVerificationOptions(request.SearchOptions.RequireConstructionRelevance),
                                 sharedReachabilityCache,
                                 cancellationToken)
+                            : concreteOrderedVerifier is not null
+                            ? concreteOrderedVerifier.VerifyWithOptions(request.InitialBoard, goal, construction.Placements,
+                                plan, request.MovementRules, request.SpinRules,
+                                new OrderedVerificationOptions(request.SearchOptions.RequireConstructionRelevance), cancellationToken)
                             : _orderedVerifier.Verify(
                                 request.InitialBoard,
                                 goal,
