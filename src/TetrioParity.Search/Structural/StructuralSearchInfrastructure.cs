@@ -260,21 +260,107 @@ internal sealed class CanonicalPlacementCatalog
     private readonly AutoConstructionEnvelope _envelope;
     private readonly SearchBitboard _forbidden;
     private readonly StructuralSearchContext _context;
-    private readonly Dictionary<CellKind, IReadOnlyList<CanonicalPlacement>> _cache = [];
+    private readonly PlacementCatalogCache _sharedCache;
+    private readonly Dictionary<CellKind, FilteredPieceCatalog> _cache = [];
 
     public CanonicalPlacementCatalog(
         SearchBoard board,
         AutoConstructionEnvelope envelope,
         SearchBitboard forbidden,
-        StructuralSearchContext context)
+        StructuralSearchContext context,
+        PlacementCatalogCache? sharedCache = null)
     {
         _board = board;
         _envelope = envelope;
         _forbidden = forbidden;
-        _context = context;
+        _context = context ?? throw new ArgumentNullException(nameof(context));
+        _sharedCache = sharedCache ?? new PlacementCatalogCache(0);
     }
 
-    public IReadOnlyList<CanonicalPlacement> Get(CellKind piece)
+    /// <summary>
+    /// Conservative ownership estimate. A shared base may also be charged by
+    /// its cache; double accounting is intentional when enforcing hard ceilings.
+    /// </summary>
+    public long EstimatedMemoryBytes { get; private set; } = 512;
+
+    public IReadOnlyList<CanonicalPlacement> Get(CellKind piece) =>
+        GetLocal(piece).Placements;
+
+    public IReadOnlyList<CanonicalPlacementIndexEntry> GetIndexed(CellKind piece) =>
+        GetLocal(piece).Indexed;
+
+    public IReadOnlyList<CanonicalPlacement> GetCovering(
+        CellKind piece,
+        int x,
+        int y)
+    {
+        if ((uint)x >= SearchBitboard.Width)
+        {
+            throw new ArgumentOutOfRangeException(nameof(x));
+        }
+
+        if ((uint)y >= SearchBitboard.Height)
+        {
+            throw new ArgumentOutOfRangeException(nameof(y));
+        }
+
+        var local = GetLocal(piece);
+        return Filter(
+            local.Base.GetCovering(piece, x, y),
+            local.AllowedMasks);
+    }
+
+    public IReadOnlyList<CanonicalPlacement> GetTouching(
+        CellKind piece,
+        SearchBitboard mask)
+    {
+        var local = GetLocal(piece);
+        return Filter(local.Base.GetTouching(piece, mask), local.AllowedMasks);
+    }
+
+    public IReadOnlyList<CanonicalPlacement> GetByRowSignature(
+        CellKind piece,
+        int row,
+        ushort columns)
+    {
+        if ((uint)row >= SearchBitboard.Height)
+        {
+            throw new ArgumentOutOfRangeException(nameof(row));
+        }
+
+        if ((columns & ~0x03FF) != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(columns));
+        }
+
+        var local = GetLocal(piece);
+        return Filter(
+            local.Base.GetByRowSignature(piece, row, columns),
+            local.AllowedMasks);
+    }
+
+    public IReadOnlyList<CanonicalPlacement> GetBySupportFootprint(
+        CellKind piece,
+        SearchBitboard footprint,
+        bool touchesFloor = false)
+    {
+        var local = GetLocal(piece);
+        return Filter(
+            local.Base.GetBySupportFootprint(piece, footprint, touchesFloor),
+            local.AllowedMasks);
+    }
+
+    public IReadOnlyList<CanonicalPlacement> GetSupportedBy(
+        CellKind piece,
+        SearchBitboard occupied)
+    {
+        var local = GetLocal(piece);
+        return Filter(
+            local.Base.GetSupportedBy(piece, occupied),
+            local.AllowedMasks);
+    }
+
+    private FilteredPieceCatalog GetLocal(CellKind piece)
     {
         if (_cache.TryGetValue(piece, out var cached))
         {
@@ -286,65 +372,91 @@ internal sealed class CanonicalPlacementCatalog
             throw new ArgumentException("Expected a tetromino.", nameof(piece));
         }
 
-        var byMask = new Dictionary<SearchBitboard, CanonicalPlacement>();
-        foreach (var rotation in PracticalRotationOrder.Values)
+        var baseCatalog = _sharedCache.GetOrCreate(
+            _board,
+            piece,
+            _envelope,
+            () => PlacementCatalogEntry.Create(
+                _board,
+                piece,
+                _envelope,
+                _context.CheckCancellation),
+            _context.CheckCancellation,
+            out _);
+        var placements = new List<CanonicalPlacement>();
+        var indexed = new List<CanonicalPlacementIndexEntry>();
+        var allowed = new HashSet<SearchBitboard>();
+        foreach (var entry in baseCatalog.GetByPiece(piece))
         {
             _context.CheckCancellation();
-            var local = TetrominoGeometry.GetLocalCells(piece, rotation);
-            var minLocalX = local.Min(static cell => cell.X);
-            var maxLocalX = local.Max(static cell => cell.X);
-            var minLocalY = local.Min(static cell => cell.Y);
-            var maxLocalY = local.Max(static cell => cell.Y);
-            var minOriginX = _envelope.MinX - minLocalX;
-            var maxOriginX = _envelope.MaxXExclusive - 1 - maxLocalX;
-            var minOriginY = _envelope.MinY - minLocalY;
-            var maxOriginY = _envelope.MaxYExclusive - 1 - maxLocalY;
-
-            for (var originY = minOriginY; originY <= maxOriginY; originY++)
+            var placement = entry.Placement;
+            if (placement.Mask.Intersects(_forbidden))
             {
-                _context.CheckCancellation();
-                for (var originX = minOriginX; originX <= maxOriginX; originX++)
-                {
-                    var mask = SearchBitboard.Empty;
-                    foreach (var cell in local)
-                    {
-                        mask = mask.WithCell(originX + cell.X, originY + cell.Y);
-                    }
-
-                    if (mask.Intersects(_board.Occupancy) ||
-                        mask.Intersects(_forbidden))
-                    {
-                        continue;
-                    }
-
-                    if (new SearchBoard(_board.Occupancy | mask).HasFullRows)
-                    {
-                        _context.RecordFullRowPrune();
-                        continue;
-                    }
-
-                    byMask.TryAdd(
-                        mask,
-                        new CanonicalPlacement(
-                            piece,
-                            rotation,
-                            originX,
-                            originY,
-                            mask,
-                            StructuralKeys.Placement(piece, mask)));
-                }
+                continue;
             }
+
+            if (new SearchBoard(_board.Occupancy | placement.Mask).HasFullRows)
+            {
+                for (var alias = 0; alias < entry.GenerationMultiplicity; alias++)
+                {
+                    _context.RecordFullRowPrune();
+                }
+
+                continue;
+            }
+
+            placements.Add(placement);
+            indexed.Add(entry);
+            allowed.Add(placement.Mask);
         }
 
-        cached = byMask.Values
-            .OrderBy(static placement => PracticalRotationOrder.Priority(placement.Rotation))
-            .ThenBy(static placement => placement.OriginY)
-            .ThenBy(static placement => placement.OriginX)
-            .ToArray();
+        cached = new FilteredPieceCatalog(
+            baseCatalog,
+            Array.AsReadOnly(placements.ToArray()),
+            Array.AsReadOnly(indexed.ToArray()),
+            allowed);
         _cache.Add(piece, cached);
-        _context.RecordCanonicalPlacements(cached.Count);
+        _context.RecordCanonicalPlacements(cached.Placements.Count);
+        EstimatedMemoryBytes = AddSaturated(
+            EstimatedMemoryBytes,
+            AddSaturated(
+                baseCatalog.EstimatedMemoryBytes,
+                AddSaturated(
+                    512,
+                    MultiplySaturated(baseCatalog.Placements.Count, 256))));
         return cached;
     }
+
+    private static IReadOnlyList<CanonicalPlacement> Filter(
+        IReadOnlyList<CanonicalPlacementIndexEntry> candidates,
+        IReadOnlySet<SearchBitboard> allowed)
+    {
+        if (candidates.Count == 0)
+        {
+            return [];
+        }
+
+        return Array.AsReadOnly(candidates
+            .Where(candidate => allowed.Contains(candidate.Placement.Mask))
+            .Select(static candidate => candidate.Placement)
+            .ToArray());
+    }
+
+    private static long AddSaturated(long left, long right) =>
+        left > long.MaxValue - right ? long.MaxValue : left + right;
+
+    private static long MultiplySaturated(long left, long right) =>
+        left == 0 || right == 0
+            ? 0
+            : left > long.MaxValue / right
+                ? long.MaxValue
+                : left * right;
+
+    private sealed record FilteredPieceCatalog(
+        PlacementCatalogEntry Base,
+        IReadOnlyList<CanonicalPlacement> Placements,
+        IReadOnlyList<CanonicalPlacementIndexEntry> Indexed,
+        IReadOnlySet<SearchBitboard> AllowedMasks);
 }
 
 internal static class StructuralPlacementHelpers

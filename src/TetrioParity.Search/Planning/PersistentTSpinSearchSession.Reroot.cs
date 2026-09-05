@@ -27,7 +27,8 @@ public sealed partial class PersistentTSpinSearchSession
         var match = lineageRejection is null && boundary is not null
             ? VerifiedPlans.TryMatch(boundary, nextRequest, options.ConstructionPolicy) : null;
         var successor = new PersistentTSpinSearchSession(nextRequest, options,
-            options.ReachabilityCacheBytes == _reachability.CapacityBytes ? _reachability : null);
+            options.ReachabilityCacheBytes == _reachability.CapacityBytes ? _reachability : null,
+            options.ReachabilityCacheBytes == _catalogCache.CapacityBytes ? _catalogCache : null);
         successor._reuse = _reuse with
         {
             ExactRerootAttempts = _reuse.ExactRerootAttempts + 1,

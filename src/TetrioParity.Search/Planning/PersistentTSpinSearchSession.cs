@@ -6,6 +6,7 @@ using TetrioParity.Search.Models;
 using TetrioParity.Search.PieceFlow;
 using TetrioParity.Search.Ranking;
 using TetrioParity.Search.Reachability;
+using TetrioParity.Search.Structural;
 
 namespace TetrioParity.Search.Planning;
 
@@ -18,6 +19,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
     private readonly HashSet<string> _evaluated = new(StringComparer.Ordinal);
     private readonly Queue<SearchSliceMetrics> _recent = new();
     private readonly SearchReachabilityCache _reachability;
+    private readonly PlacementCatalogCache _catalogCache;
     private readonly DirectTerrainAssessment _terrain;
     private GoalDirectedDiscoveryWork? _work;
     private PieceFlowAnalysis? _flow;
@@ -36,7 +38,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
         : this(request, options ?? PersistentSearchOptions.ForProfile(SearchExecutionProfile.LivePreview), null) { }
 
     internal PersistentTSpinSearchSession(GoalDirectedSearchRequest request, PersistentSearchOptions options,
-        SearchReachabilityCache? sharedReachability)
+        SearchReachabilityCache? sharedReachability, PlacementCatalogCache? sharedCatalog = null)
     {
         Request = request ?? throw new ArgumentNullException(nameof(request));
         Options = options.Validate();
@@ -47,6 +49,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             throw new ArgumentException("Use the exact one-shot facade for proof objectives.", nameof(request));
         Key = SearchSessionKey.Create(request, Options.ConstructionPolicy);
         _reachability = sharedReachability ?? new SearchReachabilityCache(Options.ReachabilityCacheBytes);
+        _catalogCache = sharedCatalog ?? new PlacementCatalogCache(Options.ReachabilityCacheBytes);
         _terrain = new DirectTerrainEvaluator().Evaluate(request.InitialBoard.ToBoardSnapshot());
         VerifiedPlans = new VerifiedPlanTrie(request, Options.ConstructionPolicy);
     }
@@ -58,6 +61,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
     public CandidatePool CandidatePool { get; } = new();
     public bool CanContinue => !_disposed && _terminalCoverage is null;
     public long EstimatedResidentBytes => 8192 + (_work?.EstimatedMemoryBytes ?? 0) +
+        (_work is null ? _catalogCache.EstimatedRetainedBytes : 0) +
         _reachability.EstimatedRetainedBytes + CandidatePool.Count * 65536L +
         _evaluated.Sum(key => 80L + key.Length * 2L) + _recent.Count * 256L +
         VerifiedPlans.EstimatedMemoryBytes + _pendingSuffixes.Count * 65536L;
@@ -178,7 +182,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             _terminalCoverage = SearchCoverageStatus.NoReachableTargetT;
             _completeness = SearchCompleteness.NoReachableTargetT;
         }
-        else _work = new GoalDirectedDiscoveryWork(Request, _flow, _reachability, VerifiedPlans.Add);
+        else _work = new GoalDirectedDiscoveryWork(Request, _flow, _reachability, VerifiedPlans.Add, _catalogCache);
     }
 
     private void FinishKnownScope()
@@ -243,7 +247,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             _work?.StructuralStates ?? 0, _work?.StructuralResults ?? 0, TotalOrderedVerifications,
             _allocated, EstimatedResidentBytes, _peakMemory, _reachability.Hits, _reachability.Misses,
             _reachability.Evictions, _evaluated.Count, Array.AsReadOnly(_recent.ToArray()),
-            _work?.Scheduler.BucketMetrics ?? []) { Reuse = _reuse };
+            _work?.Scheduler.BucketMetrics ?? []) { Reuse = _reuse, Sharing = _work?.SharingMetrics ?? new() };
         return new(result, metrics, changed, CanContinue);
     }
 

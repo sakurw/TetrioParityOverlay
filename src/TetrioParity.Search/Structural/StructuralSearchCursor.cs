@@ -16,6 +16,7 @@ public sealed record StructuralSliceResult(
     TimeSpan Elapsed)
 {
     public bool IsComplete => YieldReason == StructuralYieldReason.Complete;
+    internal IReadOnlyList<BoundStructuralConstruction> BoundConstructions { get; init; } = [];
 }
 
 public interface IStructuralSearchCursor
@@ -39,7 +40,7 @@ public sealed class ExactStructuralSearchCursor : IStructuralSearchCursor
     private readonly PieceOccurrence[] _pieces;
     private readonly LineFillSearchCursor _lineFill;
     private readonly ConstructionRelevanceValidator _relevance;
-    private readonly HashSet<string> _published = new(StringComparer.Ordinal);
+    private readonly HashSet<CompactPlacementSet> _published = [];
     private readonly Queue<StructuralConstruction> _outbox = [];
     private ScaffoldRoofSearchCursor? _roof;
 
@@ -60,7 +61,7 @@ public sealed class ExactStructuralSearchCursor : IStructuralSearchCursor
         _pieces = request.Goal.PieceFlowPlan.Turns.Take(request.Goal.SetupPieceCount)
             .Select((turn, index) => new PieceOccurrence(index, turn.Piece)).ToArray();
         _catalog = new CanonicalPlacementCatalog(request.Board, request.Goal.Envelope,
-            request.Goal.RequiredEmpty, _context);
+            request.Goal.RequiredEmpty, _context, request.CatalogCache);
         _lineFill = new LineFillSearchCursor(request.Board, request.Goal, _pieces, _catalog, _context);
     }
 
@@ -94,7 +95,7 @@ public sealed class ExactStructuralSearchCursor : IStructuralSearchCursor
             if (_roof is not null)
             {
                 var construction = _roof.Step();
-                if (construction is not null && _published.Add(construction.StableKey))
+                if (construction is not null && _published.Add(CompactPlacementSet.Create(construction)))
                 {
                     _outbox.Enqueue(construction);
                     _context.RecordStructuralCandidate();
@@ -125,6 +126,7 @@ public sealed class ExactStructuralSearchCursor : IStructuralSearchCursor
 
 internal sealed class LineFillSearchCursor
 {
+    private readonly bool _useIndexedMrv;
     private readonly SearchBoard _board;
     private readonly TSpinGoal _goal;
     private readonly IReadOnlyList<PieceOccurrence> _pieces;
@@ -132,13 +134,14 @@ internal sealed class LineFillSearchCursor
     private readonly StructuralSearchContext _context;
     private readonly Stack<Frame> _stack = [];
     private readonly HashSet<StateKey> _dead = [];
-    private readonly HashSet<string> _emitted = new(StringComparer.Ordinal);
+    private readonly HashSet<CompactPlacementSet> _emitted = [];
     private IReadOnlyDictionary<CellKind, IReadOnlyList<CanonicalPlacement>>? _candidates;
 
     public LineFillSearchCursor(SearchBoard board, TSpinGoal goal, IReadOnlyList<PieceOccurrence> pieces,
-        CanonicalPlacementCatalog catalog, StructuralSearchContext context)
+        CanonicalPlacementCatalog catalog, StructuralSearchContext context, bool useIndexedMrv = false)
     {
         _board = board; _goal = goal; _pieces = pieces; _catalog = catalog; _context = context;
+        _useIndexedMrv = useIndexedMrv;
         if (!board.HasFullRows && !goal.RequiredEmpty.Intersects(board.Occupancy))
             _stack.Push(new Frame(goal.Core.LineRequiredMask & ~board.Occupancy,
                 SearchBitboard.Empty, StructuralPieceCounts.From(pieces), []));
@@ -158,7 +161,7 @@ internal sealed class LineFillSearchCursor
             frame.Entered = true;
             if (frame.Required.OccupiedCount == 0)
             {
-                var key = StructuralPlacementHelpers.PlacementSetKey(frame.Selected);
+                var key = CompactPlacementSet.Create(frame.Selected);
                 PartialConstruction? partial = null;
                 if (_emitted.Add(key))
                 {
@@ -172,6 +175,12 @@ internal sealed class LineFillSearchCursor
             }
             if (_context.IsMemoized(_dead, frame.Key)) { CompleteFrame(false); return null; }
             if (frame.Remaining.Total == 0) { CompleteFrame(false); return null; }
+            if (_useIndexedMrv)
+            {
+                frame.Choices = IndexedStructuralMrv.LineFill(_board, _catalog, frame.Required, frame.Added,
+                    frame.Remaining, _context);
+                return null;
+            }
             _candidates ??= _pieces.Select(piece => piece.Piece).Distinct().Order().ToDictionary(
                 piece => piece, piece => (IReadOnlyList<CanonicalPlacement>)_catalog.Get(piece)
                     .Where(placement => placement.Mask.Intersects(_goal.Core.LineRequiredMask & ~_board.Occupancy)).ToArray());
@@ -217,6 +226,7 @@ internal sealed class LineFillSearchCursor
 
 internal sealed class ScaffoldRoofSearchCursor
 {
+    private readonly bool _useIndexedMrv;
     private readonly SearchBoard _board;
     private readonly TSpinGoal _goal;
     private readonly IReadOnlyList<PieceOccurrence> _pieces;
@@ -230,9 +240,10 @@ internal sealed class ScaffoldRoofSearchCursor
 
     public ScaffoldRoofSearchCursor(SearchBoard board, TSpinGoal goal, PartialConstruction partial,
         IReadOnlyList<PieceOccurrence> pieces, CanonicalPlacementCatalog catalog,
-        StructuralSearchContext context, ConstructionRelevanceValidator relevance)
+        StructuralSearchContext context, ConstructionRelevanceValidator relevance, bool useIndexedMrv = false)
     {
         _board = board; _goal = goal; _pieces = pieces; _catalog = catalog; _context = context; _relevance = relevance;
+        _useIndexedMrv = useIndexedMrv;
         _baseAnchor = goal.CoreMask | ConstructionRelevanceValidator.ExpandOrthogonally(goal.RequiredEmpty);
         if (partial.Placements.Count >= goal.MinLineFillPieces && partial.RemainingOccurrences.Count <= goal.MaxRoofPieces)
         {
@@ -268,6 +279,12 @@ internal sealed class ScaffoldRoofSearchCursor
                 return result;
             }
             if (_context.IsMemoized(_completed, frame.Key)) { CompleteFrame(); return null; }
+            if (_useIndexedMrv)
+            {
+                frame.Choices = IndexedStructuralMrv.Roof(_board, _catalog,
+                    _goal.RequiredOccupied & ~currentBoard.Occupancy, frame.Added, frame.Remaining, _baseAnchor, _context);
+                return null;
+            }
             _candidates ??= _pieces.Select(piece => piece.Piece).Distinct().Order()
                 .ToDictionary(piece => piece, piece => _catalog.Get(piece));
             var missing = _goal.RequiredOccupied & ~currentBoard.Occupancy;
@@ -310,13 +327,13 @@ internal sealed class ScaffoldRoofSearchCursor
         if (frame.Remaining.Total > 0) _context.TryRemember(_completed, frame.Key);
     }
 
-    private readonly record struct StateKey(ulong Counts, SearchBitboard Added, string Placements);
+    private readonly record struct StateKey(ulong Counts, SearchBitboard Added, CompactPlacementSet Placements);
     private sealed class Frame(SearchBitboard added, StructuralPieceCounts remaining, CanonicalPlacement[] selected)
     {
         public SearchBitboard Added { get; } = added;
         public StructuralPieceCounts Remaining { get; } = remaining;
         public CanonicalPlacement[] Selected { get; } = selected;
-        public StateKey Key { get; } = new(remaining.Packed, added, StructuralPlacementHelpers.PlacementSetKey(selected));
+        public StateKey Key { get; } = new(remaining.Packed, added, CompactPlacementSet.Create(selected));
         public IReadOnlyList<CanonicalPlacement>? Choices { get; set; }
         public int NextChoice { get; set; }
         public bool Entered { get; set; }

@@ -189,3 +189,14 @@ Search, realtime and desktop Release suites pass. Tests compare rerooted and fre
 candidate keys/ranks/path counts, unfinished-session cancellation, rotation-alias
 transpositions, queue extension/conflicts, TTL and lineage rejection, authoritative
 boundary conversion, cache work reduction and stale-publication guards.
+
+## Phase F — structural and catalog sharing
+
+Discovery now solves each multiset/geometry once and independently verifies every
+compatible NEXT/HOLD ordering. Corner alternatives share a live line-fill frontier.
+Session-scoped full-key LRU catalogs provide covering/touching/piece/row/support
+indexes; shared roof search uses exact mandatory-domain MRV. Cursor memo and dedup
+keys use fixed-width placement-set values instead of repeated string joins.
+See [structural sharing and solver selection](TSPIN_STRUCTURAL_SHARING_AND_MITM.md)
+for the exactness argument, memory accounting, counters and differential evidence.
+Search (157 checks), Realtime and Desktop Release suites pass.

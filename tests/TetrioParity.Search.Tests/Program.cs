@@ -21,6 +21,8 @@ SearchReachabilityCacheTests.Register(Run);
 PersistentSessionTests.Register(Run);
 SearchRerootTests.Register(Run);
 VerifiedPlanTrieTests.Register(Run);
+StructuralSharingTests.Register(Run);
+PlacementCatalogCacheTests.Register(Run);
 
 if (failures.Count > 0)
 {

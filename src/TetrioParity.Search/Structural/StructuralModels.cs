@@ -249,6 +249,8 @@ public sealed record StructuralSearchRequest
     public TSpinGoal Goal { get; }
 
     public SearchBudget Budget { get; }
+
+    internal PlacementCatalogCache? CatalogCache { get; init; }
 }
 
 public interface ILineFillExactCoverSolver

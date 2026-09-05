@@ -107,7 +107,12 @@ public sealed record SearchSessionMetrics(long SliceCount, TimeSpan ActiveElapse
     IReadOnlyList<SearchSliceMetrics> RecentSlices, IReadOnlyList<GoalWorkBucketMetrics> Buckets)
 {
     public SearchReuseMetrics Reuse { get; init; } = new();
+    public StructuralSharingMetrics Sharing { get; init; } = new();
 }
+
+public sealed record StructuralSharingMetrics(long GeometryFamilies = 0, long PlanSolvesAvoided = 0,
+    long LineFillReuses = 0, long CatalogHits = 0, long CatalogMisses = 0,
+    long CatalogEvictions = 0, long CatalogEstimatedBytes = 0);
 
 public sealed record PersistentSearchSnapshot(GoalDirectedTSpinSearchResult Result,
     SearchSessionMetrics Metrics, bool PublicationChanged, bool CanContinue);

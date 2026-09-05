@@ -91,9 +91,13 @@ public sealed class TSpinGoal
 
         MinLineFillPieces = minLineFillPieces;
         LowerBandAxisColumn = lowerBandAxisColumn;
+        Geometry = new TSpinGoalGeometry(core, envelope, PieceMultiset.FromPlan(pieceFlowPlan),
+            minLineFillPieces, lowerBandAxisColumn);
     }
 
     public TSpinGoalCore Core { get; }
+
+    public TSpinGoalGeometry Geometry { get; }
 
     public PlacementPoseEvidence TerminalT => Core.TerminalT;
 
