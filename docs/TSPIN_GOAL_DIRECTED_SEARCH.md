@@ -63,10 +63,10 @@ current-board direct assessment
 
 探索開始時に現在盤面の地形を直接評価します。現在ミノが T の場合は、同じ reachability と spin rule で即時に成立する T-Spin 候補も列挙し、`SAME` として本探索の経路数とは分けて保持します。
 
-1ミノlayerを完了し、その最善候補が品質確定済みの`Balanced`なら、2ミノ以上を使う未探索
+1ミノlayerを完了し、その最善候補が品質確定済みの`Balanced`かつ3ライン消去なら、2ミノ以上を使う未探索
 frontierより「少ない総使用ミノ数」で厳密に上位になるため`CertifiedBest`で停止できます。
 これは即時T-Spinの最善手1件だけの証明であり、2位以下やTop 5集合の列挙完了を意味しません。
-即時候補が`OneSideDisturbed`以下、同順位の可能性が残る、または1ミノlayer自体が未完なら
+即時候補が1～2ライン消去、`OneSideDisturbed`以下、同順位の可能性が残る、または1ミノlayer自体が未完なら
 この短絡は使わず、設定した上限までの探索またはresource stopへ進みます。
 
 ### 2. exact piece-flow
@@ -108,6 +108,8 @@ frontierより「少ない総使用ミノ数」で厳密に上位になるため
 
 setup 中の T が先にライン消去付き T-Spin を成立させた場合は、その物理 prefix を early terminal として終了し、未来の planned goal まで継続しません。
 
+構造カタログは占有マスクで同型を除き、順序検証も、到達性の確認後に限って非Tの同一マスク姿勢を代表化します。S/Z/I/Oの回転ラベルだけで初手frontierを増やしません。L/Jの異なるマスク、Tの回転姿勢・最終回転証拠、HOLDの違いは統合しません。
+
 同じ物理手順が別 goal または `PlannedGoal / EarlySetupTSpin` の双方から見つかっても、provenance を除いた `GameplayPathKey` で parity 評価前に request 全体で重複排除します。
 
 ### 6. 発火後パリティ
@@ -144,9 +146,10 @@ OriginY
 
 1. 品質が確定している候補を優先。`ExactAffine` と `QualityConfirmed` は同じ確定 bucket。
 2. `Balanced > OneSideDisturbed > BothSidesDisturbed`。
-3. 総使用ミノ数が少ない。
+3. 終端Tの実消去ライン数が多い（3 > 2 > 1）。
+4. 総使用ミノ数が少ない。
 
-同じ `ParityRank` の表示順は、初手の向き **下 → 上 → 左右（同順位）** を最優先し、その後に HOLD 回数、input cost、座標と stable key を使います。向きの希望は品質・確定性・総使用ミノ数の順位を逆転させず、未探索候補についての証明にも使いません。現在の scalar reachability graph は入力距離を返さないため、`InputCost=null` は「不明」であり、0入力ではありません。経路数や continuation 数も順位へ入れません。
+同じ `ParityRank` の表示順は、初手の向き **下 → 左右（同順位）→ 上** を最優先し、その後に HOLD 回数、input cost、座標と stable key を使います。この順序はgoal・配置・到達性結果・順序検証の列挙にも反映します。向きの希望は品質・確定性・消去数・総使用ミノ数の順位を逆転させず、未探索候補についての証明にも使いません。現在の scalar reachability graph は入力距離を返さないため、`InputCost=null` は「不明」であり、0入力ではありません。経路数や continuation 数も順位へ入れません。
 
 `TopCandidates` はこの順序で最大5件、かつ互いに異なる `FirstMoveKey` です。
 
@@ -158,7 +161,7 @@ OriginY
 | `CompleteAutoScope` | 設定した1..N layer の全 plan、goal、構造、順序を自動構築モデル内で完了 |
 | `CertifiedBest` | 完了した layer 境界で、現在の1位が未探索 layer の admissible optimistic rank を厳密に上回る。最善手だけを証明し、Top 5全体は未確定 |
 | `CertifiedTopK` | 完了した layer 境界で、現在の5位が未探索 layer の admissible optimistic rank を厳密に上回る |
-| `CertifiedParityMax5` | 5つの異なる確定 `Balanced` first move があり、各勝者より浅い layer が完了。未列挙の同順位候補は残り得る |
+| `CertifiedParityMax5` | 5つの異なる確定 `Balanced` かつ3ライン消去の first move があり、各勝者より浅い layer が完了。未列挙の同順位候補は残り得る |
 | `UnknownCurrentPiece / UnknownHold / UnknownQueueSuffix` | 未知情報を推測せず、既知 prefix だけを扱った |
 | `UnsupportedMovementRules / UnsupportedSpinRules` | result contract の予約値。現行 `GoalDirectedTSpinSearch` 自体にはこの値を送出する分岐はない |
 | `NodeLimitReached / MemoryLimitReached / TimeLimitReached` | resource limit により暫定終了 |
@@ -167,14 +170,14 @@ OriginY
 現在の一般 `CertifiedBest` / `CertifiedTopK` bound は layer 境界だけで作ります。exact piece-flow の layer `d` が完全終了したとき、未探索の物理経路は `d+1` 個以上を使うため、未探索 frontier 全体を楽観的に
 
 ```text
-quality confirmed + Balanced + total pieces (d + 1)
+quality confirmed + Balanced + 3 cleared lines + total pieces (d + 1)
 ```
 
 と評価します。1位がこの上限を**厳密に上回る**場合は `CertifiedBest`、5位が厳密に上回る場合は `CertifiedTopK` です。同順位の可能性がある場合は確定しません。incomplete layer、unknown piece-flow、resource stop ではこの証明を出しません。beam score、HOLD、input、座標は bound に混ぜません。
 
 `IsBestCertified` は候補が1件以上あり、自動探索範囲内でその候補の最高 `ParityRank` が確定した場合だけtrueです。`IsTopFiveCertified` は候補が1件以上あり、返却された最大5件の順序付き集合が確定した場合だけtrueです。`CertifiedBest` は前者だけを満たし、`TieSetFullyEnumerated` もfalseのままです。候補0件の `CompleteAutoScope` は探索完了ではあっても、存在しない最善手・Top 5を確定済みとは扱いません。
 
-`CertifiedParityMax5` は最高品質 `Balanced` の異なる初手を5件確認した条件です。同率候補の全件列挙や表示tie-break後の順序付きTop 5は保証しないため、`IsBestCertified=true` でも `IsTopFiveCertified=false` です。
+`CertifiedParityMax5` は最高品質 `Balanced` かつ3ライン消去の異なる初手を5件確認した条件です。同率候補の全件列挙や表示tie-break後の順序付きTop 5は保証しないため、`IsBestCertified=true` でも `IsTopFiveCertified=false` です。
 
 `FrontierUpperBound` は結果へ残り、証明の再検証に使えます。`GoalsPrunedByBounds` と `PeakFrontier` は未計測なら `null` であり、0件を意味しません。
 
@@ -183,7 +186,7 @@ quality confirmed + Balanced + total pieces (d + 1)
 - `TimeLimit` は linked cancellation token として Same-current、goal、structural、ordering へ伝播します。`PieceFlowAnalyzer.Analyze` 自体は token を受けず、orchestrator が呼び出しの前後で cancellation を確認します。
 - `OperationCanceledException` を処理する時点で、timeout token が要求済みかつ呼び出し元 token が未要求なら `TimeLimitReached`、それ以外は `CancelledByNewerContext` です。両 token の「どちらが先だったか」という時系列は記録しません。
 - request-wide structural state/result budget を使い切ると `NodeLimitReached` です。
-- structural memo 上限到達は `MemoryLimitReached` です。
+- structural memo 上限到達では新規キャッシュ追加だけを止め、state/result/time上限内で未キャッシュ探索を続けます。未登録を探索済み扱いせず、memo有無で完全性を変えません。`MemoryLimitReached` は旧版/custom componentとの結果互換のため残します。
 - goal は決定的な順序のまま遅延列挙し、停止後に使わない goal を先行生成しません。lower-band 判定は同じ盤面・fill-bottom 行ごとに再利用します。
 - piece-specific line-fill lower bound は1回の計算につきcollection entryを累計4,096件までに制限し、各piece・signature・DP stateの反復で同じcancellation tokenを確認します。結果は `Exact` / `ProvenImpossible` / `InconclusiveBudget` の三値です。`ProvenImpossible` だけがgoalを除外し、`InconclusiveBudget` は `ceil(未充足line cell数 / 4)` という常にadmissibleな下限へfail-openします。このためDP予算切れを「構築不能」の証明として誤用しません。従来のnullable interfaceを実装するcustom lower boundは従来経路のままです。
 - structural placement catalog と goal 固定の dependency anchor は1 solve内で再利用します。line-fill と scaffold の成功leafはいずれもstate予算へ数える一方、transposition memoへは追加しません。これにより中間partialだけが無制限に蓄積される経路をなくしつつ、成功leafでmemo上限を消費しません。最後の1ミノで全required cellを覆えない、または最終static-support条件を満たせない分岐はterminal state生成前に除外します。

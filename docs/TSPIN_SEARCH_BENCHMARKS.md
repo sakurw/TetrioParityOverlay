@@ -1,5 +1,10 @@
 # T-Spin goal-directed search benchmark
 
+2026-09-05の再取得・順位変更・memo飽和継続・同型統合の比較は
+[最新の改善記録](LIVE_RECOGNITION_SEARCH_FIXES.md) を参照してください。
+以下の過去測定（特に1手TSSの `CertifiedBest`）は消去数優先の追加前の挙動であり、
+現在の停止保証へそのまま適用できません。現在のJSONはrankとfrontierに `lineClearCount` も記録します。
+
 ## 測定対象
 
 この記録は `SearchBenchmarkHarness` 自体のoverheadではなく、代表盤面ごとに新しい `GoalDirectedTSpinSearch` と `GoalDirectedSearchRequest` を作り、`GoalDirectedTSpinSearch.Search` 呼び出しだけをtiming/allocation範囲に入れた実測です。

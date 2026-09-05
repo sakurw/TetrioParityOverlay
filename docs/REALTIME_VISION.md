@@ -340,7 +340,8 @@ pending. Each frame enumerates the exact active/ghost normalization plus every b
 collapsed four-cell locked-board hypothesis described above. A `StableConsensus` seed
 requires one locked-field hypothesis to remain across three chronological frames;
 different candidates are never combined, and a collapsed CURRENT additionally needs
-motion proof. A queue/input causal change resets that consensus count.
+motion proof unless the whole-empty-row support invariant independently proves
+the separated active/ghost pixels. A queue/input causal change resets that consensus count.
 
 Desktop clears the commit gate on `HistoryLost`. During visual rebootstrap the main UI
 shows `盤面確定待ち` and no axis, reference row, or parity. Once a board has been
@@ -376,6 +377,24 @@ buffered lineage, and stops accepting lock generations until reset. Desktop then
 the latest legal board as a new initial visual revision and deliberately discards that
 observation's unprovable clear metadata. Parity availability is determined solely from
 the newly confirmed board's downward-TSD `d + 2` reference.
+
+## Whole-row support guard and stationary recovery
+
+An occupied row in a settled board requires at least one occupied cell in the
+row immediately below it (except the floor). Pixels above a completely empty
+row are removed from an unconfirmed history candidate. Against an already
+accepted board this shortcut is allowed only when every accepted cell still
+matches, no accepted cell would be removed, and every extra is above the gap.
+A missing confirmed support row therefore cannot be hidden as CURRENT cleanup.
+
+An exact active/ghost pairing whose upper pose is proven transient by this row
+invariant can rebootstrap after three chronological consensus frames without
+waiting for a soft drop or rotation. A stationary active==ghost ambiguity with
+no empty row remains unproven. Public CURRENT still comes from causal NEXT/HOLD
+tracking, not from the transient pixels used for subtraction.
+
+Regression cases and search/UI changes are recorded in
+[the 2026-09-05 improvement notes](LIVE_RECOGNITION_SEARCH_FIXES.md).
 
 ## Use restriction
 
