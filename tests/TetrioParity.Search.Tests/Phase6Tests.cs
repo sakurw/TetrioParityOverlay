@@ -3,6 +3,7 @@ using TetrioParity.Core.Gameplay;
 using TetrioParity.Core.ParityTracking;
 using TetrioParity.Search.Bitboards;
 using TetrioParity.Search.Goals;
+using TetrioParity.Search.Models;
 using TetrioParity.Search.Ordering;
 using TetrioParity.Search.PieceFlow;
 using TetrioParity.Search.Reachability;
@@ -16,6 +17,7 @@ internal static class Phase6Tests
         run("phase 6 never reorders unlike NEXT pieces", DoesNotReorderUnlikePieces);
         run("phase 6 permutes equal-kind templates and preserves first moves", PermutesSameKindAndPreservesFirstMoves);
         run("phase 6 matches canonical structure masks to reachable actual poses", MatchesCanonicalMaskToActualPose);
+        run("phase 6 merges only equivalent reachable non-T poses without extra frontier work", MergesEquivalentNonTPoses);
         run("phase 6 rejects every setup line clear without continuing", RejectsIntermediateLineClear);
         run("phase 6 records an early setup T-spin and stops its branch", RecordsEarlyTSpin);
         run("phase 6 retains every accepted final rotation edge including 180", RetainsAllFinalRotationEdges);
@@ -168,6 +170,50 @@ internal static class Phase6Tests
         Equal(RotationState.Reverse, outcome.Steps[0].Pose.Rotation);
         Equal(0, outcome.Steps[0].Pose.OriginY);
         Equal(RotationState.Reverse, outcome.FirstMove.Rotation);
+    }
+
+    private static void MergesEquivalentNonTPoses()
+    {
+        foreach (var piece in new[] { CellKind.O, CellKind.I, CellKind.S, CellKind.Z, CellKind.L, CellKind.J })
+        {
+            // Real movement graph supplies the rotation variants, including
+            // their shifted SRS origins. L/J have no equivalent masks.
+            var locks = new SearchBoardReachableLockEnumerator().Enumerate(
+                SearchBoard.Empty, piece, MovementRuleProfile.TetrioSrsPlus).Locks;
+            var groups = locks.GroupBy(item => PoseMask(item.Pose)).ToArray();
+            var expectedVariants = piece == CellKind.O ? 4 : piece is CellKind.L or CellKind.J ? 1 : 2;
+            True(groups.All(group => group.Count() == expectedVariants));
+            var equivalents = groups.First(group => group.First().Pose.Cells.All(cell => cell.X < 4))
+                .OrderBy(item => PracticalRotationOrder.Priority(item.Pose.Rotation))
+                .ThenBy(item => item.Pose.OriginY).ThenBy(item => item.Pose.OriginX).ToArray();
+            var representative = equivalents[0];
+            var template = Template(0, piece, representative.Pose.Rotation,
+                representative.Pose.OriginX, representative.Pose.OriginY);
+            var setupBoard = new SearchBoard(template.Mask);
+            var terminal = Pose(CellKind.T, RotationState.Spawn, 6, -1);
+            var terminalLock = Lock(terminal, DirectEdge(terminal, RotationState.Right));
+            var plan = Plan((piece, PieceFlowHoldAction.None), (CellKind.T, PieceFlowHoldAction.None));
+            var goal = Goal(plan, terminal, [0]);
+
+            OrderedConstructionResult Verify(ReachableLockPose[] poses) =>
+                SyntheticVerifier(new ScriptedReachability((board, requested) =>
+                    requested == piece && board == SearchBoard.Empty ? poses :
+                    requested == CellKind.T && board == setupBoard ? [terminalLock] : []))
+                .Verify(SearchBoard.Empty, goal, [template], plan,
+                    MovementRuleProfile.TetrioSrsPlus, SpinRuleProfile.TetrioTSpins);
+
+            var single = Verify([representative]);
+            var merged = Verify(equivalents.Reverse().ToArray());
+            var expected = Single(single.Constructions);
+            var actual = Single(merged.Constructions);
+            Equal(expected.GameplayPathKey, actual.GameplayPathKey);
+            Equal(expected.FirstMove, actual.FirstMove);
+            Equal(expected.BeforeTerminalBoard, actual.BeforeTerminalBoard);
+            SequenceEqual(expected.Routes, actual.Routes);
+            Equal((long)expectedVariants, actual.EquivalentPathCount);
+            Equal(single.Diagnostics.PlacementAttempts, merged.Diagnostics.PlacementAttempts);
+            Equal(single.Diagnostics.VisitedStates, merged.Diagnostics.VisitedStates);
+        }
     }
 
     private static void RejectsIntermediateLineClear()

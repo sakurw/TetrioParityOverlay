@@ -136,6 +136,9 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
 
                     var matchingLocks = reachable.Locks
                         .Where(item => PoseMask(item.Pose) == template.Mask)
+                        .OrderBy(static item => PracticalRotationOrder.Priority(item.Pose.Rotation))
+                        .ThenBy(static item => item.Pose.OriginY)
+                        .ThenBy(static item => item.Pose.OriginX)
                         .ToArray();
                     if (matchingLocks.Length == 0)
                     {
@@ -143,7 +146,13 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
                         continue;
                     }
 
-                    foreach (var reachableLock in matchingLocks)
+                    // Only merge AFTER the full SRS reachability proof. Non-T
+                    // poses occupying the same four cells leave the same board
+                    // and piece flow; their rotation labels need not create
+                    // separate first-move frontiers. T retains every pose and
+                    // final-rotation edge for early/terminal spin evaluation.
+                    var equivalentPoseCount = turn.Piece == CellKind.T ? 1 : matchingLocks.Length;
+                    foreach (var reachableLock in matchingLocks.Take(matchingLocks.Length / equivalentPoseCount))
                     {
                         context.ThrowIfCancellationRequested();
                         context.PlacementAttempts++;
@@ -185,7 +194,8 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
                             entry.Key.PlacedSubset | bit,
                             nextBoard,
                             firstMove);
-                        AddOrMerge(next, key, new PrefixState(steps, state.PathMultiplicity), context);
+                        AddOrMerge(next, key, new PrefixState(
+                            steps, SaturatingMultiply(state.PathMultiplicity, equivalentPoseCount)), context);
                     }
                 }
             }
@@ -668,6 +678,9 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
 
     private static long SaturatingAdd(long left, long right) =>
         left > long.MaxValue - right ? long.MaxValue : left + right;
+
+    private static long SaturatingMultiply(long value, int factor) =>
+        value > long.MaxValue / factor ? long.MaxValue : value * factor;
 
     private static OrderedConstructionResult Result(
         IReadOnlyDictionary<string, VerifiedOrderedConstruction> accepted,

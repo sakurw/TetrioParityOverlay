@@ -135,8 +135,9 @@ public sealed class VerifiedOrderedConstruction
         _steps[0].Pose.OriginY);
 
     /// <summary>
-    /// Number of equivalent ordered prefixes merged without discarding their
-    /// first-move identity. It is informational and must not affect ranking.
+    /// Number of equivalent ordered prefixes, including reachable non-T
+    /// rotation variants with identical occupied cells. The displayed pose is
+    /// an actually reachable representative. This must not affect ranking.
     /// </summary>
     public long EquivalentPathCount { get; }
 
