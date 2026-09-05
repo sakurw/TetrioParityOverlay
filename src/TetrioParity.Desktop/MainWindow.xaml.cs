@@ -901,6 +901,7 @@ public partial class MainWindow : Window
         if (_pieceFlowHistory is { } history)
         {
             if (!history.ObserveNext(observation)) return false;
+            PublishKnownCurrentHint();
             if (observation.TimestampTicks < history.Snapshot.LastNextAtTicks)
             {
                 // Late evidence may refine the replay, but cannot roll the
@@ -944,7 +945,10 @@ public partial class MainWindow : Window
             ":retry-readiness-history-lost",
             StringComparison.Ordinal);
         if (identityChanged || retryBootstrapFailed)
+        {
             _pieceFlowHistory?.Reset(observation.TimestampTicks, knownEmptyHold: false, _liveVisionSessionId);
+            PublishKnownCurrentHint();
+        }
         var trackerBeforeRecovery = _boardTracker.Snapshot;
         var queueLineageMatches = trackerBeforeRecovery.HasMatchingNextLineage(_liveNextQueue);
         var hasProvenBoardOnlyGap =
@@ -1036,6 +1040,12 @@ public partial class MainWindow : Window
             };
         ScheduleDecisionAnalysis();
         RenderAll();
+    }
+
+    private void PublishKnownCurrentHint()
+    {
+        if (_pieceFlowHistory?.Snapshot is { } flow)
+            _visionSessionState?.PublishKnownCurrent(flow.Current, flow.TimestampTicks, _liveVisionSessionId);
     }
 
     private void PublishCommittedBoard(BoardCommitResult commit)
@@ -1251,6 +1261,7 @@ public partial class MainWindow : Window
 
         _boardTracker?.ResetForRetry(signal);
         _pieceFlowHistory?.Reset(signal.TimestampTicks, knownEmptyHold: true, _liveVisionSessionId);
+        PublishKnownCurrentHint();
         _lastCommittedBoardAtTicks = signal.TimestampTicks;
         _boardCommitGate?.Reset();
         _historyReseedPending = false;
@@ -1536,6 +1547,7 @@ public partial class MainWindow : Window
                         else if (inputAccepted)
                         {
                             _pieceFlowHistory?.ObserveInput(signal);
+                            PublishKnownCurrentHint();
                             var trackingUpdate = _boardTracker.ApplyInput(signal);
                             if (signal.Action == GameAction.Hold &&
                                 signal.Transition == KeyTransition.Down)
@@ -1839,7 +1851,10 @@ public partial class MainWindow : Window
         _bindings[action] = key;
         RefreshBindingLabels();
         if (previous != key && _liveInputSource is not null)
+        {
             _pieceFlowHistory?.Reset(Stopwatch.GetTimestamp(), knownEmptyHold: false, _liveVisionSessionId);
+            PublishKnownCurrentHint();
+        }
         try
         {
             _liveInputSource?.UpdateBindings(_bindings.Select(binding => new GameKeyBinding(

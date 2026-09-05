@@ -6,7 +6,7 @@ namespace TetrioParity.Tracking;
 public sealed record CausalPieceFlowSnapshot(
     CellKind? Current, CellKind? Held, bool HoldUnknown, bool HoldAvailable,
     IReadOnlyList<CellKind> Next, bool AwaitingNext, long LastNextAtTicks,
-    long LastLockAtTicks, int HypothesisCount, int BufferedEvents);
+    long LastLockAtTicks, int HypothesisCount, int BufferedEvents, long TimestampTicks);
 
 /// <summary>
 /// Bounded event-time replay of trusted NEXT observations and physical piece
@@ -38,7 +38,8 @@ public sealed class CausalPieceFlowHistory
             return new(current, holdKnown ? first.Held : null, !holdKnown,
                 hypotheses.All(item => item.HoldAvailable), first.Queue.Take(count).ToArray(),
                 hypotheses.Any(item => item.PendingPromotions > 0), _state.NextAt,
-                hypotheses.Max(item => item.LastLockAt), hypotheses.Length, _entries.Count);
+                hypotheses.Max(item => item.LastLockAt), hypotheses.Length, _entries.Count,
+                _entries.Count == 0 ? _anchorAt : _entries[^1].Timestamp);
         }
     }
 

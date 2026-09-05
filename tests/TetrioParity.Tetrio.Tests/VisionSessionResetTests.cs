@@ -24,12 +24,28 @@ internal static class VisionSessionResetTests
 
         var firstRevision = state.AcceptQueue(queue);
         Assert(firstRevision == 1, "The first queue epoch is incorrect.");
+        Assert(state.AcceptQueue(queue) == firstRevision,
+            "An unchanged NEXT refresh advanced the semantic queue epoch.");
+        state.PublishKnownCurrent(CellKind.T, 100, firstSession);
+        Assert(state.GetKnownCurrent(99, firstSession) == TetrominoKind.Unknown &&
+               state.GetKnownCurrent(100, firstSession) == TetrominoKind.T,
+            "CURRENT knowledge crossed a future frame boundary.");
+        state.PublishKnownCurrent(CellKind.I, 90, firstSession);
+        Assert(state.GetKnownCurrent(110, firstSession) == TetrominoKind.T,
+            "A delayed CURRENT update rolled back newer knowledge.");
+        state.PublishKnownCurrent(null, 120, firstSession);
+        Assert(state.GetKnownCurrent(120, firstSession) == TetrominoKind.Unknown,
+            "Unknown CURRENT did not invalidate the old colour hint.");
+        state.PublishKnownCurrent(CellKind.L, 130, firstSession);
         var beforeReset = state.GetQueueState();
         Assert(beforeReset.SessionId == firstSession, "The initial session changed unexpectedly.");
         Assert(beforeReset.Queue.AsSpan().SequenceEqual(queue), "The queue was not stored.");
 
         var secondSession = state.Reset();
         Assert(secondSession > firstSession, "Reset did not advance the vision session.");
+        state.PublishKnownCurrent(CellKind.T, 150, firstSession);
+        Assert(state.GetKnownCurrent(160, secondSession) == TetrominoKind.Unknown,
+            "A CURRENT hint crossed the Retry session boundary.");
         var afterReset = state.GetQueueState();
         Assert(afterReset.SessionId == secondSession, "Reset returned the wrong session.");
         Assert(afterReset.Revision == 0 && afterReset.Queue.Length == 0,
@@ -496,6 +512,7 @@ internal static class VisionSessionResetTests
             "Old-layout evidence could not be staged for the revision test.");
 
         var distantLayout = CreateLayout(120);
+        state.PublishKnownCurrent(CellKind.T, 90, sessionId);
         Assert(state.TrySetLayout(
                 distantLayout,
                 sessionId,
@@ -524,6 +541,8 @@ internal static class VisionSessionResetTests
                 out var changed) &&
             changed && effective.Board.X == 120 && newRevision > oldLayout.Revision,
             "Three consistent observations of a different board did not create a new layout revision.");
+        Assert(state.GetKnownCurrent(110, sessionId) == TetrominoKind.Unknown,
+            "The previous player's CURRENT hint survived a layout identity change.");
         Assert(!state.TryRecordBoardFrameEvidence(
                 oldCells,
                 0.95,

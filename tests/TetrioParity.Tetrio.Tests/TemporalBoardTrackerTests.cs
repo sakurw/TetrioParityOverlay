@@ -16,6 +16,7 @@ internal static class TemporalBoardTrackerTests
         InitialConsensusRejectsMovingActivePiece();
         InitialConsensusUsesEmptyRowProofWithoutMotion();
         UnsupportedRowsRejectFragmentedCurrentWithoutLosingHistory();
+        TrustedCurrentHintResolvesStationaryHistory();
         CollapsedFloorPieceWaitsForMotion();
         MovingCollapsedPieceSeedsOnlyStructuralBoard();
         StackConnectedCollapsedPieceWaitsDuringHistoryReseed();
@@ -88,7 +89,7 @@ internal static class TemporalBoardTrackerTests
         MovingActiveAndFloorGhostHistoryResyncs();
         RecoveryBudgetExhaustionFailsClosed();
         BenchmarkPlacementReconciliation();
-        Console.WriteLine("PASS temporal board tracker (74 scenarios)");
+        Console.WriteLine("PASS temporal board tracker (75 scenarios)");
     }
 
     private static void InitialConsensusRejectsMovingActivePiece()
@@ -431,6 +432,28 @@ internal static class TemporalBoardTrackerTests
         Assert(result?.Mode == "history-resync-consensus",
             "A proven empty-row gap still required soft drop/rotation to recover.");
         Same(Empty(), result!.Cells, "Unsupported active and exact floor ghost entered the board.");
+    }
+
+    private static void TrustedCurrentHintResolvesStationaryHistory()
+    {
+        var settled = Empty();
+        AddO(settled, 2, bottomY: 0);
+        var raw = (CellKind[])settled.Clone();
+        Set(raw, 3, 12, CellKind.L);
+        Set(raw, 4, 13, CellKind.L); // Partial upper render; not a complete tetromino.
+        var unknown = new TemporalBoardTracker(startsInHistoryRebootstrap: true, historyRebootstrapSeed: raw);
+        for (var frame = 0; frame < 12; frame++)
+            Assert(unknown.Observe(raw, [], 0) is null, "Unknown colour fixture was not genuinely ambiguous.");
+        var known = new TemporalBoardTracker(startsInHistoryRebootstrap: true, historyRebootstrapSeed: raw);
+        TemporalBoardResult? recovered = null;
+        for (var frame = 1; frame <= 3 && recovered is null; frame++)
+            recovered = known.Observe(raw, [], 0, Array.Empty<VisualBoundaryEvent>(), frame, TetrominoKind.L);
+        Assert(recovered?.Mode == "history-resync-consensus", "Trusted CURRENT did not remove impossible O-ghost hypotheses.");
+        Same(settled, recovered!.Cells, "CURRENT hint removed fixed O terrain.");
+        var wrong = new TemporalBoardTracker(startsInHistoryRebootstrap: true, historyRebootstrapSeed: raw);
+        for (var frame = 1; frame <= 4; frame++)
+            Assert(wrong.Observe(raw, [], 0, Array.Empty<VisualBoundaryEvent>(), frame, TetrominoKind.I) is null,
+                "Mismatching current-colour pixels were trusted.");
     }
 
     private static void UnsupportedRowsRejectFragmentedCurrentWithoutLosingHistory()

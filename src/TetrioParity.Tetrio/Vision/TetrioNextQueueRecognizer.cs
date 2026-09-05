@@ -20,6 +20,7 @@ public sealed class TetrioNextQueueRecognizer : IPieceClassifier
     private long _sessionId;
     private long _layoutRevision = -1;
     private long _lastLayoutSearchAtTicks = long.MinValue;
+    private long _lastPublishedAtTicks = long.MinValue;
     internal int LayoutSearchCount { get; private set; }
 
     // Scene geometry changes much less often than NEXT. Re-scan at 20 Hz so a
@@ -121,7 +122,10 @@ QueueRecognized:
             return ValueTask.FromResult<NextObservation?>(null);
         }
 
-        if (!ShouldAccept(queue, confidence))
+        var refreshUnchanged = _accepted.AsSpan().SequenceEqual(queue) && confidence >= 0.62f &&
+            _lastPublishedAtTicks != long.MinValue &&
+            frame.TimestampTicks - _lastPublishedAtTicks >= LayoutRefreshIntervalTicks;
+        if (!ShouldAccept(queue, confidence) && !refreshUnchanged)
         {
             return ValueTask.FromResult<NextObservation?>(null);
         }
@@ -136,6 +140,7 @@ QueueRecognized:
         }
 
         _accepted = queue.ToArray();
+        _lastPublishedAtTicks = frame.TimestampTicks;
         _challenger = [];
         _challengerFrames = 0;
 
@@ -154,6 +159,7 @@ QueueRecognized:
         _sessionId = sessionId;
         _layoutRevision = -1;
         _lastLayoutSearchAtTicks = long.MinValue;
+        _lastPublishedAtTicks = long.MinValue;
         LayoutSearchCount = 0;
         _accepted = [];
         _challenger = [];

@@ -11,6 +11,39 @@ public sealed class TetrioVisionSessionState
     private const int LayoutChangeConfirmationCount = 3;
 
     private readonly object _gate = new();
+    private CellKind? _knownCurrent;
+    private long _knownCurrentAt = long.MinValue;
+    private long _knownCurrentSession;
+    private long _knownCurrentLayout;
+
+    public void PublishKnownCurrent(CellKind? kind, long timestampTicks, long sessionId)
+    {
+        lock (_gate)
+        {
+            if (sessionId != _sessionId || timestampTicks < _knownCurrentAt && _knownCurrentSession == sessionId) return;
+            _knownCurrent = kind;
+            _knownCurrentAt = timestampTicks;
+            _knownCurrentSession = sessionId;
+            _knownCurrentLayout = _layoutRevision;
+        }
+    }
+
+    internal TetrominoKind GetKnownCurrent(long frameTimestampTicks, long sessionId)
+    {
+        lock (_gate)
+        {
+            if (sessionId != _sessionId || sessionId != _knownCurrentSession ||
+                _knownCurrentLayout != _layoutRevision || frameTimestampTicks < _knownCurrentAt)
+                return TetrominoKind.Unknown;
+            return _knownCurrent switch
+            {
+                CellKind.I => TetrominoKind.I, CellKind.O => TetrominoKind.O,
+                CellKind.T => TetrominoKind.T, CellKind.S => TetrominoKind.S,
+                CellKind.Z => TetrominoKind.Z, CellKind.J => TetrominoKind.J,
+                CellKind.L => TetrominoKind.L, _ => TetrominoKind.Unknown,
+            };
+        }
+    }
     private readonly Queue<InputBoundary> _inputBoundaries = new();
     private readonly Queue<InputBoundary> _tentativeRestartBoundaries = new();
     private readonly Queue<BoardFrameEvidence> _boardFrameEvidence = new();
@@ -276,8 +309,7 @@ public sealed class TetrioVisionSessionState
     {
         lock (_gate)
         {
-            _nextQueue = queue.ToArray();
-            return ++_queueRevision;
+            return UpdateQueueCore(queue);
         }
     }
 
@@ -326,9 +358,18 @@ public sealed class TetrioVisionSessionState
             return false;
         }
 
-        _nextQueue = queue.ToArray();
-        queueRevision = ++_queueRevision;
+        queueRevision = UpdateQueueCore(queue);
         return true;
+    }
+
+    private long UpdateQueueCore(ReadOnlySpan<TetrominoKind> queue)
+    {
+        if (_queueRevision == 0 || !queue.SequenceEqual(_nextQueue))
+        {
+            _nextQueue = queue.ToArray();
+            _queueRevision++;
+        }
+        return _queueRevision;
     }
 
     public bool ObserveInput(InputSignal signal)

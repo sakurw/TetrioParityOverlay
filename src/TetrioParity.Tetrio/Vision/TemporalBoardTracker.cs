@@ -163,7 +163,8 @@ internal sealed class TemporalBoardTracker
         ReadOnlySpan<TetrominoKind> queue,
         long queueRevision,
         IReadOnlyList<VisualBoundaryEvent> boundaryEvents,
-        long frameTimestampTicks)
+        long frameTimestampTicks,
+        TetrominoKind knownCurrentKind = TetrominoKind.Unknown)
     {
         if (rawScreenCells.Length != CellCount)
         {
@@ -331,7 +332,9 @@ internal sealed class TemporalBoardTracker
                 var frameHypotheses = BuildBootstrapBoardHypotheses(
                     initial,
                     allowCollapsedCurrent: frameCurrentKind ==
-                        TetrominoKind.Unknown);
+                        TetrominoKind.Unknown,
+                    currentKindFilter: UnsupportedCurrentMatchesHint(raw, knownCurrentKind)
+                        ? knownCurrentKind : TetrominoKind.Unknown);
                 var startsNewRenderedPairEpoch =
                     frameCurrentKind != TetrominoKind.Unknown &&
                     (!_rebootstrapCurrentKindConsistent ||
@@ -3921,7 +3924,8 @@ internal sealed class TemporalBoardTracker
 
     private static List<BootstrapBoardHypothesis> BuildBootstrapBoardHypotheses(
         ReadOnlySpan<CellKind> cells,
-        bool allowCollapsedCurrent)
+        bool allowCollapsedCurrent,
+        TetrominoKind currentKindFilter = TetrominoKind.Unknown)
     {
         var hypotheses = new Dictionary<string, BootstrapBoardHypothesis>(
             StringComparer.Ordinal);
@@ -3940,6 +3944,7 @@ internal sealed class TemporalBoardTracker
 
         foreach (var kind in TetrominoKindExtensions.All)
         {
+            if (currentKindFilter != TetrominoKind.Unknown && kind != currentKindFilter) continue;
             foreach (var placement in FindRenderedExtraPlacements(cells, kind))
             {
                 var withoutPlacement = cells.ToArray();
@@ -3977,6 +3982,22 @@ internal sealed class TemporalBoardTracker
         }
 
         return hypotheses.Values.ToList();
+    }
+
+    private static bool UnsupportedCurrentMatchesHint(ReadOnlySpan<CellKind> raw, TetrominoKind knownCurrent)
+    {
+        if (knownCurrent == TetrominoKind.Unknown) return false;
+        var expected = ToCellKind(knownCurrent);
+        var seen = false;
+        // Require a visible current-colour fragment above a whole empty row.
+        // A hint alone cannot prove CURRENT is rendered inside the board.
+        foreach (var cell in raw[..LowestEmptyRowStart(raw)])
+        {
+            if (cell == CellKind.Empty) continue;
+            if (cell != expected) return false;
+            seen = true;
+        }
+        return seen;
     }
 
     private static List<BootstrapBoardHypothesis> IntersectBootstrapBoardHypotheses(

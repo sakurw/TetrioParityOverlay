@@ -597,6 +597,13 @@ internal static class Program
         }
         Assert(observation.Pieces.SequenceEqual(expected),
             $"{name}: expected {string.Join(',', expected)} but got {string.Join(',', observation.Pieces)}.");
+        var heartbeatAt = observation.TimestampTicks + TetrioNextQueueRecognizer.LayoutRefreshIntervalTicks;
+        Assert(recognizer.ClassifyNextAsync(frame with { TimestampTicks = heartbeatAt - 1 }, CancellationToken.None).Result is null,
+            $"{name}: unchanged NEXT was republished before the bounded refresh interval.");
+        var heartbeat = recognizer.ClassifyNextAsync(frame with { TimestampTicks = heartbeatAt }, CancellationToken.None).Result;
+        Assert(heartbeat is not null && heartbeat.Pieces.SequenceEqual(expected) &&
+            heartbeat.TimestampTicks == heartbeatAt && heartbeat.QueueEpoch == observation.QueueEpoch,
+            $"{name}: unchanged NEXT did not refresh without inventing a queue shift.");
         Console.WriteLine($"{name}: next={string.Join("", observation.Pieces)} confidence={observation.Confidence:P1}");
     }
 

@@ -250,7 +250,8 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
                 [],
                 queueRevision: 0,
                 bufferedBoundaries,
-                frame.TimestampTicks);
+                frame.TimestampTicks,
+                _state.GetKnownCurrent(frame.TimestampTicks, sessionId));
             queueRevision = 0;
             if (tracked is null)
             {
@@ -290,7 +291,8 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
                 queue,
                 queueRevision,
                 boundaryEvents,
-                frame.TimestampTicks);
+                frame.TimestampTicks,
+                _state.GetKnownCurrent(frame.TimestampTicks, sessionId));
             if (tracked is null)
             {
                 return ValueTask.FromResult<BoardObservation?>(null);
