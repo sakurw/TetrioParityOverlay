@@ -168,7 +168,10 @@ internal static partial class Program
             Assert(
                 changeToPublish < TimeSpan.FromMilliseconds(100),
                 $"NEXT burst transition {transitionIndex + 1} change-to-publish was " +
-                $"{changeToPublish.TotalMilliseconds:F2} ms; expected < 100 ms.");
+                $"{changeToPublish.TotalMilliseconds:F2} ms; expected < 100 ms. " +
+                $"Capture-to-publish={update.CaptureToPublishLatency.TotalMilliseconds:F2} ms; " +
+                $"capture-start offset={(changeToPublish - update.CaptureToPublishLatency).TotalMilliseconds:F2} ms; " +
+                $"last board={boardLatency.TotalMilliseconds:F2} ms; updates={updateCount}.");
             Assert(
                 update.CaptureToPublishLatency < TimeSpan.FromMilliseconds(100),
                 $"NEXT burst transition {transitionIndex + 1} capture-to-publish was " +

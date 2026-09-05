@@ -1,11 +1,13 @@
 using System.Diagnostics;
 using TetrioParity.Search.Bitboards;
 using TetrioParity.Search.Goals;
+using TetrioParity.Search.Models;
 using TetrioParity.Search.Planning;
 
 namespace TetrioParity.Search.Structural;
 
-internal sealed record BoundStructuralConstruction(GoalPlanBinding Binding, StructuralConstruction Construction);
+internal sealed record BoundStructuralConstruction(GoalPlanBinding Binding, StructuralConstruction Construction,
+    CandidateProvenance? Provenance = null);
 
 /// <summary>One line-fill frontier feeds each exact roof alternative, then each ordered plan.</summary>
 public sealed class GoalFamilySearchCursor : IStructuralSearchCursor

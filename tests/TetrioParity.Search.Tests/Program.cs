@@ -23,6 +23,8 @@ SearchRerootTests.Register(Run);
 VerifiedPlanTrieTests.Register(Run);
 StructuralSharingTests.Register(Run);
 PlacementCatalogCacheTests.Register(Run);
+StructuralSolverPlannerTests.Register(Run);
+MeetInTheMiddleTests.Register(Run);
 
 if (failures.Count > 0)
 {

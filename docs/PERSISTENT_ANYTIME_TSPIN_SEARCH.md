@@ -200,3 +200,17 @@ keys use fixed-width placement-set values instead of repeated string joins.
 See [structural sharing and solver selection](TSPIN_STRUCTURAL_SHARING_AND_MITM.md)
 for the exactness argument, memory accounting, counters and differential evidence.
 Search (157 checks), Realtime and Desktop Release suites pass.
+
+## Phase G — exact MITM
+
+The deep structural portfolio now includes resumable 2+2 / 2+3 / 3+3 half enumeration
+and indexed joining. A shared-catalog estimator selects indexed DFS for forced domains
+or half tables exceeding the frontier allowance, without changing the declared exact
+scope. MITM joins retain the legacy line-fill witness and common relevance validation,
+then use the same exact ordered verifier as DFS. Candidate provenance and per-generator
+work counters report the backend actually used. See [the solver contract and evidence](TSPIN_STRUCTURAL_SHARING_AND_MITM.md).
+Search (167 checks), Desktop and the final isolated Realtime run pass. Two earlier
+physical NEXT samples exceeded the unchanged 100 ms bound; the linked contract records
+the pass/fail measurements and the remaining intermittent physical-capture SLO risk.
+Positive structural fixtures cover all setup counts three through six. Speedup is evaluated separately in
+the final timed corpus, not inferred from algorithm choice.

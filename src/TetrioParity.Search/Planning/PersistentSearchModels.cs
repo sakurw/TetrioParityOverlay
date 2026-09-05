@@ -22,7 +22,7 @@ public sealed record PersistentSearchOptions(
     ConstructionPolicy ConstructionPolicy = ConstructionPolicy.StrictRelevant,
     bool EnablePatternDatabase = false,
     bool EnableHeuristicPortfolio = false,
-    bool EnableMitm = false)
+    bool EnableMitm = true)
 {
     public static PersistentSearchOptions ForProfile(SearchExecutionProfile profile) => profile switch
     {
@@ -108,7 +108,16 @@ public sealed record SearchSessionMetrics(long SliceCount, TimeSpan ActiveElapse
 {
     public SearchReuseMetrics Reuse { get; init; } = new();
     public StructuralSharingMetrics Sharing { get; init; } = new();
+    public StructuralSolverMetrics Solvers { get; init; } = new();
+    public IReadOnlyList<GeneratorExecutionMetrics> Generators { get; init; } = [];
 }
+
+public sealed record StructuralSolverMetrics(long DfsFamilies = 0, long MitmFamilies = 0,
+    long MitmLeftHalves = 0, long MitmRightHalves = 0, long MitmJoinAttempts = 0, long MitmAcceptedJoins = 0);
+
+public sealed record GeneratorExecutionMetrics(int TotalPieceCount, int TargetClearCount,
+    CandidateGeneratorKind GeneratorKind, long Advances, long StructuralStates,
+    long StructuralResults, long OrderedCalls, long NewVerifiedPaths);
 
 public sealed record StructuralSharingMetrics(long GeometryFamilies = 0, long PlanSolvesAvoided = 0,
     long LineFillReuses = 0, long CatalogHits = 0, long CatalogMisses = 0,

@@ -42,9 +42,9 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
     {
         Request = request ?? throw new ArgumentNullException(nameof(request));
         Options = options.Validate();
-        if (Options.ConstructionPolicy != ConstructionPolicy.StrictRelevant || Options.EnableMitm ||
+        if (Options.ConstructionPolicy != ConstructionPolicy.StrictRelevant ||
             Options.EnablePatternDatabase || Options.EnableHeuristicPortfolio)
-            throw new NotSupportedException("This implementation phase supports strict exact DFS only; optional generators require their implementation phases.");
+            throw new NotSupportedException("This implementation phase supports strict exact structural search; parking and optional generators require their implementation phases.");
         if (request.Objective != SearchObjective.CandidateDiscovery)
             throw new ArgumentException("Use the exact one-shot facade for proof objectives.", nameof(request));
         Key = SearchSessionKey.Create(request, Options.ConstructionPolicy);
@@ -182,7 +182,8 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             _terminalCoverage = SearchCoverageStatus.NoReachableTargetT;
             _completeness = SearchCompleteness.NoReachableTargetT;
         }
-        else _work = new GoalDirectedDiscoveryWork(Request, _flow, _reachability, VerifiedPlans.Add, _catalogCache);
+        else _work = new GoalDirectedDiscoveryWork(Request, _flow, _reachability, VerifiedPlans.Add, _catalogCache,
+            Options.EnableMitm, Options.MaxEstimatedResidentBytes / 4);
     }
 
     private void FinishKnownScope()
@@ -247,7 +248,9 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             _work?.StructuralStates ?? 0, _work?.StructuralResults ?? 0, TotalOrderedVerifications,
             _allocated, EstimatedResidentBytes, _peakMemory, _reachability.Hits, _reachability.Misses,
             _reachability.Evictions, _evaluated.Count, Array.AsReadOnly(_recent.ToArray()),
-            _work?.Scheduler.BucketMetrics ?? []) { Reuse = _reuse, Sharing = _work?.SharingMetrics ?? new() };
+            _work?.Scheduler.BucketMetrics ?? [])
+        { Reuse = _reuse, Sharing = _work?.SharingMetrics ?? new(), Solvers = _work?.SolverMetrics ?? new(),
+            Generators = _work?.GeneratorMetrics ?? [] };
         return new(result, metrics, changed, CanContinue);
     }
 

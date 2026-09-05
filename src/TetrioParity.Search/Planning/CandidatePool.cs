@@ -48,6 +48,16 @@ public sealed class CandidatePool
     public FirstMoveAggregationResult Aggregate() => new FirstMoveAggregator().Aggregate(_paths);
     public IReadOnlyList<RankedFirstMove> TopCandidates => Aggregate().TakeTop(Options.DisplayCount);
 
+    /// <summary>Add discovery evidence to a retained exact path without changing multiplicity or rank.</summary>
+    public bool AddProvenance(string gameplayPathKey, CandidateProvenance provenance)
+    {
+        ArgumentNullException.ThrowIfNull(provenance);
+        if (!_entries.TryGetValue(gameplayPathKey, out var entry) || entry.Provenances.Contains(provenance)) return false;
+        _entries[gameplayPathKey] = entry with { Provenances = Array.AsReadOnly(entry.Provenances.Append(provenance).ToArray()) };
+        Version++;
+        return true;
+    }
+
     public CandidatePoolChange Add(RankedTerminalPath path)
     {
         ArgumentNullException.ThrowIfNull(path);

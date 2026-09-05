@@ -59,4 +59,59 @@ line-fill partial deliveries, and catalog hit/miss/eviction/retained bytes. Thes
 that shared work is exercised; they do not by themselves establish a speedup. Timed
 expanded-corpus comparison and default tuning are performed in Phase K.
 
-The exact 4–6 setup-piece meet-in-the-middle solver is the next implementation stage.
+## Phase G: exact meet-in-the-middle
+
+`MeetInTheMiddleStructuralCursor` splits the sorted setup multiset into 2+2, 2+3
+or 3+3 for four, five or six setup pieces. Smaller explicit MITM calls are also
+supported for differential testing. Each side has an explicit combination stack;
+equal-kind geometries are canonicalized within and across the split. Half records
+contain exact added occupancy, required coverage, touch/support footprints and
+compact placement sets. Root overlap, required-empty occupation and intermediate
+full rows are rejected during enumeration.
+
+An indexed join first chooses the smallest right-half bucket covering a missing
+required cell, then checks the full masks and canonical split. Every accepted join
+must reproduce an actual legacy line-fill MRV prefix, including the minimum line-fill
+and maximum roof counts. It then passes the common full connectivity, static support,
+full-row and relevance validator. Ordered SRS+/spin/direct-parity verification is
+still required before any candidate is published; a structural half or join is never
+a playable-candidate certificate.
+
+Both half generation and index construction count against the structural state
+quantum, as do join preparation/evaluation. The half tables, next join indices and
+pending result outbox survive yields. No half/frontier is silently evicted. Half
+payload estimates charge 4 KiB per record, with catalog, index, frontier and output
+overheads additionally counted by the session's resident ceiling.
+
+The planner uses shared catalog cardinalities to estimate the unpruned half storage.
+Four through six setup pieces select MITM when the halves fit the per-frontier
+allowance (one quarter of the configured session resident ceiling). A forced or empty
+required-cell domain, a larger half estimate, or `EnableMitm=false` chooses indexed
+DFS. Zero through three setup pieces use shared line-fill/roof DFS. This is an exact
+backend choice, not scope pruning; the selector can conservatively overestimate cost.
+Final corpus measurements may further tune the operational default in Phase K.
+
+Actual backend metrics include half counts, join attempts and accepted joins, plus
+separate (depth, clear count, generator) advances, states, structural results, ordered
+attempts and newly verified paths. Scheduler bucket counters identify the owning lane;
+the separate generator counters identify the backend actually used. Repeated gameplay
+paths only add provenance evidence and never multiply their counts or alter ranking.
+
+Verification adds independent-oracle equality for setup 0–2, positive legacy-DFS
+equality for setup 3–6, eight seeded constrained fixtures, state quanta 1–17 and random
+result quanta, cancellation before work and immediately after an accepted join,
+adapter/binding/provenance checks, and forced-domain/memory planner fallback checks.
+All 167 Search checks and Desktop Release checks pass. Realtime functional and physical
+capture checks pass in the final isolated diagnostic run (four change-to-publish values:
+40.71 / 35.17 / 67.10 / 94.22 ms; final capture-to-publish 48.77 ms, board 66.66 ms).
+Two earlier runs exceeded the unchanged 100 ms physical bound at 100.64 and 110.83 ms.
+Those failures remain in `persistent-phase-g-realtime-tests.log` and
+`persistent-phase-g-realtime-isolated-1.log`; the passing run is
+`persistent-phase-g-realtime-diagnostic.log`, all under `artifacts/benchmarks`.
+
+This is an observed intermittent physical-capture SLO, **not a claimed latency fix**.
+The test starts its clock before WPF drawing, then includes the 60 fps GDI cadence,
+capture and any previous-frame board recognition before the next NEXT publication.
+The search workers are disposed/awaited before this physical test. Production capture,
+recognition and the 100 ms assertion were not changed; only failure diagnostics were
+expanded. Final validation keeps the same SLO and reports any recurrence.
