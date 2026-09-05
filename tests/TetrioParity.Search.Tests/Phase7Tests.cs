@@ -33,6 +33,8 @@ internal static class Phase7Tests
         run("resource and cancellation results remain provisional", ResourceAndCancellation);
         run("linked timeout cancels an in-progress search stage", LinkedTimeoutCancellation);
         run("same-current fast path remains a separate SAME count", SameCurrentMetric);
+        run("immediate T spins bypass construction limits and survive unknown suffix/HOLD", ImmediateTSpinsBypassConstruction);
+        run("a known held T can fire without knowing CURRENT or NEXT", ImmediateHeldT);
         run("same-current fast path never reuses the pre-event target frame", SameCurrentDoesNotReuseCurrentFrame);
         run("structural budget ledger is shared across the whole request", RequestWideBudgetLedger);
         run("piece-flow NoReachableTargetT exits before board exploration", NoReachableTargetTPrepass);
@@ -438,10 +440,54 @@ internal static class Phase7Tests
             new FirstMoveAggregator(),
             new FixedCurrentTerrainEvaluator(),
             new FixedSameCurrentAnalyzer(same));
-        var result = search.Search(CreateRequest(maxTotalPieces: 1));
+        var result = search.Search(new GoalDirectedSearchRequest(SearchBoard.Empty,
+            new PieceFlowInput(CellKind.T, []), MovementRuleProfile.TetrioSrsPlus,
+            SpinRuleProfile.TetrioTSpins, new TSpinSearchOptions(MaxTotalPieces: 1)));
 
         Equal(1, result.SameCurrentTSpinCount);
         Same(same, result.SameCurrentSearch);
+    }
+
+    private static void ImmediateTSpinsBypassConstruction()
+    {
+        var board = CreateLoggedCurrentTBoard();
+        foreach (var maximum in new[] { 1, 7 })
+        {
+            var request = new GoalDirectedSearchRequest(board,
+                new PieceFlowInput(CellKind.T, [], maximum == 1 ? HoldKnowledge.KnownEmpty : HoldKnowledge.Unknown),
+                MovementRuleProfile.TetrioSrsPlus, SpinRuleProfile.TetrioAllMiniPlus,
+                new TSpinSearchOptions(MaxTotalPieces: maximum),
+                structuralBudget: new SearchBudget(MaxVisitedStates: 1, MaxResults: 1, MaxMemoEntries: 1),
+                timeLimit: TimeSpan.FromTicks(1));
+            var result = new GoalDirectedTSpinSearch().Search(request);
+            Equal(1, result.SameCurrentTSpinCount);
+            True(result.TopCandidates.Count > 0);
+            True(result.TopCandidates.All(candidate => candidate.BestPath.Construction.ActualTotalPieceCount == 1));
+            True(result.LayerMetrics.All(layer => layer.TotalPieceCount != 1 ||
+                layer.LineFillStates + layer.RoofStates == 0));
+            False(result.TopCandidates[0].Key.UsesHoldBeforePlacement);
+        }
+        var complete = new GoalDirectedTSpinSearch().Search(new GoalDirectedSearchRequest(board,
+            new PieceFlowInput(CellKind.T, []), MovementRuleProfile.TetrioSrsPlus,
+            SpinRuleProfile.TetrioAllMiniPlus, new TSpinSearchOptions(MaxTotalPieces: 1),
+            structuralBudget: new SearchBudget(MaxVisitedStates: 1, MaxResults: 1, MaxMemoEntries: 1)));
+        Equal(SearchCompleteness.CompleteAutoScope, complete.Completeness);
+        Equal(0L, complete.LayerMetrics[0].LineFillStates + complete.LayerMetrics[0].RoofStates);
+    }
+
+    private static void ImmediateHeldT()
+    {
+        foreach (var current in new CellKind?[] { CellKind.I, null })
+        {
+            var request = new GoalDirectedSearchRequest(CreateLoggedCurrentTBoard(),
+                new PieceFlowInput(current, [], HoldKnowledge.KnownPiece, CellKind.T),
+                MovementRuleProfile.TetrioSrsPlus, SpinRuleProfile.TetrioAllMiniPlus,
+                new TSpinSearchOptions(MaxTotalPieces: 1));
+            var result = new GoalDirectedTSpinSearch().Search(request);
+            Equal(0, result.SameCurrentTSpinCount);
+            True(result.TopCandidates.Count > 0);
+            True(result.TopCandidates.All(candidate => candidate.Key.UsesHoldBeforePlacement && candidate.Key.Piece == CellKind.T));
+        }
     }
 
     private static void SameCurrentDoesNotReuseCurrentFrame()

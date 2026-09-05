@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using TetrioParity.Core.Domain;
 using TetrioParity.Search.Evaluation;
 using TetrioParity.Search.Ordering;
 using TetrioParity.Search.PieceFlow;
@@ -99,7 +101,7 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                 ? new SearchReachabilityCache(RequestReachabilityCacheCapacity)
                 : null;
         using var timeoutSource = request.TimeLimit is { } timeLimit
-            ? new CancellationTokenSource(timeLimit)
+            ? new CancellationTokenSource()
             : null;
         using var linkedSource = timeoutSource is null
             ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
@@ -110,14 +112,38 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
 
         try
         {
-            workToken.ThrowIfCancellationRequested();
-            sameCurrent = requestReachabilityCache is null
-                ? _sameCurrentAnalyzer.Analyze(request, currentTerrain, workToken)
-                : _cacheAwareSameCurrentAnalyzer!.AnalyzeWithCache(
-                    request,
-                    currentTerrain,
-                    requestReachabilityCache,
-                    workToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            var immediateStarted = Stopwatch.GetTimestamp();
+            var immediateAllocated = GC.GetAllocatedBytesForCurrentThread();
+            var immediateActions = ImmediateTSpinLayer.Actions(request.PieceFlow);
+            var immediate = SameCurrentTSpinAnalyzer.Empty();
+            if (immediateActions.Count != 0)
+            {
+                var immediateRequest = request.PieceFlow.CurrentPiece == CellKind.T ? request :
+                    new GoalDirectedSearchRequest(request.InitialBoard, new PieceFlowInput(CellKind.T, []),
+                        request.MovementRules, request.SpinRules, request.SearchOptions,
+                        request.TopKOptions, request.StructuralBudget, request.KnownEventAxisColumn);
+                immediate = requestReachabilityCache is null
+                    ? _sameCurrentAnalyzer.Analyze(immediateRequest, currentTerrain, cancellationToken)
+                    : _cacheAwareSameCurrentAnalyzer!.AnalyzeWithCache(immediateRequest,
+                        currentTerrain, requestReachabilityCache, cancellationToken);
+                if (request.PieceFlow.CurrentPiece == CellKind.T) sameCurrent = immediate;
+                foreach (var path in ImmediateTSpinLayer.Rank(request, immediate, immediateActions, cancellationToken))
+                {
+                    paths.TryAdd(path.GameplayPathKey, path);
+                    evaluatedGameplayPathKeys.Add(path.GameplayPathKey);
+                }
+            }
+            var immediateLayer = new SearchLayerExploration(paths.Values, new SearchLayerMetrics(
+                1, immediateActions.Count, paths.Count, null, 0, 0, 0, paths.Count, paths.Count,
+                paths.Values.Count(path => path.Parity.Certainty == ParityEvaluationCertainty.ExactAffine),
+                paths.Values.Select(path => path.FirstMove).Distinct().Count(), 0, null,
+                GC.GetAllocatedBytesForCurrentThread() - immediateAllocated,
+                Stopwatch.GetElapsedTime(immediateStarted), true));
+            // The bounded single-piece movement query is always completed
+            // before starting the deeper construction time budget. Newer
+            // context cancellation still applies to both phases.
+            if (request.TimeLimit is { } constructionTime) timeoutSource!.CancelAfter(constructionTime);
             workToken.ThrowIfCancellationRequested();
             pieceFlow = _pieceFlowAnalyzer.Analyze(
                 request.PieceFlow,
@@ -140,7 +166,9 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                 var plans = pieceFlow.Plans
                     .Where(plan => plan.TotalPieceCount == totalPieceCount)
                     .ToArray();
-                var layer = requestReachabilityCache is null
+                var layer = totalPieceCount == 1 && _cacheAwareLayerExplorer is not null
+                    ? immediateLayer
+                    : requestReachabilityCache is null
                     ? _layerExplorer.Explore(
                         request,
                         totalPieceCount,
