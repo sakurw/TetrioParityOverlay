@@ -1,4 +1,5 @@
 using TetrioParity.Core.Gameplay;
+using TetrioParity.Search.Models;
 using TetrioParity.Search.Ordering;
 
 namespace TetrioParity.Search.Ranking;
@@ -182,11 +183,5 @@ public sealed class TerminalPathPresentationComparer : IComparer<RankedTerminalP
 
     // Display preference only. Left and right share a tier; neither can change
     // the parity rank or certify a better search result.
-    private static int OrientationPriority(RotationState rotation) => rotation switch
-    {
-        RotationState.Reverse => 0,
-        RotationState.Spawn => 1,
-        RotationState.Right or RotationState.Left => 2,
-        _ => 3,
-    };
+    private static int OrientationPriority(RotationState rotation) => PracticalRotationOrder.Priority(rotation);
 }

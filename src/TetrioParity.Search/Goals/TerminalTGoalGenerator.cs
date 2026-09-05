@@ -2,6 +2,7 @@ using System.Numerics;
 using TetrioParity.Core.Domain;
 using TetrioParity.Core.Gameplay;
 using TetrioParity.Search.Bitboards;
+using TetrioParity.Search.Models;
 using TetrioParity.Search.PieceFlow;
 
 namespace TetrioParity.Search.Goals;
@@ -115,7 +116,7 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
         var lowerBandByFillBottom =
             new FixedWellLowerBandResult?[SearchBitboard.Height];
 
-        foreach (var rotation in Enum.GetValues<RotationState>())
+        foreach (var rotation in PracticalRotationOrder.Values)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var local = TetrominoGeometry.GetLocalCells(CellKind.T, rotation);

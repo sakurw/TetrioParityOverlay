@@ -2,6 +2,7 @@ using TetrioParity.Core.Domain;
 using TetrioParity.Core.Gameplay;
 using TetrioParity.Search.Bitboards;
 using TetrioParity.Search.Goals;
+using TetrioParity.Search.Models;
 
 namespace TetrioParity.Search.Structural;
 
@@ -283,7 +284,7 @@ internal sealed class CanonicalPlacementCatalog
         }
 
         var byMask = new Dictionary<SearchBitboard, CanonicalPlacement>();
-        foreach (var rotation in Enum.GetValues<RotationState>())
+        foreach (var rotation in PracticalRotationOrder.Values)
         {
             _context.CheckCancellation();
             var local = TetrominoGeometry.GetLocalCells(piece, rotation);
@@ -333,7 +334,7 @@ internal sealed class CanonicalPlacementCatalog
         }
 
         cached = byMask.Values
-            .OrderBy(static placement => placement.Rotation)
+            .OrderBy(static placement => PracticalRotationOrder.Priority(placement.Rotation))
             .ThenBy(static placement => placement.OriginY)
             .ThenBy(static placement => placement.OriginX)
             .ToArray();

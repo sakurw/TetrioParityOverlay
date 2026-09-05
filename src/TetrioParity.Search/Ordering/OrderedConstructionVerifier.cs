@@ -3,6 +3,7 @@ using TetrioParity.Core.Gameplay;
 using TetrioParity.Core.ParityTracking;
 using TetrioParity.Search.Bitboards;
 using TetrioParity.Search.Goals;
+using TetrioParity.Search.Models;
 using TetrioParity.Search.PieceFlow;
 using TetrioParity.Search.Reachability;
 using TetrioParity.Search.Structural;
@@ -88,6 +89,7 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
 
         var templates = selectedPlacements
             .OrderBy(static placement => placement.Occurrence.Index)
+            .ThenBy(static placement => PracticalRotationOrder.Priority(placement.Rotation))
             .ThenBy(static placement => placement.PlacementKey, StringComparer.Ordinal)
             .ToArray();
         var context = new VerificationContext(
@@ -285,11 +287,12 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
 
     private static IEnumerable<KeyValuePair<OrderedStateKey, PrefixState>> Ordered(
         IReadOnlyDictionary<OrderedStateKey, PrefixState> states) => states
-        .OrderBy(static entry => entry.Key.PlacedSubset)
+        .OrderBy(static entry => entry.Key.FirstMove is { } first
+            ? PracticalRotationOrder.Priority(first.Rotation) : -1)
+        .ThenBy(static entry => entry.Key.PlacedSubset)
         .ThenBy(static entry => entry.Key.Board.StableHash64)
         .ThenBy(static entry => entry.Key.FirstMove?.UsesHoldBeforePlacement)
         .ThenBy(static entry => entry.Key.FirstMove?.Piece)
-        .ThenBy(static entry => entry.Key.FirstMove?.Rotation)
         .ThenBy(static entry => entry.Key.FirstMove?.OriginY)
         .ThenBy(static entry => entry.Key.FirstMove?.OriginX);
 

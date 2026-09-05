@@ -1,6 +1,7 @@
 using TetrioParity.Core.Domain;
 using TetrioParity.Core.Gameplay;
 using TetrioParity.Search.Bitboards;
+using TetrioParity.Search.Models;
 
 namespace TetrioParity.Search.Reachability;
 
@@ -30,10 +31,16 @@ public sealed class SearchBoardReachableLockEnumerator : ISearchReachableLockEnu
         SearchBoard board,
         CellKind piece,
         MovementRuleProfile movementRules,
-        CancellationToken cancellationToken = default) =>
-        _inner.Enumerate(
+        CancellationToken cancellationToken = default)
+    {
+        var result = _inner.Enumerate(
             board.ToBoardSnapshot(),
             piece,
             movementRules,
             cancellationToken);
+        return new ReachabilityEnumeration(piece,
+            result.Locks.OrderBy(static item => PracticalRotationOrder.Priority(item.Pose.Rotation))
+                .ThenBy(static item => item.Pose.OriginY).ThenBy(static item => item.Pose.OriginX),
+            result.ReachableStateCount);
+    }
 }

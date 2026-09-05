@@ -2,6 +2,7 @@ using TetrioParity.Core.Domain;
 using TetrioParity.Core.Gameplay;
 using TetrioParity.Core.ParityTracking;
 using TetrioParity.Search.Bitboards;
+using TetrioParity.Search.Models;
 using TetrioParity.Search.Reachability;
 
 namespace TetrioParity.Search.Evaluation;
@@ -106,7 +107,7 @@ public sealed class SameCurrentTSpinSearch : ISameCurrentTSpinSearch
         var rotationEndedPoseCount = 0;
 
         foreach (var reachableLock in reachable.Locks
-                     .OrderBy(static item => item.Pose.Rotation)
+                     .OrderBy(static item => PracticalRotationOrder.Priority(item.Pose.Rotation))
                      .ThenBy(static item => item.Pose.OriginY)
                      .ThenBy(static item => item.Pose.OriginX))
         {

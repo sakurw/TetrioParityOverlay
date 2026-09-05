@@ -4,6 +4,7 @@ using TetrioParity.Core.ParityTracking;
 using TetrioParity.Search.Bitboards;
 using TetrioParity.Search.Evaluation;
 using TetrioParity.Search.Goals;
+using TetrioParity.Search.Models;
 using TetrioParity.Search.Reachability;
 
 internal static class Phase3Tests
@@ -11,12 +12,24 @@ internal static class Phase3Tests
     public static void Register(Action<string, Action> run)
     {
         run("reachability exhausts every empty-board grounded T pose", ExhaustiveEmptyBoard);
+        run("practical search order preserves every pose and final-rotation route", PracticalTraversalPreservesReachability);
         run("reachability retains deterministic final-rotation edges", RotationEdgesAreDeterministic);
         run("reachability uses occupied support outside the construction envelope", OutsideEnvelopeSupportAffectsReachability);
         run("same-T search finds a reachable line-clear spin", FindsReachableTSpin);
         run("same-T search rejects a pose without a final rotation edge", RejectsNonRotation);
         run("same-T search excludes T-Spin Zero from terminal results", ExcludesZeroClear);
         run("same-T search routes every accepted pose through unified parity", UsesUnifiedParity);
+    }
+
+    private static void PracticalTraversalPreservesReachability()
+    {
+        var core = new ReachableLockEnumerator().Enumerate(new BoardSnapshot(), CellKind.T, MovementRuleProfile.TetrioSrsPlus);
+        var search = new SearchBoardReachableLockEnumerator().Enumerate(SearchBoard.Empty, CellKind.T, MovementRuleProfile.TetrioSrsPlus);
+        SetEqual(ReachabilitySignatures(core).ToHashSet(), ReachabilitySignatures(search).ToHashSet());
+        Equal(RotationState.Reverse, search.Locks[0].Pose.Rotation);
+        Equal(RotationState.Spawn, search.Locks[^1].Pose.Rotation);
+        var priorities = search.Locks.Select(item => PracticalRotationOrder.Priority(item.Pose.Rotation)).ToArray();
+        SequenceEqual(priorities.Order(), priorities);
     }
 
     private static void ExhaustiveEmptyBoard()
