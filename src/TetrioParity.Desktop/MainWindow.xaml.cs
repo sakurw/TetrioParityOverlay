@@ -663,12 +663,15 @@ public partial class MainWindow : Window
             });
 
             var state = new TetrioVisionSessionState();
+            if (_manualBoardRegion is not null) state.SetManualBoardRegion(_manualBoardRegion);
             var nextRecognizer = new TetrioNextQueueRecognizer(classifier, state);
             var boardRecognizer = new TetrioBoardRecognizer(classifier, state);
+            var calibrationCapture = new BoardCalibrationCapture(boardRecognizer);
+            calibrationCapture.SizeChanged += CalibrationFrameSizeChanged;
             var source = new GdiWindowFrameSource(
                 target.Handle,
                 targetFramesPerSecond: 60,
-                captureObserver: boardRecognizer);
+                captureObserver: calibrationCapture);
             var host = startingHost = new RealtimeAnalysisHost(
                 source,
                 nextRecognizer,
@@ -719,6 +722,8 @@ public partial class MainWindow : Window
             RenderAll();
             _liveCancellation = cancellation;
             _liveHost = host;
+            _calibrationCapture = calibrationCapture;
+            RefreshCalibrationDisplay();
             _liveInputSource = inputSource;
             var inputTask = ConsumeLiveInputsAsync(inputSource, cancellation.Token);
             _liveInputTask = inputTask;
@@ -1543,6 +1548,7 @@ public partial class MainWindow : Window
                     () =>
                     {
                         if (!ReferenceEquals(_liveInputSource, inputSource) ||
+                            signal.TimestampTicks < _liveResetAtTicks ||
                             _boardTracker is null ||
                             _boardCommitGate is null)
                         {
@@ -1725,6 +1731,9 @@ public partial class MainWindow : Window
             _historyReseedResetsPieceFlow = true;
             _boardCommitGate = null;
             _visionSessionState = null;
+            _calibrationCapture?.CancelPending();
+            _calibrationCapture = null;
+            RefreshCalibrationDisplay();
             _liveVisionSessionId = 0;
             _liveResetAtTicks = long.MinValue;
             _liveBoardConfidence = 0;

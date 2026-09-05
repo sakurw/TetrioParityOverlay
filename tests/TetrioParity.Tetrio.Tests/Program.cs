@@ -143,6 +143,11 @@ internal static class Program
         _ = state.SetManualBoardRegion(null);
         Assert(state.GetLayout() is null && state.GetManualBoardRegion() is null,
             "Returning to automatic mode retained a stale pin.");
+        var calibratedSession = state.SetManualBoardRegion(region, 1000);
+        Assert(!state.ObserveInput(new InputSignal(GameAction.HardDrop, KeyTransition.Down, 999)) &&
+            state.ResetForRetry(999) == calibratedSession &&
+            !state.GetBootstrapState(calibratedSession).RestartPending,
+            "A pre-calibration input or Retry contaminated the new session.");
         Console.WriteLine("PASS manual board pin, independent NEXT, bottom row, Retry, resize and auto reset");
     }
 

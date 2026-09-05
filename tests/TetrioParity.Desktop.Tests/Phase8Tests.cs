@@ -34,6 +34,7 @@ internal static class Phase8Tests
         try
         {
             AssertDefaultBindingsAndLiveEdits(window);
+            CalibrationTests.Run(window);
             AssertKnownPrefixLabels();
             AssertIndependentFlowSurvivesRecovery(window);
             AssertMaxTotalPiecesSetting(window);

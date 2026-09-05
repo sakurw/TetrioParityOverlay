@@ -15,13 +15,15 @@ public sealed class TetrioVisionSessionState
 
     public ManualBoardRegion? GetManualBoardRegion() { lock (_gate) return _manualBoardRegion; }
 
-    public long SetManualBoardRegion(ManualBoardRegion? region)
+    public long SetManualBoardRegion(ManualBoardRegion? region, long notBeforeTicks = long.MinValue)
     {
         region?.Validate();
         lock (_gate)
         {
             _manualBoardRegion = region;
-            return Reset(); // New pixel geometry cannot inherit the old board or player's piece flow.
+            var session = Reset(); // New geometry cannot inherit the old board or player's flow.
+            _restartAtTicks = notBeforeTicks;
+            return session;
         }
     }
     private CellKind? _knownCurrent;
@@ -399,6 +401,7 @@ public sealed class TetrioVisionSessionState
 
         lock (_gate)
         {
+            if (signal.TimestampTicks < _restartAtTicks) return false;
             if (_restartBootstrapPending && !_restartInputReady)
             {
                 // Retry animations can still receive keyboard callbacks while the
@@ -913,6 +916,7 @@ public sealed class TetrioVisionSessionState
     {
         lock (_gate)
         {
+            if (retryTimestampTicks < _restartAtTicks) return _sessionId;
             // Automatic mode makes a fresh leftmost decision. A user's explicit
             // visible-cell rectangle survives Retry but never scales on resize.
             _layout = _manualBoardRegion?.ToLayout();

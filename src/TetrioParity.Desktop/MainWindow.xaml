@@ -210,6 +210,11 @@
                             <TextBlock x:Name="InputPipelineText" Grid.Column="1" Text="未接続" FontSize="13" Foreground="#FFCD70" />
                         </Grid>
                         <Separator Margin="0,14" Background="{StaticResource LineBrush}" />
+                        <WrapPanel Margin="0,0,0,8">
+                            <Button x:Name="BoardCalibrationButton" Content="盤面を指定" IsEnabled="False" Click="BoardCalibrationButton_Click" Margin="0,0,8,0" />
+                            <Button x:Name="AutoBoardCalibrationButton" Content="自動に戻す" IsEnabled="False" Click="AutoBoardCalibrationButton_Click" />
+                        </WrapPanel>
+                        <TextBlock x:Name="BoardCalibrationText" Text="自動検出 / 最も左の盤面" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{StaticResource MutedBrush}" />
                         <TextBlock Text="キャプチャ・NEXT・盤面認識を独立アダプター化。容量1の最新フレーム方式で滞留せず、人工待機はありません。" TextWrapping="Wrap" FontSize="13" LineHeight="19" Foreground="{StaticResource MutedBrush}" />
                     </StackPanel>
                 </Border>
