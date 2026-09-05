@@ -15,7 +15,7 @@ namespace TetrioParity.Input.Windows;
 public sealed class ForegroundWindowKeyboardInputSource : IInputSource
 {
     private readonly WindowTarget _target;
-    private readonly KeyboardHookEventFilter _filter;
+    private KeyboardHookEventFilter _filter;
     private readonly OrderedInputSignalChannel _signals = new();
     private readonly TaskCompletionSource _started = new(
         TaskCreationOptions.RunContinuationsAsynchronously);
@@ -40,6 +40,16 @@ public sealed class ForegroundWindowKeyboardInputSource : IInputSource
     }
 
     public WindowTarget Target => _target;
+
+    internal KeyboardHookEventFilter EventFilter => Volatile.Read(ref _filter);
+
+    /// <summary>Atomically replaces the map without restarting capture or losing its FIFO.</summary>
+    public void UpdateBindings(IEnumerable<GameKeyBinding> bindings)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        var replacement = new KeyboardHookEventFilter(_target.Handle, bindings);
+        Volatile.Write(ref _filter, replacement);
+    }
 
     /// <summary>
     /// Starts a WH_KEYBOARD_LL hook on its own message-pump thread. The returned
@@ -189,7 +199,7 @@ public sealed class ForegroundWindowKeyboardInputSource : IInputSource
             try
             {
                 var hookData = Marshal.PtrToStructure<NativeKeyboardMethods.LowLevelKeyboardData>(data);
-                if (_filter.TryTranslate(
+                if (EventFilter.TryTranslate(
                         (uint)message,
                         hookData.VirtualKeyCode,
                         hookData.Flags,

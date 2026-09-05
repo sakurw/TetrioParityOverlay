@@ -459,7 +459,7 @@
                         <StackPanel>
                             <TextBlock Text="操作キー" FontSize="13" FontWeight="SemiBold" />
                             <TextBlock Margin="0,4,0,12" Text="欄を選んでキーを押すと変更できます" FontSize="12" Foreground="{StaticResource MutedBrush}" />
-                            <Grid>
+                            <Grid x:Name="KeyBindingsGrid">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="82" />

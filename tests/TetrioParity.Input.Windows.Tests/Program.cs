@@ -189,6 +189,14 @@ internal static class Program
             try
             {
                 Assert(source.Target.Handle == handle, "Hook target changed during startup.");
+                source.UpdateBindings([new GameKeyBinding(GameAction.RotateClockwise, VkSpace)]);
+                Assert(source.EventFilter.TryTranslate(NativeKeyboardMethods.WmKeyDown,
+                    VkSpace, 0, handle, 50, out var changed) && changed!.Action == GameAction.RotateClockwise,
+                    "A live binding update retained the previous Hard Drop mapping.");
+                var acceptedFilter = source.EventFilter;
+                AssertThrows<ArgumentException>(() => source.UpdateBindings([
+                    new GameKeyBinding(GameAction.Hold, VkSpace), new GameKeyBinding(GameAction.HardDrop, VkSpace)]));
+                Assert(ReferenceEquals(acceptedFilter, source.EventFilter), "Invalid update replaced the active key map.");
                 Console.WriteLine($"PASS hook=start/dispose target=0x{handle:X}");
             }
             finally

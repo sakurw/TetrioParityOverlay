@@ -115,13 +115,14 @@ public partial class MainWindow : Window
     {
         _bindings[GameAction.MoveLeft] = Key.Left;
         _bindings[GameAction.MoveRight] = Key.Right;
-        _bindings[GameAction.SoftDrop] = Key.Down;
+        _bindings[GameAction.SoftDrop] = Key.V;
         _bindings[GameAction.HardDrop] = Key.Space;
-        _bindings[GameAction.RotateClockwise] = Key.X;
-        _bindings[GameAction.RotateCounterClockwise] = Key.Z;
-        _bindings[GameAction.Rotate180] = Key.A;
-        _bindings[GameAction.Hold] = Key.C;
-        _bindings[GameAction.Retry] = Key.R;
+        _bindings[GameAction.RotateClockwise] = Key.C;
+        _bindings[GameAction.RotateCounterClockwise] = Key.X;
+        _bindings[GameAction.Rotate180] = Key.Up;
+        _bindings[GameAction.Hold] = Key.Down;
+        _bindings[GameAction.Retry] = Key.S;
+        RefreshBindingLabels();
     }
 
     private void BuildColumnHeaders()
@@ -1777,11 +1778,39 @@ public partial class MainWindow : Window
             return;
         }
 
-        _bindings[action] = key;
-        textBox.Text = KeyLabel(key);
-        AddEvent($"BIND    {action} = {KeyLabel(key)}");
+        SetBinding(action, key);
         Keyboard.ClearFocus();
         e.Handled = true;
+    }
+
+    private void SetBinding(GameAction action, Key key)
+    {
+        var previous = _bindings[action];
+        var conflict = _bindings.Where(pair => pair.Key != action && pair.Value == key).ToArray();
+        foreach (var pair in conflict)
+        {
+            _bindings[pair.Key] = previous;
+            AddEvent($"BIND    {pair.Key} = {KeyLabel(previous)} (swap)");
+        }
+        _bindings[action] = key;
+        RefreshBindingLabels();
+        try
+        {
+            _liveInputSource?.UpdateBindings(_bindings.Select(binding => new GameKeyBinding(
+                binding.Key, KeyInterop.VirtualKeyFromKey(binding.Value))));
+        }
+        catch (ObjectDisposedException)
+        {
+            // Capture was concurrently stopped; its next start uses this map.
+        }
+        AddEvent($"BIND    {action} = {KeyLabel(key)}");
+    }
+
+    private void RefreshBindingLabels()
+    {
+        foreach (var field in KeyBindingsGrid.Children.OfType<TextBox>())
+            if (field.Tag is string name && Enum.TryParse<GameAction>(name, out var action))
+                field.Text = KeyLabel(_bindings[action]);
     }
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)

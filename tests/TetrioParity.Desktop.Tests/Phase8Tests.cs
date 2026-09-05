@@ -33,6 +33,7 @@ internal static class Phase8Tests
         var originalSnapshot = GetPrivateField<AnalysisSnapshot>(window, "_snapshot");
         try
         {
+            AssertDefaultBindingsAndLiveEdits(window);
             AssertMaxTotalPiecesSetting(window);
             AssertReadableMainLayout(window);
             AssertCurrentDecisionGuideAndDetail(window);
@@ -52,6 +53,32 @@ internal static class Phase8Tests
             SetPrivateField(window, "_snapshot", originalSnapshot);
             InvokePrivate(window, "RenderAll");
         }
+    }
+
+    private static void AssertDefaultBindingsAndLiveEdits(MainWindow window)
+    {
+        var expected = new Dictionary<GameAction, System.Windows.Input.Key>
+        {
+            [GameAction.MoveLeft] = System.Windows.Input.Key.Left,
+            [GameAction.MoveRight] = System.Windows.Input.Key.Right,
+            [GameAction.SoftDrop] = System.Windows.Input.Key.V,
+            [GameAction.HardDrop] = System.Windows.Input.Key.Space,
+            [GameAction.RotateClockwise] = System.Windows.Input.Key.C,
+            [GameAction.RotateCounterClockwise] = System.Windows.Input.Key.X,
+            [GameAction.Rotate180] = System.Windows.Input.Key.Up,
+            [GameAction.Hold] = System.Windows.Input.Key.Down,
+            [GameAction.Retry] = System.Windows.Input.Key.S,
+        };
+        var bindings = GetPrivateField<Dictionary<GameAction, System.Windows.Input.Key>>(window, "_bindings");
+        Assert(expected.All(pair => bindings[pair.Key] == pair.Value), "Defaults differ from the user's logged key configuration.");
+        InvokePrivate(window, "SetBinding", GameAction.Hold, System.Windows.Input.Key.C);
+        Assert(bindings[GameAction.Hold] == System.Windows.Input.Key.C &&
+               bindings[GameAction.RotateClockwise] == System.Windows.Input.Key.Down &&
+               bindings.Values.Distinct().Count() == bindings.Count, "Editing keys did not atomically swap conflicts.");
+        InvokePrivate(window, "SeedBindings");
+        var fields = RequireElement<Grid>(window, "KeyBindingsGrid").Children.OfType<TextBox>().ToArray();
+        Assert(fields.Length == 9 && fields.Single(field => (string)field.Tag == "SoftDrop").Text == "V" &&
+               fields.Single(field => (string)field.Tag == "RotateClockwise").Text == "C", "Displayed defaults disagree with the active key map.");
     }
 
     private static void AssertMaxTotalPiecesSetting(MainWindow window)
