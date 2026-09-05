@@ -136,9 +136,6 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
 
                     var matchingLocks = reachable.Locks
                         .Where(item => PoseMask(item.Pose) == template.Mask)
-                        .OrderBy(static item => PracticalRotationOrder.Priority(item.Pose.Rotation))
-                        .ThenBy(static item => item.Pose.OriginY)
-                        .ThenBy(static item => item.Pose.OriginX)
                         .ToArray();
                     if (matchingLocks.Length == 0)
                     {
@@ -152,8 +149,21 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
                     // separate first-move frontiers. T retains every pose and
                     // final-rotation edge for early/terminal spin evaluation.
                     var equivalentPoseCount = turn.Piece == CellKind.T ? 1 : matchingLocks.Length;
-                    foreach (var reachableLock in matchingLocks.Take(matchingLocks.Length / equivalentPoseCount))
+                    if (equivalentPoseCount > 1)
                     {
+                        // Select one representative in place. Do not allocate
+                        // sorting pipelines for every (usually empty/single)
+                        // template match in the hottest ordering loop.
+                        for (var index = 1; index < matchingLocks.Length; index++)
+                        {
+                            if (ComparePracticalPose(matchingLocks[index].Pose, matchingLocks[0].Pose) < 0)
+                                (matchingLocks[0], matchingLocks[index]) = (matchingLocks[index], matchingLocks[0]);
+                        }
+                    }
+                    var representativeCount = matchingLocks.Length / equivalentPoseCount;
+                    for (var lockIndex = 0; lockIndex < representativeCount; lockIndex++)
+                    {
+                        var reachableLock = matchingLocks[lockIndex];
                         context.ThrowIfCancellationRequested();
                         context.PlacementAttempts++;
                         if (entry.Key.Board.Occupancy.Intersects(template.Mask))
@@ -681,6 +691,15 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
 
     private static long SaturatingMultiply(long value, int factor) =>
         value > long.MaxValue / factor ? long.MaxValue : value * factor;
+
+    private static int ComparePracticalPose(PlacementPoseEvidence left, PlacementPoseEvidence right)
+    {
+        var rotation = PracticalRotationOrder.Priority(left.Rotation)
+            .CompareTo(PracticalRotationOrder.Priority(right.Rotation));
+        if (rotation != 0) return rotation;
+        var row = left.OriginY.CompareTo(right.OriginY);
+        return row != 0 ? row : left.OriginX.CompareTo(right.OriginX);
+    }
 
     private static OrderedConstructionResult Result(
         IReadOnlyDictionary<string, VerifiedOrderedConstruction> accepted,
