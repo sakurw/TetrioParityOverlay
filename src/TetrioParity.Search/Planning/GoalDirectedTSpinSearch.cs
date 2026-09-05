@@ -209,7 +209,7 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                             IsQualityConfirmed: true,
                             TerrainQuality.Balanced,
                             TotalPieceCount: totalPieceCount + 1,
-                            LineClearCount: 3)
+                            LineClearCount: 3, PostSpinHoleCount: 0)
                         : null;
                 if (request.TopKOptions.EnableLayerBoundaryTopKCertification &&
                     frontierUpperBound is { } upperBound &&
@@ -347,6 +347,7 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
             top.Any(candidate =>
                 !candidate.Rank.IsQualityConfirmed ||
                 candidate.Rank.Quality != TerrainQuality.Balanced ||
+                candidate.Rank.PostSpinHoleCount != 0 ||
                 candidate.Rank.LineClearCount != 3 || candidate.Rank.IsMini))
         {
             return false;

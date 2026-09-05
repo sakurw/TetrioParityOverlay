@@ -78,11 +78,13 @@ public readonly record struct ParityRank(
     TerrainQuality Quality,
     int TotalPieceCount,
     int LineClearCount = 0,
-    bool IsMini = false)
+    bool IsMini = false,
+    int PostSpinHoleCount = 0)
 {
-    public static ParityRank From(PostSpinParityAssessment assessment, int totalPieceCount, int lineClearCount = 0, bool isMini = false)
+    public static ParityRank From(PostSpinParityAssessment assessment, int totalPieceCount, int lineClearCount = 0, bool isMini = false, int postSpinHoleCount = 0)
     {
         ArgumentNullException.ThrowIfNull(assessment);
+        if (postSpinHoleCount < 0) throw new ArgumentOutOfRangeException(nameof(postSpinHoleCount));
         if (lineClearCount is < 0 or > 3)
             throw new ArgumentOutOfRangeException(nameof(lineClearCount));
         if (totalPieceCount is < 1 or > 7)
@@ -95,7 +97,8 @@ public readonly record struct ParityRank(
             assessment.IsQualityConfirmed ? assessment.Quality : TerrainQuality.Unknown,
             totalPieceCount,
             lineClearCount,
-            isMini);
+            isMini,
+            postSpinHoleCount);
     }
 }
 
@@ -116,7 +119,9 @@ public sealed class RankedTerminalPath
 
         InputCost = inputCost;
         Rank = ParityRank.From(parity, construction.ActualTotalPieceCount, construction.ActualClearCount,
-            construction.BestClassification == TetrioParity.Core.Gameplay.TSpinClassification.Mini);
+            construction.BestClassification == TetrioParity.Core.Gameplay.TSpinClassification.Mini,
+            PostSpinHoleCounter.Count(construction.Simulation.AfterBoard
+                ?? throw new ArgumentException("A ranked terminal must have a simulated after-board.", nameof(construction))));
         HoldUseCount = construction.Steps.Count(static step => step.UsesHold);
         PathMultiplicity = SaturatingMultiply(
             construction.EquivalentPathCount,

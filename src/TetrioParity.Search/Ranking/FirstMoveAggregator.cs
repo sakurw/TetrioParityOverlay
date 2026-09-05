@@ -67,7 +67,7 @@ public sealed class FirstMoveAggregator : IFirstMoveAggregator
     }
 }
 
-/// <summary>Certainty, quality, clears, Full over Mini, then fewer pieces.</summary>
+/// <summary>Certainty, fewer post-spin holes, quality, clears, Full over Mini, then fewer pieces.</summary>
 public sealed class ParityRankComparer : IComparer<ParityRank>
 {
     public static ParityRankComparer Instance { get; } = new();
@@ -80,6 +80,8 @@ public sealed class ParityRankComparer : IComparer<ParityRank>
             return confirmed;
         }
 
+        var holes = left.PostSpinHoleCount.CompareTo(right.PostSpinHoleCount);
+        if (holes != 0) return holes;
         var quality = right.Quality.CompareTo(left.Quality);
         if (quality != 0)
         {

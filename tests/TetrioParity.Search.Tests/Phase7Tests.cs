@@ -20,6 +20,8 @@ internal static class Phase7Tests
         run("quality uses the asymmetric even and odd acceptance sets", QualityAcceptanceSets);
         run("line clears outrank piece count without overriding certainty or quality", ClearCountRank);
         run("Full outranks Mini at equal clear count before piece count", MiniClearRank);
+        run("post-spin holes follow SFinder one-row shadow semantics", SfinderHoleCount);
+        run("holes precede quality and clears but never certainty", HoleRankAndCertification);
         run("post-spin quality comes from an independent direct recount", DirectRecountIsAuthoritative);
         run("invalid unified evidence fails closed despite a possible recount", InvalidTransitionFailsClosed);
         run("event axis never falls back to the post-board leftmost axis", EventAxisDoesNotUsePostTieBreak);
@@ -46,6 +48,59 @@ internal static class Phase7Tests
         run("request reachability cache is bounded and avoids duplicate BFS calls", RequestReachabilityCacheCallCount);
         run("default top-level search shares SAME and layer-one BFS once per request", DefaultTopLevelSharesSameAndLayerOneReachability);
         run("different custom reachability implementations never share results", CustomReachabilityImplementationsAreIsolated);
+    }
+
+    private static void SfinderHoleCount()
+    {
+        Equal(0, PostSpinHoleCounter.Count(new BoardSnapshot()));
+        Equal(0, PostSpinHoleCounter.Count(BoardSnapshot.FromBottomRows("##########")));
+        Equal(1, PostSpinHoleCounter.Count(BoardSnapshot.FromBottomRows("..........", "..........", "...T......")));
+        Equal(3, PostSpinHoleCounter.Count(BoardSnapshot.FromBottomRows("..........", "...TTT....")));
+        Equal(2, PostSpinHoleCounter.Count(BoardSnapshot.FromBottomRows("..........", "...T......", "..........", "...T......")));
+        // An independent whole-board bit shift mirrors the upstream field operation.
+        var random = new Random(5081);
+        for (var sample = 0; sample < 200; sample++)
+        {
+            var board = new BoardSnapshot();
+            var bits = System.Numerics.BigInteger.Zero;
+            for (var y = 0; y < board.Height; y++)
+            for (var x = 0; x < board.Width; x++)
+                if (random.Next(4) == 0)
+                {
+                    board = board.WithCell(x, y, CellKind.Garbage);
+                    bits |= System.Numerics.BigInteger.One << (y * board.Width + x);
+                }
+            var shadow = (bits >> board.Width) & ~bits;
+            var expected = shadow.ToByteArray(isUnsigned: true).Sum(value => System.Numerics.BitOperations.PopCount((uint)value));
+            Equal(expected, PostSpinHoleCounter.Count(board));
+        }
+    }
+
+    private static void HoleRankAndCertification()
+    {
+        var withHole = CreateRankedPath(1, 0, 0, TerrainQuality.Balanced, lineClearCount: 3,
+            afterBoard: BoardSnapshot.FromBottomRows("..........", "...T......"));
+        var withoutHole = CreateRankedPath(2, 1, 0, TerrainQuality.OneSideDisturbed, lineClearCount: 1);
+        var uncertain = CreateRankedPath(1, 2, 0, TerrainQuality.Unknown);
+        Equal(1, withHole.Rank.PostSpinHoleCount);
+        Equal(0, withoutHole.Rank.PostSpinHoleCount);
+        var ordered = new FirstMoveAggregator().Aggregate([withHole, uncertain, withoutHole]);
+        SequenceEqual(new[] { withoutHole, withHole, uncertain }, ordered.RankedFirstMoves.Select(move => move.BestPath));
+        var explorer = new RecordingLayerExplorer(layer => layer == 1
+            ? CompletedLayer(1, [withHole]) : CompletedLayer(2, [withoutHole]));
+        var result = CreateSearch(CreateCompleteFlow(2), explorer).Search(CreateRequest(maxTotalPieces: 2));
+        SequenceEqual(new[] { 1, 2 }, explorer.VisitedLayers);
+        Equal(withoutHole.FirstMove, result.TopCandidates[0].Key);
+        var five = Enumerable.Range(0, 5).Select(id => CreateRankedPath(1, id, 0,
+            TerrainQuality.Balanced, lineClearCount: 3,
+            afterBoard: BoardSnapshot.FromBottomRows("..........", "...T......"))).ToArray();
+        var fiveExplorer = new RecordingLayerExplorer(layer => CompletedLayer(layer, layer == 1 ? five : []));
+        _ = CreateSearch(CreateCompleteFlow(2), fiveExplorer).Search(CreateRequest(maxTotalPieces: 2));
+        SequenceEqual(new[] { 1, 2 }, fiveExplorer.VisitedLayers);
+        var spinOrder = new[] { new ParityRank(true, TerrainQuality.Balanced, 7, 3),
+            new ParityRank(true, TerrainQuality.Balanced, 5, 2), new ParityRank(true, TerrainQuality.Balanced, 3, 1),
+            new ParityRank(true, TerrainQuality.Balanced, 1, 1, IsMini: true) };
+        SequenceEqual(spinOrder, spinOrder.Reverse().OrderBy(rank => rank, ParityRankComparer.Instance));
     }
 
     private static void MiniClearRank()
@@ -958,12 +1013,13 @@ internal static class Phase7Tests
         bool usesHold = false,
         int? inputCost = null,
         OrderedTerminalKind terminalKind = OrderedTerminalKind.PlannedGoal,
-        int lineClearCount = 1)
+        int lineClearCount = 1,
+        BoardSnapshot? afterBoard = null)
     {
         var construction = CreateConstruction(
             totalPieces,
             firstId,
-            new BoardSnapshot(),
+            afterBoard ?? new BoardSnapshot(),
             lowerBandAxis: null,
             terminalKind,
             terminalVariant,
