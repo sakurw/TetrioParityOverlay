@@ -6,6 +6,7 @@ using System.Reflection;
 var tests = new (string Name, Action Body)[]
 {
     ("Initial queue requires a shift and board resync", InitialSynchronization),
+    ("NEXT and input histories reconcile independently of board pose", CausalPieceFlowHistoryTests.RunAll),
     ("Recovery provenance distinguishes locks from empty hold", RecoveryProvenance),
     ("Pose-free hard drops advance CURRENT through confirmed NEXT", UnknownHoldExpiresAtHardDrop),
     ("Unknown held swap recovers CURRENT at the next lock", UnknownHeldSwapLockRecovery),
