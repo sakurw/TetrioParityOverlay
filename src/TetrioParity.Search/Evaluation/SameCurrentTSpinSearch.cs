@@ -107,7 +107,8 @@ public sealed class SameCurrentTSpinSearch : ISameCurrentTSpinSearch
         var rotationEndedPoseCount = 0;
 
         foreach (var reachableLock in reachable.Locks
-                     .OrderBy(static item => PracticalRotationOrder.Priority(item.Pose.Rotation))
+                     .OrderByDescending(item => TSpinExplorationOrder.CountCompletedRows(board, item.Pose))
+                     .ThenBy(static item => PracticalRotationOrder.Priority(item.Pose.Rotation))
                      .ThenBy(static item => item.Pose.OriginY)
                      .ThenBy(static item => item.Pose.OriginX))
         {

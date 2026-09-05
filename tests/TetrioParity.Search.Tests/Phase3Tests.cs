@@ -19,6 +19,7 @@ internal static class Phase3Tests
         run("same-T search rejects a pose without a final rotation edge", RejectsNonRotation);
         run("same-T search excludes T-Spin Zero from terminal results", ExcludesZeroClear);
         run("same-T search routes every accepted pose through unified parity", UsesUnifiedParity);
+        run("clear scheduling counts equal the actual line-collapse simulator", SchedulingClearCounts);
     }
 
     private static void PracticalTraversalPreservesReachability()
@@ -183,6 +184,27 @@ internal static class Phase3Tests
             SpinRuleProfile.TetrioTSpins,
             CreateDirectRotationEdge(pose, RotationState.Right).KickEvidence));
         True(rule.IsSpin);
+    }
+
+    private static void SchedulingClearCounts()
+    {
+        var simulator = new LockedPlacementSimulator();
+        var board = CreateSingleFixture().Board;
+        foreach (var shift in new[] { 0, 1, 5 })
+        {
+            var shifted = new BoardSnapshot();
+            for (var y = 0; y < board.Height - shift; y++)
+            for (var x = 0; x < board.Width; x++)
+                if (board.IsOccupied(x, y)) shifted = shifted.WithCell(x, y + shift, CellKind.Garbage);
+            var searchBoard = SearchBoard.FromBoardSnapshot(shifted);
+            var locks = new SearchBoardReachableLockEnumerator().Enumerate(searchBoard, CellKind.T, MovementRuleProfile.TetrioSrsPlus);
+            foreach (var item in locks.Locks)
+            {
+                var simulation = simulator.Simulate(shifted, CellKind.T, item.Pose.Cells.Select(cell => (GridPoint)cell).ToArray());
+                True(simulation.IsValid);
+                Equal(simulation.ClearedRows.Count, TSpinExplorationOrder.CountCompletedRows(searchBoard, item.Pose));
+            }
+        }
     }
 
     private static void UsesUnifiedParity()

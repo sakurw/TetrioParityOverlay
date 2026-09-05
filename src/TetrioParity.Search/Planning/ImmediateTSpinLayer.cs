@@ -31,8 +31,8 @@ internal static class ImmediateTSpinLayer
         IReadOnlyList<PieceFlowHoldAction> actions, CancellationToken cancellationToken)
     {
         var evaluator = new OrderedParityEvaluator();
+        foreach (var candidate in reachable.Candidates.OrderByDescending(candidate => candidate.ActualClearCount))
         foreach (var action in actions)
-        foreach (var candidate in reachable.Candidates)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var poseMask = SearchBitboard.Empty;
@@ -59,4 +59,3 @@ internal static class ImmediateTSpinLayer
         }
     }
 }
-

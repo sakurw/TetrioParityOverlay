@@ -17,6 +17,7 @@ internal static class Phase4Tests
     {
         run("goal generator covers all T rotations at walls and floor", EnumeratesRotationsWallsAndFloor);
         run("goal rows and masks are derived only from terminal T rows", GoalRowsAndMasks);
+        run("goal scheduling visits triples then doubles then singles without dropping goals", ClearPriorityAndFilteredPasses);
         run("goal generator prunes RequiredEmpty collisions and cell capacity", RequiredEmptyAndCapacity);
         run("terminal T bound is exactly min(40, H + 4*s + 3)", TerminalTopBound);
         run("construction envelope is goal-specific, clamped, and deterministic", ConstructionEnvelope);
@@ -46,6 +47,22 @@ internal static class Phase4Tests
         True(goals.All(static goal => goal.TerminalT.Cells.All(static cell =>
             (uint)cell.X < SearchBitboard.Width &&
             (uint)cell.Y < SearchBitboard.Height)));
+    }
+
+    private static void ClearPriorityAndFilteredPasses()
+    {
+        var generator = CreatePermissiveGenerator();
+        var plan = CreatePlan(CellKind.I, CellKind.J, CellKind.L, CellKind.O, CellKind.S, CellKind.Z, CellKind.T);
+        // A triple requires 26 setup cells. Six pieces alone have only 24.
+        var board = SearchBoard.Empty.WithCell(0, 0).WithCell(1, 0).WithCell(2, 0).WithCell(3, 0);
+        var goals = generator.Generate(board, plan, MovementRuleProfile.TetrioSrsPlus, SpinRuleProfile.TetrioTSpins).ToArray();
+        var counts = goals.Select(goal => goal.TargetClearRows.Count).ToArray();
+        True(counts.Distinct().Count() == 3);
+        True(counts.SequenceEqual(counts.OrderDescending()));
+        var passes = new[] { 3, 2, 1 }.SelectMany(count => generator.GenerateForClearCount(
+            board, plan, MovementRuleProfile.TetrioSrsPlus,
+            SpinRuleProfile.TetrioTSpins, count, CancellationToken.None)).ToArray();
+        True(GoalSignatures(goals).SequenceEqual(GoalSignatures(passes)));
     }
 
     private static void GoalRowsAndMasks()

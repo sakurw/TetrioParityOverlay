@@ -9,6 +9,12 @@ namespace TetrioParity.Search.Goals;
 
 public interface ITerminalTGoalGenerator
 {
+    IEnumerable<TSpinGoal> GenerateForClearCount(
+        SearchBoard board, PieceFlowPlan plan, MovementRuleProfile movementRules,
+        SpinRuleProfile spinRules, int targetClearCount, CancellationToken cancellationToken) =>
+        Generate(board, plan, movementRules, spinRules, cancellationToken)
+            .Where(goal => goal.TargetClearRows.Count == targetClearCount);
+
     IEnumerable<TSpinGoal> Generate(
         SearchBoard board,
         PieceFlowPlan plan,
@@ -71,6 +77,19 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
         MovementRuleProfile movementRules,
         SpinRuleProfile spinRules,
         CancellationToken cancellationToken)
+        => GenerateSelected(board, plan, movementRules, spinRules, null, cancellationToken);
+
+    public IEnumerable<TSpinGoal> GenerateForClearCount(
+        SearchBoard board, PieceFlowPlan plan, MovementRuleProfile movementRules,
+        SpinRuleProfile spinRules, int targetClearCount, CancellationToken cancellationToken)
+    {
+        if (targetClearCount is < 1 or > 3) throw new ArgumentOutOfRangeException(nameof(targetClearCount));
+        return GenerateSelected(board, plan, movementRules, spinRules, targetClearCount, cancellationToken);
+    }
+
+    private IEnumerable<TSpinGoal> GenerateSelected(
+        SearchBoard board, PieceFlowPlan plan, MovementRuleProfile movementRules,
+        SpinRuleProfile spinRules, int? targetClearCount, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(movementRules);
@@ -101,6 +120,7 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
             setupPieceCount,
             setupPieces,
             terminalTopExclusive,
+            targetClearCount,
             cancellationToken);
     }
 
@@ -111,11 +131,14 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
         int setupPieceCount,
         IReadOnlyList<CellKind> setupPieces,
         int terminalTopExclusive,
+        int? targetClearCount,
         CancellationToken cancellationToken)
     {
         var lowerBandByFillBottom =
             new FixedWellLowerBandResult?[SearchBitboard.Height];
 
+        // Lazily visit TST, TSD, then singles; never materialize/sort all goals.
+        for (var clearCount = targetClearCount ?? 3; clearCount >= (targetClearCount ?? 1); clearCount--)
         foreach (var rotation in PracticalRotationOrder.Values)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -157,7 +180,7 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
                     for (var subset = 1; subset < subsetCount; subset++)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        if (BitOperations.PopCount((uint)subset) > 3)
+                        if (BitOperations.PopCount((uint)subset) != clearCount)
                         {
                             continue;
                         }

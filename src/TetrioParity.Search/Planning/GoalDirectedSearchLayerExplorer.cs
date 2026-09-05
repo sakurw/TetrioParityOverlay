@@ -109,14 +109,18 @@ public sealed class GoalDirectedSearchLayerExplorer : IGoalDirectedSearchLayerEx
             : requestReachabilityCache ??
                 new SearchReachabilityCache(SharedReachabilityCacheCapacity);
 
+        // Preserve piece-count iterative deepening and exact certificates, but
+        // prioritize clear strength across ALL piece-flow plans in each layer.
+        for (var targetClearCount = 3; targetClearCount >= 1; targetClearCount--)
         foreach (var plan in plans)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            foreach (var goal in _goalGenerator.Generate(
+            foreach (var goal in _goalGenerator.GenerateForClearCount(
                          request.InitialBoard,
                          plan,
                          request.MovementRules,
                          request.SpinRules,
+                         targetClearCount,
                          cancellationToken))
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -176,7 +180,7 @@ public sealed class GoalDirectedSearchLayerExplorer : IGoalDirectedSearchLayerEx
                         transpositionHits,
                         ordered.Diagnostics.TranspositionHits);
 
-                    foreach (var terminal in ordered.Constructions)
+                    foreach (var terminal in ordered.Constructions.OrderByDescending(terminal => terminal.ActualClearCount))
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                         // The same gameplay path can be generated through more
