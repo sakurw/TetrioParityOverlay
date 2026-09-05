@@ -633,10 +633,29 @@ internal static class Phase8Tests
                     diagnostic: "classification-only conditional fixture"),
             };
             overlay.Present(allCandidatesConfirmed);
-            Assert(OverlayText(overlay, "OverlayTransitionClear") == "TSS" &&
-                   OverlayText(overlay, "OverlayStatus") == "TSS / 条件分岐" &&
+            Assert(OverlayText(overlay, "OverlayTransitionClear") == "TSS/TSM" &&
+                   OverlayText(overlay, "OverlayStatus") == "TSS/TSM / 条件分岐" &&
                    OverlayText(overlay, "OverlayTransitionCandidate") == "認識2/地形1",
-                "All spin-confirmed candidates lost their confirmed TSS label.");
+                "Mixed Full/Mini evidence was incorrectly collapsed to TSS.");
+
+            var miniOnly = conditional with
+            {
+                CurrentSpinRecognition = new TSpinRecognitionTelemetry(99,
+                    [candidate with { Status = SpinRecognitionStatus.ConfirmedMini }],
+                    SpinRecognitionConsensus.ConfirmedMini, SpinRecognitionStage.SpinRuleEvaluated, [], null),
+            };
+            overlay.Present(miniOnly);
+            Assert(OverlayText(overlay, "OverlayTransitionClear") == "TSM" &&
+                   OverlayText(overlay, "OverlaySpinEventStatus").Contains("TSM", StringComparison.Ordinal),
+                "Mini recognition still displayed TSS.");
+            var terminalFormatter = typeof(MainWindow).Assembly.GetType("TetrioParity.Desktop.DecisionAnalysisPresentation")!
+                .GetMethod("FormatTerminal", BindingFlags.Public | BindingFlags.Static)!;
+            string TerminalLabel(int count, TSpinClassification classification) =>
+                (string)terminalFormatter.Invoke(null, [count, classification])!;
+            Assert(TerminalLabel(1, TSpinClassification.Mini) == "TSM" &&
+                   TerminalLabel(1, TSpinClassification.Full) == "TSS" &&
+                   TerminalLabel(2, TSpinClassification.Mini) == "TSM 2",
+                "Ranked terminal labels ignore Mini classification or actual clears.");
 
             var inconsistentAggregate = geometryOnly with
             {

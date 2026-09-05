@@ -19,6 +19,7 @@ internal static class Phase7Tests
     {
         run("quality uses the asymmetric even and odd acceptance sets", QualityAcceptanceSets);
         run("line clears outrank piece count without overriding certainty or quality", ClearCountRank);
+        run("Full outranks Mini at equal clear count before piece count", MiniClearRank);
         run("post-spin quality comes from an independent direct recount", DirectRecountIsAuthoritative);
         run("invalid unified evidence fails closed despite a possible recount", InvalidTransitionFailsClosed);
         run("event axis never falls back to the post-board leftmost axis", EventAxisDoesNotUsePostTieBreak);
@@ -45,6 +46,17 @@ internal static class Phase7Tests
         run("request reachability cache is bounded and avoids duplicate BFS calls", RequestReachabilityCacheCallCount);
         run("default top-level search shares SAME and layer-one BFS once per request", DefaultTopLevelSharesSameAndLayerOneReachability);
         run("different custom reachability implementations never share results", CustomReachabilityImplementationsAreIsolated);
+    }
+
+    private static void MiniClearRank()
+    {
+        var miniSingle = new ParityRank(true, TerrainQuality.Balanced, 1, 1, IsMini: true);
+        var fullSingle = new ParityRank(true, TerrainQuality.Balanced, 3, 1);
+        var miniDouble = new ParityRank(true, TerrainQuality.Balanced, 2, 2, IsMini: true);
+        True(ParityRankComparer.Instance.Compare(fullSingle, miniSingle) < 0);
+        True(ParityRankComparer.Instance.Compare(miniDouble, fullSingle) < 0);
+        True(ParityRankComparer.Instance.Compare(miniSingle,
+            new ParityRank(false, TerrainQuality.Unknown, 1, 3)) < 0);
     }
 
     private static void ClearCountRank()

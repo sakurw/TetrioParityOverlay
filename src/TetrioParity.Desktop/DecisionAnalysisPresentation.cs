@@ -166,7 +166,10 @@ internal sealed class DecisionAnalysisPresentation
             _ => "探索状態不明",
         };
 
-    public static string FormatTerminal(int clearCount) => clearCount switch
+    public static string FormatTerminal(int clearCount, TSpinClassification classification = TSpinClassification.Full) =>
+        classification == TSpinClassification.Mini
+            ? clearCount == 1 ? "TSM" : $"TSM {clearCount}"
+            : clearCount switch
     {
         1 => "TSS",
         2 => "TSD",
@@ -187,7 +190,7 @@ internal sealed class DecisionAnalysisPresentation
         return new DecisionCandidatePresentation(
             rank,
             FormatFirstMove(candidate.Key),
-            FormatTerminal(path.Construction.ActualClearCount),
+            FormatTerminal(path.Construction.ActualClearCount, path.Construction.BestClassification),
             $"合計{path.Construction.ActualTotalPieceCount}ミノ",
             path.Parity.DirectParity?.StateName ?? "状態—",
             FormatQuality(path.Parity.Quality),

@@ -67,7 +67,7 @@ public sealed class FirstMoveAggregator : IFirstMoveAggregator
     }
 }
 
-/// <summary>Semantic ordering only: certainty, quality, then fewer pieces.</summary>
+/// <summary>Certainty, quality, clears, Full over Mini, then fewer pieces.</summary>
 public sealed class ParityRankComparer : IComparer<ParityRank>
 {
     public static ParityRankComparer Instance { get; } = new();
@@ -87,7 +87,9 @@ public sealed class ParityRankComparer : IComparer<ParityRank>
         }
 
         var clears = right.LineClearCount.CompareTo(left.LineClearCount);
-        return clears != 0 ? clears : left.TotalPieceCount.CompareTo(right.TotalPieceCount);
+        if (clears != 0) return clears;
+        var mini = left.IsMini.CompareTo(right.IsMini);
+        return mini != 0 ? mini : left.TotalPieceCount.CompareTo(right.TotalPieceCount);
     }
 }
 

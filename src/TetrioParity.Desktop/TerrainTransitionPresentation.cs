@@ -30,7 +30,7 @@ internal sealed record TerrainTransitionPresentation(
         }
 
         var spinGuarantee = ResolveSpinGuarantee(snapshot.CurrentSpinRecognition);
-        var clearLabel = FormatClearLabel(telemetry.Results, spinGuarantee);
+        var clearLabel = FormatClearLabel(telemetry.Results, spinGuarantee, snapshot.CurrentSpinRecognition?.Consensus);
         var isSpinConfirmed = spinGuarantee == SpinGuarantee.Confirmed;
         var classLabel = !isSpinConfirmed ||
                          telemetry.Consensus.Status == TransitionConsensusStatus.Unknown
@@ -79,7 +79,8 @@ internal sealed record TerrainTransitionPresentation(
 
     private static string FormatClearLabel(
         IReadOnlyList<TerrainTransitionResult> results,
-        SpinGuarantee guarantee)
+        SpinGuarantee guarantee,
+        SpinRecognitionConsensus? recognition)
     {
         var clears = results
             .Select(result => result.ActualClearCount)
@@ -103,6 +104,13 @@ internal sealed record TerrainTransitionPresentation(
             0 => "T-SPIN 0",
             var count => $"T-SPIN {count}",
         };
+        if (guarantee == SpinGuarantee.Confirmed)
+        {
+            var mini = clears[0] == 1 ? "TSM" : $"TSM {clears[0]}";
+            if (recognition == SpinRecognitionConsensus.ConfirmedMini) confirmed = mini;
+            else if (recognition == SpinRecognitionConsensus.SpinConfirmedClassificationConditional)
+                confirmed = $"{confirmed}/{mini}";
+        }
         return guarantee switch
         {
             SpinGuarantee.Confirmed => confirmed,

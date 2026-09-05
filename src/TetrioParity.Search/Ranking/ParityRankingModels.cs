@@ -77,9 +77,10 @@ public readonly record struct ParityRank(
     bool IsQualityConfirmed,
     TerrainQuality Quality,
     int TotalPieceCount,
-    int LineClearCount = 0)
+    int LineClearCount = 0,
+    bool IsMini = false)
 {
-    public static ParityRank From(PostSpinParityAssessment assessment, int totalPieceCount, int lineClearCount = 0)
+    public static ParityRank From(PostSpinParityAssessment assessment, int totalPieceCount, int lineClearCount = 0, bool isMini = false)
     {
         ArgumentNullException.ThrowIfNull(assessment);
         if (lineClearCount is < 0 or > 3)
@@ -93,7 +94,8 @@ public readonly record struct ParityRank(
             assessment.IsQualityConfirmed,
             assessment.IsQualityConfirmed ? assessment.Quality : TerrainQuality.Unknown,
             totalPieceCount,
-            lineClearCount);
+            lineClearCount,
+            isMini);
     }
 }
 
@@ -113,7 +115,8 @@ public sealed class RankedTerminalPath
         }
 
         InputCost = inputCost;
-        Rank = ParityRank.From(parity, construction.ActualTotalPieceCount, construction.ActualClearCount);
+        Rank = ParityRank.From(parity, construction.ActualTotalPieceCount, construction.ActualClearCount,
+            construction.BestClassification == TetrioParity.Core.Gameplay.TSpinClassification.Mini);
         HoldUseCount = construction.Steps.Count(static step => step.UsesHold);
         PathMultiplicity = SaturatingMultiply(
             construction.EquivalentPathCount,

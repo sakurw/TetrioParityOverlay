@@ -347,7 +347,7 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
             top.Any(candidate =>
                 !candidate.Rank.IsQualityConfirmed ||
                 candidate.Rank.Quality != TerrainQuality.Balanced ||
-                candidate.Rank.LineClearCount != 3))
+                candidate.Rank.LineClearCount != 3 || candidate.Rank.IsMini))
         {
             return false;
         }

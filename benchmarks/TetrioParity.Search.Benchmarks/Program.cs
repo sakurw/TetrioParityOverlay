@@ -209,6 +209,7 @@ static SearchRunMeasurement RunSearch(
         candidate.Rank.Quality.ToString(),
         candidate.Rank.TotalPieceCount,
         candidate.Rank.LineClearCount,
+        candidate.Rank.IsMini,
         candidate.TotalPathCount)).ToArray();
 
     var workMetricsComplete = result.Completeness is not
@@ -253,7 +254,8 @@ static SearchRunMeasurement RunSearch(
                 bound.IsQualityConfirmed,
                 bound.Quality.ToString(),
                 bound.TotalPieceCount,
-                bound.LineClearCount)
+                bound.LineClearCount,
+                bound.IsMini)
             : null,
         metrics,
         top);
@@ -566,7 +568,8 @@ internal sealed record RankMeasurement(
     bool IsQualityConfirmed,
     string Quality,
     int TotalPieceCount,
-    int LineClearCount);
+    int LineClearCount,
+    bool IsMini);
 
 internal sealed record TopCandidateMeasurement(
     bool UsesHoldBeforePlacement,
@@ -578,4 +581,5 @@ internal sealed record TopCandidateMeasurement(
     string Quality,
     int TotalPieceCount,
     int LineClearCount,
+    bool IsMini,
     long TotalPathCount);
