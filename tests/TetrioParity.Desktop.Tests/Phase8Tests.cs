@@ -34,6 +34,7 @@ internal static class Phase8Tests
         try
         {
             AssertDefaultBindingsAndLiveEdits(window);
+            AssertKnownPrefixLabels();
             AssertIndependentFlowSurvivesRecovery(window);
             AssertMaxTotalPiecesSetting(window);
             AssertReadableMainLayout(window);
@@ -54,6 +55,15 @@ internal static class Phase8Tests
             SetPrivateField(window, "_snapshot", originalSnapshot);
             InvokePrivate(window, "RenderAll");
         }
+    }
+
+    private static void AssertKnownPrefixLabels()
+    {
+        var format = typeof(MainWindow).Assembly.GetType("TetrioParity.Desktop.DecisionAnalysisPresentation")!
+            .GetMethod("FormatCompleteness", BindingFlags.Static | BindingFlags.Public)!;
+        Assert((string)format.Invoke(null, [SearchCompleteness.UnknownHold, 7])! == "既知手のみ探索（HOLD未取得）" &&
+               (string)format.Invoke(null, [SearchCompleteness.UnknownQueueSuffix, 7])! == "既知NEXTまで探索（続き未取得）",
+            "Unknown suffix/hold was presented as distrust of the recognized NEXT prefix.");
     }
 
     private static void AssertIndependentFlowSurvivesRecovery(MainWindow window)

@@ -468,15 +468,15 @@
                                     <RowDefinition Height="34" /><RowDefinition Height="34" /><RowDefinition Height="34" /><RowDefinition Height="34" />
                                     <RowDefinition Height="34" /><RowDefinition Height="34" /><RowDefinition Height="34" /><RowDefinition Height="34" /><RowDefinition Height="34" />
                                 </Grid.RowDefinitions>
-                                <TextBlock Grid.Row="0" Text="左移動" VerticalAlignment="Center" FontSize="11" /><TextBox Grid.Row="0" Grid.Column="1" Tag="MoveLeft" Text="Left" PreviewKeyDown="BindingTextBox_PreviewKeyDown" />
-                                <TextBlock Grid.Row="1" Text="右移動" VerticalAlignment="Center" FontSize="11" /><TextBox Grid.Row="1" Grid.Column="1" Tag="MoveRight" Text="Right" PreviewKeyDown="BindingTextBox_PreviewKeyDown" />
-                                <TextBlock Grid.Row="2" Text="ソフトドロップ" VerticalAlignment="Center" FontSize="11" /><TextBox Grid.Row="2" Grid.Column="1" Tag="SoftDrop" Text="Down" PreviewKeyDown="BindingTextBox_PreviewKeyDown" />
-                                <TextBlock Grid.Row="3" Text="ハードドロップ" VerticalAlignment="Center" FontSize="11" /><TextBox Grid.Row="3" Grid.Column="1" Tag="HardDrop" Text="Space" PreviewKeyDown="BindingTextBox_PreviewKeyDown" />
-                                <TextBlock Grid.Row="4" Text="右回転" VerticalAlignment="Center" FontSize="11" /><TextBox Grid.Row="4" Grid.Column="1" Tag="RotateClockwise" Text="X" PreviewKeyDown="BindingTextBox_PreviewKeyDown" />
-                                <TextBlock Grid.Row="5" Text="左回転" VerticalAlignment="Center" FontSize="11" /><TextBox Grid.Row="5" Grid.Column="1" Tag="RotateCounterClockwise" Text="Z" PreviewKeyDown="BindingTextBox_PreviewKeyDown" />
-                                <TextBlock Grid.Row="6" Text="180度回転" VerticalAlignment="Center" FontSize="11" /><TextBox Grid.Row="6" Grid.Column="1" Tag="Rotate180" Text="A" PreviewKeyDown="BindingTextBox_PreviewKeyDown" />
-                                <TextBlock Grid.Row="7" Text="ホールド" VerticalAlignment="Center" FontSize="11" /><TextBox Grid.Row="7" Grid.Column="1" Tag="Hold" Text="C" PreviewKeyDown="BindingTextBox_PreviewKeyDown" />
-                                <TextBlock Grid.Row="8" Text="リトライ" VerticalAlignment="Center" FontSize="11" /><TextBox Grid.Row="8" Grid.Column="1" Tag="Retry" Text="R" PreviewKeyDown="BindingTextBox_PreviewKeyDown" />
+                                <TextBlock Grid.Row="0" Text="左移動" VerticalAlignment="Center" FontSize="11" /><TextBox Grid.Row="0" Grid.Column="1" Tag="MoveLeft" PreviewKeyDown="BindingTextBox_PreviewKeyDown" />
+                                <TextBlock Grid.Row="1" Text="右移動" VerticalAlignment="Center" FontSize="11" /><TextBox Grid.Row="1" Grid.Column="1" Tag="MoveRight" PreviewKeyDown="BindingTextBox_PreviewKeyDown" />
+                                <TextBlock Grid.Row="2" Text="ソフトドロップ" VerticalAlignment="Center" FontSize="11" /><TextBox Grid.Row="2" Grid.Column="1" Tag="SoftDrop" PreviewKeyDown="BindingTextBox_PreviewKeyDown" />
+                                <TextBlock Grid.Row="3" Text="ハードドロップ" VerticalAlignment="Center" FontSize="11" /><TextBox Grid.Row="3" Grid.Column="1" Tag="HardDrop" PreviewKeyDown="BindingTextBox_PreviewKeyDown" />
+                                <TextBlock Grid.Row="4" Text="右回転" VerticalAlignment="Center" FontSize="11" /><TextBox Grid.Row="4" Grid.Column="1" Tag="RotateClockwise" PreviewKeyDown="BindingTextBox_PreviewKeyDown" />
+                                <TextBlock Grid.Row="5" Text="左回転" VerticalAlignment="Center" FontSize="11" /><TextBox Grid.Row="5" Grid.Column="1" Tag="RotateCounterClockwise" PreviewKeyDown="BindingTextBox_PreviewKeyDown" />
+                                <TextBlock Grid.Row="6" Text="180度回転" VerticalAlignment="Center" FontSize="11" /><TextBox Grid.Row="6" Grid.Column="1" Tag="Rotate180" PreviewKeyDown="BindingTextBox_PreviewKeyDown" />
+                                <TextBlock Grid.Row="7" Text="ホールド" VerticalAlignment="Center" FontSize="11" /><TextBox Grid.Row="7" Grid.Column="1" Tag="Hold" PreviewKeyDown="BindingTextBox_PreviewKeyDown" />
+                                <TextBlock Grid.Row="8" Text="リトライ" VerticalAlignment="Center" FontSize="11" /><TextBox Grid.Row="8" Grid.Column="1" Tag="Retry" PreviewKeyDown="BindingTextBox_PreviewKeyDown" />
                             </Grid>
                         </StackPanel>
                     </Border>
