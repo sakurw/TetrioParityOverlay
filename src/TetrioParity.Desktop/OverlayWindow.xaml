@@ -2,60 +2,43 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="TETR.IO Parity Overlay"
-        Width="960"
-        Height="360"
-        MinWidth="960"
-        MinHeight="360"
-        WindowStyle="None"
-        AllowsTransparency="False"
-        Background="#090C12"
-        Topmost="True"
-        ShowInTaskbar="True"
-        ShowActivated="False"
-        ResizeMode="CanResizeWithGrip"
-        WindowStartupLocation="Manual"
-        Left="20"
-        Top="20"
-        MouseLeftButtonDown="Window_MouseLeftButtonDown">
-    <Border Margin="8" Background="#EB090C12" BorderBrush="#526EF2C6" BorderThickness="1" CornerRadius="14" Padding="18">
+        Width="960" Height="430" MinWidth="960" MinHeight="430"
+        WindowStyle="None" AllowsTransparency="False" Background="#090C12"
+        Topmost="True" ShowInTaskbar="True" ShowActivated="False"
+        ResizeMode="CanResizeWithGrip" WindowStartupLocation="Manual"
+        Left="20" Top="20" MouseLeftButtonDown="Window_MouseLeftButtonDown">
+    <Border Margin="8" Background="#EB090C12" BorderBrush="#526EF2C6"
+            BorderThickness="1" CornerRadius="14" Padding="18,12">
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="96" />
-                <RowDefinition Height="56" />
-                <RowDefinition Height="32" />
-                <RowDefinition Height="40" />
+                <RowDefinition Height="154" />
+                <RowDefinition Height="72" />
+                <RowDefinition Height="76" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="1" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="1" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="32" />
-            </Grid.ColumnDefinitions>
-
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                <TextBlock x:Name="OverlayLeftHeading" Text="LEFT 屋根" FontSize="12" Foreground="#AAB5C6" />
-                <TextBlock x:Name="OverlayLeftType" Text="α" Margin="0,-5,0,0" FontFamily="Cambria Math" FontSize="46" FontWeight="Bold" Foreground="#6EF2C6" />
-            </StackPanel>
-            <Border Grid.Column="1" Background="#344055" Margin="0,8" />
-            <StackPanel Grid.Column="2" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <TextBlock x:Name="OverlayRightHeading" Text="RIGHT 屋根" FontSize="12" Foreground="#AAB5C6" />
-                <TextBlock x:Name="OverlayRightType" Text="α" Margin="0,-5,0,0" FontFamily="Cambria Math" FontSize="46" FontWeight="Bold" Foreground="#9C82FF" />
-            </StackPanel>
-            <Border Grid.Column="3" Background="#344055" Margin="0,8" />
-            <StackPanel Grid.Column="4" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <TextBlock x:Name="OverlayAxisHeading" Text="AXIS" FontSize="12" Foreground="#AAB5C6" />
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                    <TextBlock x:Name="OverlayAxis" Text="5" FontFamily="Cascadia Mono" FontSize="38" FontWeight="Bold" Foreground="#F4F7FB" />
-                    <TextBlock x:Name="OverlayAxisSuffix" Text=" 列目" Margin="3,14,0,0" FontSize="13" Foreground="#B7C2D2" />
-                </StackPanel>
-                <TextBlock x:Name="OverlayStatus" Text="待機" FontSize="11" FontWeight="Bold" Foreground="#E8B968" HorizontalAlignment="Center" />
-            </StackPanel>
-            <Button Grid.Column="5" Width="28" Height="28" Padding="0" VerticalAlignment="Top" Background="Transparent" BorderThickness="0" Content="×" FontSize="17" Foreground="#8793A5" Click="CloseButton_Click" />
-            <Border Grid.Row="1" Grid.ColumnSpan="6" BorderBrush="#344055" BorderThickness="0,1,0,0">
-                <Grid Margin="2,7,2,2">
+            <Border x:Name="OverlayRankingSection" Grid.Row="0" Margin="0,0,0,8" Padding="10,6"
+                    Background="#A60B0F17" BorderBrush="#344055" BorderThickness="1" CornerRadius="8">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="24" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <DockPanel LastChildFill="False">
+                        <Button DockPanel.Dock="Right" Width="26" Height="24" Padding="0"
+                                Background="Transparent" BorderThickness="0" Content="×" FontSize="18"
+                                Foreground="#8793A5" Click="CloseButton_Click" />
+                        <TextBlock Text="評価順 TOP 3" FontSize="14" FontWeight="Bold" Foreground="#9C82FF" />
+                        <TextBlock x:Name="OverlayRankingSummary" Text="候補待機" Margin="18,0,0,0"
+                                   FontSize="13" Foreground="#AAB5C6" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                    <TextBlock x:Name="OverlayTopCandidates" Grid.Row="1" Text="候補 —"
+                               FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="18" LineHeight="36"
+                               LineStackingStrategy="BlockLineHeight" Foreground="#F4F7FB"
+                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                </Grid>
+            </Border>
+            <Border x:Name="OverlayEventSection" Grid.Row="1" BorderBrush="#344055" BorderThickness="0,1,0,0">
+                <Grid Margin="2,8,2,4">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="0.8*" />
                         <ColumnDefinition Width="0.9*" />
@@ -63,87 +46,75 @@
                         <ColumnDefinition Width="1.35*" />
                         <ColumnDefinition Width="0.8*" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" HorizontalAlignment="Center">
-                        <TextBlock x:Name="OverlayTransitionClearHeading" Text="CLEAR" FontSize="9" Foreground="#96A1B3" HorizontalAlignment="Center" />
-                        <TextBlock x:Name="OverlayTransitionClear" Text="—" FontFamily="Cascadia Mono" FontSize="14" FontWeight="Bold" Foreground="#C9BDFF" HorizontalAlignment="Center" />
+                    <StackPanel HorizontalAlignment="Center">
+                        <TextBlock x:Name="OverlayTransitionClearHeading" Text="CLEAR" FontSize="12" Foreground="#96A1B3" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="OverlayTransitionClear" Text="—" FontSize="22" FontWeight="Bold" Foreground="#C9BDFF" HorizontalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" HorizontalAlignment="Center">
-                        <TextBlock x:Name="OverlayTransitionClassHeading" Text="CLASS" FontSize="9" Foreground="#96A1B3" HorizontalAlignment="Center" />
-                        <TextBlock x:Name="OverlayTransitionClass" Text="—" FontFamily="Cascadia Mono" FontSize="14" FontWeight="Bold" Foreground="#C9BDFF" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="OverlayTransitionClassHeading" Text="CLASS" FontSize="12" Foreground="#96A1B3" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="OverlayTransitionClass" Text="—" FontSize="18" FontWeight="Bold" Foreground="#C9BDFF" HorizontalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Grid.Column="2" HorizontalAlignment="Center">
-                        <TextBlock x:Name="OverlayTransitionResultHeading" Text="STATE" FontSize="9" Foreground="#96A1B3" HorizontalAlignment="Center" />
-                        <TextBlock x:Name="OverlayTransitionResult" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="13" FontWeight="Bold" Foreground="#C9BDFF" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="OverlayTransitionResultHeading" Text="STATE" FontSize="12" Foreground="#96A1B3" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="OverlayTransitionResult" Text="—" FontSize="18" FontWeight="Bold" Foreground="#C9BDFF" HorizontalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Grid.Column="3" HorizontalAlignment="Center">
-                        <TextBlock x:Name="OverlayTransitionFrameHeading" Text="FRAME" FontSize="9" Foreground="#96A1B3" HorizontalAlignment="Center" />
-                        <TextBlock x:Name="OverlayTransitionFrame" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="12" FontWeight="Bold" Foreground="#C9BDFF" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="OverlayTransitionFrameHeading" Text="FRAME" FontSize="12" Foreground="#96A1B3" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="OverlayTransitionFrame" Text="—" FontSize="16" FontWeight="Bold" Foreground="#C9BDFF" HorizontalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Grid.Column="4" HorizontalAlignment="Center">
-                        <TextBlock x:Name="OverlayTransitionCandidateHeading" Text="CAND." FontSize="9" Foreground="#96A1B3" HorizontalAlignment="Center" />
-                        <TextBlock x:Name="OverlayTransitionCandidate" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="12" FontWeight="Bold" Foreground="#C9BDFF" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="OverlayTransitionCandidateHeading" Text="CAND." FontSize="12" Foreground="#96A1B3" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="OverlayTransitionCandidate" Text="—" FontSize="16" FontWeight="Bold" Foreground="#C9BDFF" HorizontalAlignment="Center" />
                     </StackPanel>
                 </Grid>
             </Border>
-            <Border Grid.Row="2" Grid.ColumnSpan="6" BorderBrush="#344055" BorderThickness="0,1,0,0">
-                <TextBlock x:Name="OverlaySpinEventStatus"
-                           Text="検知 —"
-                           Margin="4,6,4,0"
-                           FontFamily="Cascadia Mono, Yu Gothic UI"
-                           FontSize="11"
-                           FontWeight="Bold"
-                           Foreground="#E8B968"
-                           TextTrimming="CharacterEllipsis"
-                           HorizontalAlignment="Center" />
-            </Border>
-            <Border Grid.Row="3" Grid.ColumnSpan="6" BorderBrush="#344055" BorderThickness="0,1,0,0">
-                <Grid Margin="6,7,6,2">
+            <Border x:Name="OverlayStatusSection" Grid.Row="2" BorderBrush="#344055" BorderThickness="0,1,0,0">
+                <Grid Margin="6,10,6,6">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.15*" />
-                        <ColumnDefinition Width="1.45*" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="OverlaySearchState"
-                               Text="探索 待機"
-                               FontFamily="Cascadia Mono, Yu Gothic UI"
-                               FontSize="11"
-                               FontWeight="SemiBold"
-                               Foreground="#6EF2C6"
-                               TextTrimming="CharacterEllipsis" />
-                    <TextBlock x:Name="OverlaySearchBudget"
-                               Grid.Column="1"
-                               Text="既定予算 60ms · states 1,500 · results 40 · memo 100"
-                               FontFamily="Cascadia Mono, Yu Gothic UI"
-                               FontSize="11"
-                               Foreground="#AAB5C6"
-                               TextTrimming="CharacterEllipsis"
-                               HorizontalAlignment="Right" />
-                </Grid>
-            </Border>
-            <Border Grid.Row="4"
-                    Grid.ColumnSpan="6"
-                    Margin="0,5,0,0"
-                    Padding="10,7"
-                    Background="#A60B0F17"
-                    BorderBrush="#344055"
-                    BorderThickness="1"
-                    CornerRadius="8">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="116" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="18" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="評価順 TOP 3"
-                               FontSize="11"
-                               FontWeight="Bold"
-                               Foreground="#9C82FF" />
-                    <TextBlock x:Name="OverlayTopCandidates"
-                               Grid.Column="1"
-                               Text="候補 —"
-                               FontFamily="Cascadia Mono, Yu Gothic UI"
-                               FontSize="11"
-                               LineHeight="17"
-                               Foreground="#D5DCEA"
-                               TextWrapping="Wrap" />
+                    <StackPanel>
+                        <TextBlock x:Name="OverlaySpinEventStatus" Text="検知 —" FontSize="15" FontWeight="Bold"
+                                   Foreground="#E8B968" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="OverlayDetectionDetail" Text="" Margin="0,5,0,0" FontSize="12"
+                                   Foreground="#AAB5C6" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Border Grid.Column="1" Width="1" Background="#344055" />
+                    <StackPanel Grid.Column="2">
+                        <TextBlock x:Name="OverlaySearchState" Text="探索 待機" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="#6EF2C6" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="OverlaySearchBudget" Margin="0,5,0,0"
+                                   Text="既定予算 60ms · states 1,500 · results 40 · memo 100"
+                                   FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="11"
+                                   Foreground="#AAB5C6" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <Border x:Name="OverlayRoofSection" Grid.Row="3" BorderBrush="#344055" BorderThickness="0,1,0,0">
+                <Grid Margin="6,8,6,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="1.4*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock x:Name="OverlayLeftHeading" Text="LEFT 屋根" FontSize="13" Foreground="#AAB5C6" VerticalAlignment="Center" />
+                        <TextBlock x:Name="OverlayLeftType" Text="α" Margin="16,0,0,0" FontFamily="Cambria Math" FontSize="24" FontWeight="Bold" Foreground="#6EF2C6" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock x:Name="OverlayRightHeading" Text="RIGHT 屋根" FontSize="13" Foreground="#AAB5C6" VerticalAlignment="Center" />
+                        <TextBlock x:Name="OverlayRightType" Text="α" Margin="16,0,0,0" FontFamily="Cambria Math" FontSize="24" FontWeight="Bold" Foreground="#9C82FF" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <TextBlock x:Name="OverlayAxisHeading" Text="AXIS" FontSize="13" Foreground="#AAB5C6" VerticalAlignment="Center" />
+                            <TextBlock x:Name="OverlayAxis" Text="5" Margin="14,0,0,0" FontSize="24" FontWeight="Bold" Foreground="#F4F7FB" />
+                            <TextBlock x:Name="OverlayAxisSuffix" Text=" 列目" FontSize="13" Foreground="#B7C2D2" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock x:Name="OverlayStatus" Text="待機" FontSize="12" FontWeight="Bold" Foreground="#E8B968" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
                 </Grid>
             </Border>
         </Grid>

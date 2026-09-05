@@ -2,7 +2,9 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using TetrioParity.Core.Domain;
 using TetrioParity.Core.Gameplay;
 using TetrioParity.Core.ParityTracking;
@@ -248,41 +250,49 @@ internal static class Phase8Tests
         try
         {
             overlay.Present(snapshot);
-            Assert(OverlayText(overlay, "OverlayLeftHeading") == "PARITY BEST",
-                "OBS overlay did not identify the current best decision.");
-            Assert(OverlayText(overlay, "OverlayRightHeading") == "2列 / 現在の最善手",
-                "OBS overlay omitted the current best column.");
-            Assert(OverlayText(overlay, "OverlayLeftType") == "O" &&
-                   OverlayText(overlay, "OverlayRightType") == "上向き",
-                "OBS overlay omitted the current best piece or rotation.");
-            Assert(OverlayText(overlay, "OverlayAxisHeading") == "TOTAL" &&
-                   OverlayText(overlay, "OverlayAxis") == "2",
-                "OBS overlay omitted total pieces.");
-            Assert(OverlayText(overlay, "OverlayTransitionClearHeading") == "TERMINAL" &&
+            Assert(OverlayText(overlay, "OverlayLeftHeading") == "LEFT 屋根" &&
+                   OverlayText(overlay, "OverlayRightHeading") == "RIGHT 屋根" &&
+                   OverlayText(overlay, "OverlayLeftType") == snapshot.Parity!.Left.Type.Symbol() &&
+                   OverlayText(overlay, "OverlayRightType") == snapshot.Parity!.Right.Type.Symbol(),
+                "OBS overlay replaced current roofs with a move or its predicted post parity.");
+            Assert(OverlayText(overlay, "OverlayAxisHeading") == "AXIS" &&
+                   OverlayText(overlay, "OverlayAxis") == snapshot.Parity!.AxisColumnNumber.ToString(),
+                "OBS overlay replaced the current axis with total pieces.");
+            Assert(OverlayText(overlay, "OverlayTransitionClearHeading") == "CLEAR / 予測" &&
                    OverlayText(overlay, "OverlayTransitionClear") == "TSD",
                 "OBS overlay omitted terminal T-spin kind.");
-            Assert(OverlayText(overlay, "OverlayTransitionResultHeading") == "QUALITY" &&
-                   OverlayText(overlay, "OverlayTransitionResult") == "△ → ◎ 改善",
-                "OBS overlay omitted the quality transition.");
-            Assert(OverlayText(overlay, "OverlayTransitionFrameHeading") == "COMPLETENESS" &&
-                   OverlayText(overlay, "OverlayTransitionFrame") == "最高5件確定",
-                "OBS overlay omitted certified-search completeness.");
-            Assert(OverlayText(overlay, "OverlayTransitionCandidateHeading") == "COUNTS" &&
-                   OverlayText(overlay, "OverlayTransitionCandidate").Contains("O2/S0/F1/P3/G7", StringComparison.Ordinal),
-                "OBS overlay omitted compact telemetry counts.");
+            Assert(OverlayText(overlay, "OverlayTransitionClassHeading") == "CLASS" &&
+                   OverlayText(overlay, "OverlayTransitionClass") == "R1" &&
+                   OverlayText(overlay, "OverlayTransitionResult") == "αα",
+                "OBS overlay omitted the predicted event class or post state.");
+            var frame = snapshot.CurrentDecisionAnalysis!.Result!.TopCandidates[0].BestPath.Parity.Transition.EventFrame!.Value;
+            Assert(OverlayText(overlay, "OverlayTransitionFrameHeading") == "FRAME" &&
+                   OverlayText(overlay, "OverlayTransitionFrame") == $"軸{frame.AxisColumn + 1} / 段{frame.ReferenceRow + 1}",
+                "OBS overlay did not use the selected event axis/reference row.");
+            Assert(OverlayText(overlay, "OverlayRankingSummary").Contains("△ → ◎ 改善", StringComparison.Ordinal) &&
+                   OverlayText(overlay, "OverlayRankingSummary").Contains("最高5件確定", StringComparison.Ordinal),
+                "OBS ranking omitted quality or completeness.");
+            Assert(OverlayText(overlay, "OverlayTransitionCandidate") == "初手1" &&
+                   RequireOverlayElement<TextBlock>(overlay, "OverlayTransitionCandidate").ToolTip!.ToString()!.Contains("PATH 3", StringComparison.Ordinal),
+                "OBS overlay omitted candidate count or diagnostic tooltip.");
             Assert(overlay.Width >= 960 && overlay.Height >= 360 &&
                    overlay.MinWidth >= 960 && overlay.MinHeight >= 360,
                 "OBS overlay did not expand to the information-dense readable layout.");
-            Assert(RequireOverlayElement<TextBlock>(overlay, "OverlayLeftType").FontSize >= 40 &&
-                   RequireOverlayElement<TextBlock>(overlay, "OverlaySpinEventStatus").FontSize >= 11,
-                "OBS overlay retained the previous small typography.");
+            Assert(RequireOverlayElement<TextBlock>(overlay, "OverlayTopCandidates").Inlines.OfType<Run>().First().FontSize >
+                   RequireOverlayElement<TextBlock>(overlay, "OverlayLeftType").FontSize &&
+                   RequireOverlayElement<TextBlock>(overlay, "OverlaySpinEventStatus").FontSize >= 15,
+                "OBS overlay did not prioritize the first recommendation's typography.");
 
             var searchState = OverlayText(overlay, "OverlaySearchState");
-            foreach (var token in new[] { "候補あり", "最大3ミノ", "rev 13", "5.0ms" })
+            foreach (var token in new[] { "候補あり", "最大3ミノ", "最高5件確定" })
             {
                 Assert(searchState.Contains(token, StringComparison.Ordinal),
                     $"OBS overlay search state omitted '{token}'.");
             }
+
+            var searchDetail = RequireOverlayElement<TextBlock>(overlay, "OverlaySearchState").ToolTip!.ToString()!;
+            Assert(searchDetail.Contains("rev 13", StringComparison.Ordinal) && searchDetail.Contains("5.0ms", StringComparison.Ordinal),
+                "OBS overlay lost revision/timing diagnostics when simplifying its search status.");
 
             var budget = OverlayText(overlay, "OverlaySearchBudget");
             foreach (var token in new[] { "60ms", "states 1,500", "results 40", "memo 100" })
@@ -344,7 +354,7 @@ internal static class Phase8Tests
             Assert(OverlayText(overlay, "OverlayLeftHeading") == "LEFT 屋根" &&
                    OverlayText(overlay, "OverlayLeftType") == currentParity.Left.Type.Symbol(),
                 "OBS overlay hid current parity while searching.");
-            Assert(OverlayText(overlay, "OverlayTransitionClearHeading") == "SEARCH" &&
+            Assert(OverlayText(overlay, "OverlayTransitionClearHeading") == "CLEAR" &&
                    OverlayText(overlay, "OverlayTransitionClear") == "—",
                 "OBS overlay exposed a retained historical T-spin while searching.");
         }
@@ -827,13 +837,13 @@ internal static class Phase8Tests
             Assert(OverlayText(overlay, "OverlaySpinEventStatus")
                     .Contains("TST / 遷移確定", StringComparison.Ordinal),
                 "OBS lost the confirmed TST while decision analysis was searching.");
-            Assert(OverlayText(overlay, "OverlaySpinEventStatus").Contains(
+            Assert(OverlayText(overlay, "OverlayDetectionDetail").Contains(
                        "R0", StringComparison.Ordinal) &&
-                   OverlayText(overlay, "OverlaySpinEventStatus").Contains(
+                   OverlayText(overlay, "OverlayDetectionDetail").Contains(
                        "軸5 / 段4", StringComparison.Ordinal),
                 "OBS event latch omitted R/F or event axis/reference row.");
             overlay.Present(completed);
-            Assert(OverlayText(overlay, "OverlayLeftHeading") == "PARITY BEST" &&
+            Assert(OverlayText(overlay, "OverlayTopCandidates").Contains("1.", StringComparison.Ordinal) &&
                    OverlayText(overlay, "OverlaySpinEventStatus")
                        .Contains("TST / 遷移確定", StringComparison.Ordinal),
                 "OBS could not show PARITY BEST and the confirmed T event together.");
@@ -1316,7 +1326,7 @@ internal static class Phase8Tests
 
     private static string OverlayText(OverlayWindow window, string name) =>
         window.FindName(name) is TextBlock text
-            ? text.Text
+            ? new TextRange(text.ContentStart, text.ContentEnd).Text.TrimEnd('\r', '\n')
             : throw new InvalidOperationException($"{name} was not found on the overlay.");
 
     private static T RequireOverlayElement<T>(OverlayWindow window, string name)
@@ -1327,11 +1337,13 @@ internal static class Phase8Tests
     private static void AssertOverlayTopThreeFits(OverlayWindow overlay)
     {
         var candidates = RequireOverlayElement<TextBlock>(overlay, "OverlayTopCandidates");
-        candidates.Text = string.Join(
-            Environment.NewLine,
-            "1. Oを2列・上向き · TSD · 合計2ミノ · αα · △ → ◎ 改善",
-            "2. Iを5列・右向き · TST · 合計3ミノ · βγ · ○ → ◎ 改善",
-            "3. Tを7列・左向き · TSS · 合計4ミノ · γβ · △ → ○ 改善");
+        candidates.Inlines.Clear();
+        candidates.Inlines.Add(new Run("1. HOLD後 Tを10列・下向き · TST · ◎ 良好 · 合計7ミノ")
+            { FontSize = 26, FontWeight = FontWeights.Bold });
+        candidates.Inlines.Add(new LineBreak());
+        candidates.Inlines.Add(new Run("2. Iを5列・右向き · TST · ◎ 良好 · 合計3ミノ"));
+        candidates.Inlines.Add(new LineBreak());
+        candidates.Inlines.Add(new Run("3. Tを7列・左向き · TSS · ○ 継続可 · 合計4ミノ"));
         var content = overlay.Content as FrameworkElement ??
             throw new InvalidOperationException("Overlay content root was not found.");
         content.Measure(new Size(overlay.Width, overlay.Height));
@@ -1342,7 +1354,42 @@ internal static class Phase8Tests
             new Rect(0, 0, candidates.ActualWidth, candidates.ActualHeight));
         Assert(candidates.ActualHeight >= candidates.LineHeight * 3 &&
                bounds.Bottom <= content.ActualHeight + 0.5,
-            "The expanded 360px overlay clipped one or more TOP 3 candidate lines.");
+            "The overlay clipped one or more TOP 3 candidate lines.");
+        foreach (var run in candidates.Inlines.OfType<Run>())
+        {
+            var measured = new FormattedText(run.Text, System.Globalization.CultureInfo.CurrentUICulture,
+                FlowDirection.LeftToRight, new Typeface(candidates.FontFamily, run.FontStyle,
+                    run.FontWeight, run.FontStretch), run.FontSize, candidates.Foreground, 1);
+            Assert(measured.Width <= candidates.ActualWidth,
+                "A long HOLD/column-10 recommendation does not fit at minimum overlay width.");
+        }
+
+        Rect Bounds(string name)
+        {
+            var element = RequireOverlayElement<FrameworkElement>(overlay, name);
+            return element.TransformToAncestor(content).TransformBounds(new Rect(element.RenderSize));
+        }
+        var sections = new[] { "OverlayRankingSection", "OverlayEventSection", "OverlayStatusSection", "OverlayRoofSection" }
+            .Select(Bounds).ToArray();
+        for (var index = 1; index < sections.Length; index++)
+            Assert(sections[index - 1].Bottom <= sections[index].Top + 0.5,
+                "Overlay ranking/event/status/roof sections overlap or are out of order.");
+        Assert(sections[^1].Bottom <= content.ActualHeight + 0.5, "Roof row is clipped.");
+        var detection = Bounds("OverlaySpinEventStatus");
+        var search = Bounds("OverlaySearchState");
+        Assert(Math.Abs(detection.Top - search.Top) < 1 && detection.Right < search.Left,
+            "Detection and search are not side by side.");
+        var fields = new[] { "OverlayTransitionClearHeading", "OverlayTransitionClassHeading", "OverlayTransitionResultHeading",
+            "OverlayTransitionFrameHeading", "OverlayTransitionCandidateHeading" }.Select(Bounds).ToArray();
+        Assert(fields.All(field => Math.Abs(field.Top - fields[0].Top) < 1),
+            "CLEAR/CLASS/STATE/FRAME/CAND are not on one row.");
+
+        var bitmap = new RenderTargetBitmap((int)overlay.Width, (int)overlay.Height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(content);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var file = System.IO.File.Create(System.IO.Path.Combine(AppContext.BaseDirectory, "overlay-layout.png"));
+        encoder.Save(file);
     }
 
     private static T RequireElement<T>(MainWindow window, string name)

@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using TetrioParity.Capture.Windows;
@@ -57,7 +58,7 @@ public partial class OverlayWindow : Window, IOverlaySink
             }
 
             // GetWindowRect and SetWindowPos both use physical pixels. Re-read
-            // after every move because WPF may resize its 960x360 DIP window
+            // after every move because WPF may resize its DIP-sized window
             // when WM_DPICHANGED fires on a mixed-DPI monitor.
             var position = ChooseOverlayPosition(
                 targetBounds,
@@ -102,15 +103,19 @@ public partial class OverlayWindow : Window, IOverlaySink
     public void Present(AnalysisSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        OverlaySpinEventStatus.Text =
-            SpinRecognitionDiagnosticPresentation.CreateEventStatus(snapshot);
+        var eventStatus = SpinRecognitionDiagnosticPresentation.CreateEventStatus(snapshot);
+        var eventParts = eventStatus.Split(" · ", 2, StringSplitOptions.None);
+        OverlaySpinEventStatus.Text = eventParts[0];
+        OverlaySpinEventStatus.ToolTip = eventStatus;
+        OverlayDetectionDetail.Text = eventParts.Length == 2 ? eventParts[1] : string.Empty;
+        OverlayDetectionDetail.ToolTip = eventStatus;
         PresentSupplementalSearch(snapshot.CurrentDecisionAnalysis);
         if (snapshot.CurrentDecisionAnalysis is { } decision)
         {
             var presentation = DecisionAnalysisPresentation.Create(decision);
             if (presentation.HasRecommendation)
             {
-                PresentDecision(presentation);
+                PresentDecision(snapshot, presentation);
                 return;
             }
 
@@ -167,35 +172,22 @@ public partial class OverlayWindow : Window, IOverlaySink
         PresentSearchFooter(decision);
     }
 
-    private void PresentDecision(DecisionAnalysisPresentation decision)
+    private void PresentDecision(AnalysisSnapshot snapshot, DecisionAnalysisPresentation decision)
     {
-        ResetLegacyLayout();
-        var move = decision.SelectedFirstMove!.Value;
+        // Keep the current roof visible below the recommendation. The second
+        // row is explicitly the selected route's predicted terminal event.
+        PresentCurrentParity(snapshot, decision: null);
         var candidate = decision.Candidates[0];
-        OverlayLeftHeading.Text = move.UsesHoldBeforePlacement
-            ? "PARITY BEST / HOLD"
-            : "PARITY BEST";
-        OverlayRightHeading.Text = $"{move.OriginX + 1}列 / 現在の最善手";
-        OverlayLeftType.Text = move.Piece.ToString();
-        OverlayRightType.Text = FormatRotation(move.Rotation);
-        OverlayLeftType.FontSize = 40;
-        OverlayRightType.FontSize = 22;
-        OverlayAxisHeading.Text = "TOTAL";
-        OverlayAxis.Text = candidate.Source.BestPath.Construction.ActualTotalPieceCount.ToString();
-        OverlayAxisSuffix.Text = " ミノ";
-        OverlayStatus.Text = $"{candidate.Terminal} / {CompactCompleteness(decision.CompletenessText)}";
-
-        OverlayTransitionClearHeading.Text = "TERMINAL";
-        OverlayTransitionClassHeading.Text = "TOTAL";
-        OverlayTransitionResultHeading.Text = "QUALITY";
-        OverlayTransitionFrameHeading.Text = "COMPLETENESS";
-        OverlayTransitionCandidateHeading.Text = "COUNTS";
+        var transition = candidate.Source.BestPath.Parity.Transition;
+        OverlayTransitionClearHeading.Text = "CLEAR / 予測";
+        OverlayTransitionResultHeading.Text = "STATE / 発火後";
         OverlayTransitionClear.Text = candidate.Terminal;
-        OverlayTransitionClass.Text = candidate.TotalPieces;
-        OverlayTransitionResult.Text = decision.QualityText;
-        OverlayTransitionFrame.Text = CompactCompleteness(decision.CompletenessText);
-        OverlayTransitionFrame.ToolTip = decision.CompletenessText;
-        OverlayTransitionCandidate.Text = CompactCounts(decision.CountsText);
+        OverlayTransitionClass.Text = string.IsNullOrEmpty(candidate.ReflectionClass)
+            ? candidate.EventClass : $"{candidate.EventClass}/{candidate.ReflectionClass}";
+        OverlayTransitionResult.Text = candidate.PostState;
+        OverlayTransitionFrame.Text = transition.EventFrame is { } frame
+            ? $"軸{frame.AxisColumn + 1} / 段{frame.ReferenceRow + 1}" : "—";
+        OverlayTransitionCandidate.Text = $"初手{decision.Candidates.Count}";
         OverlayTransitionCandidate.ToolTip = decision.CountsText;
     }
 
@@ -234,17 +226,8 @@ public partial class OverlayWindow : Window, IOverlaySink
             return;
         }
 
-        OverlayTransitionClearHeading.Text = "SEARCH";
-        OverlayTransitionClassHeading.Text = "TERMINAL";
-        OverlayTransitionResultHeading.Text = "QUALITY";
-        OverlayTransitionFrameHeading.Text = "COMPLETENESS";
-        OverlayTransitionCandidateHeading.Text = "COUNTS";
-        OverlayTransitionClear.Text = decision.HasRecommendation ? "BEST" : "—";
-        OverlayTransitionClass.Text = decision.TerminalText;
-        OverlayTransitionResult.Text = decision.QualityText;
-        OverlayTransitionFrame.Text = CompactCompleteness(decision.CompletenessText);
-        OverlayTransitionFrame.ToolTip = decision.CompletenessText;
-        OverlayTransitionCandidate.Text = CompactCounts(decision.CountsText);
+        // Unavailable/searching data must not relabel CLEAR/CLASS as unrelated
+        // diagnostics or keep the previous prediction. Status has its own row.
         OverlayTransitionCandidate.ToolTip = decision.CountsText;
     }
 
@@ -260,7 +243,9 @@ public partial class OverlayWindow : Window, IOverlaySink
         {
             OverlaySearchState.Text = "探索 待機";
             OverlaySearchState.ToolTip = null;
+            OverlayRankingSummary.Text = "候補待機";
             OverlayTopCandidates.Text = "候補 —";
+            OverlayTopCandidates.ToolTip = null;
             return;
         }
 
@@ -276,22 +261,41 @@ public partial class OverlayWindow : Window, IOverlaySink
         };
         OverlaySearchState.Text =
             $"探索 {state} · 最大{telemetry.MaxTotalPieces}ミノ · " +
-            $"rev {telemetry.SourceBoardRevision} · {telemetry.Elapsed.TotalMilliseconds:F1}ms";
-        OverlaySearchState.ToolTip = telemetry.Reason;
+            CompactCompleteness(presentation.CompletenessText);
+        OverlaySearchState.ToolTip = $"rev {telemetry.SourceBoardRevision} · " +
+            $"{telemetry.Elapsed.TotalMilliseconds:F1}ms · {telemetry.Reason}";
+        OverlayRankingSummary.Text = presentation.HasRecommendation
+            ? $"{presentation.QualityText} · {CompactCompleteness(presentation.CompletenessText)}"
+            : presentation.CompletenessText;
 
-        OverlayTopCandidates.Text = presentation.Candidates.Count == 0
-            ? $"状態 · {presentation.MoveText} · {presentation.CompletenessText}"
-            : string.Join(
-                Environment.NewLine,
-                presentation.Candidates.Take(3).Select(candidate =>
+        OverlayTopCandidates.Inlines.Clear();
+        if (presentation.Candidates.Count == 0)
+        {
+            OverlayTopCandidates.Text = presentation.MoveText;
+        }
+        else
+        {
+            foreach (var candidate in presentation.Candidates.Take(3))
+            {
+                if (candidate.Rank > 1) OverlayTopCandidates.Inlines.Add(new LineBreak());
+                OverlayTopCandidates.Inlines.Add(new Run(
                     $"{candidate.Rank}. {candidate.FirstMove} · {candidate.Terminal} · " +
-                    $"{candidate.TotalPieces} · {candidate.PostState} · {candidate.Quality}"));
+                    $"{candidate.Quality} · {candidate.TotalPieces}")
+                {
+                    FontSize = candidate.Rank == 1 ? 26 : 18,
+                    FontWeight = candidate.Rank == 1 ? FontWeights.Bold : FontWeights.Normal,
+                });
+            }
+        }
+        OverlayTopCandidates.ToolTip = presentation.HasRecommendation
+            ? string.Join(Environment.NewLine, presentation.Candidates.Take(3).Select(candidate => candidate.Summary))
+            : $"{presentation.MoveText} · {presentation.CompletenessText}";
     }
 
     private void ResetLegacyLayout()
     {
-        OverlayLeftType.FontSize = 46;
-        OverlayRightType.FontSize = 46;
+        OverlayLeftType.FontSize = 24;
+        OverlayRightType.FontSize = 24;
         OverlayAxisHeading.Text = "AXIS";
         OverlayAxisSuffix.Text = " 列目";
         OverlayTransitionClearHeading.Text = "CLEAR";
@@ -323,24 +327,6 @@ public partial class OverlayWindow : Window, IOverlaySink
 
         return value.Length <= 14 ? value : value[..14] + "…";
     }
-
-    private static string CompactCounts(string value) => value
-        .Replace("OBS ", "O", StringComparison.Ordinal)
-        .Replace("SAME ", "S", StringComparison.Ordinal)
-        .Replace("FIRST ", "F", StringComparison.Ordinal)
-        .Replace("PATH ", "P", StringComparison.Ordinal)
-        .Replace("GOAL ", "G", StringComparison.Ordinal)
-        .Replace(" / ", "/", StringComparison.Ordinal);
-
-    private static string FormatRotation(TetrioParity.Core.Gameplay.RotationState rotation) =>
-        rotation switch
-        {
-            TetrioParity.Core.Gameplay.RotationState.Spawn => "上向き",
-            TetrioParity.Core.Gameplay.RotationState.Right => "右向き",
-            TetrioParity.Core.Gameplay.RotationState.Reverse => "下向き",
-            TetrioParity.Core.Gameplay.RotationState.Left => "左向き",
-            _ => "向き不明",
-        };
 
     private static Point ChooseOverlayPosition(
         Rect targetBounds,
