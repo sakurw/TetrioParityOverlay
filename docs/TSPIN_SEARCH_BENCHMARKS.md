@@ -1,5 +1,9 @@
 # T-Spin goal-directed search benchmark
 
+発火後hole評価追加後の`d1fd23a`・210 sampleの測定は
+[hole評価と盤面指定の検証記録](HOLE_RANKING_AND_BOARD_CALIBRATION.md)を参照してください。
+現在のJSONはrankとfrontierに`postSpinHoleCount`も記録します。
+
 2026-09-05の再取得・順位変更・memo飽和継続・同型統合の比較は
 [最新の改善記録](LIVE_RECOGNITION_SEARCH_FIXES.md) を参照してください。
 以下の過去測定（特に1手TSSの `CertifiedBest`）は消去数優先の追加前の挙動であり、

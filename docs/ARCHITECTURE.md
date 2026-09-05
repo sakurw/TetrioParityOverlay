@@ -194,15 +194,22 @@ rules. Every accepted terminal passes through `UnifiedTerrainTransitionEngine`; 
 quality is authoritative only from a separate recount of `Simulation.AfterBoard`.
 
 Results are grouped by distinct `FirstMoveKey`. Semantic rank is quality certainty,
-`Balanced > OneSideDisturbed > BothSidesDisturbed`, then fewer total pieces. HOLD count,
-optional input cost, and coordinates are presentation-only tie-breaks. Completeness keeps
+fewer SFinder post-spin holes, `Balanced > OneSideDisturbed > BothSidesDisturbed`,
+more cleared lines, Full over Mini for equal clears, then fewer total pieces.
+The hole count uses the entire collapsed `Simulation.AfterBoard`: an empty cell
+counts if its immediate upper neighbour is occupied. It is not buried cavity volume.
+Optimistic frontier ranks require zero holes, and hole-bearing candidates cannot
+establish the maximum-quality early-stop certificate. See
+[hole ranking and calibration](HOLE_RANKING_AND_BOARD_CALIBRATION.md).
+Orientation (down, sides, up), HOLD count, optional input cost, and coordinates are
+presentation-only tie-breaks. Completeness keeps
 `CompleteAutoScope`, certified best-only and certified Top 5 conditions, unknown input,
 and resource/cancellation stops distinct. `CertifiedBest` proves only the first semantic
 rank and does not imply that the remaining Top 5 or its tie set was enumerated.
 
 The current decision boundary has primary-display priority:
 
-1. A current recommendation renders `PARITY BEST`, terminal TSS/TSD/TST, total pieces,
+1. A current recommendation renders `PARITY BEST`, terminal TSM/TSS/TSD/TST, holes, total pieces,
    post-spin quality, completeness, and `OBS/SAME/FIRST/PATH/GOAL`.
 2. Searching, unavailable, failed, or completed-without-candidate states retain the
    current-board parity when available and add current search status.
@@ -212,7 +219,7 @@ The current decision boundary has primary-display priority:
    never replaces current parity or `PARITY BEST` and is not a separate previous-result panel.
 4. The main application keeps the ranked Top 5 in an always-visible panel outside
    `ParityDetail`; the expander is reserved for region, stage, and stop diagnostics.
-   The 960 x 360 default OBS overlay adds search state, max-piece bound, board revision,
+   The 960 x 430 default OBS overlay adds search state, max-piece bound, board revision,
    elapsed time, live budget, and the first three ranked moves to the parity/event fields.
 
 Detailed algorithms and measured limits are documented in
@@ -412,7 +419,7 @@ its native rectangle does not intersect the target client. Placement tries free 
 on the target monitor, then another monitor, and finally outside the virtual desktop;
 an already-visible HUD is repositioned as well. `GetWindowRect` and `SetWindowPos` keep
 this calculation in physical pixels, and placement is rechecked after a move because
-WPF can resize the 960 x 360 DIP window across mixed-DPI monitors. The HUD explicitly
+WPF can resize the 960 x 430 DIP window across mixed-DPI monitors. The HUD explicitly
 applies `WDA_NONE`, uses the stable title `TETR.IO Parity Overlay`, and is an opaque
 application window rather than a hidden tool window. It is therefore visible to Display
 Capture and can be selected independently as an OBS Window Capture source. A real GDI

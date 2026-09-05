@@ -78,7 +78,7 @@ capture-side board evidence, and the temporal board tracker all require the same
 revision. Evidence sampled concurrently from the prior rectangle is rejected, and a
 player switch emits one explicit `HistoryLost` before the new tracker starts at V1,
 so the desktop commit gate can reset rather than treating the new board as stale.
-Retry clears the cached layout and forces a fresh leftmost decision. Here, "valid
+In automatic mode Retry clears the cached layout and forces a fresh leftmost decision. Here, "valid
 board" means either a board paired with a visible five-slot NEXT column, or a complete
 grid-only board that passes the stricter independent lattice proof. A grid-only layout
 stores no synthetic NEXT slots: unrelated coloured UI can never be accepted as its
@@ -99,7 +99,44 @@ layout searches before cell sampling changes. Alternating one-row detections do
 not discard frame evidence. The NEXT-based floor search validates up to 24 edge
 candidates against the complete 10 x 20 lattice, so a bright stack edge cannot
 outvote a faint, structurally supported floor. Border-only skins retain the
-existing edge fallback; lattice validation is not a claim of support for all skins.
+existing edge fallback only when no grid evidence is present; lattice validation is
+not a claim of support for all skins. Periodicity alone is insufficient: hidden
+rows above the field and a strong footer can produce an equally plausible rectangle
+one complete row away. The locator now requires both walls and inner-grid evidence
+in the bottom-row band, with the walls and most inner lines ending below the floor.
+Connected garbage surfaces may leave only the hole's boundary visible, so the test
+does not require all nine internal lines in this final band. If a grid is present
+but no candidate passes its floor-termination proof, brightness-only fallback cannot
+resurrect a rejected one-row alias.
+
+## Optional manual board calibration
+
+The recognition panel's `盤面を指定` button requests a single future capture and
+opens a scaled preview with a 10-column, 20-row selection grid. Drag the inside of
+the visible board, excluding hidden rows and including the entire lowest row, then
+choose `この範囲で固定`. Mouse coordinates map through the viewbox to source pixels;
+invalid bounds and non-1:2 regions beyond a 6% aspect tolerance cannot be confirmed.
+Keep other windows off the game board while capturing: this preview uses the same
+visible-pixel GDI source as normal recognition.
+
+The selected rectangle is pinned, not a hint to automatic detection. NEXT remains
+colour-recognized but must be adjacent to that rectangle at the matching scale;
+another player's NEXT cannot replace it. A pin without matching NEXT is still a
+board-only layout, with the existing unknown-piece limitations. Automatic mode
+continues to choose the leftmost valid field; `自動に戻す` restores that mode.
+
+Confirmation starts a new vision session and clears the old board, CURRENT/HOLD,
+and recommendations. A timestamp barrier rejects old board/NEXT/input callbacks.
+Retry and same-size reconnect keep the pin during this application process, but
+the pin is not saved across application restarts. An image-size mismatch rejects
+sampling and invalidates old recommendations until re-selection or return to the
+original size. An in-game zoom or layout change at unchanged image dimensions is
+not automatically detected: re-select the rectangle or return to automatic mode.
+
+The capture observer still samples normal board evidence every frame. It copies
+the full BGRA image only for an explicit preview request, freezes the owned bitmap,
+and never retains the capture pool's borrowed buffer. No continuous screenshot
+history or new board-colour configuration is introduced.
 
 With no readable NEXT, the board path remains useful but deliberately narrower. Two
 stable images can establish an initial locked field, and an explicit `HistoryLost` can
@@ -158,6 +195,16 @@ instead of applying an old reset flag a second time.
   The pre-fix locator was displaced by one row in the two-row, 12-pixel scene.
 - Alternating one-row layout errors retain sample geometry/evidence; consistent
   resize/player changes still update it after confirmation.
+- Twenty-four additional one-row-alias scenes combine three cell sizes, offsets
+  in both directions, hidden rows, false footer edges, and garbage holes at the
+  left, centre, or right. The old locator chose the false floor one full cell away
+  in the 12-pixel reproducer; the corrected locator passes all cases.
+- Manual-region tests pin a gridless right board beside an automatic left board,
+  match only its NEXT, retain its bottom-row block, reject automatic shifts, keep
+  the pin across Retry, reject resized/stale frames, and recover to automatic mode.
+- Desktop tests cover preview ownership/cancellation, scaled reverse drag, invalid
+  selection rejection, 10 x 20 grid rendering, stale-session invalidation, and the
+  resize/re-selection warning. They do not substitute for real mouse/gameplay tests.
 - 1,920 logical piece transitions with 100/250 ms event spacing, three movement
   inputs per drop, NEXT observed every one/three placements, missing drop callbacks,
   repeated queue tails, and out-of-order NEXT delivery. This isolates piece-flow

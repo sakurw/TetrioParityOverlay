@@ -66,10 +66,10 @@ current-board direct assessment
 
 既定pipelineの1ミノlayerはこの結果を利用し、固定井戸の仮定、exact cover、構築state/result/memo予算を使いません。構築予算1・極小timeout・NEXT末尾やHOLDが未知の場合も、独立に証明できた即時候補を失いません。2ミノ以上の探索が上限で止まっても、この候補は結果に残ります。呼び出し元の新contextキャンセルは即時探索にも適用します。
 
-1ミノlayerを完了し、その最善候補が品質確定済みの`Balanced`かつFullの3ライン消去なら、2ミノ以上を使う未探索
+1ミノlayerを完了し、その最善候補が品質確定済み・発火後hole 0・`Balanced`かつFullの3ライン消去なら、2ミノ以上を使う未探索
 frontierより「少ない総使用ミノ数」で厳密に上位になるため`CertifiedBest`で停止できます。
 これは即時T-Spinの最善手1件だけの証明であり、2位以下やTop 5集合の列挙完了を意味しません。
-即時候補が1～2ライン消去、`OneSideDisturbed`以下、同順位の可能性が残る、または1ミノlayer自体が未完なら
+即時候補にholeが残る、1～2ライン消去、`OneSideDisturbed`以下、同順位の可能性が残る、または1ミノlayer自体が未完なら
 この短絡は使わず、設定した上限までの探索またはresource stopへ進みます。
 
 ### 2. exact piece-flow
@@ -148,12 +148,17 @@ OriginY
 `ParityRank` は次だけで比較します。
 
 1. 品質が確定している候補を優先。`ExactAffine` と `QualityConfirmed` は同じ確定 bucket。
-2. `Balanced > OneSideDisturbed > BothSidesDisturbed`。
-3. 終端Tの実消去ライン数が多い（3 > 2 > 1）。
-4. 同じ消去数ならFullをMiniより優先（1ラインではTSS > TSM）。
-5. 総使用ミノ数が少ない。
+2. 発火・ライン消去後の盤面全体で、SFinder準拠の`PostSpinHoleCount`が少ない。
+3. `Balanced > OneSideDisturbed > BothSidesDisturbed`。
+4. 終端Tの実消去ライン数が多い（3 > 2 > 1）。
+5. 同じ消去数ならFullをMiniより優先（1ラインではTSS > TSM）。
+6. 総使用ミノ数が少ない。
 
-同じ `ParityRank` の表示順は、初手の向き **下 → 左右（同順位）→ 上** を最優先し、その後に HOLD 回数、input cost、座標と stable key を使います。この順序はgoal・配置・到達性結果・順序検証の列挙にも反映します。向きの希望は品質・確定性・消去数・総使用ミノ数の順位を逆転させず、未探索候補についての証明にも使いません。現在の scalar reachability graph は入力距離を返さないため、`InputCost=null` は「不明」であり、0入力ではありません。経路数や continuation 数も順位へ入れません。
+上位項目が同じなら`TST > TSD > TSS > TSM`です。holeは「直上がoccupiedである空セル」の数で、
+埋まった穴の全体積ではありません。消去で落下した`Simulation.AfterBoard`の40段全体を数えます。
+定義・公式ソース・回帰テストは[SFinder hole評価](HOLE_RANKING_AND_BOARD_CALIBRATION.md)を参照。
+
+同じ `ParityRank` の表示順は、初手の向き **下 → 左右（同順位）→ 上** を最優先し、その後に HOLD 回数、input cost、座標と stable key を使います。この順序はgoal・配置・到達性結果・順序検証の列挙にも反映します。向きの希望は確定性・hole・品質・消去数・総使用ミノ数の順位を逆転させず、未探索候補についての証明にも使いません。現在の scalar reachability graph は入力距離を返さないため、`InputCost=null` は「不明」であり、0入力ではありません。経路数や continuation 数も順位へ入れません。
 
 `TopCandidates` はこの順序で最大5件、かつ互いに異なる `FirstMoveKey` です。
 
@@ -165,7 +170,7 @@ OriginY
 | `CompleteAutoScope` | 設定した1..N layer の全 plan、goal、構造、順序を自動構築モデル内で完了 |
 | `CertifiedBest` | 完了した layer 境界で、現在の1位が未探索 layer の admissible optimistic rank を厳密に上回る。最善手だけを証明し、Top 5全体は未確定 |
 | `CertifiedTopK` | 完了した layer 境界で、現在の5位が未探索 layer の admissible optimistic rank を厳密に上回る |
-| `CertifiedParityMax5` | 5つの異なる確定 `Balanced` かつ3ライン消去の first move があり、各勝者より浅い layer が完了。未列挙の同順位候補は残り得る |
+| `CertifiedParityMax5` | 5つの異なる確定・hole 0・`Balanced`・Fullの3ライン消去の first move があり、各勝者より浅い layer が完了。未列挙の同順位候補は残り得る |
 | `UnknownCurrentPiece / UnknownHold / UnknownQueueSuffix` | 未知情報を推測せず、既知 prefix だけを扱った |
 | `UnsupportedMovementRules / UnsupportedSpinRules` | result contract の予約値。現行 `GoalDirectedTSpinSearch` 自体にはこの値を送出する分岐はない |
 | `NodeLimitReached / MemoryLimitReached / TimeLimitReached` | resource limit により暫定終了 |
@@ -174,14 +179,14 @@ OriginY
 現在の一般 `CertifiedBest` / `CertifiedTopK` bound は layer 境界だけで作ります。exact piece-flow の layer `d` が完全終了したとき、未探索の物理経路は `d+1` 個以上を使うため、未探索 frontier 全体を楽観的に
 
 ```text
-quality confirmed + Balanced + 3 cleared lines + Full + total pieces (d + 1)
+quality confirmed + 0 post-spin holes + Balanced + 3 cleared lines + Full + total pieces (d + 1)
 ```
 
 と評価します。1位がこの上限を**厳密に上回る**場合は `CertifiedBest`、5位が厳密に上回る場合は `CertifiedTopK` です。同順位の可能性がある場合は確定しません。incomplete layer、unknown piece-flow、resource stop ではこの証明を出しません。beam score、HOLD、input、座標は bound に混ぜません。
 
 `IsBestCertified` は候補が1件以上あり、自動探索範囲内でその候補の最高 `ParityRank` が確定した場合だけtrueです。`IsTopFiveCertified` は候補が1件以上あり、返却された最大5件の順序付き集合が確定した場合だけtrueです。`CertifiedBest` は前者だけを満たし、`TieSetFullyEnumerated` もfalseのままです。候補0件の `CompleteAutoScope` は探索完了ではあっても、存在しない最善手・Top 5を確定済みとは扱いません。
 
-`CertifiedParityMax5` は最高品質 `Balanced` かつ3ライン消去の異なる初手を5件確認した条件です。同率候補の全件列挙や表示tie-break後の順序付きTop 5は保証しないため、`IsBestCertified=true` でも `IsTopFiveCertified=false` です。
+`CertifiedParityMax5` は品質確定済み・hole 0・最高品質 `Balanced`・Fullの3ライン消去の異なる初手を5件確認した条件です。同率候補の全件列挙や表示tie-break後の順序付きTop 5は保証しないため、`IsBestCertified=true` でも `IsTopFiveCertified=false` です。holeが残る5候補では成立しません。
 
 `FrontierUpperBound` は結果へ残り、証明の再検証に使えます。`GoalsPrunedByBounds` と `PeakFrontier` は未計測なら `null` であり、0件を意味しません。
 
