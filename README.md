@@ -122,21 +122,23 @@ TETR.IO の表示と設定済み操作キーをリアルタイムに観測し、
   未知情報、node/time/memory上限を区別する。探索ミノ数はUIで1～7を選択できるが、
   pivot/fill/roof範囲はgoalごとに自動算出し、手入力設定を追加しない。latest-onlyは
   stale結果の公開を防ぐ仕組みであり、それ単体はCPU/GC/latency上限ではない。実時間requestは
-  `60 ms / 1,500 states / 40 results / 100 memo entries` の明示profileを使う。60 msは表示を
+  即時Tは現在盤面の有限移動グラフから先に求めてランキングへ保存し、構築上限で候補を失わない。
+  その後の構築に `60 ms / 1,500 states / 40 results / 100 memo entries` の明示profileを使う。60 msは表示を
   待たせるdelayではなく、探索を直ちに開始した上で打ち切る計算上限である。cancellationは
   協調的なので実経過時間を60 ms以内に保証する値ではなく、比較実測と制約は
   Architectureとbenchmark文書に明記する。`CertifiedBest`はTop 1だけの証明でTop 5は未確定。
   また軽量化後も複雑な3ミノ盤面は既定budgetでresource stopし得る
 - 主表示は現在のdecision contextを最優先する。推薦があれば`PARITY BEST`と最善発火後品質を表示し、
   探索中・条件未確定・候補なしでは現在盤面の左右屋根を表示しつつ探索状態を併記する。これと
-  独立した`検知`行には、直近の確定T境界のTSS/TSD/TST、R/F、A/B状態、イベント軸/基準段、
+  独立した`検知`行には、直近の確定T境界のTSM/TSS/TSD/TST、R/F、A/B状態、イベント軸/基準段、
   候補数を次のT境界または明示resetまで保持するため、探索開始で結果が一瞬で消えない。
   地形評価が得られない境界も認識保証水準を表示する。評価順Top 5は`ParityDetail`を開かなくても
   読める常設panelに表示し、詳細欄には自動領域・stage metrics・停止理由だけを置く
 - OBS向けoverlayは960 x 430を既定サイズとし、上から評価順Top 3（1位を最大表示）、
   CLEAR/CLASS/STATE/イベントFRAME/候補数、検知と探索状態、左右屋根と軸の4段とする。
   推薦中も最下段の現在屋根を維持し、予測発火結果と区別する。
-  [再取得ガード・同型統合・新順位・深掘り案と比較結果](docs/LIVE_RECOGNITION_SEARCH_FIXES.md) を参照
+  [再取得ガード・同型統合・新順位・深掘り案と比較結果](docs/LIVE_RECOGNITION_SEARCH_FIXES.md)、
+  [即時探索・NEXT/HOLD履歴・Mini区別の追加改善](docs/LIVE_NEXT_IMMEDIATE_SEARCH.md) を参照
 - 表面が最も深い列を軸に選び、同じ深さなら最も左の列を選択
 - 通常は物理的な `LEFT 屋根`、`RIGHT 屋根`、`軸 n 列目` を常時手前の独立ウィンドウに表示。
   T配置の統一遷移が確定すると、同じ欄を直接再計数した発火後の左右状態とイベント軸へ

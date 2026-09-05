@@ -17,6 +17,8 @@ There is no artificial 100 ms delay or debounce timer. A high-confidence NEXT
 shift is emitted from its first captured frame. Ambiguous evidence requires the
 next frame, normally about 16.7 ms later at 60 Hz. Stale frames are discarded;
 full BGRA images are never queued and replayed after recognition falls behind.
+An unchanged, confidently classified NEXT is refreshed every 50 ms. This reuses
+the same semantic queue revision, never invents a lock, and does not delay new shifts.
 Before they can be dropped, however, their classified 10 x 20 board evidence is
 copied into a small chronological ring for legal-placement recovery.
 
@@ -130,13 +132,19 @@ the old pose and kind, and rebase the queue so the following shift can recover;
 re-seeding a board must never revive that stale CURRENT. Rejected old NEXT frames
 also cannot overwrite the desktop queue used for recovery comparisons.
 
-During board-history recovery the pose is discarded, but the kind-only CURRENT and
-NEXT/HOLD lineage remain valid. Further Hard Drops can therefore continue advancing
-CURRENT while the locked cells are re-seeded from pixels. A true player/layout change,
-hidden-row loss, Retry bootstrap failure, or contradictory NEXT transition still clears
-the lineage. If an occupied HOLD contains an unknown kind, CURRENT remains unknown until
-a later lock promotes a known NEXT item; moving-piece image recognition is not used to
-fill that gap.
+The live desktop now uses `CausalPieceFlowHistory` independently of the legacy pose
+tracker. A 384-event journal (trimmed to a checkpoint plus 256 retained events) orders
+NEXT captures and Hard Drop/HOLD by source timestamp, with input first on an exact tie.
+Ordered events update incrementally; late callbacks replay the bounded journal rather
+than consuming NEXT a second time. Only unanimous CURRENT/HOLD facts are published.
+Matching input-consumed suffixes take precedence over additional unlogged locks.
+
+Board recovery never erases this independent history. Contradictory NEXT rebases CURRENT
+but retains independently known HOLD; a subsequent valid overlap recovers CURRENT.
+Player/layout identity changes and Retry bootstrap failures reset unknown state. Retry
+starts a new session with known-empty HOLD. Hidden-row loss still blocks board analysis
+until Retry, even though it need not erase independent piece identities. Unobserved
+startup CURRENT/HOLD is genuinely unknown and is never invented from active pixels.
 
 While NEXT acknowledgement is pending, the internally consumed queue suffix is
 valid lineage, not a mismatch with the older full image. A recovery commit also
@@ -355,19 +363,23 @@ special reference-row transition.
 
 An ordinary `HistoryLost` observation carries the previous accepted board while its raw
 recovery candidate is still unproven. Comparing those cells with the deterministic board
-would be a self-comparison, so Desktop resets CURRENT/NEXT/HOLD even when the two arrays
-match. Piece flow is preserved only for the narrow board-only gap where an independently
-proven strict one-entry NEXT shift has `BoardResyncAfterProvenLockShift` provenance,
-the latest NEXT still matches, and no layout, hidden-row, or Retry boundary occurred.
-An unattributed or HOLD-ambiguous shift always resets.
+would be a self-comparison: it cannot validate terrain. The independent NEXT/input journal
+does not use this comparison and survives the board gap. Search resumes only after a real
+visual commit whose source time acknowledges the most recent lock. A `NoChange` frame's
+refreshed observation clock cannot acknowledge that lock against the previous board.
 
-NEXT freshness is also source-specific. Its last accepted observation and a causal
-not-before boundary are checked instead of the global input timestamp. Move/Rotate
-therefore cannot make a valid delayed NEXT frame disappear forever through producer
-deduplication, while Hard Drop, HOLD, Force Lock, and Retry still reject pre-boundary
-frames. With active kind unknown, a HOLD is attributed as an empty-HOLD queue
-consumption only when the slot is proven known-empty and available; otherwise a later
-shift is unattributed and the locked board must be re-synchronized.
+During visual rebootstrap, a known CURRENT colour may prune impossible other-colour
+active/ghost hypotheses only when visible fragments above a wholly empty row match it.
+This resolves stationary fragmented-current scenes with unrelated fixed tetrominoes.
+The hint is never used to acquire CURRENT; it only helps remove transient hypotheses.
+It must match session/layout and cannot cross a future timestamp. A grounded same-colour
+ambiguity still requires independent motion/evidence; waiting alone cannot prove it locked.
+
+NEXT freshness is source-specific. Late frames inside the journal may refine causal
+history but cannot roll back the visible NEXT strip. Retry rejects earlier sessions and
+checkpoint-expired evidence is ignored. Move/Rotate never participates in kind tracking.
+An unknown initial HOLD branches into empty/occupied interpretations until NEXT and
+subsequent inputs disambiguate them; it is not blindly treated as an empty slot.
 
 The desktop commit gate has a second finite-loss guard for callback ordering. A legal
 observation whose parent `BoardRevision` is still missing is buffered so a normal

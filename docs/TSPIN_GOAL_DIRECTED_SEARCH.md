@@ -1,4 +1,4 @@
-# T-Spin goal-first 探索
+# T-Spin 即時探索と goal-first 構築探索
 
 ## 目的と保証範囲
 
@@ -10,11 +10,11 @@
 - 終端は実際に1～3ラインを消す最初の T-Spin。T-Spin Zero は認識モデルには存在しますが、既定の探索終端には含めません。
 - 終端前のライン消去は禁止します。
 - 各準備ミノは対象行、corner、足場、壁、屋根、配置順または終端 T の回転到達性へ寄与する必要があります。独立した駐車ミノは対象外です。
-- T-Spin より下は、各段が同じ1列だけ空いた9マス充塡である固定井戸モデルです。
+- 2ミノ以上の構築探索では、T-Spin より下は各段が同じ1列だけ空いた9マス充塡である固定井戸モデルです。準備不要の1ミノ探索にはこの制限を課しません。
 - 未知の CURRENT、HOLD、NEXT suffix は推測で補いません。
 - movement/spin rule は request で明示し、アプリ既定は `tetrio:SRS+` と `all-mini+` です。
 
-したがって `CompleteAutoScope` は「設定した最大ミノ数までの、自動 goal・自動領域・固定井戸構築モデルを完全探索した」という意味です。任意の中間消去、可変穴列、駐車ミノを含む全盤面探索の完全性ではありません。
+したがって `CompleteAutoScope` は「1ミノの到達可能な消去付きT-spinと、2ミノ以上の自動 goal・自動領域・固定井戸構築モデルを設定上限まで完全探索した」という意味です。任意の中間消去、可変穴列、駐車ミノを含む全盤面探索の完全性ではありません。
 
 この機能は許可されたソロ、リプレイ解析、開発用途を対象とします。
 
@@ -27,7 +27,7 @@
 | beam search / MCTS | beam幅、rollout、乱数に依存し、候補未発見や順位証明不能が残る | 統合可能 | 時間を固定しやすい | 補助ヒューリスティック候補。完全性・Top 5 証明には不採用 |
 | 外部 solution-finder | 成熟した操作・setup・spin 探索を利用できる | field/sequence/kick/profile の変換と外部プロセスの版管理が必要 | 外部実装と条件次第 | 必須依存にはしない。アルゴリズム比較とオフライン照合の参考 |
 
-採用構成は `goal-first exact + structural MRV + ordered BFS` です。理由は次の通りです。
+採用構成は `即時Tの前向き到達性探索 + goal-first exact + structural MRV + ordered BFS` です。1ミノだけなら既存盤面に対する有限の移動グラフで解決できるため、構築問題へ変換しません。理由は次の通りです。
 
 - 自動構築モデル内の完全性と停止理由を結果に残せる。
 - wall-clock timeout に達しない同じ入力、rule profile、budget から決定的な候補順を得られる。timeout 境界はOS schedulingの影響を受けます。
@@ -45,7 +45,8 @@ beam/MCTS の推測値や presentation tie-break は、完全性または `Certi
 
 ```text
 current-board direct assessment
-  + SameCurrentTSpinAnalyzer
+  -> ImmediateTSpinLayer (CURRENT=T / known HOLD=T / known-empty HOLD + NEXT[0]=T)
+  -> immediate FirstMove ranking (SAME is also retained for CURRENT=T)
   -> PieceFlowAnalyzer
   -> TerminalTGoalGenerator
   -> AutoConstructionEnvelopeBuilder
@@ -61,9 +62,11 @@ current-board direct assessment
 
 ### 1. 現在盤面と同一 T
 
-探索開始時に現在盤面の地形を直接評価します。現在ミノが T の場合は、同じ reachability と spin rule で即時に成立する T-Spin 候補も列挙し、`SAME` として本探索の経路数とは分けて保持します。
+探索開始時に現在盤面の地形を直接評価し、今すぐ使えるTを先に探索します。CURRENT=T、使用可能な既知HOLD=T、既知の空HOLDでNEXT先頭=Tの経路を扱います。同じreachability・spin rule・消去シミュレーションで成立した候補は、構築探索を待たずに内部の初手ランキングへ登録します。CURRENT=Tの場合の`SAME`統計も残しますが、表示専用の参考件数ではありません。
 
-1ミノlayerを完了し、その最善候補が品質確定済みの`Balanced`かつ3ライン消去なら、2ミノ以上を使う未探索
+既定pipelineの1ミノlayerはこの結果を利用し、固定井戸の仮定、exact cover、構築state/result/memo予算を使いません。構築予算1・極小timeout・NEXT末尾やHOLDが未知の場合も、独立に証明できた即時候補を失いません。2ミノ以上の探索が上限で止まっても、この候補は結果に残ります。呼び出し元の新contextキャンセルは即時探索にも適用します。
+
+1ミノlayerを完了し、その最善候補が品質確定済みの`Balanced`かつFullの3ライン消去なら、2ミノ以上を使う未探索
 frontierより「少ない総使用ミノ数」で厳密に上位になるため`CertifiedBest`で停止できます。
 これは即時T-Spinの最善手1件だけの証明であり、2位以下やTop 5集合の列挙完了を意味しません。
 即時候補が1～2ライン消去、`OneSideDisturbed`以下、同順位の可能性が残る、または1ミノlayer自体が未完なら
@@ -147,7 +150,8 @@ OriginY
 1. 品質が確定している候補を優先。`ExactAffine` と `QualityConfirmed` は同じ確定 bucket。
 2. `Balanced > OneSideDisturbed > BothSidesDisturbed`。
 3. 終端Tの実消去ライン数が多い（3 > 2 > 1）。
-4. 総使用ミノ数が少ない。
+4. 同じ消去数ならFullをMiniより優先（1ラインではTSS > TSM）。
+5. 総使用ミノ数が少ない。
 
 同じ `ParityRank` の表示順は、初手の向き **下 → 左右（同順位）→ 上** を最優先し、その後に HOLD 回数、input cost、座標と stable key を使います。この順序はgoal・配置・到達性結果・順序検証の列挙にも反映します。向きの希望は品質・確定性・消去数・総使用ミノ数の順位を逆転させず、未探索候補についての証明にも使いません。現在の scalar reachability graph は入力距離を返さないため、`InputCost=null` は「不明」であり、0入力ではありません。経路数や continuation 数も順位へ入れません。
 
@@ -170,7 +174,7 @@ OriginY
 現在の一般 `CertifiedBest` / `CertifiedTopK` bound は layer 境界だけで作ります。exact piece-flow の layer `d` が完全終了したとき、未探索の物理経路は `d+1` 個以上を使うため、未探索 frontier 全体を楽観的に
 
 ```text
-quality confirmed + Balanced + 3 cleared lines + total pieces (d + 1)
+quality confirmed + Balanced + 3 cleared lines + Full + total pieces (d + 1)
 ```
 
 と評価します。1位がこの上限を**厳密に上回る**場合は `CertifiedBest`、5位が厳密に上回る場合は `CertifiedTopK` です。同順位の可能性がある場合は確定しません。incomplete layer、unknown piece-flow、resource stop ではこの証明を出しません。beam score、HOLD、input、座標は bound に混ぜません。
@@ -183,7 +187,7 @@ quality confirmed + Balanced + 3 cleared lines + total pieces (d + 1)
 
 ## resource limit と cancellation
 
-- `TimeLimit` は linked cancellation token として Same-current、goal、structural、ordering へ伝播します。`PieceFlowAnalyzer.Analyze` 自体は token を受けず、orchestrator が呼び出しの前後で cancellation を確認します。
+- `TimeLimit` は即時Tの有限移動グラフ探索を完了してから開始する構築側の計算予算です。goal、structural、orderingへlinked cancellationを伝播します。呼び出し元tokenは即時段階を含む全段階へ渡します。`PieceFlowAnalyzer.Analyze` 自体はtokenを受けず、前後で確認します。総経過時間には即時段階と協調的キャンセルの遅れも含むため、`TimeLimit`以内の完了は保証しません。
 - `OperationCanceledException` を処理する時点で、timeout token が要求済みかつ呼び出し元 token が未要求なら `TimeLimitReached`、それ以外は `CancelledByNewerContext` です。両 token の「どちらが先だったか」という時系列は記録しません。
 - request-wide structural state/result budget を使い切ると `NodeLimitReached` です。
 - structural memo 上限到達では新規キャッシュ追加だけを止め、state/result/time上限内で未キャッシュ探索を続けます。未登録を探索済み扱いせず、memo有無で完全性を変えません。`MemoryLimitReached` は旧版/custom componentとの結果互換のため残します。
@@ -194,7 +198,7 @@ quality confirmed + Balanced + 3 cleared lines + total pieces (d + 1)
 - Node/Memory stop は停止した structural invocation の diagnostics を含めて返します。timeout/caller cancellation では進行中 layer が結果へ戻らないため、返却済み layer の候補と作業量だけが観測下限として残ります。いずれも完全探索済みとは表示しません。
 
 これらは一時割当と不要な枝を減らす最適化であり、3ミノ以内の全局面を既定budgetで完了する
-保証ではありません。回帰用の複雑な`MaxTotalPieces=3`盤面では、即時`SAME`候補を保持し、
+保証ではありません。回帰用の複雑な`MaxTotalPieces=3`盤面では、即時候補を初手ランキングにも保持し、
 構造状態を1,000未満に抑えても`NodeLimitReached`で暫定終了します。候補が表示されていても、
 `CompleteAutoScope`または該当certificateがない限り未探索範囲は残ります。
 

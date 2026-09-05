@@ -151,9 +151,11 @@ invocation. `DecisionAnalysisRequest` owns the resolved values,
 them, and the decision fingerprint includes both the time limit and budget. A caller may
 still provide explicit alternatives for controlled analysis.
 
-The 60 ms value is a computation ceiling, not a debounce, capture delay, or presentation
-delay: search starts immediately. Cancellation is cooperative, so it is not a promise that
-wall-clock search time is at most 60 ms. In the quiet Phase 9 comparison, the selected
+The 60 ms value is the deeper construction budget, not a debounce, capture delay, or
+presentation delay. The finite immediate-T movement query completes first and seeds the
+ranked candidates without structural node/memo limits; caller cancellation applies to it.
+Cancellation is cooperative, so total search time (including the immediate phase) is not
+guaranteed to be at most 60 ms. In the historical Phase 9 comparison, the selected
 profile observed P95/P99/max search times of 69.228/74.264/74.891 ms over 210 calls.
 This is search-call timing on one machine and corpus, not capture-to-display latency or a
 cross-machine guarantee. Board publication and the latest-only search worker are asynchronous,
@@ -175,7 +177,7 @@ catalog and a goal-fixed dependency anchor per structural solve. Successful term
 leaves are bounded separately from transposition memo state, and impossible final-piece
 branches are rejected before leaf construction. These changes reduce temporary work;
 they do not guarantee that every three-piece position completes under the live profile.
-A complex three-piece regression still returns its retained `SAME` candidate with
+A complex three-piece regression still returns its immediate ranked candidate with
 `NodeLimitReached`, which remains provisional.
 
 `DecisionAnalysisRequest` copies the authoritative board and known piece-flow prefix.
