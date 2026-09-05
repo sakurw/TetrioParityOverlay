@@ -59,6 +59,8 @@ public partial class MainWindow : Window
     private Task? _liveTask;
     private Task? _liveInputTask;
     private DeterministicBoardTracker? _boardTracker;
+    private CausalPieceFlowHistory? _pieceFlowHistory;
+    private long _lastCommittedBoardAtTicks = long.MinValue;
     private CheckerboardParityAnalyzer? _parityAnalyzer;
     private AuthoritativeBoardCommitGate? _boardCommitGate;
     private TetrioVisionSessionState? _visionSessionState;
@@ -686,6 +688,8 @@ public partial class MainWindow : Window
             host.Updated += LiveHost_Updated;
             decisionCoordinator.Updated += DecisionCoordinator_Updated;
             _boardTracker = new DeterministicBoardTracker();
+            _pieceFlowHistory = new CausalPieceFlowHistory();
+            _lastCommittedBoardAtTicks = long.MinValue;
             _parityAnalyzer = new CheckerboardParityAnalyzer();
             _historyReseedPending = true;
             _boardCommitGate = new AuthoritativeBoardCommitGate();
@@ -894,8 +898,20 @@ public partial class MainWindow : Window
     private bool ApplyLiveNextObservation(NextObservation observation)
     {
         if (_boardTracker is null) return false;
+        if (_pieceFlowHistory is { } history)
+        {
+            if (!history.ObserveNext(observation)) return false;
+            if (observation.TimestampTicks < history.Snapshot.LastNextAtTicks)
+            {
+                // Late evidence may refine the replay, but cannot roll the
+                // visible NEXT strip back to an older capture.
+                ScheduleDecisionAnalysis();
+                RenderAll();
+                return false;
+            }
+        }
         var update = _boardTracker.ApplyNext(observation);
-        if (update.Kind == TrackingEventKind.Ignored)
+        if (update.Kind == TrackingEventKind.Ignored && _pieceFlowHistory is null)
         {
             // The tracker rejected an older frame/session. Do not let that same
             // frame roll back the UI queue or the recovery lineage comparison.
@@ -927,6 +943,8 @@ public partial class MainWindow : Window
         var retryBootstrapFailed = observation.SourceId.EndsWith(
             ":retry-readiness-history-lost",
             StringComparison.Ordinal);
+        if (identityChanged || retryBootstrapFailed)
+            _pieceFlowHistory?.Reset(observation.TimestampTicks, knownEmptyHold: false, _liveVisionSessionId);
         var trackerBeforeRecovery = _boardTracker.Snapshot;
         var queueLineageMatches = trackerBeforeRecovery.HasMatchingNextLineage(_liveNextQueue);
         var hasProvenBoardOnlyGap =
@@ -1034,6 +1052,9 @@ public partial class MainWindow : Window
         var trackerTimestamp = Math.Max(
             _boardCommitGate.CommittedAtTicks,
             _boardTracker.Snapshot.TimestampTicks);
+        // A NoChange raw frame may refresh the gate's observation clock, but
+        // must never acknowledge a new lock against the previous board.
+        _lastCommittedBoardAtTicks = commit.VisualTimestampTicks;
         var isHistoryReseed = _historyReseedPending &&
                               commit.Outcome == BoardCommitOutcome.InitialSeed;
         // BeginBoardRecovery already invalidated unsafe flow at the boundary.
@@ -1229,6 +1250,8 @@ public partial class MainWindow : Window
         }
 
         _boardTracker?.ResetForRetry(signal);
+        _pieceFlowHistory?.Reset(signal.TimestampTicks, knownEmptyHold: true, _liveVisionSessionId);
+        _lastCommittedBoardAtTicks = signal.TimestampTicks;
         _boardCommitGate?.Reset();
         _historyReseedPending = false;
         _historyReseedResetsPieceFlow = true;
@@ -1305,39 +1328,49 @@ public partial class MainWindow : Window
         }
 
         var tracker = _boardTracker.Snapshot;
+        var flow = _pieceFlowHistory?.Snapshot;
         if (_boardCommitGate.PendingCount > 0 ||
-            _snapshot.SyncState == SyncState.Recovering ||
-            !tracker.HasAuthoritativeBoard ||
-            tracker.SyncState == TrackerSyncState.Recovering)
+            _historyReseedPending ||
+            (flow is not null ? flow.LastLockAtTicks > _lastCommittedBoardAtTicks :
+                _snapshot.SyncState == SyncState.Recovering ||
+                !tracker.HasAuthoritativeBoard || tracker.SyncState == TrackerSyncState.Recovering))
         {
             InvalidateDecisionAnalysis("確定した盤面履歴を待機中", tracker.TimestampTicks);
             return;
         }
 
-        var holdKnowledge = tracker.HoldContainsUnknownPiece
-            ? DecisionHoldKnowledge.Unknown
-            : tracker.HeldPiece is null
-                ? DecisionHoldKnowledge.KnownEmpty
-                : DecisionHoldKnowledge.KnownPiece;
-        var request = new DecisionAnalysisRequest(
-            committedBoard,
-            tracker.CurrentPieceKind,
-            tracker.NextQueue,
-            holdKnowledge,
-            ResolveDecisionHeldPiece(holdKnowledge, tracker.HeldPiece),
-            tracker.HoldAvailable,
-            _maxTotalPieces,
-            Math.Max(0, _boardCommitGate.CommittedVisualRevision),
-            tracker.TimestampTicks,
-            _snapshot.CurrentSpinRecognition?.Candidates.Count ?? 0,
-            knownEventAxisColumn: _snapshot.AxisColumn);
+        var request = CreateDecisionAnalysisRequest(committedBoard, tracker);
         var pending = coordinator.Submit(request);
         _snapshot = _snapshot with { CurrentDecisionAnalysis = pending };
         DiagnosticLog.Info(
             $"DECISION queued context={pending.ContextId} revision={tracker.Revision} " +
-            $"current={tracker.CurrentPieceKind?.ToString() ?? "unknown"} " +
-            $"hold={holdKnowledge} next={string.Concat(tracker.NextQueue)} " +
-            $"max={_maxTotalPieces}");
+            $"current={request.CurrentPiece?.ToString() ?? "unknown"} " +
+            $"hold={request.HoldKnowledge} next={string.Concat(request.NextQueue)} " +
+            $"max={_maxTotalPieces} flowHypotheses={flow?.HypothesisCount.ToString() ?? "legacy"}");
+    }
+
+    private DecisionAnalysisRequest CreateDecisionAnalysisRequest(BoardSnapshot committedBoard, BoardTrackerSnapshot tracker)
+    {
+        var flow = _pieceFlowHistory?.Snapshot;
+        var held = flow is null ? tracker.HeldPiece : flow.Held;
+        var holdUnknown = flow?.HoldUnknown ?? tracker.HoldContainsUnknownPiece;
+        var holdKnowledge = holdUnknown
+            ? DecisionHoldKnowledge.Unknown
+            : held is null
+                ? DecisionHoldKnowledge.KnownEmpty
+                : DecisionHoldKnowledge.KnownPiece;
+        return new DecisionAnalysisRequest(
+            committedBoard,
+            flow is null ? tracker.CurrentPieceKind : flow.Current,
+            flow?.Next ?? tracker.NextQueue,
+            holdKnowledge,
+            ResolveDecisionHeldPiece(holdKnowledge, held),
+            flow?.HoldAvailable ?? tracker.HoldAvailable,
+            _maxTotalPieces,
+            Math.Max(0, _boardCommitGate?.CommittedVisualRevision ?? 0),
+            Math.Max(tracker.TimestampTicks, flow?.LastNextAtTicks ?? long.MinValue),
+            _snapshot?.CurrentSpinRecognition?.Candidates.Count ?? 0,
+            knownEventAxisColumn: _snapshot?.AxisColumn);
     }
 
     private static CellKind? ResolveDecisionHeldPiece(
@@ -1502,6 +1535,7 @@ public partial class MainWindow : Window
                         }
                         else if (inputAccepted)
                         {
+                            _pieceFlowHistory?.ObserveInput(signal);
                             var trackingUpdate = _boardTracker.ApplyInput(signal);
                             if (signal.Action == GameAction.Hold &&
                                 signal.Transition == KeyTransition.Down)
@@ -1523,6 +1557,14 @@ public partial class MainWindow : Window
                                 {
                                     MarkLockPending(pending, signal);
                                 }
+                            }
+                            else if (signal.Action == GameAction.HardDrop && signal.Transition == KeyTransition.Down)
+                            {
+                                // A delayed input may acknowledge an already
+                                // committed visual lock. Replay changed flow,
+                                // not the board, and refresh that decision too.
+                                ScheduleDecisionAnalysis();
+                                RenderAll();
                             }
                         }
                         else if (signal.Transition == KeyTransition.Down)
@@ -1655,6 +1697,8 @@ public partial class MainWindow : Window
                 _decisionCoordinator = null;
             }
             _boardTracker = null;
+            _pieceFlowHistory = null;
+            _lastCommittedBoardAtTicks = long.MinValue;
             _parityAnalyzer = null;
             _historyReseedPending = false;
             _historyReseedResetsPieceFlow = true;
@@ -1794,6 +1838,8 @@ public partial class MainWindow : Window
         }
         _bindings[action] = key;
         RefreshBindingLabels();
+        if (previous != key && _liveInputSource is not null)
+            _pieceFlowHistory?.Reset(Stopwatch.GetTimestamp(), knownEmptyHold: false, _liveVisionSessionId);
         try
         {
             _liveInputSource?.UpdateBindings(_bindings.Select(binding => new GameKeyBinding(

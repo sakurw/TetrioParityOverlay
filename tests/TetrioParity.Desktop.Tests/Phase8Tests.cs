@@ -34,6 +34,7 @@ internal static class Phase8Tests
         try
         {
             AssertDefaultBindingsAndLiveEdits(window);
+            AssertIndependentFlowSurvivesRecovery(window);
             AssertMaxTotalPiecesSetting(window);
             AssertReadableMainLayout(window);
             AssertCurrentDecisionGuideAndDetail(window);
@@ -52,6 +53,88 @@ internal static class Phase8Tests
             SetPrivateField(window, "_board", originalBoard);
             SetPrivateField(window, "_snapshot", originalSnapshot);
             InvokePrivate(window, "RenderAll");
+        }
+    }
+
+    private static void AssertIndependentFlowSurvivesRecovery(MainWindow window)
+    {
+        var names = new[] { "_board", "_snapshot", "_boardTracker", "_pieceFlowHistory", "_boardCommitGate", "_parityAnalyzer", "_lastCommittedBoardAtTicks",
+            "_historyReseedPending", "_historyReseedResetsPieceFlow", "_liveNextQueue", "_liveVisionSessionId",
+            "_liveBoardConfidence", "_liveNextConfidence", "_decisionCoordinator" };
+        var saved = names.ToDictionary(name => name, name => typeof(MainWindow)
+            .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window));
+        var coordinator = new LatestDecisionAnalysisCoordinator();
+        try
+        {
+            var history = new TetrioParity.Tracking.CausalPieceFlowHistory();
+            history.Reset(0, true, 1);
+            NextObservation Next(string text, long time) => new(text.Select(letter =>
+                Enum.Parse<CellKind>(letter.ToString())).ToArray(), 1, time, "journal-ui", 0, 1);
+            InputSignal Down(GameAction action, long time) => new(action, KeyTransition.Down, time);
+            history.ObserveNext(Next("TILJS", 10));
+            history.ObserveInput(Down(GameAction.HardDrop, 20));
+            history.ObserveNext(Next("ILJSO", 30));
+            history.ObserveInput(Down(GameAction.Hold, 40));
+            history.ObserveNext(Next("LJSOZ", 50));
+            var tracker = new TetrioParity.Tracking.DeterministicBoardTracker();
+            tracker.SeedBoard(new BoardSnapshot(), 60);
+            tracker.BeginBoardRecovery(60, resetPieceFlow: true);
+            var gate = new TetrioParity.Tracking.AuthoritativeBoardCommitGate();
+            gate.Observe(new BoardObservation(new BoardSnapshot(), 1, 60, "seed",
+                Evidence: BoardEvidenceKind.InitialConsensus, BoardRevision: 1, SessionId: 1), false);
+            SetPrivateField(window, "_boardTracker", tracker);
+            SetPrivateField(window, "_parityAnalyzer", new TetrioParity.Core.Analysis.CheckerboardParityAnalyzer());
+            SetPrivateField(window, "_lastCommittedBoardAtTicks", 60L);
+            SetPrivateField(window, "_pieceFlowHistory", history);
+            SetPrivateField(window, "_boardCommitGate", gate);
+            SetPrivateField(window, "_historyReseedPending", false);
+            SetPrivateField(window, "_liveVisionSessionId", 1L);
+            SetPrivateField(window, "_liveNextQueue", Next("LJSOZ", 50).Pieces);
+            SetPrivateField(window, "_decisionCoordinator", coordinator);
+            SetPrivateField(window, "_snapshot", new AnalysisSnapshot(null, history.Snapshot.Next,
+                1, SyncState.Recovering, null, 60));
+            var requestMethod = typeof(MainWindow).GetMethod("CreateDecisionAnalysisRequest",
+                BindingFlags.Instance | BindingFlags.NonPublic)!;
+            DecisionAnalysisRequest Request() => (DecisionAnalysisRequest)requestMethod.Invoke(window,
+                [new BoardSnapshot(), tracker.Snapshot])!;
+            Assert(Request().CurrentPiece == CellKind.I && Request().HeldPiece == CellKind.T &&
+                   Request().HoldKnowledge == DecisionHoldKnowledge.KnownPiece,
+                "Legacy pose uncertainty overrode independently proven CURRENT/HOLD.");
+            InvokePrivate(window, "ScheduleDecisionAnalysis");
+            Assert(GetPrivateField<AnalysisSnapshot>(window, "_snapshot").CurrentDecisionAnalysis?.State == DecisionAnalysisState.Searching,
+                "Legacy pose recovery blocked a current committed board and proven flow.");
+
+            var lost = new BoardObservation(new BoardSnapshot(), 1, 70, "tetrio-grid-lineage-v6:history-lost",
+                Evidence: BoardEvidenceKind.HistoryLost, BoardRevision: 1, SessionId: 1);
+            InvokePrivate(window, "EnterHistoryRecovery", lost);
+            Assert(history.Snapshot.Current == CellKind.I && history.Snapshot.Held == CellKind.T,
+                "Board-only loss erased independent flow.");
+            history.ObserveInput(Down(GameAction.HardDrop, 80));
+            InvokePrivate(window, "ApplyLiveNextObservation", Next("JSOZT", 90));
+            var seed = gate.Observe(new BoardObservation(new BoardSnapshot(), 1, 100, "history-resync-consensus",
+                Evidence: BoardEvidenceKind.InitialConsensus, BoardRevision: 1, SessionId: 1), false);
+            Assert(seed.IsCommitted, "Recovery seed was rejected.");
+            InvokePrivate(window, "PublishCommittedBoard", seed);
+            Assert(Request().CurrentPiece == CellKind.L && Request().HeldPiece == CellKind.T,
+                "History reseed reverted to stale pose-tracker CURRENT/HOLD.");
+            InvokePrivate(window, "ApplyLiveNextObservation", Next("LJSOZ", 75));
+            Assert(GetPrivateField<IReadOnlyList<CellKind>>(window, "_liveNextQueue").SequenceEqual(Next("JSOZT", 90).Pieces),
+                "Late journal evidence rolled back the visible NEXT strip.");
+            history.ObserveInput(Down(GameAction.HardDrop, 120));
+            gate.Observe(new BoardObservation(new BoardSnapshot(), 1, 125, "old-terrain-no-change",
+                Evidence: BoardEvidenceKind.StableConsensus, BoardRevision: 1, SessionId: 1), false);
+            InvokePrivate(window, "ScheduleDecisionAnalysis");
+            Assert(GetPrivateField<AnalysisSnapshot>(window, "_snapshot").CurrentDecisionAnalysis?.State == DecisionAnalysisState.Unavailable,
+                "A new CURRENT was recommended against the board before its lock.");
+            InvokePrivate(window, "EnterHistoryRecovery", lost with
+                { SourceId = "tetrio-grid-lineage-v6:layout-changed-history-lost", TimestampTicks = 130 });
+            Assert(history.Snapshot.Current is null && history.Snapshot.HoldUnknown && history.Snapshot.Next.Count == 0,
+                "Different player identity retained foreign NEXT/HOLD history.");
+        }
+        finally
+        {
+            coordinator.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            foreach (var pair in saved) SetPrivateField(window, pair.Key, pair.Value);
         }
     }
 

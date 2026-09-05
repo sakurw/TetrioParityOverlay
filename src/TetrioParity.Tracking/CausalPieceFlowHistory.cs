@@ -165,7 +165,8 @@ public sealed class CausalPieceFlowHistory
             // A skipped/changed queue rebases CURRENT, not independently known
             // HOLD. A later valid shift can recover without board movement.
             supported.AddRange(state.Hypotheses.Select(item => item with
-                { Current = null, Queue = incoming, PendingPromotions = 0 }));
+                { Current = null, Queue = incoming, PendingPromotions = 0,
+                  LastLockAt = state.ObservedNext is null ? item.LastLockAt : entry.Timestamp }));
         }
         return new(Unique(supported), incoming, entry.Timestamp);
     }
@@ -203,4 +204,3 @@ public sealed class CausalPieceFlowHistory
         bool HoldAvailable, CellKind[] Queue, int PendingPromotions, long LastLockAt);
     private sealed record ReplayState(Hypothesis[] Hypotheses, CellKind[]? ObservedNext, long NextAt);
 }
-
