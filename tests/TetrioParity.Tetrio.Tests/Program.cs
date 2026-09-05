@@ -50,6 +50,7 @@ internal static class Program
             AssertLocate(locator, synthetic.AsFrame(), 19f, 21f, "synthetic");
             AssertLeftmostLayoutSelection(locator, atlasFrame);
             AssertFloorUnaffectedByTerrain(locator, atlasFrame);
+            AssertFloorRejectsOneRowAliases(locator, atlasFrame);
             AssertDynamicLeftmostRecognition(classifier, atlasFrame);
             AssertMissingLayoutSearchBackoff(classifier, atlasFrame);
             AssertGarbagePixelRecognition(classifier);
@@ -95,6 +96,50 @@ internal static class Program
             $"{name}: board rectangle is too small.");
         Console.WriteLine(
             $"{name}: cell={layout.CellSize:F2} board={layout.Board.X},{layout.Board.Y},{layout.Board.Width}x{layout.Board.Height} confidence={layout.Confidence:P1}");
+    }
+
+    private static void AssertFloorRejectsOneRowAliases(TetrioLayoutLocator locator, BgraFrame atlas)
+    {
+        foreach (var cell in new[] { 12, 20, 24 })
+        foreach (var offsetRows in new[] { -1, 1 })
+        foreach (var garbageHole in new[] { -1, 0, 4, 9 })
+        {
+            const int left = 480;
+            var scene = BuildLayoutScene(atlas, new SyntheticLayout(left,
+                left + (int)MathF.Round(12.85f * cell), CellSize: cell, VerticalOffset: offsetRows * cell));
+            var predicted = (int)MathF.Round(scene.Height * 0.5f + 9.45f * cell);
+            var bottom = predicted + offsetRows * cell;
+            var top = bottom - 20 * cell;
+            // Hidden grid rows can make an above-floor 20-row crop look complete.
+            Fill(scene.Pixels, scene.Width, scene.Height, scene.Stride, left, top - 2 * cell,
+                10 * cell, 2 * cell, new Bgra32(10, 10, 12));
+            for (var column = 0; column <= 10; column++)
+                Fill(scene.Pixels, scene.Width, scene.Height, scene.Stride,
+                    left + column * cell, top - 2 * cell, 1, 2 * cell, new Bgra32(24, 24, 27));
+            for (var row = 1; row <= 2; row++)
+                Fill(scene.Pixels, scene.Width, scene.Height, scene.Stride,
+                    left, top - row * cell, 10 * cell, 1, new Bgra32(24, 24, 27));
+            Fill(scene.Pixels, scene.Width, scene.Height, scene.Stride,
+                left - 2, bottom - 1, 10 * cell + 4, 2, new Bgra32(24, 24, 27));
+            // A strong footer / internal terrain edge sits exactly at the guessed
+            // floor; brightness and expected centre cannot identify the real one.
+            Fill(scene.Pixels, scene.Width, scene.Height, scene.Stride,
+                left - 2, predicted, 10 * cell + 4, 1, new Bgra32(150, 150, 150));
+            if (garbageHole >= 0)
+            {
+                // Connected/flat garbage can hide every inner cell edge except
+                // the hole itself; a real floor must remain usable in this skin.
+                Fill(scene.Pixels, scene.Width, scene.Height, scene.Stride,
+                    left, bottom - cell + 1, 10 * cell, cell - 2, new Bgra32(110, 110, 110));
+                Fill(scene.Pixels, scene.Width, scene.Height, scene.Stride,
+                    left + garbageHole * cell, bottom - cell + 1, cell, cell - 2, new Bgra32(10, 10, 12));
+            }
+            Assert(locator.TryLocate(scene.AsFrame(), out var layout) && layout is not null,
+                $"Shifted field not located: cell={cell} offset={offsetRows}.");
+            Assert(Math.Abs(layout!.Board.Bottom - bottom) <= 2 && Math.Abs(layout.Board.Y - top) <= 2,
+                $"One-row alias accepted: cell={cell} offset={offsetRows} board={layout.Board} expected bottom={bottom}.");
+        }
+        Console.WriteLine("PASS shifted fields reject internal-floor and external-footer one-row aliases");
     }
 
     private static void AssertFloorUnaffectedByTerrain(TetrioLayoutLocator locator, BgraFrame atlas)
@@ -670,7 +715,7 @@ internal static class Program
         foreach (var layout in layouts)
         {
             var cell = layout.CellSize;
-            var boardBottom = (int)MathF.Round((height * 0.5f) + (9.45f * cell));
+            var boardBottom = (int)MathF.Round((height * 0.5f) + (9.45f * cell)) + layout.VerticalOffset;
             var boardTop = boardBottom - (20 * cell);
             if (layout.DrawBoard)
             {
@@ -865,5 +910,6 @@ internal static class Program
         bool DrawBoard = true,
         int CellSize = 14,
         bool DrawQueue = true,
-        bool DrawInternalGrid = true);
+        bool DrawInternalGrid = true,
+        int VerticalOffset = 0);
 }

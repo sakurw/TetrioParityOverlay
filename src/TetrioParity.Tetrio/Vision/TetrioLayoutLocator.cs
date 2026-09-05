@@ -393,15 +393,44 @@ public sealed class TetrioLayoutLocator
             vertical[10] >= verticalThreshold &&
             horizontal[0] >= horizontalThreshold &&
             horizontal[20] >= horizontalThreshold;
-        var accepted = outerEdgesSupported &&
+        // A periodic grid can still look complete when shifted one whole row:
+        // hidden rows extend it above the field and footer lines extend it below.
+        // The bottom row must contain vertical cell divisions, and those same
+        // divisions must stop below the floor. Global averages cannot prove this.
+        var bandMargin = Math.Max(2, (int)MathF.Round(cellSize * 0.25f));
+        var bottomBand = CountBandGridLines(frame, left, cellSize,
+            bottom - (int)MathF.Round(cellSize) + bandMargin, bottom - bandMargin);
+        var belowBand = CountBandGridLines(frame, left, cellSize,
+            bottom + bandMargin, bottom + (int)MathF.Round(cellSize) - bandMargin);
+        var gridEndsAtFloor = bottomBand.Inner >= 1 && bottomBand.Walls == 2 && belowBand.Walls < 2 &&
+            belowBand.Inner <= Math.Max(2, bottomBand.Inner / 2);
+        var hasGrid =
             supportedVertical >= MinimumSupportedVerticalGridLines &&
             supportedHorizontal >= MinimumSupportedHorizontalGridLines &&
             contrast >= 0.75f;
+        var accepted = outerEdgesSupported && hasGrid && gridEndsAtFloor;
         var completeness = ((supportedVertical / 11f) +
             (supportedHorizontal / 21f)) * 0.5f;
         var contrastScore = Math.Clamp(contrast / 8f, 0f, 1f);
         var score = (0.65f * completeness) + (0.35f * contrastScore);
-        return new LatticeEvidence(bottom, score, accepted);
+        return new LatticeEvidence(bottom, score, accepted, hasGrid);
+    }
+
+    private static (int Inner, int Walls) CountBandGridLines(BgraFrame frame, float left, float cellSize, int top, int bottom)
+    {
+        if (top < 0 || bottom > frame.Height || bottom <= top) return (0, 0);
+        var off = 0f;
+        for (var column = 0; column < 10; column++)
+            off += MeasureVerticalEdge(frame, (int)MathF.Round(left + (column + 0.5f) * cellSize), top, bottom);
+        var threshold = MathF.Max(1f, off / 10f + 0.75f);
+        var supported = 0;
+        var walls = 0;
+        for (var column = 0; column <= 10; column++)
+            if (MeasureVerticalEdge(frame, (int)MathF.Round(left + column * cellSize), top, bottom) >= threshold)
+            {
+                if (column is 0 or 10) walls++; else supported++;
+            }
+        return (supported, walls);
     }
 
     private static float MeasureVerticalEdge(
@@ -948,10 +977,12 @@ public sealed class TetrioLayoutLocator
             // independently of frame size and retain the border-only fallback
             // for skins with no visible internal grid.
             var bestLatticeScore = float.NegativeInfinity;
+            var sawGrid = false;
             foreach (var candidate in candidates.OrderByDescending(item => item.Score).Take(24))
             {
                 var lattice = MeasureBoardLattice(frame, centerX - 5f * cellSize,
                     candidate.Bottom, cellSize);
+                sawGrid |= lattice?.HasGrid ?? false;
                 if (lattice is not { IsAccepted: true }) continue;
                 var score = lattice.Score -
                     0.001f * MathF.Abs(candidate.Bottom - predicted) / MathF.Max(1f, cellSize);
@@ -960,6 +991,9 @@ public sealed class TetrioLayoutLocator
                 bestY = candidate.Bottom;
                 bestEdgeStrength = candidate.Edge;
             }
+            // A visible grid with no proven termination is ambiguous, not a
+            // border-only skin: do not fall back to a bright stack/footer edge.
+            if (sawGrid && float.IsNegativeInfinity(bestLatticeScore)) bestEdgeStrength = 0;
         }
 
         return (bestY, bestEdgeStrength);
@@ -1018,5 +1052,6 @@ public sealed class TetrioLayoutLocator
     private sealed record LatticeEvidence(
         int Bottom,
         float Score,
-        bool IsAccepted);
+        bool IsAccepted,
+        bool HasGrid);
 }
