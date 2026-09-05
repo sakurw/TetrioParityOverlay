@@ -24,7 +24,7 @@ internal static class Phase5Tests
         run("setup branches that complete any row before terminal T are rejected", RejectsIntermediateClear);
         run("memo cache on and off preserve every geometry and partition", CacheEquivalenceAndProvenance);
         run("same-kind occurrence exchange is canonical without losing tilings", SameKindCanonicalization);
-        run("state result memory budgets and cancellation are explicit", BudgetAndCancellation);
+        run("state/result limits stop search but bounded memo saturation does not", BudgetAndCancellation);
         run("terminal line-fill outcomes consume state but not memo capacity", TerminalLineFillOutcomesConsumeStateButNotMemo);
         run("terminal structural outcomes do not consume memo capacity", TerminalOutcomesDoNotConsumeMemoCapacity);
         run("structural output is deterministic and does not mutate the input board", DeterminismAndInputOwnership);
@@ -129,6 +129,14 @@ internal static class Phase5Tests
             uncached.Constructions.Select(static item => item.StableKey));
         True(cached.Diagnostics.MemoEntries > 0);
         Equal(0L, uncached.Diagnostics.MemoEntries);
+        var saturated = new StructuralExactSolver().Solve(new StructuralSearchRequest(
+            fixture.Board, fixture.Goal, LargeBudget with { MaxMemoEntries = 1 }));
+        True(saturated.IsComplete);
+        True(saturated.Diagnostics.MemoEntries <= 1);
+        SequenceEqual(cached.Constructions.Select(static item => item.StableKey),
+            saturated.Constructions.Select(static item => item.StableKey));
+        Console.WriteLine($"memo comparison: full={cached.Diagnostics.MemoEntries} bounded={saturated.Diagnostics.MemoEntries} " +
+            $"uncached={uncached.Diagnostics.MemoEntries} identical constructions={saturated.Constructions.Count}");
 
         var sameOccupancy = cached.Constructions
             .Where(construction => construction.SetupBoard.Occupancy == fixture.SharedOccupancy)
@@ -201,8 +209,9 @@ internal static class Phase5Tests
                 ambiguous.Board,
                 ambiguous.Goal,
                 LargeBudget with { MaxMemoEntries = 1 }));
-        False(memoryLimited.IsComplete);
-        Equal(StructuralSearchStopReason.MemoryBudgetExceeded, memoryLimited.StopReason);
+        True(memoryLimited.IsComplete);
+        Equal(StructuralSearchStopReason.Complete, memoryLimited.StopReason);
+        Equal(1L, memoryLimited.Diagnostics.MemoEntries);
 
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();

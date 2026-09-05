@@ -167,8 +167,11 @@ internal sealed class StructuralSearchContext
 
         if (MemoEntries >= Budget.MaxMemoEntries)
         {
-            Stop(StructuralSearchStopReason.MemoryBudgetExceeded);
-            return false;
+            // Memoization is optional (the uncached solver is exact too).
+            // Saturation must stop admission, not search: continue uncached
+            // under the independent state/result/time limits. No evicted or
+            // unrecorded state is ever treated as already explored.
+            return true;
         }
 
         memo.Add(key);
