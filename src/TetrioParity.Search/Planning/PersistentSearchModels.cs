@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using TetrioParity.Core.Domain;
 using TetrioParity.Core.Gameplay;
 using TetrioParity.Search.Bitboards;
+using TetrioParity.Search.Heuristics;
 using TetrioParity.Search.Models;
 using TetrioParity.Search.Ordering;
 using TetrioParity.Search.Patterns;
@@ -26,7 +27,8 @@ public sealed record PersistentSearchOptions(
     bool EnableHeuristicPortfolio = false,
     bool EnableMitm = true,
     ParkingSearchOptions? ParkingOptions = null,
-    string? PatternDatabasePath = null)
+    string? PatternDatabasePath = null,
+    HeuristicPortfolioOptions? HeuristicOptions = null)
 {
     public static PersistentSearchOptions ForProfile(SearchExecutionProfile profile) => profile switch
     {
@@ -50,6 +52,7 @@ public sealed record PersistentSearchOptions(
     {
         Slice.Validate();
         ParkingOptions?.Validate();
+        HeuristicOptions?.Validate();
         if (PatternDatabasePath is not null && string.IsNullOrWhiteSpace(PatternDatabasePath))
             throw new ArgumentException("A pattern database path must be nonempty when supplied.", nameof(PatternDatabasePath));
         if (!Enum.IsDefined(Profile) || !Enum.IsDefined(ConstructionPolicy) ||
@@ -120,8 +123,13 @@ public sealed record SearchSessionMetrics(long SliceCount, TimeSpan ActiveElapse
     public StructuralSolverMetrics Solvers { get; init; } = new();
     public ParkingMetrics Parking { get; init; } = new(0, 0, 0, 0, 0, 0, false);
     public PatternRuntimeMetrics Patterns { get; init; } = new();
+    public HeuristicPortfolioMetrics? Heuristics { get; init; }
+    public IReadOnlyList<GeneratorSchedulingMetrics> GeneratorSchedule { get; init; } = [];
     public IReadOnlyList<GeneratorExecutionMetrics> Generators { get; init; } = [];
 }
+
+public sealed record GeneratorSchedulingMetrics(CandidateGeneratorKind GeneratorKind, long Quanta,
+    TimeSpan ActiveElapsed, long States, long StructuralResults, long OrderedCalls, long NewVerifiedPaths);
 
 public sealed record StructuralSolverMetrics(long DfsFamilies = 0, long MitmFamilies = 0,
     long MitmLeftHalves = 0, long MitmRightHalves = 0, long MitmJoinAttempts = 0, long MitmAcceptedJoins = 0);

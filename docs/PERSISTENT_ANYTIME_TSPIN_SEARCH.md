@@ -240,3 +240,15 @@ Search (197 checks), Desktop and Realtime Release suites pass. See
 [generation commands/schema](../tools/TetrioParity.PatternDb.Generator/README.md).
 The measured four-seed ablation does not establish a candidate-count improvement,
 so the DB feature flag remains disabled by default until the final wider comparison.
+
+## Phase J — deterministic restart portfolio
+
+An optional stable-root-seeded generator diversifies actual plan/goal order using
+bounded sampling windows and restart frontiers. It passes every candidate through
+the common exact verifier and parity evaluator, merges gameplay duplicates without
+reevaluation, and explicitly reports omitted/dropped heuristic work. A persistent
+outer generator round robin prevents tiny slices from starving an enabled lane;
+all auxiliary work shares session ceilings. Heuristic exhaustion does not finish
+an incomplete exact search. Only independent exact exhaustion can justify a strict
+scope certificate. Search (206 checks), Desktop and Realtime Release suites pass.
+See [the portfolio algorithm, bounds and proof boundary](TSPIN_HEURISTIC_PORTFOLIO.md).

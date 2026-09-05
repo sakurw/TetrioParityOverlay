@@ -20,6 +20,7 @@ internal static class PatternRuntimeTests
         run("database scope completion cannot certify an unfinished runtime scope", SessionCoverage);
         run("embedded test database reproduces byte for byte from its finite seed grammar", EmbeddedReproducibility);
         run("runtime pattern mask filters reject support empty and added-cell violations", MaskFilters);
+        run("pattern candidate quantum counts matches rather than duplicate gameplay paths", MatchQuantum);
     }
 
     private static PersistentSearchOptions Options => PersistentSearchOptions.ForProfile(SearchExecutionProfile.LivePreview) with
@@ -197,6 +198,22 @@ internal static class PatternRuntimeTests
         var missing = new TetrioParity.Search.Bitboards.SearchBoard(fixture.Request.InitialBoard.Occupancy &
             ~TetrioParity.Search.Bitboards.SearchBitboard.Empty.WithCell(support.X, support.Y));
         Require(!PatternCandidateWork.MatchesBoard(missing, valid), "Missing support passed.");
+    }
+
+    private static void MatchQuantum()
+    {
+        var fixture = Fixture(setup: true);
+        using var work = new PatternCandidateWork(fixture.Request, new PieceFlowAnalyzer().Analyze(fixture.Request.PieceFlow, 2),
+            ConstructionPolicy.StrictRelevant, new(new(fixture.Database), "Loaded", null, TimeSpan.Zero), new(8L * 1024 * 1024));
+        var pool = new CandidatePool();
+        var evaluated = new HashSet<string>();
+        for (var index = 0; !work.IsComplete && index < 1_000; index++)
+        {
+            var before = work.MatchedEmbeddings;
+            work.Advance(new(TimeSpan.FromSeconds(1), 10_000, 1, 100), pool, evaluated, _ => { }, CancellationToken.None);
+            Require(work.MatchedEmbeddings - before <= 1, "Duplicate outputs bypassed the structural-match quantum.");
+        }
+        Require(work.IsComplete && work.MatchedEmbeddings > 1 && pool.Count > 0, "Quantum fixture did not exercise multiple matches.");
     }
 
     private static void Require(bool value, string reason)

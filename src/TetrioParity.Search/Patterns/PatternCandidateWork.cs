@@ -65,9 +65,9 @@ internal sealed class PatternCandidateWork : IDisposable
         var started = Stopwatch.GetTimestamp();
         var startStates = _states;
         var startOrdered = _ordered;
-        var startNew = _newPaths;
+        var startMatches = _matched;
         while (!IsComplete && Stopwatch.GetElapsedTime(started) < budget.TimeQuantum &&
-            _ordered - startOrdered < budget.OrderedVerificationQuantum && _newPaths - startNew < budget.StructuralResultQuantum)
+            _ordered - startOrdered < budget.OrderedVerificationQuantum)
         {
             token.ThrowIfCancellationRequested();
             if (_pending.TryPeek(out var pending))
@@ -99,7 +99,8 @@ internal sealed class PatternCandidateWork : IDisposable
                 }
                 continue;
             }
-            if (_states - startStates >= budget.StructuralStateQuantum) break;
+            if (_states - startStates >= budget.StructuralStateQuantum ||
+                _matched - startMatches >= budget.StructuralResultQuantum) break;
             if (!_attempts.MoveNext()) { _exhausted = true; continue; }
             var attempt = _attempts.Current;
             var counter = Counter(attempt);
