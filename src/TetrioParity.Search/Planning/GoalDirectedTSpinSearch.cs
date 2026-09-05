@@ -31,6 +31,7 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
     private readonly ISameCurrentTSpinAnalyzer _sameCurrentAnalyzer;
     private readonly GoalDirectedSearchLayerExplorer? _cacheAwareLayerExplorer;
     private readonly SameCurrentTSpinAnalyzer? _cacheAwareSameCurrentAnalyzer;
+    private readonly bool _useScheduledDiscovery;
 
     public GoalDirectedTSpinSearch(
         IPieceFlowAnalyzer? pieceFlowAnalyzer = null,
@@ -39,6 +40,8 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
         IDirectTerrainEvaluator? currentTerrainEvaluator = null,
         ISameCurrentTSpinAnalyzer? sameCurrentAnalyzer = null)
     {
+        _useScheduledDiscovery = pieceFlowAnalyzer is null && layerExplorer is null &&
+            aggregator is null && currentTerrainEvaluator is null && sameCurrentAnalyzer is null;
         _pieceFlowAnalyzer = pieceFlowAnalyzer ?? new PieceFlowAnalyzer();
         _layerExplorer = layerExplorer ?? new GoalDirectedSearchLayerExplorer();
         _aggregator = aggregator ?? new FirstMoveAggregator();
@@ -170,6 +173,30 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                 return BuildResult(
                     SearchCompleteness.NoReachableTargetT,
                     "The exact CURRENT/NEXT/HOLD prefix contains no reachable terminal T.");
+            }
+
+            if (_useScheduledDiscovery && request.Objective == SearchObjective.CandidateDiscovery)
+            {
+                metrics.Add(immediateLayer.Metrics with { Completed = pieceFlow.Status == PieceFlowAnalysisStatus.Complete });
+                using var work = new GoalDirectedDiscoveryWork(request, pieceFlow, requestReachabilityCache!);
+                try
+                {
+                    var remaining = request.TimeLimit is { } totalTime
+                        ? totalTime - Stopwatch.GetElapsedTime(requestStarted) : TimeSpan.MaxValue;
+                    if (remaining <= TimeSpan.Zero)
+                        return BuildResult(SearchCompleteness.TimeLimitReached, "The first discovery quantum used the one-shot time allowance.");
+                    work.Advance(new SearchSliceBudget(remaining, request.StructuralBudget.MaxVisitedStates,
+                        request.StructuralBudget.MaxResults, long.MaxValue), pool!, evaluatedGameplayPathKeys, workToken);
+                }
+                finally { metrics.AddRange(work.LayerMetrics); }
+                if (work.IsComplete)
+                    return pieceFlow.Status == PieceFlowAnalysisStatus.Complete
+                        ? BuildResult(SearchCompleteness.CompleteAutoScope, "All exact scheduled work lanes in scope were exhausted.")
+                        : BuildResult(MapPieceFlowIncomplete(pieceFlow.IncompleteReasons), "All known exact piece-flow work was exhausted; unknown pieces were not invented.");
+                return BuildResult(work.StructuralStates >= request.StructuralBudget.MaxVisitedStates ||
+                    work.StructuralResults >= request.StructuralBudget.MaxResults
+                        ? SearchCompleteness.NodeLimitReached : SearchCompleteness.TimeLimitReached,
+                    "The one-shot allowance ended with resumable work remaining; candidate count did not stop discovery.");
             }
 
             var completedLayers = new HashSet<int>();

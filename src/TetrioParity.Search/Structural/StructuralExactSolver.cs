@@ -19,6 +19,13 @@ public sealed class StructuralExactSolver : IStructuralExactSolver
 
     public StructuralSearchResult Solve(
         StructuralSearchRequest request,
+        CancellationToken cancellationToken = default) => SolveLegacy(request, cancellationToken);
+
+    public IStructuralSearchCursor CreateCursor(StructuralSearchRequest request) =>
+        new ExactStructuralSearchCursor(request, _scaffoldSolver.RelevanceValidator);
+
+    private StructuralSearchResult SolveLegacy(
+        StructuralSearchRequest request,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);

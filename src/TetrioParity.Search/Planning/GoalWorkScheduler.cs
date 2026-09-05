@@ -1,0 +1,399 @@
+using System.Collections.ObjectModel;
+using TetrioParity.Search.Models;
+
+namespace TetrioParity.Search.Planning;
+
+public readonly record struct SearchBucketKey(
+    int TotalPieceCount,
+    int TargetClearCount,
+    ulong SetupPieceMultiset = 0,
+    int OrientationClass = -1,
+    int PivotBand = 0,
+    CandidateGeneratorKind GeneratorKind = CandidateGeneratorKind.GoalDirectedDfs,
+    ConstructionPolicy ConstructionPolicy = ConstructionPolicy.StrictRelevant);
+
+/// <summary>
+/// Immutable diagnostic view of one scheduler bucket. Counts are cumulative,
+/// while the last-result fields describe the most recently reported quantum.
+/// </summary>
+public sealed record GoalWorkBucketMetrics(
+    SearchBucketKey Key,
+    long Quanta,
+    long Reports,
+    long States,
+    long NewPaths,
+    long NewFirstMoves,
+    int LastNewPaths,
+    int LastNewFirstMoves,
+    bool Completed,
+    bool NearComplete,
+    long Deficit,
+    int EffectiveWeight);
+
+/// <summary>
+/// Deterministic, starvation-free scheduler for resumable structural work.
+/// The initial pass reaches every available depth before weighted scheduling;
+/// subsequent work uses smooth weighted deficit round robin.
+/// </summary>
+public sealed class GoalWorkScheduler
+{
+    public const int InitialStateQuantum = 128;
+    public const int ProductiveStateQuantum = 512;
+    public const int NearCompleteStateQuantum = 2_048;
+
+    private const int WeightScale = 100;
+    private const int MaximumAdaptiveBonus = WeightScale - 1;
+
+    private readonly Dictionary<SearchBucketKey, BucketState> _states;
+    private readonly BucketState[] _orderedStates;
+    private readonly BucketState[] _coverageOrder;
+    private int _coverageIndex;
+    private IReadOnlyDictionary<int, int> _clearClassCounts =
+        new ReadOnlyDictionary<int, int>(new Dictionary<int, int>());
+
+    public GoalWorkScheduler(IEnumerable<SearchBucketKey> buckets)
+    {
+        ArgumentNullException.ThrowIfNull(buckets);
+
+        var keys = buckets.ToArray();
+        foreach (var key in keys)
+        {
+            Validate(key);
+        }
+
+        _orderedStates = keys
+            .Distinct()
+            .OrderBy(static key => key.TotalPieceCount)
+            .ThenByDescending(static key => key.TargetClearCount)
+            .ThenBy(static key => key.SetupPieceMultiset)
+            .ThenBy(static key => key.OrientationClass)
+            .ThenBy(static key => key.PivotBand)
+            .ThenBy(static key => key.GeneratorKind)
+            .ThenBy(static key => key.ConstructionPolicy)
+            .Select(static key => new BucketState(key))
+            .ToArray();
+        _states = _orderedStates.ToDictionary(static state => state.Key);
+        _coverageOrder = BuildCoverageOrder(_orderedStates);
+    }
+
+    /// <summary>
+    /// Returns a detached, canonical-order snapshot. Mutating scheduler state
+    /// later does not change an already obtained snapshot.
+    /// </summary>
+    public IReadOnlyList<GoalWorkBucketMetrics> BucketMetrics
+    {
+        get
+        {
+            var snapshot = new GoalWorkBucketMetrics[_orderedStates.Length];
+            for (var index = 0; index < _orderedStates.Length; index++)
+            {
+                var state = _orderedStates[index];
+                snapshot[index] = new GoalWorkBucketMetrics(
+                    state.Key,
+                    state.Quanta,
+                    state.Reports,
+                    state.States,
+                    state.NewPaths,
+                    state.NewFirstMoves,
+                    state.LastNewPaths,
+                    state.LastNewFirstMoves,
+                    state.Completed,
+                    state.NearComplete,
+                    state.Deficit,
+                    GetEffectiveWeight(state));
+            }
+
+            return Array.AsReadOnly(snapshot);
+        }
+    }
+
+    public bool TryNext(out SearchBucketKey key)
+    {
+        while (_coverageIndex < _coverageOrder.Length)
+        {
+            var state = _coverageOrder[_coverageIndex++];
+            if (state.Completed || state.Quanta != 0)
+            {
+                continue;
+            }
+
+            Select(state, out key);
+            return true;
+        }
+
+        BucketState? selected = null;
+        long totalWeight = 0;
+        foreach (var state in _orderedStates)
+        {
+            if (state.Completed)
+            {
+                continue;
+            }
+
+            var weight = GetEffectiveWeight(state);
+            state.Deficit = SaturatingAdd(state.Deficit, weight);
+            totalWeight = SaturatingAdd(totalWeight, weight);
+            if (selected is null || state.Deficit > selected.Deficit)
+            {
+                selected = state;
+            }
+        }
+
+        if (selected is null)
+        {
+            key = default;
+            return false;
+        }
+
+        selected.Deficit = SaturatingSubtract(selected.Deficit, totalWeight);
+        Select(selected, out key);
+        return true;
+    }
+
+    public void ReportWork(
+        SearchBucketKey key,
+        long states,
+        int newPaths,
+        int newFirstMoves,
+        bool completed,
+        bool nearComplete = false)
+    {
+        if (states < 0) throw new ArgumentOutOfRangeException(nameof(states));
+        if (newPaths < 0) throw new ArgumentOutOfRangeException(nameof(newPaths));
+        if (newFirstMoves < 0) throw new ArgumentOutOfRangeException(nameof(newFirstMoves));
+        if (!_states.TryGetValue(key, out var state))
+        {
+            throw new KeyNotFoundException($"Unknown search bucket: {key}.");
+        }
+
+        state.Reports = SaturatingAdd(state.Reports, 1);
+        state.States = SaturatingAdd(state.States, states);
+        state.NewPaths = SaturatingAdd(state.NewPaths, newPaths);
+        state.NewFirstMoves = SaturatingAdd(state.NewFirstMoves, newFirstMoves);
+        state.LastNewPaths = newPaths;
+        state.LastNewFirstMoves = newFirstMoves;
+
+        // Completion is caller-owned evidence and is intentionally sticky.
+        // Resource use, an empty quantum, or a large estimated cost never
+        // completes a bucket implicitly.
+        state.Completed |= completed;
+        state.NearComplete = !state.Completed && nearComplete;
+    }
+
+    public int GetStateQuantum(SearchBucketKey key)
+    {
+        if (!_states.TryGetValue(key, out var state))
+        {
+            throw new KeyNotFoundException($"Unknown search bucket: {key}.");
+        }
+
+        if (state.Reports == 0)
+        {
+            return InitialStateQuantum;
+        }
+
+        if (state.NearComplete)
+        {
+            return NearCompleteStateQuantum;
+        }
+
+        return state.LastNewPaths > 0 || state.LastNewFirstMoves > 0
+            ? ProductiveStateQuantum
+            : InitialStateQuantum;
+    }
+
+    public void SetClearClassCounts(IReadOnlyDictionary<int, int> counts)
+    {
+        ArgumentNullException.ThrowIfNull(counts);
+        var copy = new Dictionary<int, int>(counts.Count);
+        foreach (var pair in counts)
+        {
+            if (pair.Value < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(counts),
+                    pair.Value,
+                    "Clear-class counts cannot be negative.");
+            }
+
+            copy[pair.Key] = pair.Value;
+        }
+
+        _clearClassCounts = new ReadOnlyDictionary<int, int>(copy);
+    }
+
+    private static BucketState[] BuildCoverageOrder(BucketState[] orderedStates)
+    {
+        var depthGroups = orderedStates
+            .GroupBy(static state => state.Key.TotalPieceCount)
+            .OrderBy(static group => group.Key)
+            .Select(static group => group.ToArray())
+            .ToArray();
+        var maximumBucketsAtOneDepth = depthGroups.Length == 0
+            ? 0
+            : depthGroups.Max(static group => group.Length);
+        var coverage = new List<BucketState>(orderedStates.Length);
+
+        // Round-robin the ordinal bucket within each depth. Position zero is
+        // the highest clear class, so all reachable depths receive one small
+        // quantum before any depth receives its second initial quantum.
+        for (var position = 0; position < maximumBucketsAtOneDepth; position++)
+        {
+            foreach (var depthGroup in depthGroups)
+            {
+                if (position < depthGroup.Length)
+                {
+                    coverage.Add(depthGroup[position]);
+                }
+            }
+        }
+
+        return coverage.ToArray();
+    }
+
+    private static void Validate(SearchBucketKey key)
+    {
+        if (key.TotalPieceCount is < 1 or > 7)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(key),
+                key.TotalPieceCount,
+                "Total piece count must be in the automatic-search range 1..7.");
+        }
+
+        if (key.TargetClearCount is < 1 or > 3)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(key),
+                key.TargetClearCount,
+                "Target clear count must be 1, 2, or 3.");
+        }
+
+        if (!Enum.IsDefined(key.GeneratorKind))
+        {
+            throw new ArgumentOutOfRangeException(nameof(key), key.GeneratorKind, "Unknown generator kind.");
+        }
+
+        if (!Enum.IsDefined(key.ConstructionPolicy))
+        {
+            throw new ArgumentOutOfRangeException(nameof(key), key.ConstructionPolicy, "Unknown construction policy.");
+        }
+    }
+
+    private void Select(BucketState state, out SearchBucketKey key)
+    {
+        state.Quanta = SaturatingAdd(state.Quanta, 1);
+        key = state.Key;
+    }
+
+    private int GetEffectiveWeight(BucketState state)
+    {
+        var baseWeight = state.Key.TargetClearCount switch
+        {
+            3 => 5,
+            2 => 3,
+            _ => 1,
+        };
+
+        var adaptive = GetScarcityBonus(state.Key.TargetClearCount)
+            + GetNoveltyBonus(state)
+            + GetResumeBonus(state)
+            - GetEstimatedCostPenalty(state);
+
+        // Each clear class retains its 5:3:1 minimum share. Keeping the
+        // adaptation below one weight unit also preserves TST > TSD > single
+        // while still ordering buckets within those guaranteed shares.
+        adaptive = Math.Clamp(adaptive, 0, MaximumAdaptiveBonus);
+        return checked(baseWeight * WeightScale + adaptive);
+    }
+
+    private int GetScarcityBonus(int targetClearCount)
+    {
+        var currentCount = _clearClassCounts.TryGetValue(targetClearCount, out var count)
+            ? count
+            : 0;
+        return targetClearCount switch
+        {
+            3 when currentCount == 0 => 40,
+            3 when currentCount < 3 => 20,
+            2 when currentCount == 0 => 30,
+            2 when currentCount < 2 => 15,
+            1 when currentCount == 0 => 10,
+            1 when currentCount < 5 => 5,
+            _ => 0,
+        };
+    }
+
+    private static int GetNoveltyBonus(BucketState state) =>
+        state.LastNewFirstMoves > 0
+            ? 24
+            : state.LastNewPaths > 0
+                ? 12
+                : 0;
+
+    private static int GetResumeBonus(BucketState state) =>
+        state.NearComplete
+            ? 24
+            : state.Reports > 0
+                ? 8
+                : 0;
+
+    private static int GetEstimatedCostPenalty(BucketState state)
+    {
+        if (state.States == 0)
+        {
+            return 0;
+        }
+
+        var discoveries = SaturatingAdd(state.NewPaths, state.NewFirstMoves);
+        if (discoveries == 0)
+        {
+            return 24;
+        }
+
+        var statesPerDiscovery = state.States / discoveries;
+        return statesPerDiscovery switch
+        {
+            > 2_048 => 16,
+            > 512 => 8,
+            _ => 0,
+        };
+    }
+
+    private static long SaturatingAdd(long left, long right)
+    {
+        if (right > 0 && left > long.MaxValue - right) return long.MaxValue;
+        if (right < 0 && left < long.MinValue - right) return long.MinValue;
+        return left + right;
+    }
+
+    private static long SaturatingSubtract(long left, long right) =>
+        right > 0 && left < long.MinValue + right
+            ? long.MinValue
+            : left - right;
+
+    private sealed class BucketState(SearchBucketKey key)
+    {
+        public SearchBucketKey Key { get; } = key;
+
+        public long Quanta { get; set; }
+
+        public long Reports { get; set; }
+
+        public long States { get; set; }
+
+        public long NewPaths { get; set; }
+
+        public long NewFirstMoves { get; set; }
+
+        public int LastNewPaths { get; set; }
+
+        public int LastNewFirstMoves { get; set; }
+
+        public bool Completed { get; set; }
+
+        public bool NearComplete { get; set; }
+
+        public long Deficit { get; set; }
+    }
+}

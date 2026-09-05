@@ -220,7 +220,7 @@ public sealed class LineFillExactCoverSolver : ILineFillExactCoverSolver
         return found;
     }
 
-    private static IReadOnlyList<LineFillChoice> SelectMrvChoices(
+    internal static IReadOnlyList<LineFillChoice> SelectMrvChoices(
         SearchBoard initialBoard,
         IReadOnlyDictionary<CellKind, IReadOnlyList<CanonicalPlacement>> candidatesByPiece,
         SearchBitboard remainingRequired,
@@ -304,7 +304,7 @@ public sealed class LineFillExactCoverSolver : ILineFillExactCoverSolver
         }
     }
 
-    private readonly record struct LineFillChoice(
+    internal readonly record struct LineFillChoice(
         CellKind Piece,
         CanonicalPlacement Placement);
 

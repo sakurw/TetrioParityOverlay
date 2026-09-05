@@ -87,7 +87,20 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
         return GenerateSelected(board, plan, movementRules, spinRules, targetClearCount, cancellationToken);
     }
 
+    public IEnumerable<TSpinGoal?> GenerateProgressively(
+        SearchBoard board, PieceFlowPlan plan, MovementRuleProfile movementRules,
+        SpinRuleProfile spinRules, int targetClearCount, CancellationToken cancellationToken = default)
+    {
+        if (targetClearCount is < 1 or > 3) throw new ArgumentOutOfRangeException(nameof(targetClearCount));
+        return GenerateSelectedSteps(board, plan, movementRules, spinRules, targetClearCount, cancellationToken);
+    }
+
     private IEnumerable<TSpinGoal> GenerateSelected(
+        SearchBoard board, PieceFlowPlan plan, MovementRuleProfile movementRules,
+        SpinRuleProfile spinRules, int? targetClearCount, CancellationToken cancellationToken) =>
+        GenerateSelectedSteps(board, plan, movementRules, spinRules, targetClearCount, cancellationToken).OfType<TSpinGoal>();
+
+    private IEnumerable<TSpinGoal?> GenerateSelectedSteps(
         SearchBoard board, PieceFlowPlan plan, MovementRuleProfile movementRules,
         SpinRuleProfile spinRules, int? targetClearCount, CancellationToken cancellationToken)
     {
@@ -124,7 +137,7 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
             cancellationToken);
     }
 
-    private IEnumerable<TSpinGoal> GenerateCore(
+    private IEnumerable<TSpinGoal?> GenerateCore(
         SearchBoard board,
         PieceFlowPlan plan,
         SpinRuleProfile spinRules,
@@ -157,6 +170,9 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
                      originX++)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    // A null step is a resumable scheduling boundary even when many
+                    // terminal poses fail bounds before the next real goal is found.
+                    yield return null;
                     var pose = TetrominoGeometry.CreatePose(
                         CellKind.T,
                         rotation,

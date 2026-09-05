@@ -80,3 +80,42 @@ log is preserved in `artifacts/benchmarks/persistent-phase-b-search-tests.log`. 
 run with tiered compilation disabled passed, and a subsequent **default-runtime** run
 passed too. This does not establish a root cause; no global/runtime setting was changed.
 The final default-runtime recheck is `persistent-phase-b-search-default-recheck.log`.
+
+## Phase C: exact resumable cursors and cross-depth scheduling
+
+The default discovery facade now uses `GoalDirectedDiscoveryWork`. Every reachable
+setup depth gets a small first quantum before a second pass; clear classes then receive
+smooth weighted-deficit scheduling with base weights TST 5, TSD 3, single 1 and bounded
+scarcity/novelty/resume/cost bonuses. Singles retain service. Per-lane quanta start at
+128 states, grow to 512 for productive work, and permit 2,048 when near-complete is
+explicitly reported. Lanes have a 4 ms scheduling allowance (one atomic operation can
+overrun it). This is an initial fairness control, not a measured end-to-end latency claim.
+
+`ExactStructuralSearchCursor` keeps explicit line-fill and scaffold/roof frames,
+remaining multisets, selected geometry and choice indices. Only exhausted unsuccessful
+line-fill frames enter the dead memo; completed roof work may be reused. A yield never
+marks an unfinished frame dead. Memo saturation disables further admission, not work.
+An outbox keeps generated-but-undelivered constructions across cancellation races.
+
+Goal generation also has resumable progress markers: long runs of rejected terminal
+poses yield without pretending to have found a goal. Structural work, goal generation,
+and queued exact ordering survive lane switches. One heavy goal does not finish the
+whole request. All publication still crosses the unchanged ordered/SRS/spin/collapse/
+direct-parity verifier. Custom-injected legacy explorers and explicit proof/exhaustive
+objectives retain the legacy facade, allowing independent regression comparisons.
+
+Verification: setup 0/1/2 and a roof fixture match old DFS, with state quanta 1 through 17,
+result quantum 1, deterministic random yields, memo disabled and memo capacity 1.
+One-shot and sliced diagnostics/state totals agree (no restart from the root). Tests
+cover pre-cancel state invariance and cancellation **after** first result generation,
+including outbox recovery without duplication. Real N1/N2 first-move, rank and path-count
+sets match strict legacy exhaustive search. A real held-T work portfolio reaches every
+available depth through 7 under one-state slices. Untouched lanes are not included in
+`LayerMetrics` or `VisitedDepths`; scheduling metadata is not a candidate certificate.
+
+The quota-boundary regression also checks that the first construction produced with
+`MaxResults=1` still reaches ordered verification. Pending verification can drain after
+the structural generation quota, within the remaining time/ordering allowance. Layer
+completion requires **all** its clear-class lanes, including untouched lanes, to finish.
+Explicit context cancellation is forwarded into goal lower-bound calculations and ends
+that work lifetime; ordinary slice expiry does not cancel its generator or cursors.

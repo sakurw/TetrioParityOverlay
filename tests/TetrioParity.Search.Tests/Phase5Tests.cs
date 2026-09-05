@@ -363,7 +363,7 @@ internal static class Phase5Tests
         return new LineFixture(board, goal, setupPiece, expected);
     }
 
-    private static CornerScaffoldFixture CreateCornerScaffoldFixture()
+    internal static CornerScaffoldFixture CreateCornerScaffoldFixture()
     {
         var terminal = TetrominoGeometry.CreatePose(
             CellKind.T,
@@ -793,7 +793,7 @@ internal static class Phase5Tests
         CellKind SetupPiece,
         SearchBitboard ExpectedPlacement);
 
-    private sealed record CornerScaffoldFixture(
+    internal sealed record CornerScaffoldFixture(
         SearchBoard Board,
         TSpinGoal Goal,
         SearchBitboard LinePlacement,

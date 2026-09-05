@@ -105,7 +105,7 @@ internal static class Phase5OracleTests
                 MaxMemoEntries: enableMemoization ? 500_000 : 0,
                 EnableMemoization: enableMemoization)));
 
-    private static StructuralFixture CreateFixture(
+    internal static StructuralFixture CreateFixture(
         IReadOnlyList<CellKind> setupPieces,
         IReadOnlyCollection<int> missingLineColumns)
     {
@@ -222,5 +222,5 @@ internal static class Phase5OracleTests
     private static IReadOnlyList<int> NonTerminalLineColumns { get; } =
         [0, 1, 2, 3, 4, 5, 9];
 
-    private sealed record StructuralFixture(SearchBoard Board, TSpinGoal Goal);
+    internal sealed record StructuralFixture(SearchBoard Board, TSpinGoal Goal);
 }

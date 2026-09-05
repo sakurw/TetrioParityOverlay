@@ -13,6 +13,8 @@ public sealed class ScaffoldAndRoofSolver : IScaffoldAndRoofSolver
 {
     private readonly ConstructionRelevanceValidator _relevanceValidator;
 
+    internal ConstructionRelevanceValidator RelevanceValidator => _relevanceValidator;
+
     public ScaffoldAndRoofSolver(
         ConstructionRelevanceValidator? relevanceValidator = null)
     {
@@ -248,7 +250,7 @@ public sealed class ScaffoldAndRoofSolver : IScaffoldAndRoofSolver
         }
     }
 
-    private static bool CanCoverEveryMissingCell(
+    internal static bool CanCoverEveryMissingCell(
         SearchBoard initialBoard,
         IReadOnlyDictionary<CellKind, IReadOnlyList<CanonicalPlacement>> candidatesByPiece,
         SearchBitboard missingRequired,
