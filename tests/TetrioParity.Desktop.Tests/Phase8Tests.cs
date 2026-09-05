@@ -289,6 +289,7 @@ internal static class Phase8Tests
         foreach (var required in new[]
         {
             "auto region / envelope",
+            "post-spin hole:",
             "piece-flow plan",
             "setup/order",
             "T pose",
@@ -1482,7 +1483,7 @@ internal static class Phase8Tests
     {
         var candidates = RequireOverlayElement<TextBlock>(overlay, "OverlayTopCandidates");
         candidates.Inlines.Clear();
-        candidates.Inlines.Add(new Run("1. HOLD後 Tを10列・下向き · TST · ◎ 良好 · 合計7ミノ")
+        candidates.Inlines.Add(new Run("1. HOLD後 Tを10列・下向き · TST · hole 200 · ◎ 良好 · 合計7ミノ")
             { FontSize = 26, FontWeight = FontWeights.Bold });
         candidates.Inlines.Add(new LineBreak());
         candidates.Inlines.Add(new Run("2. Iを5列・右向き · TST · ◎ 良好 · 合計3ミノ"));

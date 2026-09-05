@@ -21,8 +21,9 @@ internal sealed record DecisionCandidatePresentation(
     string Completeness,
     RankedFirstMove Source)
 {
+    public string Holes => $"hole {Source.Rank.PostSpinHoleCount}";
     public string Summary =>
-        $"{Rank}. {FirstMove}  |  {Terminal} / {TotalPieces} / {PostState} / {Quality} / " +
+        $"{Rank}. {FirstMove}  |  {Terminal} / {Holes} / {TotalPieces} / {PostState} / {Quality} / " +
         $"{EventClass}{(string.IsNullOrEmpty(ReflectionClass) ? string.Empty : $" / {ReflectionClass}")} / {Completeness}";
 }
 
@@ -265,6 +266,7 @@ internal sealed class DecisionAnalysisPresentation
 
         return
             $"{FormatCounts(telemetry, result)}\n" +
+            $"post-spin hole: {path.Rank.PostSpinHoleCount} (SFinder: empty cells immediately below occupied cells)\n" +
             $"auto region / envelope: X{envelope.MinX + 1}..{envelope.MaxXExclusive}, " +
             $"Y{envelope.MinY + 1}..{envelope.MaxYExclusive}; " +
             $"fill={string.Join(',', goal.TargetClearRows.Select(static row => row + 1))}; " +
@@ -321,7 +323,7 @@ internal sealed class DecisionAnalysisPresentation
 
     private static string FormatFrontierUpperBound(GoalDirectedTSpinSearchResult result) =>
         result.FrontierUpperBound is { } bound
-            ? $"confirmed={bound.IsQualityConfirmed}, quality={bound.Quality}, " +
+            ? $"confirmed={bound.IsQualityConfirmed}, minimum hole={bound.PostSpinHoleCount}, quality={bound.Quality}, " +
               $"maximum clear={bound.LineClearCount}, minimum total={bound.TotalPieceCount}"
             : "—";
 

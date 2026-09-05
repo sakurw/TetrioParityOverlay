@@ -210,6 +210,7 @@ static SearchRunMeasurement RunSearch(
         candidate.Rank.TotalPieceCount,
         candidate.Rank.LineClearCount,
         candidate.Rank.IsMini,
+        candidate.Rank.PostSpinHoleCount,
         candidate.TotalPathCount)).ToArray();
 
     var workMetricsComplete = result.Completeness is not
@@ -255,7 +256,8 @@ static SearchRunMeasurement RunSearch(
                 bound.Quality.ToString(),
                 bound.TotalPieceCount,
                 bound.LineClearCount,
-                bound.IsMini)
+                bound.IsMini,
+                bound.PostSpinHoleCount)
             : null,
         metrics,
         top);
@@ -569,7 +571,8 @@ internal sealed record RankMeasurement(
     string Quality,
     int TotalPieceCount,
     int LineClearCount,
-    bool IsMini);
+    bool IsMini,
+    int PostSpinHoleCount);
 
 internal sealed record TopCandidateMeasurement(
     bool UsesHoldBeforePlacement,
@@ -582,4 +585,5 @@ internal sealed record TopCandidateMeasurement(
     int TotalPieceCount,
     int LineClearCount,
     bool IsMini,
+    int PostSpinHoleCount,
     long TotalPathCount);

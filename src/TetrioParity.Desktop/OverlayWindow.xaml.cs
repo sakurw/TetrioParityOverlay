@@ -280,7 +280,7 @@ public partial class OverlayWindow : Window, IOverlaySink
                 if (candidate.Rank > 1) OverlayTopCandidates.Inlines.Add(new LineBreak());
                 OverlayTopCandidates.Inlines.Add(new Run(
                     $"{candidate.Rank}. {candidate.FirstMove} · {candidate.Terminal} · " +
-                    $"{candidate.Quality} · {candidate.TotalPieces}")
+                    $"{candidate.Holes} · {candidate.Quality} · {candidate.TotalPieces}")
                 {
                     FontSize = candidate.Rank == 1 ? 26 : 18,
                     FontWeight = candidate.Rank == 1 ? FontWeights.Bold : FontWeights.Normal,
