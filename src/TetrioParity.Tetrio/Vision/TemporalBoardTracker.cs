@@ -64,6 +64,7 @@ internal sealed class TemporalBoardTracker
     private int _rebootstrapCandidateFrames;
     private TetrominoKind _rebootstrapCurrentKind = TetrominoKind.Unknown;
     private bool _rebootstrapCurrentKindConsistent;
+    // True for observed movement OR a complete empty-row support proof.
     private bool _rebootstrapCurrentMotionObserved;
     private bool _resetRebootstrapCandidateForCausalChange;
     private int _unresolvedFrames;
@@ -109,7 +110,8 @@ internal sealed class TemporalBoardTracker
             _previousRaw = (CellKind[])historyRebootstrapSeed.Clone();
             _rebootstrapCandidate = NormalizeHistoryCandidate(
                 historyRebootstrapSeed,
-                out _rebootstrapCurrentKind);
+                out _rebootstrapCurrentKind,
+                out _rebootstrapCurrentMotionObserved);
             _rebootstrapHypotheses = BuildBootstrapBoardHypotheses(
                 _rebootstrapCandidate,
                 allowCollapsedCurrent: _rebootstrapCurrentKind ==
@@ -178,6 +180,10 @@ internal sealed class TemporalBoardTracker
 
         ArgumentNullException.ThrowIfNull(boundaryEvents);
         var raw = rawScreenCells.ToArray();
+        if (_accepted is not null && HasOnlyUnsupportedRowAdditions(_accepted, raw))
+        {
+            StripRowsAboveEmptyRow(raw);
+        }
         AddRawHistory(raw, frameTimestampTicks);
 
         var revisionChanged = queueRevision != _observedRevision;
@@ -318,7 +324,8 @@ internal sealed class TemporalBoardTracker
                 // that pair before the three-frame causal consensus is counted.
                 initial = NormalizeHistoryCandidate(
                     raw,
-                    out var frameCurrentKind);
+                    out var frameCurrentKind,
+                    out var unsupportedCurrentProven);
                 var previousRaw = _previousRaw;
                 _previousRaw = raw;
                 var frameHypotheses = BuildBootstrapBoardHypotheses(
@@ -339,6 +346,7 @@ internal sealed class TemporalBoardTracker
                 {
                     _rebootstrapHypotheses = intersected;
                     _rebootstrapCandidateFrames++;
+                    _rebootstrapCurrentMotionObserved |= unsupportedCurrentProven;
                     if (_rebootstrapCurrentKindConsistent &&
                         frameCurrentKind == _rebootstrapCurrentKind &&
                         previousRaw is not null &&
@@ -367,7 +375,7 @@ internal sealed class TemporalBoardTracker
                     _rebootstrapCurrentKind = frameCurrentKind;
                     _rebootstrapCurrentKindConsistent =
                         frameCurrentKind != TetrominoKind.Unknown;
-                    _rebootstrapCurrentMotionObserved = false;
+                    _rebootstrapCurrentMotionObserved = unsupportedCurrentProven;
                 }
 
                 if (_pendingLocks.Count > MaxRebootstrapPendingLocks)
@@ -383,10 +391,9 @@ internal sealed class TemporalBoardTracker
                     return null;
                 }
 
-                // A stationary aligned pair is observationally identical to
-                // two same-colour locked shapes in a single/repeated frame.
-                // Do not erase either pose or publish CURRENT until movement
-                // has proved the active/ghost interpretation.
+                // Movement is unnecessary when the upper pose is separated by
+                // a fully empty row: it cannot be locked terrain. Without that
+                // structural proof, retain the original motion requirement.
                 if (_rebootstrapCurrentKindConsistent &&
                     !_rebootstrapCurrentMotionObserved)
                 {
@@ -447,16 +454,19 @@ internal sealed class TemporalBoardTracker
                 // terrain, which also prevents CURRENT from being recovered.
                 var previousNormalized = NormalizeHistoryCandidate(
                     _previousRaw,
-                    out var previousCurrentKind);
+                    out var previousCurrentKind,
+                    out var previousUnsupportedProven);
                 var currentNormalized = NormalizeHistoryCandidate(
                     raw,
-                    out var currentFrameKind);
+                    out var currentFrameKind,
+                    out var currentUnsupportedProven);
 
                 var currentWasProvedByMotion =
                     previousCurrentKind != TetrominoKind.Unknown &&
                     previousCurrentKind == currentFrameKind &&
                     previousNormalized.AsSpan().SequenceEqual(currentNormalized) &&
-                    !_previousRaw.AsSpan().SequenceEqual(raw);
+                    ((previousUnsupportedProven && currentUnsupportedProven) ||
+                     !_previousRaw.AsSpan().SequenceEqual(raw));
                 if ((previousCurrentKind != TetrominoKind.Unknown ||
                      currentFrameKind != TetrominoKind.Unknown) &&
                     !currentWasProvedByMotion)
@@ -930,14 +940,14 @@ internal sealed class TemporalBoardTracker
         _historyRebootstrap = true;
         _rebootstrapCandidate = NormalizeHistoryCandidate(
             raw,
-            out _rebootstrapCurrentKind);
+            out _rebootstrapCurrentKind,
+            out _rebootstrapCurrentMotionObserved);
         _rebootstrapHypotheses = BuildBootstrapBoardHypotheses(
             _rebootstrapCandidate,
             allowCollapsedCurrent: _rebootstrapCurrentKind ==
                 TetrominoKind.Unknown);
         _rebootstrapCurrentKindConsistent =
             _rebootstrapCurrentKind != TetrominoKind.Unknown;
-        _rebootstrapCurrentMotionObserved = false;
         _rebootstrapCandidateFrames = 1;
         _resetRebootstrapCandidateForCausalChange = false;
         // These boundaries belong to the lost lineage and are already reflected in
@@ -3209,6 +3219,7 @@ internal sealed class TemporalBoardTracker
         ReadOnlySpan<CellKind> raw,
         TetrominoKind currentActiveKind)
     {
+        if (HasOnlyUnsupportedRowAdditions(candidate, raw)) return true;
         var extraCount = 0;
         var activeCellKind = ToCellKind(currentActiveKind);
         for (var index = 0; index < CellCount; index++)
@@ -3656,6 +3667,8 @@ internal sealed class TemporalBoardTracker
         CellKind[] raw,
         TetrominoKind currentActiveKind)
     {
+        if (HasOnlyUnsupportedRowAdditions(candidate, raw))
+            return new CandidateMatch([], [], 0, 0, 0, 0, 0);
         var activeCellKind = ToCellKind(currentActiveKind);
         var activeKindIsKnown = activeCellKind != CellKind.Empty;
         var missing = 0;
@@ -3798,10 +3811,62 @@ internal sealed class TemporalBoardTracker
     private static CellKind[] NormalizeHistoryCandidate(
         ReadOnlySpan<CellKind> raw,
         out TetrominoKind currentKind)
+        => NormalizeHistoryCandidate(raw, out currentKind, out _);
+
+    private static CellKind[] NormalizeHistoryCandidate(
+        ReadOnlySpan<CellKind> raw,
+        out TetrominoKind currentKind,
+        out bool unsupportedCurrentProven)
     {
         var normalized = raw.ToArray();
         currentKind = StripAlignedActiveAndGhost(normalized);
+        var emptyRowStart = LowestEmptyRowStart(raw);
+        unsupportedCurrentProven = false;
+        if (currentKind != TetrominoKind.Unknown)
+        {
+            for (var index = 0; index < emptyRowStart; index++)
+            {
+                unsupportedCurrentProven |= raw[index] != CellKind.Empty && normalized[index] == CellKind.Empty;
+            }
+        }
+        StripRowsAboveEmptyRow(normalized);
         return normalized;
+    }
+
+    // Screen order is top to bottom. Settled terrain cannot span a completely
+    // empty row: even an overhang must have some occupied cell in each lower row.
+    // This is a whole-row rule, not a per-column gravity/solid-surface assumption.
+    private static int LowestEmptyRowStart(ReadOnlySpan<CellKind> cells)
+    {
+        for (var row = Rows - 1; row >= 0; row--)
+        {
+            var occupied = false;
+            for (var column = 0; column < Columns; column++)
+                occupied |= cells[row * Columns + column] != CellKind.Empty;
+            if (!occupied) return row * Columns;
+        }
+        return 0;
+    }
+
+    private static void StripRowsAboveEmptyRow(Span<CellKind> cells)
+        => cells[..LowestEmptyRowStart(cells)].Clear();
+
+    private static bool HasOnlyUnsupportedRowAdditions(ReadOnlySpan<CellKind> candidate,
+        ReadOnlySpan<CellKind> raw)
+    {
+        var gap = LowestEmptyRowStart(raw);
+        if (gap == 0) return false;
+        var hasExtras = false;
+        for (var index = 0; index < CellCount; index++)
+        {
+            // Never "repair" a missing row by deleting already-proven terrain.
+            if (candidate[index] != CellKind.Empty &&
+                (index < gap || candidate[index] != raw[index])) return false;
+            if (candidate[index] != CellKind.Empty || raw[index] == CellKind.Empty) continue;
+            if (index >= gap) return false;
+            hasExtras = true;
+        }
+        return hasExtras;
     }
 
     private static bool TryResolveBootstrapBoardConsensus(
