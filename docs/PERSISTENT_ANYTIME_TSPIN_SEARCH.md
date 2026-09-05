@@ -51,3 +51,32 @@ old behavior. A later assembly must not be labeled with the baseline source revi
 
 Phase A tests additionally cover objective transport, all legacy coverage mappings,
 non-certification of an empty result, and exact provenance for a real immediate TSD.
+
+## Phase B: discovery and bounded candidate retention
+
+`GoalDirectedSearchRequest.Objective` now defaults to `CandidateDiscovery`. The one-shot
+facade still has its explicit request time/state limits; persistence arrives in Phase D.
+Discovery does not stop at a best-only certificate or at a count of five. An admissible
+strict Top-K frontier proof may still finish it. `CertifiedBest` preserves the legacy
+best/tie-subset workflow; `CertifiedTopFive` never stops at one best or at a tied subset;
+`ExhaustiveInScope` disables every certificate-based early exit.
+
+`CandidatePool` retains at most 64 verified gameplay paths, six terminals per first move,
+and displays five distinct first moves. The current best five representatives are protected
+first, followed by clear-class reserves (up to 16 per class), generator representatives,
+novel first moves, and remaining ranked paths. TSS/TSM share the single-clear reserve.
+All display ranking continues to use the unchanged `ParityRankComparer` and presentation
+tie-breaks. Provenance merges do not duplicate gameplay counts or alter ranks.
+
+Coverage labels distinguish `BestFound` (found best, unproven), `HighQualitySet`, exact
+best-only proof, exact Top-K proof, and completion of a declared scope. Detail exposes
+objective, coverage, verification and generator provenance; Guide keeps raw PT out.
+
+Phase B verification: Search and Desktop Release suites pass, including 64/5/6 bounds,
+rare TSD/TST retention, exact/heuristic dedup, best-only non-stop, five-count non-stop and
+Top-Five objective behavior. During one run the process terminated with an unhandled
+runtime fail-fast at `SearchBitboard.GetRowMask`, before the new pool tests. The complete
+log is preserved in `artifacts/benchmarks/persistent-phase-b-search-tests.log`. A diagnostic
+run with tiered compilation disabled passed, and a subsequent **default-runtime** run
+passed too. This does not establish a root cause; no global/runtime setting was changed.
+The final default-runtime recheck is `persistent-phase-b-search-default-recheck.log`.

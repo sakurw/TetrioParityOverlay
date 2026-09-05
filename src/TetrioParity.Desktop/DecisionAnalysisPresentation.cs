@@ -4,6 +4,7 @@ using TetrioParity.Core.Gameplay;
 using TetrioParity.Core.ParityTracking;
 using TetrioParity.Engine.Models;
 using TetrioParity.Search.Ordering;
+using TetrioParity.Search.Models;
 using TetrioParity.Search.Planning;
 using TetrioParity.Search.Ranking;
 
@@ -100,7 +101,9 @@ internal sealed class DecisionAnalysisPresentation
         }
 
         var result = telemetry.Result;
-        var completeness = FormatCompleteness(result.Completeness, result.MaxTotalPieces);
+        var completeness = result.CoverageStatus == SearchCoverageMapping.FromLegacy(result.Completeness)
+            ? FormatCompleteness(result.Completeness, result.MaxTotalPieces)
+            : FormatCoverage(result.CoverageStatus, result.MaxTotalPieces);
         var counts = FormatCounts(telemetry, result);
         var candidates = result.TopCandidates
             .Select((candidate, index) => CreateCandidate(
@@ -152,7 +155,7 @@ internal sealed class DecisionAnalysisPresentation
         {
             SearchCompleteness.NoReachableTargetT => $"最大{maxTotalPieces}ミノ内にTなし",
             SearchCompleteness.CompleteAutoScope => "自動範囲を完全探索",
-            SearchCompleteness.CertifiedBest => "最善手を確定（2位以下は未探索）",
+            SearchCompleteness.CertifiedBest => "最善手を確定（Top 5は未確定）",
             SearchCompleteness.CertifiedTopK => "最高評価5件を確定",
             SearchCompleteness.CertifiedParityMax5 => "最高評価候補5件を確定（同順位の全件列挙は未実施）",
             SearchCompleteness.UnknownCurrentPiece => "CURRENT未確定（推測なし）",
@@ -166,6 +169,23 @@ internal sealed class DecisionAnalysisPresentation
             SearchCompleteness.CancelledByNewerContext => "新しい盤面へ更新",
             _ => "探索状態不明",
         };
+
+    public static string FormatCoverage(SearchCoverageStatus status, int maxTotalPieces) => status switch
+    {
+        SearchCoverageStatus.Searching => "候補を探索中",
+        SearchCoverageStatus.BestFound => "発見済み最善 / 未証明",
+        SearchCoverageStatus.HighQualitySet => "良好候補あり / 上位集合は未証明",
+        SearchCoverageStatus.CertifiedBest => "最善手を確定（Top 5は未確定）",
+        SearchCoverageStatus.CertifiedTopK => "最高評価5件を確定",
+        SearchCoverageStatus.CompleteInScope => "設定範囲を完全探索",
+        SearchCoverageStatus.NoReachableTargetT => $"最大{maxTotalPieces}ミノ内にTなし",
+        SearchCoverageStatus.ResourceLimited => "暫定（累積資源上限）",
+        SearchCoverageStatus.UnknownPieceFlow => "既知手のみ探索（続き未確定）",
+        SearchCoverageStatus.Cancelled => "探索を停止",
+        SearchCoverageStatus.Superseded => "新しい盤面へ更新",
+        SearchCoverageStatus.UnsupportedRules => "探索規則が未対応",
+        _ => "探索状態不明",
+    };
 
     public static string FormatTerminal(int clearCount, TSpinClassification classification = TSpinClassification.Full) =>
         classification == TSpinClassification.Mini
@@ -285,6 +305,8 @@ internal sealed class DecisionAnalysisPresentation
             $"projection={projectionText}\n" +
             $"paths={selected.TotalPathCount}; terminal candidates={selected.TerminalCandidateCount}; " +
             $"input cost={path.InputCost?.ToString() ?? "—"}\n" +
+            $"coverage: {result.CoverageStatus}; objective: {result.Objective}; " +
+            $"verification: {path.VerificationStatus}; provenance: {path.Provenance.GeneratorKind}\n" +
             $"frontier upper bound: {FormatFrontierUpperBound(result)}\n" +
             $"{FormatLayerMetrics(result)}\n" +
             $"stop reason: {completeness}\n" +

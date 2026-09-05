@@ -991,7 +991,8 @@ internal static class Phase7Tests
                 AllowParityMaxTieSubsetStop: allowParityMaxTieSubsetStop,
                 EnableLayerBoundaryTopKCertification: enableLayerBoundaryTopKCertification),
             new SearchBudget(),
-            timeLimit: timeLimit);
+            timeLimit: timeLimit,
+            objective: SearchObjective.CertifiedBest);
 
     private static PieceFlowAnalysis CreateCompleteFlow(int maxTotalPieces) =>
         new(
@@ -1047,7 +1048,7 @@ internal static class Phase7Tests
             Elapsed: TimeSpan.Zero,
             Completed: completed);
 
-    private static RankedTerminalPath CreateRankedPath(
+    internal static RankedTerminalPath CreateRankedPath(
         int totalPieces,
         int firstId,
         int terminalVariant,

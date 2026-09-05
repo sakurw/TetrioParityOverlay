@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using TetrioParity.Core.Domain;
 using TetrioParity.Search.Evaluation;
+using TetrioParity.Search.Models;
 using TetrioParity.Search.Ordering;
 using TetrioParity.Search.PieceFlow;
 using TetrioParity.Search.Ranking;
@@ -88,6 +89,13 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
         ArgumentNullException.ThrowIfNull(request);
         var requestStarted = Stopwatch.GetTimestamp();
         var paths = new Dictionary<string, RankedTerminalPath>(StringComparer.Ordinal);
+        var pool = request.Objective == SearchObjective.CandidateDiscovery ? new CandidatePool() : null;
+        IReadOnlyCollection<RankedTerminalPath> CurrentPaths() => pool is null ? paths.Values : pool.Paths;
+        void AddPath(RankedTerminalPath path)
+        {
+            if (pool is null) paths.TryAdd(path.GameplayPathKey, path);
+            else pool.Add(path);
+        }
         var evaluatedGameplayPathKeys = new HashSet<string>(StringComparer.Ordinal);
         var budgetLedger = new SearchBudgetLedger(request.StructuralBudget);
         var metrics = new List<SearchLayerMetrics>();
@@ -131,14 +139,15 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                 if (request.PieceFlow.CurrentPiece == CellKind.T) sameCurrent = immediate;
                 foreach (var path in ImmediateTSpinLayer.Rank(request, immediate, immediateActions, cancellationToken))
                 {
-                    paths.TryAdd(path.GameplayPathKey, path);
+                    AddPath(path);
                     evaluatedGameplayPathKeys.Add(path.GameplayPathKey);
                 }
             }
-            var immediateLayer = new SearchLayerExploration(paths.Values, new SearchLayerMetrics(
-                1, immediateActions.Count, paths.Count, null, 0, 0, 0, paths.Count, paths.Count,
-                paths.Values.Count(path => path.Parity.Certainty == ParityEvaluationCertainty.ExactAffine),
-                paths.Values.Select(path => path.FirstMove).Distinct().Count(), 0, null,
+            var immediatePaths = CurrentPaths();
+            var immediateLayer = new SearchLayerExploration(immediatePaths, new SearchLayerMetrics(
+                1, immediateActions.Count, immediatePaths.Count, null, 0, 0, 0, immediatePaths.Count, immediatePaths.Count,
+                immediatePaths.Count(path => path.Parity.Certainty == ParityEvaluationCertainty.ExactAffine),
+                immediatePaths.Select(path => path.FirstMove).Distinct().Count(), 0, null,
                 GC.GetAllocatedBytesForCurrentThread() - immediateAllocated,
                 Stopwatch.GetElapsedTime(immediateStarted), true));
             // Retain the bounded immediate-T result, but charge its elapsed
@@ -192,7 +201,7 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                         workToken);
                 foreach (var path in layer.Paths)
                 {
-                    paths.TryAdd(path.GameplayPathKey, path);
+                    AddPath(path);
                 }
 
                 var exactPieceFlow = pieceFlow.Status == PieceFlowAnalysisStatus.Complete;
@@ -203,7 +212,7 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                     completedLayers.Add(totalPieceCount);
                 }
 
-                var aggregation = _aggregator.Aggregate(paths.Values);
+                var aggregation = _aggregator.Aggregate(CurrentPaths());
                 // A later plan can report an early T endpoint, but the exact
                 // PieceFlowAnalyzer also emitted that physical prefix as its
                 // own shallower terminal plan. Completed shallower layers plus
@@ -217,7 +226,8 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                             TotalPieceCount: totalPieceCount + 1,
                             LineClearCount: 3, PostSpinHoleCount: 0)
                         : null;
-                if (request.TopKOptions.EnableLayerBoundaryTopKCertification &&
+                if (request.Objective != SearchObjective.ExhaustiveInScope &&
+                    request.TopKOptions.EnableLayerBoundaryTopKCertification &&
                     frontierUpperBound is { } upperBound &&
                     CanCertifyTopK(
                         aggregation,
@@ -230,7 +240,8 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                         aggregation);
                 }
 
-                if (request.TopKOptions.EnableLayerBoundaryTopKCertification &&
+                if (request.Objective == SearchObjective.CertifiedBest &&
+                    request.TopKOptions.EnableLayerBoundaryTopKCertification &&
                     frontierUpperBound is { } bestUpperBound &&
                     CanCertifyBest(aggregation, bestUpperBound))
                 {
@@ -243,6 +254,7 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                 var entireConfiguredScopeComplete = completed &&
                     totalPieceCount == request.SearchOptions.MaxTotalPieces;
                 if (!entireConfiguredScopeComplete &&
+                    request.Objective == SearchObjective.CertifiedBest &&
                     request.TopKOptions.AllowParityMaxTieSubsetStop &&
                     exactPieceFlow &&
                     CanCertifyParityMaxFive(
@@ -299,7 +311,7 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
             FirstMoveAggregationResult? aggregation = null) =>
             new(
                 completeness,
-                aggregation ?? _aggregator.Aggregate(paths.Values),
+                aggregation ?? _aggregator.Aggregate(CurrentPaths()),
                 metrics,
                 request.SearchOptions.MaxTotalPieces,
                 currentTerrain,

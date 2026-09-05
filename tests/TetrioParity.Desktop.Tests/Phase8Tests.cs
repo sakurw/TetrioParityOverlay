@@ -15,6 +15,7 @@ using TetrioParity.Search.Bitboards;
 using TetrioParity.Search.Evaluation;
 using TetrioParity.Search.Goals;
 using TetrioParity.Search.Ordering;
+using TetrioParity.Search.Models;
 using TetrioParity.Search.PieceFlow;
 using TetrioParity.Search.Planning;
 using TetrioParity.Search.Ranking;
@@ -37,6 +38,7 @@ internal static class Phase8Tests
             CalibrationTests.Run(window);
             NextSearchGuardTests.Run(window);
             AssertKnownPrefixLabels();
+            AssertAnytimeCoverageLabels();
             AssertIndependentFlowSurvivesRecovery(window);
             AssertMaxTotalPiecesSetting(window);
             AssertReadableMainLayout(window);
@@ -57,6 +59,16 @@ internal static class Phase8Tests
             SetPrivateField(window, "_snapshot", originalSnapshot);
             InvokePrivate(window, "RenderAll");
         }
+    }
+
+    private static void AssertAnytimeCoverageLabels()
+    {
+        var presentation = typeof(MainWindow).Assembly.GetType("TetrioParity.Desktop.DecisionAnalysisPresentation")!;
+        string Format(SearchCoverageStatus status) => InvokePrivateStaticResult<string>(presentation, "FormatCoverage", status, 7);
+        Assert(Format(SearchCoverageStatus.BestFound) == "発見済み最善 / 未証明", "Discovery best was presented as certified.");
+        Assert(Format(SearchCoverageStatus.HighQualitySet).Contains("未証明", StringComparison.Ordinal), "A good set was presented as a complete Top 5.");
+        Assert(Format(SearchCoverageStatus.Searching).Contains("探索中", StringComparison.Ordinal), "Continuing search lost its active label.");
+        Assert(Format(SearchCoverageStatus.CertifiedBest).Contains("Top 5は未確定", StringComparison.Ordinal), "Best-only proof certified all five.");
     }
 
     private static void AssertKnownPrefixLabels()
@@ -268,7 +280,7 @@ internal static class Phase8Tests
                 presentationType,
                 "FormatCompleteness",
                 SearchCompleteness.CertifiedBest,
-                3) == "最善手を確定（2位以下は未探索）",
+                3) == "最善手を確定（Top 5は未確定）",
             "CertifiedBest was not distinguished from a complete TOP 5 ranking.");
         Assert(Text(window, "DecisionCountsText") == "OBS 2 / SAME 0 / FIRST 1 / PATH 3 / GOAL 7",
             "ParityDetail lost one or more required telemetry counts.");

@@ -75,7 +75,7 @@ public sealed record GoalDirectedSearchRequest
         SearchBudget? structuralBudget = null,
         int? knownEventAxisColumn = null,
         TimeSpan? timeLimit = null,
-        SearchObjective objective = SearchObjective.CertifiedBest)
+        SearchObjective objective = SearchObjective.CandidateDiscovery)
     {
         InitialBoard = initialBoard;
         PieceFlow = pieceFlow ?? throw new ArgumentNullException(nameof(pieceFlow));

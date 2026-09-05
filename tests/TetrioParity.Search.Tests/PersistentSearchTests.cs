@@ -12,6 +12,7 @@ internal static partial class PersistentSearchTests
         run("anytime compatibility separates coverage from verification", CoverageCompatibility);
         run("anytime request carries explicit objective without removing one-shot facade", ObjectiveCompatibility);
         run("immediate candidates carry exact generator provenance", ImmediateProvenance);
+        RegisterPoolTests(run);
     }
 
     private static void CoverageCompatibility()
