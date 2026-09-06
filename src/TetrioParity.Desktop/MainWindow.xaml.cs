@@ -12,6 +12,7 @@ using TetrioParity.Core.Domain;
 using TetrioParity.Core.Gameplay;
 using TetrioParity.Core.Mock;
 using TetrioParity.Desktop.Diagnostics;
+using TetrioParity.Desktop.Live;
 using TetrioParity.Engine;
 using TetrioParity.Engine.Models;
 using TetrioParity.Engine.Realtime;
@@ -50,6 +51,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _demoTimer;
     private readonly Dictionary<GameAction, Key> _bindings = new();
     private readonly Queue<string> _eventLines = new();
+    private readonly LiveAnalysisController _liveController;
 
     private BoardSnapshot _board = new();
     private AnalysisSnapshot? _snapshot;
@@ -60,7 +62,6 @@ public partial class MainWindow : Window
     private RealtimeAnalysisHost? _liveHost;
     private ForegroundWindowKeyboardInputSource? _liveInputSource;
     private Task? _liveTask;
-    private Task? _liveInputTask;
     private DeterministicBoardTracker? _boardTracker;
     private CausalPieceFlowHistory? _pieceFlowHistory;
     private long _lastCommittedBoardAtTicks = long.MinValue;
@@ -97,6 +98,14 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
+        _liveController = new LiveAnalysisController(
+            () => new(_liveHost, _liveInputSource, _decisionCoordinator, _visionSessionState,
+                Interlocked.Read(ref _liveVisionSessionId), Interlocked.Read(ref _liveResetAtTicks),
+                _boardTracker is not null && _boardCommitGate is not null && _parityAnalyzer is not null),
+            action => { if (!Dispatcher.HasShutdownStarted) _ = Dispatcher.BeginInvoke(DispatcherPriority.Normal, action); });
+        _liveController.Observations.Observed += ApplyLiveObservation;
+        _liveController.Observations.InputObserved += ApplyLiveInput;
+
         _demoTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.2) };
         _demoTimer.Tick += (_, _) => SelectScenario((_scenarioIndex + 1) % _scenarios.Count);
 
@@ -122,8 +131,8 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _demoTimer.Stop();
-        _liveCancellation?.Cancel();
-        if (_decisionCoordinator is { } coordinator)
+        _liveController.RequestStop();
+        if (_liveHost is null && _decisionCoordinator is { } coordinator)
         {
             coordinator.Updated -= DecisionCoordinator_Updated;
             _decisionCoordinator = null;
@@ -639,7 +648,6 @@ public partial class MainWindow : Window
             var decisionCoordinator = startingDecisionCoordinator =
                 new LatestDecisionAnalysisCoordinator();
 
-            host.Updated += LiveHost_Updated;
             decisionCoordinator.Updated += DecisionCoordinator_Updated;
             _boardTracker = new DeterministicBoardTracker();
             _pieceFlowHistory = new CausalPieceFlowHistory();
@@ -676,16 +684,11 @@ public partial class MainWindow : Window
             _calibrationCapture = calibrationCapture;
             RefreshCalibrationDisplay();
             _liveInputSource = inputSource;
-            var inputTask = ConsumeLiveInputsAsync(inputSource, cancellation.Token);
-            _liveInputTask = inputTask;
-            var runTask = host.RunAsync(cancellation.Token);
             _liveTask = ObserveLiveTaskAsync(
                 host,
                 inputSource,
                 decisionCoordinator,
-                cancellation,
-                runTask,
-                inputTask);
+                cancellation);
 
             _demoTimer.Stop();
             _isAutoDemoRunning = false;
@@ -747,102 +750,82 @@ public partial class MainWindow : Window
         }
     }
 
-    private void LiveHost_Updated(object? sender, RealtimeAnalysisUpdate update)
+    private void LiveHost_Updated(object? sender, RealtimeAnalysisUpdate update) =>
+        _liveController.Observations.Observe(sender, update);
+
+    private void ApplyLiveObservation(RealtimeAnalysisUpdate update)
     {
-        // Do not wait for the dispatcher or for board-history reconstruction.
-        // The host publishes NEXT before it starts expensive board recognition.
-        if (ReferenceEquals(sender, _liveHost) && update.Next is { } observedNext &&
-            update.SourceTimestampTicks >= Interlocked.Read(ref _liveResetAtTicks) &&
-            (observedNext.SessionId == 0 || observedNext.SessionId == Interlocked.Read(ref _liveVisionSessionId)))
-            _decisionCoordinator?.ObserveNext(observedNext);
-        _ = Dispatcher.BeginInvoke(
-            DispatcherPriority.Normal,
-            () =>
+        if (_boardTracker is null || _boardCommitGate is null || _parityAnalyzer is null) return;
+        if (update.Next is { } next && ApplyLiveNextObservation(next))
+        {
+            if (StatusText.Text == "新ゲーム初期化中" &&
+                !(_visionSessionState?.IsRestartBootstrapPending(
+                    _liveVisionSessionId) ?? false))
             {
-                if (!ReferenceEquals(sender, _liveHost) ||
-                    _boardTracker is null ||
-                    _parityAnalyzer is null ||
-                    _boardCommitGate is null ||
-                    update.SourceTimestampTicks < _liveResetAtTicks ||
-                    (update.Next is { SessionId: > 0 } nextSession &&
-                     nextSession.SessionId != _liveVisionSessionId) ||
-                    (update.Board is { SessionId: > 0 } boardSession &&
-                     boardSession.SessionId != _liveVisionSessionId))
-                {
-                    return;
-                }
+                StatusText.Text = "追跡中";
+                ScenarioDescriptionText.Text = "Retry / 空盤面・NEXT確定";
+            }
 
-                if (update.Next is { } next && ApplyLiveNextObservation(next))
-                {
-                    if (StatusText.Text == "新ゲーム初期化中" &&
-                        !(_visionSessionState?.IsRestartBootstrapPending(
-                            _liveVisionSessionId) ?? false))
-                    {
-                        StatusText.Text = "追跡中";
-                        ScenarioDescriptionText.Text = "Retry / 空盤面・NEXT確定";
-                    }
+            var queue = string.Concat(next.Pieces.Select(piece => piece.ToString()));
+            AddEvent($"NEXT    {queue}  confidence={next.Confidence:P1}");
+        }
 
-                    var queue = string.Concat(next.Pieces.Select(piece => piece.ToString()));
-                    AddEvent($"NEXT    {queue}  confidence={next.Confidence:P1}");
-                }
+        if (update.Board is not { } board)
+        {
+            return;
+        }
 
-                if (update.Board is not { } board)
-                {
-                    return;
-                }
+        DiagnosticLog.Info(DescribeBoardObservation(board));
+        if (board.Evidence == BoardEvidenceKind.HistoryLost)
+        {
+            EnterHistoryRecovery(board);
+            return;
+        }
 
-                DiagnosticLog.Info(DescribeBoardObservation(board));
-                if (board.Evidence == BoardEvidenceKind.HistoryLost)
-                {
-                    EnterHistoryRecovery(board);
-                    return;
-                }
+        _liveBoardConfidence = board.Confidence;
+        var allowRecovery = !_boardTracker.Snapshot.HasAuthoritativeBoard;
+        var commit = _boardCommitGate.Observe(board, allowRecovery);
+        if (commit.Outcome == BoardCommitOutcome.HistoryLost)
+        {
+            EnterHistoryRecovery(board);
+            var reseed = _boardCommitGate.Observe(
+                CreateHistoryReseedObservation(board),
+                allowRecovery: false);
+            PublishCommittedBoard(reseed);
+            BoardPipelineText.Text = "履歴欠落 / 最新盤面再取得";
+            AddEvent(
+                $"HISTORY commit-gate lineage gap at V{board.BoardRevision}; " +
+                "latest legal board re-seeded");
+            return;
+        }
 
-                _liveBoardConfidence = board.Confidence;
-                var allowRecovery = !_boardTracker.Snapshot.HasAuthoritativeBoard;
-                var commit = _boardCommitGate.Observe(board, allowRecovery);
-                if (commit.Outcome == BoardCommitOutcome.HistoryLost)
-                {
-                    EnterHistoryRecovery(board);
-                    var reseed = _boardCommitGate.Observe(
-                        CreateHistoryReseedObservation(board),
-                        allowRecovery: false);
-                    PublishCommittedBoard(reseed);
-                    BoardPipelineText.Text = "履歴欠落 / 最新盤面再取得";
-                    AddEvent(
-                        $"HISTORY commit-gate lineage gap at V{board.BoardRevision}; " +
-                        "latest legal board re-seeded");
-                    return;
-                }
+        if (commit.IsCommitted)
+        {
+            var latestCommit = PublishCommittedChain(commit);
+            BoardPipelineText.Text = latestCommit.Outcome == BoardCommitOutcome.InitialSeed
+                ? $"初期確定 {board.Confidence:P0}"
+                : latestCommit.Generation > 0
+                    ? $"確定 G{latestCommit.Generation} {board.Confidence:P0}"
+                    : $"画像確定 V{_boardCommitGate.CommittedVisualRevision} {board.Confidence:P0}";
+        }
+        else
+        {
+            BoardPipelineText.Text = commit.Outcome switch
+            {
+                BoardCommitOutcome.AwaitingPostLockPixels => "描画確定待ち",
+                BoardCommitOutcome.RejectedOutOfOrder => "旧フレーム破棄",
+                BoardCommitOutcome.BufferedForOrdering => "履歴接続待ち",
+                BoardCommitOutcome.NoChange => "確定済み",
+                _ => "合法配置待ち",
+            };
+        }
 
-                if (commit.IsCommitted)
-                {
-                    var latestCommit = PublishCommittedChain(commit);
-                    BoardPipelineText.Text = latestCommit.Outcome == BoardCommitOutcome.InitialSeed
-                        ? $"初期確定 {board.Confidence:P0}"
-                        : latestCommit.Generation > 0
-                            ? $"確定 G{latestCommit.Generation} {board.Confidence:P0}"
-                            : $"画像確定 V{_boardCommitGate.CommittedVisualRevision} {board.Confidence:P0}";
-                }
-                else
-                {
-                    BoardPipelineText.Text = commit.Outcome switch
-                    {
-                        BoardCommitOutcome.AwaitingPostLockPixels => "描画確定待ち",
-                        BoardCommitOutcome.RejectedOutOfOrder => "旧フレーム破棄",
-                        BoardCommitOutcome.BufferedForOrdering => "履歴接続待ち",
-                        BoardCommitOutcome.NoChange => "確定済み",
-                        _ => "合法配置待ち",
-                    };
-                }
-
-                AddEvent(
-                    $"BOARD   {board.SourceId.Split(':')[^1]}  {commit.Outcome}  " +
-                    $"S{board.SessionId} Q{board.QueueEpoch} " +
-                    $"V{board.ParentBoardRevision}->{board.BoardRevision}x{board.PlacementCount} " +
-                    $"P{_boardCommitGate.PendingCount}/B{_boardCommitGate.BufferedObservationCount}  " +
-                    $"latency={update.CaptureToPublishLatency.TotalMilliseconds:F1}ms");
-            });
+        AddEvent(
+            $"BOARD   {board.SourceId.Split(':')[^1]}  {commit.Outcome}  " +
+            $"S{board.SessionId} Q{board.QueueEpoch} " +
+            $"V{board.ParentBoardRevision}->{board.BoardRevision}x{board.PlacementCount} " +
+            $"P{_boardCommitGate.PendingCount}/B{_boardCommitGate.BufferedObservationCount}  " +
+            $"latency={update.CaptureToPublishLatency.TotalMilliseconds:F1}ms");
     }
 
     private static BoardObservation CreateHistoryReseedObservation(
@@ -1334,80 +1317,14 @@ public partial class MainWindow : Window
             $"max={_maxTotalPieces} flowHypotheses={flow?.HypothesisCount.ToString() ?? "legacy"}");
     }
 
-    private DecisionAnalysisRequest CreateDecisionAnalysisRequest(BoardSnapshot committedBoard, BoardTrackerSnapshot tracker)
-    {
-        var flow = _pieceFlowHistory?.Snapshot;
-        var executionOptions = BuildDecisionSearchOptions();
-        var held = flow is null ? tracker.HeldPiece : flow.Held;
-        var holdUnknown = flow?.HoldUnknown ?? tracker.HoldContainsUnknownPiece;
-        var holdKnowledge = holdUnknown
-            ? DecisionHoldKnowledge.Unknown
-            : held is null
-                ? DecisionHoldKnowledge.KnownEmpty
-                : DecisionHoldKnowledge.KnownPiece;
-        return new DecisionAnalysisRequest(
-            committedBoard,
-            flow is null ? tracker.CurrentPieceKind : flow.Current,
-            flow?.Next ?? tracker.NextQueue,
-            holdKnowledge,
-            ResolveDecisionHeldPiece(holdKnowledge, held),
-            flow?.HoldAvailable ?? tracker.HoldAvailable,
-            _maxTotalPieces,
-            Math.Max(0, _boardCommitGate?.CommittedVisualRevision ?? 0),
-            Math.Max(tracker.TimestampTicks, flow?.LastNextAtTicks ?? long.MinValue),
-            _snapshot?.CurrentSpinRecognition?.Candidates.Count ?? 0,
-            knownEventAxisColumn: _snapshot?.AxisColumn,
-            timeLimit: executionOptions.Slice.TimeQuantum,
-            structuralBudget: DecisionAnalysisExecutionProfiles.RealtimeStructuralBudget with
-            {
-                MaxVisitedStates =
-                    executionOptions.Slice.StructuralStateQuantum,
-                MaxResults =
-                    executionOptions.Slice.StructuralResultQuantum,
-            },
-            sourceNextTimestampTicks: _lastAcceptedNextForDecisionTicks,
-            persistentSearchOptions: executionOptions,
-            authoritativeLock: _lastDecisionLockBoundary,
-            sourceSessionId: _liveVisionSessionId);
-    }
+    private DecisionAnalysisRequest CreateDecisionAnalysisRequest(BoardSnapshot committedBoard, BoardTrackerSnapshot tracker) =>
+        LiveDecisionSearchBridge.CreateRequest(committedBoard, tracker, _pieceFlowHistory?.Snapshot,
+            new(BuildDecisionSearchOptions(), _maxTotalPieces, _boardCommitGate?.CommittedVisualRevision ?? 0,
+                _snapshot?.CurrentSpinRecognition?.Candidates.Count ?? 0, _snapshot?.AxisColumn,
+                _lastAcceptedNextForDecisionTicks, _lastDecisionLockBoundary, _liveVisionSessionId));
 
-    private static AuthoritativeSearchLock? CreateDecisionLockBoundary(BoardCommitResult commit)
-    {
-        if (!commit.IsCommitted || commit.Board is null || commit.Outcome is not
-            (BoardCommitOutcome.ConfirmedPrediction or BoardCommitOutcome.AcceptedLegalRecovery) ||
-            commit.PlacementCount != 1 || commit.GarbageRowsAdded != 0 || commit.ClearedRowsBeforeCollapse.Count != 0)
-            return null;
-        var transitions = commit.PlacementTransitions.Count > 0 ? commit.PlacementTransitions :
-            commit.PlacementTransition is { } only ? new[] { only } : [];
-        if (transitions.Count == 0) return null;
-        var first = transitions[0];
-        if (first.BeforeBoard.Width != SearchBitboard.Width || first.BeforeBoard.Height != SearchBitboard.Height ||
-            first.AfterBoard.Width != SearchBitboard.Width || first.AfterBoard.Height != SearchBitboard.Height)
-            return null; // An absent hidden band is never padded into reroot evidence.
-        var cells = SearchBitboard.Empty;
-        foreach (var cell in first.PlacedCells)
-        {
-            if ((uint)cell.X >= SearchBitboard.Width || (uint)cell.Y >= SearchBitboard.Height) return null;
-            cells = cells.WithCell(cell.X, cell.Y);
-        }
-        if (cells.OccupiedCount != 4) return null;
-        var before = SearchBoard.FromBoardSnapshot(first.BeforeBoard);
-        var after = SearchBoard.FromBoardSnapshot(first.AfterBoard);
-        if (commit.Board.Width != SearchBitboard.Width || commit.Board.Height != SearchBitboard.Height ||
-            after != SearchBoard.FromBoardSnapshot(commit.Board) || transitions.Any(transition =>
-            transition.Piece != first.Piece || transition.ClearedRows.Count != 0 ||
-            transition.BeforeBoard.Width != SearchBitboard.Width || transition.BeforeBoard.Height != SearchBitboard.Height ||
-            transition.AfterBoard.Width != SearchBitboard.Width || transition.AfterBoard.Height != SearchBitboard.Height ||
-            SearchBoard.FromBoardSnapshot(transition.BeforeBoard) != before ||
-            SearchBoard.FromBoardSnapshot(transition.AfterBoard) != after ||
-            !transition.PlacedCells.ToHashSet().SetEquals(first.PlacedCells))) return null;
-        var pose = first.PoseEvidence;
-        if (transitions.Any(transition => transition.PoseEvidence is not { } other || pose is null ||
-            other.Rotation != pose.Rotation || other.OriginX != pose.OriginX || other.OriginY != pose.OriginY)) pose = null;
-        return new AuthoritativeSearchLock(before, after, first.Piece, cells, HoldAction: null, pose,
-            commit.SessionId, commit.ParentBoardRevision, commit.BoardRevision, commit.Generation,
-            commit.VisualTimestampTicks);
-    }
+    private static AuthoritativeSearchLock? CreateDecisionLockBoundary(BoardCommitResult commit) =>
+        LiveDecisionSearchBridge.CreateLockBoundary(commit);
 
     private static CellKind? ResolveDecisionHeldPiece(
         DecisionHoldKnowledge holdKnowledge,
@@ -1641,189 +1558,87 @@ public partial class MainWindow : Window
 
     private async Task StopLiveAsync()
     {
-        var cancellation = _liveCancellation;
         var task = _liveTask;
-        cancellation?.Cancel();
+        _liveController.RequestStop();
         if (task is not null)
         {
             await task;
         }
     }
 
-    private async Task ConsumeLiveInputsAsync(
-        ForegroundWindowKeyboardInputSource inputSource,
-        CancellationToken cancellationToken)
+    private void ApplyLiveInput(LiveInputObservation observation)
     {
-        try
+        var signal = observation.Signal;
+        var isRetry = observation.IsRetry;
+        var inputAccepted = observation.Accepted;
+        var retrySessionId = observation.RetrySessionId;
+        if (_boardTracker is null || _boardCommitGate is null) return;
+        if (isRetry)
         {
-            await foreach (var signal in inputSource.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+            ResetLiveAnalysis(signal, retrySessionId);
+        }
+        else if (inputAccepted)
+        {
+            _pieceFlowHistory?.ObserveInput(signal);
+            PublishKnownCurrentHint();
+            var trackingUpdate = _boardTracker.ApplyInput(signal);
+            if (signal.Action == GameAction.Hold &&
+                signal.Transition == KeyTransition.Down)
             {
-                var isRetry = signal.Action == GameAction.Retry &&
-                              signal.Transition == KeyTransition.Down;
-                var retrySessionId = isRetry
-                    ? _visionSessionState?.ResetForRetry(signal.TimestampTicks) ?? 0
-                    : 0;
-                var inputAccepted = !isRetry &&
-                    (_visionSessionState?.ObserveInput(signal) ?? true);
-
-                _ = Dispatcher.BeginInvoke(
-                    DispatcherPriority.Normal,
-                    () =>
-                    {
-                        if (!ReferenceEquals(_liveInputSource, inputSource) ||
-                            signal.TimestampTicks < _liveResetAtTicks ||
-                            _boardTracker is null ||
-                            _boardCommitGate is null)
-                        {
-                            return;
-                        }
-
-                        if (isRetry)
-                        {
-                            ResetLiveAnalysis(signal, retrySessionId);
-                        }
-                        else if (inputAccepted)
-                        {
-                            _pieceFlowHistory?.ObserveInput(signal);
-                            PublishKnownCurrentHint();
-                            var trackingUpdate = _boardTracker.ApplyInput(signal);
-                            if (signal.Action == GameAction.Hold &&
-                                signal.Transition == KeyTransition.Down)
-                            {
-                                ScheduleDecisionAnalysis();
-                                RenderAll();
-                            }
-                            if (signal.Action == GameAction.HardDrop &&
-                                signal.Transition == KeyTransition.Down &&
-                                _boardCommitGate.BeginLock(signal, trackingUpdate) is { } pending)
-                            {
-                                var bufferedCommit = _boardCommitGate.TryCommitBuffered();
-                                if (bufferedCommit is { IsCommitted: true })
-                                {
-                                    var latestCommit = PublishCommittedChain(bufferedCommit);
-                                    BoardPipelineText.Text = $"確定 G{latestCommit.Generation}";
-                                }
-                                else
-                                {
-                                    MarkLockPending(pending, signal);
-                                }
-                            }
-                            else if (signal.Action == GameAction.HardDrop && signal.Transition == KeyTransition.Down)
-                            {
-                                // A delayed input may acknowledge an already
-                                // committed visual lock. Replay changed flow,
-                                // not the board, and refresh that decision too.
-                                ScheduleDecisionAnalysis();
-                                RenderAll();
-                            }
-                        }
-                        else if (signal.Transition == KeyTransition.Down)
-                        {
-                            AddEvent($"INPUT   {signal.Action} ignored during Retry bootstrap");
-                        }
-
-                        InputPipelineText.Text = inputAccepted || isRetry
-                            ? $"{signal.Action} {signal.Transition}"
-                            : $"{signal.Action} 初期化中のため無視";
-                        if (signal.Transition == KeyTransition.Down &&
-                            (inputAccepted || isRetry))
-                        {
-                            AddEvent($"INPUT   {signal.Action} down");
-                        }
-                    });
+                ScheduleDecisionAnalysis();
+                RenderAll();
+            }
+            if (signal.Action == GameAction.HardDrop &&
+                signal.Transition == KeyTransition.Down &&
+                _boardCommitGate.BeginLock(signal, trackingUpdate) is { } pending)
+            {
+                var bufferedCommit = _boardCommitGate.TryCommitBuffered();
+                if (bufferedCommit is { IsCommitted: true })
+                {
+                    var latestCommit = PublishCommittedChain(bufferedCommit);
+                    BoardPipelineText.Text = $"確定 G{latestCommit.Generation}";
+                }
+                else
+                {
+                    MarkLockPending(pending, signal);
+                }
+            }
+            else if (signal.Action == GameAction.HardDrop && signal.Transition == KeyTransition.Down)
+            {
+                // A delayed input may acknowledge an already
+                // committed visual lock. Replay changed flow,
+                // not the board, and refresh that decision too.
+                ScheduleDecisionAnalysis();
+                RenderAll();
             }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        else if (signal.Transition == KeyTransition.Down)
         {
+            AddEvent($"INPUT   {signal.Action} ignored during Retry bootstrap");
+        }
+
+        InputPipelineText.Text = inputAccepted || isRetry
+            ? $"{signal.Action} {signal.Transition}"
+            : $"{signal.Action} 初期化中のため無視";
+        if (signal.Transition == KeyTransition.Down &&
+            (inputAccepted || isRetry))
+        {
+            AddEvent($"INPUT   {signal.Action} down");
         }
     }
     private async Task ObserveLiveTaskAsync(
         RealtimeAnalysisHost host,
         ForegroundWindowKeyboardInputSource inputSource,
         LatestDecisionAnalysisCoordinator decisionCoordinator,
-        CancellationTokenSource cancellation,
-        Task runTask,
-        Task inputTask)
+        CancellationTokenSource cancellation)
     {
-        Exception? failure = null;
-        var completionSource = "unknown";
-        try
+        var completion = await _liveController.RunAsync(host, inputSource, decisionCoordinator, cancellation, () =>
         {
-            var completed = await Task.WhenAny(runTask, inputTask).ConfigureAwait(false);
-            completionSource = ReferenceEquals(completed, inputTask)
-                ? "keyboard-input"
-                : "capture-recognition";
-            if (ReferenceEquals(completed, inputTask) && !cancellation.IsCancellationRequested)
-            {
-                await inputTask.ConfigureAwait(false);
-                throw new InvalidOperationException("対象限定キーボード入力が予期せず終了しました。");
-            }
-
-            await runTask.ConfigureAwait(false);
-            if (!cancellation.IsCancellationRequested)
-            {
-                throw new InvalidOperationException(
-                    "画面キャプチャまたは認識処理が予期せず終了しました。");
-            }
-        }
-        catch (Exception exception)
-        {
-            failure = exception;
-            DiagnosticLog.Error(
-                $"live-pipeline-failed component={completionSource}",
-                exception);
-        }
-        finally
-        {
-            cancellation.Cancel();
-            host.Updated -= LiveHost_Updated;
             decisionCoordinator.Updated -= DecisionCoordinator_Updated;
             ClearPendingDecisionPublication();
-            try
-            {
-                await inputTask.ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
-            {
-            }
-            catch (Exception exception)
-            {
-                failure ??= exception;
-                DiagnosticLog.Error("live-input-stop-failed", exception);
-            }
-
-            try
-            {
-                await inputSource.DisposeAsync().ConfigureAwait(false);
-            }
-            catch (Exception exception)
-            {
-                failure ??= exception;
-                DiagnosticLog.Error("live-input-dispose-failed", exception);
-            }
-
-            try
-            {
-                await host.DisposeAsync().ConfigureAwait(false);
-            }
-            catch (Exception exception)
-            {
-                failure ??= exception;
-                DiagnosticLog.Error("live-host-dispose-failed", exception);
-            }
-
-            try
-            {
-                await decisionCoordinator.DisposeAsync().ConfigureAwait(false);
-            }
-            catch (Exception exception)
-            {
-                failure ??= exception;
-                DiagnosticLog.Error("decision-search-dispose-failed", exception);
-            }
-
-            cancellation.Dispose();
-        }
+        }).ConfigureAwait(false);
+        var failure = completion.Failure;
+        if (failure is not null) DiagnosticLog.Error($"live-pipeline-failed component={completion.Component}", failure);
 
         if (Dispatcher.HasShutdownStarted)
         {
@@ -1841,7 +1656,6 @@ public partial class MainWindow : Window
             _liveHost = null;
             _liveInputSource = null;
             _liveTask = null;
-            _liveInputTask = null;
             if (ReferenceEquals(_decisionCoordinator, decisionCoordinator))
             {
                 _decisionCoordinator = null;

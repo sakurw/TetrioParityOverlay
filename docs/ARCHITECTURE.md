@@ -54,6 +54,14 @@ capture, or skin dependency.
 
 ## Runtime data flow
 
+The live application boundary is being extracted in small verified slices under
+`Desktop/Live`. `LiveAnalysisController` composes observation transport and lifecycle;
+`LiveObservationCoordinator` owns pre/post-dispatch identity guards and recognition-thread
+NEXT invalidation; `LiveSessionLifecycle` joins both consumers before resource disposal.
+`LiveDecisionSearchBridge` constructs requests and exact authoritative lock evidence.
+These classes receive immutable data and an Action dispatch port, never WPF controls.
+The staged migration and validation receipts are in [HOLD7 implementation log](HOLD7_IMPLEMENTATION_LOG.md).
+
 ```text
 visible, restored TETR.IO client
            │

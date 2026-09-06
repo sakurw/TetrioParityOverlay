@@ -21,7 +21,7 @@ CSV全件の追加検証は直前のTFDB作業で268項目成功済みです。
 | Phase | 対象 | 状態 |
 |---|---|---|
 | 1 | characterization・診断・比較基準 | 完了：全10実行ファイル成功 |
-| 2 | WPF非依存のlive controllerとlifecycle/observation抽出 | 未着手 |
+| 2 | WPF非依存のlive controllerとlifecycle/observation抽出 | 完了：Desktop 21 / Realtime 6 / Tracking 59 |
 | 3 | piece-flow正本統合、盤面追跡とcommit gateの責務分離 | 未着手 |
 | 4 | HOLDモデル・ROI・recognizer・host | 未着手 |
 | 5 | HOLD transaction、epoch、event-time replay | 未着手 |
@@ -53,3 +53,17 @@ TrackingのPASS行数は59、他は基準と同じです。ビルドは警告・
 - AuthoritativeBoardCommitGateTests.cs: 2,081行。32scenarioとfixtureが同居。
 
 ファイル分割だけで責務分離を完了扱いにせず、後続段階で独立型へ実処理を移します。
+
+## Phase 2
+
+`Desktop/Live` のcontrollerが認識・入力の起動を調停し、
+`LiveSessionLifecycle` が両taskの終了待機・キャンセル・resource破棄を所有します。
+`LiveObservationCoordinator` は認識スレッドでのNEXT中断と、dispatch前後の
+host/session/source-timeチェックを行います。`LiveDecisionSearchBridge` は
+既存のrequest組立てと厳密なlock境界変換を所有します。
+これらはWPF ControlやDispatcherを参照せず、immutableな通知とAction portで接続します。
+MainWindowには受理済み観測の反映を残し、piece-flow/commit/recoveryの判断はPhase 3で移します。
+
+即時停止・入力異常終了のいずれでも両consumerの終了後にresourceを一度だけ破棄すること、
+キュー済みcallbackがsession変更を越えないこと、UIを止めてもNEXTが検索を中断することを検証しました。
+`hold7-phase2-*.log` にbuild（警告・エラー0）と上記3runnerの成功を保存しています。
