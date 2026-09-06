@@ -15,6 +15,7 @@ internal static class LiveControllerTests
         ObservationIdentityIsRecheckedAfterDispatch();
         StopAndFailureJoinAndDisposeBothPipelines().GetAwaiter().GetResult();
         ControllerSurfaceDoesNotDependOnWpf();
+        SearchDoesNotFallBackToPredictedFlow();
         Console.WriteLine("PASS live controller: late identity guards, immediate stop, input failure and resource ownership");
     }
 
@@ -79,7 +80,9 @@ internal static class LiveControllerTests
     private static void ControllerSurfaceDoesNotDependOnWpf()
     {
         foreach (var type in new[] { typeof(LiveAnalysisController), typeof(LiveObservationCoordinator),
-            typeof(LiveSessionLifecycle), typeof(LiveDecisionSearchBridge), typeof(LiveAnalysisState) })
+            typeof(LiveSessionLifecycle), typeof(LiveDecisionSearchBridge), typeof(LiveAnalysisState),
+            typeof(LiveBoardObservationCoordinator), typeof(LiveRecoveryCoordinator),
+            typeof(LiveAnalysisStateReducer), typeof(LiveAnalysisRuntime), typeof(LiveViewState) })
         {
             var fieldTypes = type.GetFields(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
                 .Select(field => field.FieldType);
@@ -87,6 +90,23 @@ internal static class LiveControllerTests
             Require(!fieldTypes.Concat(parameterTypes).Any(memberType => memberType.Namespace?.StartsWith("System.Windows", StringComparison.Ordinal) == true),
                 $"{type.Name} references a WPF control/dispatcher.");
         }
+    }
+
+    private static void SearchDoesNotFallBackToPredictedFlow()
+    {
+        var predicted = new TetrioParity.Tracking.DeterministicBoardTracker().Snapshot with
+        {
+            CurrentPieceKind = CellKind.T, CurrentPieceIsDeterministic = true,
+            HeldPiece = CellKind.I, HoldContainsUnknownPiece = false, HoldAvailable = true,
+            NextQueue = new[] { CellKind.O, CellKind.J, CellKind.L },
+        };
+        var options = TetrioParity.Search.Planning.PersistentSearchOptions.ForProfile(
+            TetrioParity.Search.Planning.SearchExecutionProfile.LivePreview);
+        var context = new LiveDecisionContext(options, 7, 1, 0, null, 10, null, 1);
+        var request = LiveDecisionSearchBridge.CreateRequest(new BoardSnapshot(), predicted, null, context);
+        Require(request.CurrentPiece is null && request.HoldKnowledge == DecisionHoldKnowledge.Unknown &&
+            request.NextQueue.Count == 0 && !request.HoldAvailable,
+            "Search used disposable prediction as a second CURRENT/HOLD/NEXT authority.");
     }
 
     private static void Require(bool value, string message)

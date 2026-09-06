@@ -116,25 +116,17 @@ internal static class MainLayoutUiTests
 
     private static void VerifyTrackerFallbackDoesNotReadActivePiece()
     {
-        var tracker = new DeterministicBoardTracker().Snapshot with
-        {
-            ActivePiece = new(CellKind.L, TetrioParity.Tracking.RotationState.Spawn, 3, 18, []),
-            CurrentPieceKind = CellKind.Z, CurrentPieceIsDeterministic = false,
-            HeldPiece = null, HoldContainsUnknownPiece = true,
-        };
         var displayType = typeof(MainWindow).Assembly.GetType("TetrioParity.Desktop.PieceFlowDisplay")!;
         var from = displayType.GetMethod("From", BindingFlags.Static | BindingFlags.NonPublic)!;
-        var display = from.Invoke(null, [null, tracker])!;
+        Require(from.GetParameters().Length == 1 && from.GetParameters()[0].ParameterType == typeof(CausalPieceFlowSnapshot),
+            "Display API still accepts a second piece-flow authority from the pose tracker.");
+        var display = from.Invoke(null, [null])!;
         Require(displayType.GetProperty("Current")!.GetValue(display) is null,
-            "Optional active geometry or non-authoritative CURRENT was used as proof.");
-        tracker = tracker with { CurrentPieceKind = CellKind.J, CurrentPieceIsDeterministic = true };
-        display = from.Invoke(null, [null, tracker])!;
-        Require((CellKind?)displayType.GetProperty("Current")!.GetValue(display) == CellKind.J,
-            "Deterministic tracker fallback was lost.");
+            "Missing canonical CURRENT was replaced by a prediction.");
         var history = new CausalPieceFlowHistory();
-        display = from.Invoke(null, [history.Snapshot, tracker])!;
+        display = from.Invoke(null, [history.Snapshot])!;
         Require(displayType.GetProperty("Current")!.GetValue(display) is null,
-            "Uncertain causal history was overwritten by stale tracker CURRENT.");
+            "Uncertain causal history was replaced by a guessed CURRENT.");
     }
 
     private static void AssertNoScroll(TabControl tabs, string label)
@@ -168,8 +160,8 @@ internal static class MainLayoutUiTests
     private static T Element<T>(MainWindow window, string name) where T : FrameworkElement =>
         window.FindName(name) as T ?? throw new InvalidOperationException(name);
     private static string Text(MainWindow window, string name) => Element<TextBlock>(window, name).Text;
-    private static object? Field(object target, string name) => target.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(target);
-    private static void SetField(object target, string name, object? value) => target.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(target, value);
+    private static object? Field(object target, string name) => LiveTestAccess.Get(target, name);
+    private static void SetField(object target, string name, object? value) => LiveTestAccess.Set(target, name, value);
     private static void Invoke(object target, string name) => target.GetType().GetMethod(name, BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(target, null);
     private static void Require(bool condition, string message)
     { if (!condition) throw new InvalidOperationException(message); }

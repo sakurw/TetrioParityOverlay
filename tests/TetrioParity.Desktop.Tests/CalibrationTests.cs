@@ -88,7 +88,7 @@ internal static class CalibrationTests
             "_liveResetAtTicks", "_pieceFlowHistory", "_boardTracker", "_boardCommitGate", "_lastCommittedBoardAtTicks",
             "_historyReseedPending", "_historyReseedResetsPieceFlow", "_liveBoardConfidence", "_liveNextConfidence",
             "_liveNextQueue", "_board", "_snapshot", "_liveHost", "_decisionCoordinator", "_calibrationCapture" };
-        FieldInfo Field(string name) => typeof(MainWindow).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
+        LiveTestAccess.FieldAccess Field(string name) => LiveTestAccess.Field(window, name);
         var saved = names.ToDictionary(name => name, name => Field(name).GetValue(window));
         var host = new RealtimeAnalysisHost(new NoFrames(), new NoNext());
         var coordinator = new LatestDecisionAnalysisCoordinator();

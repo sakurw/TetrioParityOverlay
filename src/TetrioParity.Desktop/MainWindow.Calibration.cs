@@ -24,7 +24,7 @@ public partial class MainWindow
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             var image = await capture.RequestImageAsync(timeout.Token);
             if (!ReferenceEquals(capture, _calibrationCapture)) return;
-            var layout = _visionSessionState?.GetLayout();
+            var layout = _liveRuntime.VisionSessionState?.GetLayout();
             var dialog = new BoardCalibrationWindow(image,
                 layout?.MatchesFrame(image.PixelWidth, image.PixelHeight) == true ? layout.Board : null) { Owner = this };
             if (dialog.ShowDialog() != true || dialog.Selection is not { } selected) return;
@@ -68,26 +68,7 @@ public partial class MainWindow
     {
         region?.Validate();
         _manualBoardRegion = region; _manualSizeInvalidated = false;
-        if (_visionSessionState is { } state && _liveHost is not null)
-        {
-            var now = Stopwatch.GetTimestamp();
-            _liveVisionSessionId = state.SetManualBoardRegion(region, now);
-            _liveResetAtTicks = now;
-            _pieceFlowHistory = new CausalPieceFlowHistory();
-            _pieceFlowHistory.Reset(now, knownEmptyHold: false, _liveVisionSessionId);
-            _boardTracker = new DeterministicBoardTracker();
-            _boardCommitGate = new AuthoritativeBoardCommitGate();
-            _lastCommittedBoardAtTicks = long.MinValue;
-            _historyReseedPending = true; _historyReseedResetsPieceFlow = true;
-            _liveBoardConfidence = 0; _liveNextConfidence = 0; _liveNextQueue = [];
-            _board = new BoardSnapshot();
-            _snapshot = new AnalysisSnapshot(null, [], 0, SyncState.Unsynced, null, now);
-            InvalidateDecisionAnalysis(reason, now);
-            BoardPipelineText.Text = "範囲変更 / 再取得";
-            AddEvent(region is null ? "CALIBRATION automatic-leftmost" :
-                $"CALIBRATION manual board={region.Board.X},{region.Board.Y},{region.Board.Width}x{region.Board.Height} frame={region.FrameWidth}x{region.FrameHeight}");
-            RenderAll();
-        }
+        if (_liveHost is not null) _liveController.Recovery.ChangeCalibration(region, reason);
         RefreshCalibrationDisplay();
     }
 

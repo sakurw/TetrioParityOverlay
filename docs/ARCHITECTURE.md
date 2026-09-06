@@ -54,12 +54,24 @@ capture, or skin dependency.
 
 ## Runtime data flow
 
-The live application boundary is being extracted in small verified slices under
-`Desktop/Live`. `LiveAnalysisController` composes observation transport and lifecycle;
+The live application boundary lives under `Desktop/Live`.
+`LiveAnalysisController` composes observation transport, state reduction and lifecycle;
 `LiveObservationCoordinator` owns pre/post-dispatch identity guards and recognition-thread
 NEXT invalidation; `LiveSessionLifecycle` joins both consumers before resource disposal.
+`LiveBoardObservationCoordinator` owns board/input/NEXT ordering and the commit gate;
+`LiveRecoveryCoordinator` owns reset, calibration and history-recovery transitions.
 `LiveDecisionSearchBridge` constructs requests and exact authoritative lock evidence.
-These classes receive immutable data and an Action dispatch port, never WPF controls.
+`LiveAnalysisRuntime` is the application-owned mutable state; `LiveViewState` is its
+immutable presentation projection. These services never reference WPF controls.
+MainWindow reads configuration and renders controller notifications.
+
+`CausalPieceFlowHistory` is a compatibility facade over one `PieceFlowReconciler`.
+Its bounded event buffer, hypothesis reducer and unanimous-fact projector are the
+only public CURRENT/HOLD/NEXT authority. UI and search never fall back to predicted
+tracker flow. `DeterministicBoardTracker` consumes confirmed flow and retains only
+disposable movement/lock predictions; an unknown canonical CURRENT clears stale
+pose evidence rather than inventing a spawn pose. Temporal board evidence is
+independently reconciled by the board-history components.
 The staged migration and validation receipts are in [HOLD7 implementation log](HOLD7_IMPLEMENTATION_LOG.md).
 
 ```text

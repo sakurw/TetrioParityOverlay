@@ -8,6 +8,7 @@ var tests = new (string Name, Action Body)[]
     ("Initial queue requires a shift and board resync", InitialSynchronization),
     ("NEXT and input histories reconcile independently of board pose", CausalPieceFlowHistoryTests.RunAll),
     ("HOLD migration baseline and bounded diagnostics", PieceFlowCharacterizationTests.RunAll),
+    ("Single public piece-flow authority and immutable projection", SingleAuthorityTests.RunAll),
     ("Recovery provenance distinguishes locks from empty hold", RecoveryProvenance),
     ("Pose-free hard drops advance CURRENT through confirmed NEXT", UnknownHoldExpiresAtHardDrop),
     ("Unknown held swap recovers CURRENT at the next lock", UnknownHeldSwapLockRecovery),

@@ -1402,15 +1402,13 @@ internal static class Program
 
     private static void SetPrivateField(object target, string name, object? value)
     {
-        var field = target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException($"Private field {name} was not found.");
+        var field = LiveTestAccess.Field(target, name);
         field.SetValue(target, value);
     }
 
     private static T GetPrivateField<T>(object target, string name)
     {
-        var field = target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException($"Private field {name} was not found.");
+        var field = LiveTestAccess.Field(target, name);
         return field.GetValue(target) is T value
             ? value
             : throw new InvalidOperationException($"Private field {name} did not contain {typeof(T).Name}.");
@@ -1418,8 +1416,7 @@ internal static class Program
 
     private static void InvokePrivate(object target, string name, params object?[] arguments)
     {
-        var method = target.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException($"Private method {name} was not found.");
+        var method = LiveTestAccess.Method(target, name);
         _ = method.Invoke(target, arguments);
     }
 
@@ -1428,10 +1425,7 @@ internal static class Program
         string name,
         params object?[] arguments)
     {
-        var method = target.GetType().GetMethod(
-            name,
-            BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException($"Private method {name} was not found.");
+        var method = LiveTestAccess.Method(target, name);
         return method.Invoke(target, arguments) is T result
             ? result
             : throw new InvalidOperationException(
@@ -1443,11 +1437,7 @@ internal static class Program
         string name,
         params object?[] arguments)
     {
-        var method = targetType.GetMethod(
-            name,
-            BindingFlags.Static | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException(
-                $"Private static method {name} was not found.");
+        var method = LiveTestAccess.StaticMethod(targetType, name);
         return method.Invoke(null, arguments) is T result
             ? result
             : throw new InvalidOperationException(

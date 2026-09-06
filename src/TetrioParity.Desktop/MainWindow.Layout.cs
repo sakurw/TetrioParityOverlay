@@ -14,9 +14,8 @@ public partial class MainWindow
     // geometry and NEXT[0] are never used to guess CURRENT.
     private void RenderPieceFlow()
     {
-        var history = _pieceFlowHistory?.Snapshot;
-        var tracker = _boardTracker?.Snapshot;
-        var display = PieceFlowDisplay.From(history, tracker);
+        var history = _liveRuntime.PieceFlowHistory?.Snapshot;
+        var display = PieceFlowDisplay.From(history);
         CurrentPieceText.Text = display.Current?.ToString() ?? "未確定";
         HoldPieceText.Text = display.HoldUnknown ? "未確定" : display.Held?.ToString() ?? "空";
         HoldAvailabilityText.Text = display.HoldAvailable is { } available ? available ? "使用可" : "使用済" : "—";
@@ -31,7 +30,7 @@ public partial class MainWindow
         DrawPiece(HoldPiecePreview, display.HoldUnknown ? null : display.Held);
         PieceFlowStatusText.Text = history?.AwaitingNext == true
             ? "NEXT更新待ち · 確定している履歴を表示"
-            : history is not null || tracker is not null
+            : history is not null
                 ? display.Current is null || display.HoldUnknown
                     ? "CURRENT / HOLD：未確定の項目は履歴待ち"
                     : "CURRENT / HOLD：NEXT・操作履歴から確定"
@@ -39,7 +38,7 @@ public partial class MainWindow
         PieceFlowStatusText.ToolTip = PieceFlowStatusText.Text;
 
         NextQueuePanel.Children.Clear();
-        var queue = history?.Next ?? _snapshot?.NextQueue ?? Array.Empty<CellKind>();
+        var queue = history?.Next ?? _liveRuntime.Snapshot?.NextQueue ?? Array.Empty<CellKind>();
         NextQueuePanel.Columns = Math.Max(1, queue.Count);
         if (queue.Count == 0)
         {
@@ -92,11 +91,8 @@ public partial class MainWindow
 
 internal sealed record PieceFlowDisplay(CellKind? Current, CellKind? Held, bool HoldUnknown, bool? HoldAvailable)
 {
-    internal static PieceFlowDisplay From(CausalPieceFlowSnapshot? history, BoardTrackerSnapshot? tracker) =>
+    internal static PieceFlowDisplay From(CausalPieceFlowSnapshot? history) =>
         history is not null
             ? new(history.Current, history.Held, history.HoldUnknown, history.HoldAvailable)
-            : tracker is not null
-                ? new(tracker.CurrentPieceIsDeterministic ? tracker.CurrentPieceKind : null,
-                    tracker.HeldPiece, tracker.HoldContainsUnknownPiece, tracker.HoldAvailable)
-                : new(null, null, true, null);
+            : new(null, null, true, null);
 }

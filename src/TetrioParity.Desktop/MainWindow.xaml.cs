@@ -46,15 +46,12 @@ public partial class MainWindow : Window
 
     private readonly IReadOnlyList<MockScenario> _scenarios = MockScenarioFactory.CreateDefaultSet();
     private readonly AnalysisReducer _reducer = new();
-    private readonly ICommittedTerrainTransitionAnalyzer _committedTerrainTransitionAnalyzer =
-        new CommittedTerrainTransitionAnalyzer();
     private readonly DispatcherTimer _demoTimer;
     private readonly Dictionary<GameAction, Key> _bindings = new();
     private readonly Queue<string> _eventLines = new();
     private readonly LiveAnalysisController _liveController;
+    private readonly LiveAnalysisRuntime _liveRuntime = new();
 
-    private BoardSnapshot _board = new();
-    private AnalysisSnapshot? _snapshot;
     private OverlayWindow? _overlay;
     private int _scenarioIndex;
     private bool _isAutoDemoRunning;
@@ -62,24 +59,8 @@ public partial class MainWindow : Window
     private RealtimeAnalysisHost? _liveHost;
     private ForegroundWindowKeyboardInputSource? _liveInputSource;
     private Task? _liveTask;
-    private DeterministicBoardTracker? _boardTracker;
-    private CausalPieceFlowHistory? _pieceFlowHistory;
-    private long _lastCommittedBoardAtTicks = long.MinValue;
-    private CheckerboardParityAnalyzer? _parityAnalyzer;
-    private AuthoritativeBoardCommitGate? _boardCommitGate;
-    private TetrioVisionSessionState? _visionSessionState;
-    private long _liveVisionSessionId;
-    private long _liveResetAtTicks = long.MinValue;
-    private double _liveBoardConfidence;
-    private double _liveNextConfidence;
-    private IReadOnlyList<CellKind> _liveNextQueue = Array.Empty<CellKind>();
-    private long _lastAcceptedNextForDecisionTicks = long.MinValue;
     private bool _liveUseConfirmed;
-    private bool _historyReseedPending;
-    private bool _historyReseedResetsPieceFlow = true;
     private readonly object _decisionDispatchGate = new();
-    private LatestDecisionAnalysisCoordinator? _decisionCoordinator;
-    private AuthoritativeSearchLock? _lastDecisionLockBoundary;
     private object? _pendingDecisionPublicationSender;
     private DecisionAnalysisTelemetry? _pendingDecisionPublication;
     private bool _decisionDispatchScheduled;
@@ -99,12 +80,13 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         _liveController = new LiveAnalysisController(
-            () => new(_liveHost, _liveInputSource, _decisionCoordinator, _visionSessionState,
-                Interlocked.Read(ref _liveVisionSessionId), Interlocked.Read(ref _liveResetAtTicks),
-                _boardTracker is not null && _boardCommitGate is not null && _parityAnalyzer is not null),
-            action => { if (!Dispatcher.HasShutdownStarted) _ = Dispatcher.BeginInvoke(DispatcherPriority.Normal, action); });
-        _liveController.Observations.Observed += ApplyLiveObservation;
-        _liveController.Observations.InputObserved += ApplyLiveInput;
+            () => new(_liveHost, _liveInputSource, _liveRuntime.DecisionCoordinator, _liveRuntime.VisionSessionState,
+                Interlocked.Read(ref _liveRuntime.LiveVisionSessionId), Interlocked.Read(ref _liveRuntime.LiveResetAtTicks),
+                _liveRuntime.BoardTracker is not null && _liveRuntime.BoardCommitGate is not null && _liveRuntime.ParityAnalyzer is not null),
+            action => { if (!Dispatcher.HasShutdownStarted) _ = Dispatcher.BeginInvoke(DispatcherPriority.Normal, action); },
+            _liveRuntime, () => new(_maxTotalPieces, BuildDecisionSearchOptions()));
+        _liveController.ViewChanged += ApplyLiveView;
+        _liveController.Logged += AddEvent;
 
         _demoTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.2) };
         _demoTimer.Tick += (_, _) => SelectScenario((_scenarioIndex + 1) % _scenarios.Count);
@@ -132,10 +114,10 @@ public partial class MainWindow : Window
     {
         _demoTimer.Stop();
         _liveController.RequestStop();
-        if (_liveHost is null && _decisionCoordinator is { } coordinator)
+        if (_liveHost is null && _liveRuntime.DecisionCoordinator is { } coordinator)
         {
             coordinator.Updated -= DecisionCoordinator_Updated;
-            _decisionCoordinator = null;
+            _liveRuntime.DecisionCoordinator = null;
             ClearPendingDecisionPublication();
             _ = coordinator.DisposeAsync().AsTask();
         }
@@ -212,12 +194,12 @@ public partial class MainWindow : Window
         }
 
         var scenario = _scenarios[index];
-        _board = scenario.Board;
+        _liveRuntime.Board = scenario.Board;
 
         var now = Stopwatch.GetTimestamp();
-        _snapshot = _reducer.Reduce(new BoardObserved(
-            new BoardObservation(_board, scenario.BoardConfidence, now, "mock-board-v1")));
-        _snapshot = _reducer.Reduce(new NextObserved(
+        _liveRuntime.Snapshot = _reducer.Reduce(new BoardObserved(
+            new BoardObservation(_liveRuntime.Board, scenario.BoardConfidence, now, "mock-board-v1")));
+        _liveRuntime.Snapshot = _reducer.Reduce(new NextObserved(
             new NextObservation(scenario.NextQueue, scenario.NextConfidence, now + 1, "standard-fixture")));
 
         ScenarioNameText.Text = scenario.Name;
@@ -231,8 +213,8 @@ public partial class MainWindow : Window
     {
         var scenario = _scenarios[_scenarioIndex];
         var now = Stopwatch.GetTimestamp();
-        _snapshot = _reducer.Reduce(new BoardObserved(
-            new BoardObservation(_board, 1.0, now, "interactive-board")));
+        _liveRuntime.Snapshot = _reducer.Reduce(new BoardObserved(
+            new BoardObservation(_liveRuntime.Board, 1.0, now, "interactive-board")));
         AddEvent("BOARD   interactive recount");
         RenderAll();
     }
@@ -247,10 +229,10 @@ public partial class MainWindow : Window
     private void RenderBoard()
     {
         var axisColumn =
-            _snapshot?.CommittedTerrainTransition?.CanonicalFrame?.AxisColumn ??
-            _snapshot?.AxisColumn ??
+            _liveRuntime.Snapshot?.CommittedTerrainTransition?.CanonicalFrame?.AxisColumn ??
+            _liveRuntime.Snapshot?.AxisColumn ??
             -1;
-        var selectedMove = _snapshot?.CurrentDecisionAnalysis is { } decision
+        var selectedMove = _liveRuntime.Snapshot?.CurrentDecisionAnalysis is { } decision
             ? DecisionAnalysisPresentation.Create(decision).SelectedFirstMove
             : null;
         var selectedCells = selectedMove is { } move
@@ -270,7 +252,7 @@ public partial class MainWindow : Window
                 continue;
             }
 
-            var kind = _board[coordinate.X, coordinate.Y];
+            var kind = _liveRuntime.Board[coordinate.X, coordinate.Y];
             var isAxis = coordinate.X == axisColumn;
             var isSuggested = kind == CellKind.Empty &&
                               selectedCells.Contains((coordinate.X, coordinate.Y));
@@ -317,21 +299,21 @@ public partial class MainWindow : Window
     private void RenderAnalysis()
     {
         SpinEventStatusText.Text =
-            SpinRecognitionDiagnosticPresentation.CreateEventStatus(_snapshot);
+            SpinRecognitionDiagnosticPresentation.CreateEventStatus(_liveRuntime.Snapshot);
         var decision = RenderDecisionGuide();
         if (decision?.HasRecommendation == true)
         {
             RenderDecisionPrimary(decision);
-            _overlay?.Present(_snapshot!);
+            _overlay?.Present(_liveRuntime.Snapshot!);
             return;
         }
 
-        if (_snapshot is not null &&
-            _snapshot.CurrentDecisionAnalysis is null &&
-            TerrainTransitionPresentation.Create(_snapshot) is { } transition)
+        if (_liveRuntime.Snapshot is not null &&
+            _liveRuntime.Snapshot.CurrentDecisionAnalysis is null &&
+            TerrainTransitionPresentation.Create(_liveRuntime.Snapshot) is { } transition)
         {
             RenderTerrainTransition(transition);
-            _overlay?.Present(_snapshot);
+            _overlay?.Present(_liveRuntime.Snapshot);
             return;
         }
 
@@ -346,28 +328,28 @@ public partial class MainWindow : Window
         TransitionResultText.Text = "—";
         TransitionFrameText.Text = "—";
         TransitionCandidateText.Text = "—";
-        if (_snapshot?.Parity is not { } parity)
+        if (_liveRuntime.Snapshot?.Parity is not { } parity)
         {
             var referenceUnavailable =
-                _snapshot?.SyncState is SyncState.Mock or SyncState.Tracking &&
-                _snapshot?.AxisColumn is not null &&
-                _snapshot.ReferenceRow is null;
+                _liveRuntime.Snapshot?.SyncState is SyncState.Mock or SyncState.Tracking &&
+                _liveRuntime.Snapshot?.AxisColumn is not null &&
+                _liveRuntime.Snapshot.ReferenceRow is null;
             LeftTypeText.Text = "—";
             RightTypeText.Text = "—";
             LeftRoleText.Text = referenceUnavailable ? "基準段なし" : "確定待ち";
             RightRoleText.Text = referenceUnavailable ? "基準段なし" : "確定待ち";
-            AxisText.Text = _snapshot?.AxisColumnNumber?.ToString() ?? "—";
-            ReferenceRowText.Text = _snapshot?.ReferenceRowNumber?.ToString() ?? "—";
+            AxisText.Text = _liveRuntime.Snapshot?.AxisColumnNumber?.ToString() ?? "—";
+            ReferenceRowText.Text = _liveRuntime.Snapshot?.ReferenceRowNumber?.ToString() ?? "—";
             StateNameText.Text = "—";
-            ConfidenceText.Text = _snapshot is null ? "—" : $"{_snapshot.Confidence:P1}";
+            ConfidenceText.Text = _liveRuntime.Snapshot is null ? "—" : $"{_liveRuntime.Snapshot.Confidence:P1}";
             StatusText.Text = decision?.CompletenessText ?? (referenceUnavailable
                 ? "盤面確定 / 基準段なし"
-                : _snapshot?.SyncState == SyncState.Recovering
+                : _liveRuntime.Snapshot?.SyncState == SyncState.Recovering
                     ? "盤面確定待ち"
                     : "判定保留");
-            if (_snapshot is not null)
+            if (_liveRuntime.Snapshot is not null)
             {
-                _overlay?.Present(_snapshot);
+                _overlay?.Present(_liveRuntime.Snapshot);
             }
 
             return;
@@ -377,11 +359,11 @@ public partial class MainWindow : Window
         RightTypeText.Text = parity.Right.Type.Symbol();
         LeftRoleText.Text = parity.Left.HasEvenWidth ? "偶数列側" : "奇数列側";
         RightRoleText.Text = parity.Right.HasEvenWidth ? "偶数列側" : "奇数列側";
-        AxisText.Text = (_snapshot.AxisColumnNumber ?? parity.AxisColumnNumber).ToString();
-        ReferenceRowText.Text = (_snapshot.ReferenceRowNumber ?? (parity.ReferenceRow + 1)).ToString();
+        AxisText.Text = (_liveRuntime.Snapshot.AxisColumnNumber ?? parity.AxisColumnNumber).ToString();
+        ReferenceRowText.Text = (_liveRuntime.Snapshot.ReferenceRowNumber ?? (parity.ReferenceRow + 1)).ToString();
         StateNameText.Text = parity.StateName;
-        ConfidenceText.Text = $"{_snapshot.Confidence:P1}";
-        StatusText.Text = decision?.CompletenessText ?? (_snapshot.SyncState switch
+        ConfidenceText.Text = $"{_liveRuntime.Snapshot.Confidence:P1}";
+        StatusText.Text = decision?.CompletenessText ?? (_liveRuntime.Snapshot.SyncState switch
         {
             SyncState.Mock => "MOCK / 同期",
             SyncState.Tracking => "認識中",
@@ -391,13 +373,13 @@ public partial class MainWindow : Window
             _ => "待機",
         });
 
-        _overlay?.Present(_snapshot);
+        _overlay?.Present(_liveRuntime.Snapshot);
     }
 
     private DecisionAnalysisPresentation? RenderDecisionGuide()
     {
-        var spinDiagnostic = SpinRecognitionDiagnosticPresentation.Create(_snapshot);
-        if (_snapshot?.CurrentDecisionAnalysis is not { } telemetry)
+        var spinDiagnostic = SpinRecognitionDiagnosticPresentation.Create(_liveRuntime.Snapshot);
+        if (_liveRuntime.Snapshot?.CurrentDecisionAnalysis is not { } telemetry)
         {
             DecisionSearchStateText.Text = "待機";
             DecisionMoveText.Text = "探索開始待ち";
@@ -461,7 +443,7 @@ public partial class MainWindow : Window
         TransitionFrameText.Text = candidate.TotalPieces;
         TransitionCandidateText.Text = $"TOP表示 {decision.Candidates.Count}";
         TransitionCandidateText.ToolTip = decision.CountsText;
-        ConfidenceText.Text = _snapshot is null ? "—" : $"{_snapshot.Confidence:P1}";
+        ConfidenceText.Text = _liveRuntime.Snapshot is null ? "—" : $"{_liveRuntime.Snapshot.Confidence:P1}";
         StatusText.Text = "PARITY BEST";
 
         if (parity is null)
@@ -504,7 +486,7 @@ public partial class MainWindow : Window
         TransitionResultText.Text = transition.ResultLabel;
         TransitionFrameText.Text = transition.FrameLabel;
         TransitionCandidateText.Text = transition.CandidateLabel;
-        ConfidenceText.Text = _snapshot is null ? "—" : $"{_snapshot.Confidence:P1}";
+        ConfidenceText.Text = _liveRuntime.Snapshot is null ? "—" : $"{_liveRuntime.Snapshot.Confidence:P1}";
         StatusText.Text = transition.StatusLabel;
 
         if (transition.ConfirmedParity is not { } parity)
@@ -531,11 +513,11 @@ public partial class MainWindow : Window
             return;
         }
 
-        var current = _board[coordinate.X, coordinate.Y];
+        var current = _liveRuntime.Board[coordinate.X, coordinate.Y];
         var paintKind = PaintPieceCombo.SelectedItem is CellKind selected
             ? selected
             : CellKind.Garbage;
-        _board = _board.WithCell(
+        _liveRuntime.Board = _liveRuntime.Board.WithCell(
             coordinate.X,
             coordinate.Y,
             current == CellKind.Empty ? paintKind : CellKind.Empty);
@@ -555,7 +537,7 @@ public partial class MainWindow : Window
 
     private void ClearButton_Click(object sender, RoutedEventArgs e)
     {
-        _board = _board.Clear();
+        _liveRuntime.Board = _liveRuntime.Board.Clear();
         AnalyzeEditedBoard();
     }
 
@@ -649,35 +631,7 @@ public partial class MainWindow : Window
                 new LatestDecisionAnalysisCoordinator();
 
             decisionCoordinator.Updated += DecisionCoordinator_Updated;
-            _boardTracker = new DeterministicBoardTracker();
-            _pieceFlowHistory = new CausalPieceFlowHistory();
-            _lastCommittedBoardAtTicks = long.MinValue;
-            _parityAnalyzer = new CheckerboardParityAnalyzer();
-            _historyReseedPending = true;
-            _boardCommitGate = new AuthoritativeBoardCommitGate();
-            _visionSessionState = state;
-            _liveVisionSessionId = state.GetSessionId();
-            _liveResetAtTicks = long.MinValue;
-            _liveBoardConfidence = 0;
-            _liveNextConfidence = 0;
-            _liveNextQueue = Array.Empty<CellKind>();
-            _board = new BoardSnapshot();
-            _decisionCoordinator = decisionCoordinator;
-            var initialTimestamp = Stopwatch.GetTimestamp();
-            _snapshot = new AnalysisSnapshot(
-                null,
-                _liveNextQueue,
-                0,
-                SyncState.Unsynced,
-                null,
-                initialTimestamp)
-            {
-                CurrentDecisionAnalysis = decisionCoordinator.Invalidate(
-                    _maxTotalPieces,
-                    0,
-                    initialTimestamp,
-                    "CURRENTと確定盤面を待機中"),
-            };
+            _liveController.Recovery.Initialize(state, decisionCoordinator);
             RenderAll();
             _liveCancellation = cancellation;
             _liveHost = host;
@@ -730,9 +684,9 @@ public partial class MainWindow : Window
                 {
                     startingDecisionCoordinator.Updated -= DecisionCoordinator_Updated;
                     await startingDecisionCoordinator.DisposeAsync();
-                    if (ReferenceEquals(_decisionCoordinator, startingDecisionCoordinator))
+                    if (ReferenceEquals(_liveRuntime.DecisionCoordinator, startingDecisionCoordinator))
                     {
-                        _decisionCoordinator = null;
+                        _liveRuntime.DecisionCoordinator = null;
                     }
                 }
 
@@ -753,575 +707,20 @@ public partial class MainWindow : Window
     private void LiveHost_Updated(object? sender, RealtimeAnalysisUpdate update) =>
         _liveController.Observations.Observe(sender, update);
 
-    private void ApplyLiveObservation(RealtimeAnalysisUpdate update)
-    {
-        if (_boardTracker is null || _boardCommitGate is null || _parityAnalyzer is null) return;
-        if (update.Next is { } next && ApplyLiveNextObservation(next))
-        {
-            if (StatusText.Text == "新ゲーム初期化中" &&
-                !(_visionSessionState?.IsRestartBootstrapPending(
-                    _liveVisionSessionId) ?? false))
-            {
-                StatusText.Text = "追跡中";
-                ScenarioDescriptionText.Text = "Retry / 空盤面・NEXT確定";
-            }
 
-            var queue = string.Concat(next.Pieces.Select(piece => piece.ToString()));
-            AddEvent($"NEXT    {queue}  confidence={next.Confidence:P1}");
-        }
 
-        if (update.Board is not { } board)
-        {
-            return;
-        }
 
-        DiagnosticLog.Info(DescribeBoardObservation(board));
-        if (board.Evidence == BoardEvidenceKind.HistoryLost)
-        {
-            EnterHistoryRecovery(board);
-            return;
-        }
 
-        _liveBoardConfidence = board.Confidence;
-        var allowRecovery = !_boardTracker.Snapshot.HasAuthoritativeBoard;
-        var commit = _boardCommitGate.Observe(board, allowRecovery);
-        if (commit.Outcome == BoardCommitOutcome.HistoryLost)
-        {
-            EnterHistoryRecovery(board);
-            var reseed = _boardCommitGate.Observe(
-                CreateHistoryReseedObservation(board),
-                allowRecovery: false);
-            PublishCommittedBoard(reseed);
-            BoardPipelineText.Text = "履歴欠落 / 最新盤面再取得";
-            AddEvent(
-                $"HISTORY commit-gate lineage gap at V{board.BoardRevision}; " +
-                "latest legal board re-seeded");
-            return;
-        }
 
-        if (commit.IsCommitted)
-        {
-            var latestCommit = PublishCommittedChain(commit);
-            BoardPipelineText.Text = latestCommit.Outcome == BoardCommitOutcome.InitialSeed
-                ? $"初期確定 {board.Confidence:P0}"
-                : latestCommit.Generation > 0
-                    ? $"確定 G{latestCommit.Generation} {board.Confidence:P0}"
-                    : $"画像確定 V{_boardCommitGate.CommittedVisualRevision} {board.Confidence:P0}";
-        }
-        else
-        {
-            BoardPipelineText.Text = commit.Outcome switch
-            {
-                BoardCommitOutcome.AwaitingPostLockPixels => "描画確定待ち",
-                BoardCommitOutcome.RejectedOutOfOrder => "旧フレーム破棄",
-                BoardCommitOutcome.BufferedForOrdering => "履歴接続待ち",
-                BoardCommitOutcome.NoChange => "確定済み",
-                _ => "合法配置待ち",
-            };
-        }
 
-        AddEvent(
-            $"BOARD   {board.SourceId.Split(':')[^1]}  {commit.Outcome}  " +
-            $"S{board.SessionId} Q{board.QueueEpoch} " +
-            $"V{board.ParentBoardRevision}->{board.BoardRevision}x{board.PlacementCount} " +
-            $"P{_boardCommitGate.PendingCount}/B{_boardCommitGate.BufferedObservationCount}  " +
-            $"latency={update.CaptureToPublishLatency.TotalMilliseconds:F1}ms");
-    }
 
-    private static BoardObservation CreateHistoryReseedObservation(
-        BoardObservation observation) =>
-        observation with
-        {
-            ClearedRowsBeforeCollapse = Array.Empty<int>(),
-            Evidence = BoardEvidenceKind.InitialConsensus,
-            ParentBoardRevision = 0,
-            PlacementCount = 0,
-            GarbageRowsAdded = 0,
-            PlacementCandidates = Array.Empty<BoardPlacementCandidate>(),
-        };
 
-    private bool ApplyLiveNextObservation(NextObservation observation)
-    {
-        if (_boardTracker is null) return false;
-        var beforeFlow = _pieceFlowHistory?.Snapshot;
-        if (_pieceFlowHistory is { } history)
-        {
-            if (!history.ObserveNext(observation)) return false;
-            PublishKnownCurrentHint();
-            if (observation.TimestampTicks < history.Snapshot.LastNextAtTicks)
-            {
-                // Late evidence may refine the replay, but cannot roll the
-                // visible NEXT strip back to an older capture.
-                ScheduleDecisionAnalysis();
-                RenderAll();
-                return false;
-            }
-        }
-        var update = _boardTracker.ApplyNext(observation);
-        if (update.Kind == TrackingEventKind.Ignored && _pieceFlowHistory is null)
-        {
-            // The tracker rejected an older frame/session. Do not let that same
-            // frame roll back the UI queue or the recovery lineage comparison.
-            DiagnosticLog.Info($"NEXT ignored timestamp={observation.TimestampTicks} reason={update.Detail}");
-            return false;
-        }
-        _liveNextConfidence = observation.Confidence;
-        _lastAcceptedNextForDecisionTicks = observation.TimestampTicks;
-        var afterFlow = _pieceFlowHistory?.Snapshot;
-        var unchangedRefresh = beforeFlow is not null && afterFlow is not null &&
-            _liveNextQueue.SequenceEqual(observation.Pieces) &&
-            beforeFlow.Current == afterFlow.Current && beforeFlow.Held == afterFlow.Held &&
-            beforeFlow.HoldUnknown == afterFlow.HoldUnknown && beforeFlow.HoldAvailable == afterFlow.HoldAvailable &&
-            beforeFlow.AwaitingNext == afterFlow.AwaitingNext && beforeFlow.LastLockAtTicks == afterFlow.LastLockAtTicks &&
-            beforeFlow.Next.SequenceEqual(afterFlow.Next);
-        if (unchangedRefresh) return false; // Refresh knowledge without repainting/logging/re-submitting at 20 Hz.
-        _liveNextQueue = observation.Pieces.ToArray();
-        NextConfidenceText.Text = $"{observation.Confidence:P1}";
-        RefreshNextDisplay(update);
-        return true;
-    }
 
-    private void EnterHistoryRecovery(BoardObservation observation)
-    {
-        if (_boardCommitGate is null ||
-            _boardTracker is null ||
-            _parityAnalyzer is null)
-        {
-            return;
-        }
 
-        var hiddenRowsWereLost = observation.SourceId.EndsWith(
-            ":history-lost-hidden-rows",
-            StringComparison.Ordinal);
-        var identityChanged = observation.SourceId.EndsWith(
-            ":layout-changed-history-lost",
-            StringComparison.Ordinal);
-        var retryBootstrapFailed = observation.SourceId.EndsWith(
-            ":retry-readiness-history-lost",
-            StringComparison.Ordinal);
-        if (identityChanged || retryBootstrapFailed)
-        {
-            _pieceFlowHistory?.Reset(observation.TimestampTicks, knownEmptyHold: false, _liveVisionSessionId);
-            PublishKnownCurrentHint();
-        }
-        var trackerBeforeRecovery = _boardTracker.Snapshot;
-        var queueLineageMatches = trackerBeforeRecovery.HasMatchingNextLineage(_liveNextQueue);
-        var hasProvenBoardOnlyGap =
-            trackerBeforeRecovery.RecoveryProvenance ==
-            TrackerRecoveryProvenance.BoardResyncAfterProvenLockShift;
-        var hasIndependentPieceFlow =
-            trackerBeforeRecovery.CurrentPieceKind is not null &&
-            trackerBeforeRecovery.CurrentPieceIsDeterministic &&
-            trackerBeforeRecovery.NextQueue.Count > 0;
-        var preservePieceFlow =
-            !hiddenRowsWereLost &&
-            !identityChanged &&
-            !retryBootstrapFailed &&
-            queueLineageMatches &&
-            (hasProvenBoardOnlyGap || hasIndependentPieceFlow);
 
-        // A generic HistoryLost observation deliberately carries the previous
-        // accepted board while the raw recovery candidate is still unproven.
-        // Comparing those old cells to the deterministic board would therefore
-        // be a self-comparison, not continuity evidence. Preserve piece flow
-        // whenever CURRENT/NEXT are independently known from the input/NEXT
-        // state machine. Moving active-piece pixels are not a piece-flow source.
 
-        var recoveryWasAlreadyPending = _historyReseedPending;
-        _boardCommitGate.Reset();
-        _historyReseedPending = true;
-        _historyReseedResetsPieceFlow =
-            (recoveryWasAlreadyPending && _historyReseedResetsPieceFlow) ||
-            !preservePieceFlow;
-        _liveBoardConfidence = 0;
-        _board = observation.Board;
-        _ = _boardTracker.BeginBoardRecovery(
-            observation.TimestampTicks,
-            resetPieceFlow: !preservePieceFlow);
-        _snapshot = WithLiveAnalysisContext(new AnalysisSnapshot(
-            null,
-            _liveNextQueue,
-            CombinedLiveConfidence(),
-            SyncState.Recovering,
-            _boardTracker.Snapshot.LastInput,
-            observation.TimestampTicks));
-        InvalidateDecisionAnalysis(
-            observation.SourceId.EndsWith(":history-lost-hidden-rows", StringComparison.Ordinal)
-                ? "非表示行の履歴を証明できません。Retryが必要です"
-                : "盤面履歴を再取得中",
-            observation.TimestampTicks);
-        if (hiddenRowsWereLost)
-        {
-            BoardPipelineText.Text = "上端へ押し出し / Retry必要";
-            ScenarioDescriptionText.Text =
-                "可視20段外の盤面を証明できません（Retryで再開）";
-            StatusText.Text = "Retry待ち";
-            AddEvent(
-                $"HISTORY hidden rows lost at V{observation.BoardRevision}; Retry required");
-        }
-        else
-        {
-            BoardPipelineText.Text = "履歴欠落 / 盤面再取得中";
-            ScenarioDescriptionText.Text = "配置履歴を再取得中（判定保留）";
-            StatusText.Text = "再同期中";
-            AddEvent(
-                $"HISTORY lost at V{observation.BoardRevision}; visual rebootstrap started");
-        }
-        RenderAll();
-        if (hiddenRowsWereLost)
-        {
-            // RenderAnalysis maps every Recovering snapshot to the ordinary
-            // automatic-recovery label. Hidden rows are intentionally latched,
-            // so restore the actionable terminal status after that generic render.
-            StatusText.Text = "Retry待ち";
-        }
-    }
-    private void RefreshNextDisplay(TrackingUpdate update)
-    {
-        var confidence = CombinedLiveConfidence();
-        _snapshot = _snapshot is null
-            ? new AnalysisSnapshot(
-                null,
-                _liveNextQueue,
-                confidence,
-                SyncState.Unsynced,
-                update.Snapshot.LastInput,
-                update.Snapshot.TimestampTicks)
-            : _snapshot with
-            {
-                NextQueue = _liveNextQueue,
-                Confidence = confidence,
-                TimestampTicks = Math.Max(_snapshot.TimestampTicks, update.Snapshot.TimestampTicks),
-            };
-        ScheduleDecisionAnalysis();
-        RenderAll();
-    }
 
-    private void PublishKnownCurrentHint()
-    {
-        if (_pieceFlowHistory?.Snapshot is { } flow)
-            _visionSessionState?.PublishKnownCurrent(flow.Current, flow.TimestampTicks, _liveVisionSessionId);
-    }
 
-    private void PublishCommittedBoard(BoardCommitResult commit)
-    {
-        if (!commit.IsCommitted ||
-            commit.Board is null ||
-            _boardTracker is null ||
-            _parityAnalyzer is null ||
-            _boardCommitGate is null)
-        {
-            return;
-        }
-
-        var trackerTimestamp = Math.Max(
-            _boardCommitGate.CommittedAtTicks,
-            _boardTracker.Snapshot.TimestampTicks);
-        // A NoChange raw frame may refresh the gate's observation clock, but
-        // must never acknowledge a new lock against the previous board.
-        _lastCommittedBoardAtTicks = commit.VisualTimestampTicks;
-        var isHistoryReseed = _historyReseedPending &&
-                              commit.Outcome == BoardCommitOutcome.InitialSeed;
-        // BeginBoardRecovery already invalidated unsafe flow at the boundary.
-        // Fresh NEXT/input evidence acquired while waiting must not be erased
-        // again by a latched reset request when the board finally commits.
-        var currentFlow = _boardTracker.Snapshot;
-        var resetPieceFlow = isHistoryReseed && _historyReseedResetsPieceFlow &&
-            !(currentFlow.CurrentPieceIsDeterministic &&
-              currentFlow.HasMatchingNextLineage(_liveNextQueue));
-        _historyReseedPending = false;
-        _historyReseedResetsPieceFlow = true;
-        var boardUpdate = _boardTracker.SeedBoard(
-            commit.Board,
-            trackerTimestamp,
-            isHistoryReseed
-                ? new BoardResyncOptions(
-                    PreserveActivePiece: !resetPieceFlow,
-                    ResetPieceFlow: resetPieceFlow)
-                : null);
-        if (resetPieceFlow && _liveNextQueue.Count > 0)
-        {
-            boardUpdate = _boardTracker.ApplyNext(new NextObservation(
-                _liveNextQueue,
-                CombinedLiveConfidence(),
-                trackerTimestamp,
-                "history-resync",
-                SessionId: _liveVisionSessionId));
-        }
-
-        var parityEvaluation = _parityAnalyzer.Evaluate(commit.Board);
-        var placementAnalysis = _committedTerrainTransitionAnalyzer.AnalyzeDetailed(
-            commit,
-            _snapshot?.BoardAxisColumn ?? _snapshot?.Parity?.AxisColumn);
-        var analyzedTerrainTransition = placementAnalysis.TerrainTransition;
-        var committedTerrainTransition = analyzedTerrainTransition;
-        var currentSpinRecognition = placementAnalysis.SpinRecognition;
-        var retainedLastTSpin = false;
-        if (committedTerrainTransition is null &&
-            ShouldRetainLastTSpin(commit))
-        {
-            committedTerrainTransition =
-                _snapshot?.CommittedTerrainTransition;
-            currentSpinRecognition =
-                _snapshot?.CurrentSpinRecognition ?? currentSpinRecognition;
-            retainedLastTSpin = committedTerrainTransition is not null;
-        }
-
-        if (commit.LockedPiece == CellKind.T ||
-            commit.PlacementTransitions.Any(static transition =>
-                transition.Piece == CellKind.T) ||
-            analyzedTerrainTransition is not null)
-        {
-            DiagnosticLog.Info(DescribeTSpinCommit(
-                commit,
-                analyzedTerrainTransition,
-                placementAnalysis.SpinRecognition,
-                retainedLastTSpin));
-        }
-
-        _board = commit.Board;
-        _snapshot = WithLiveAnalysisContext(new AnalysisSnapshot(
-            parityEvaluation.Parity,
-            _liveNextQueue,
-            CombinedLiveConfidence(),
-            SyncState.Tracking,
-            boardUpdate.Snapshot.LastInput,
-            trackerTimestamp)
-        {
-            CommittedTerrainTransition = committedTerrainTransition,
-            CurrentSpinRecognition = currentSpinRecognition,
-        }, parityEvaluation);
-        _lastDecisionLockBoundary = CreateDecisionLockBoundary(commit);
-        ScheduleDecisionAnalysis();
-        var boundaryLabel = commit.Generation > 0
-            ? $"G{commit.Generation}"
-            : $"V{_boardCommitGate.CommittedVisualRevision}";
-        ScenarioDescriptionText.Text = parityEvaluation.ReferenceRow is { } referenceRow
-            ? $"確定盤面 {boundaryLabel} / 基準段 {referenceRow + 1}"
-            : $"確定盤面 {boundaryLabel} / 基準段なし";
-        StatusText.Text = parityEvaluation.Parity is not null
-            ? "盤面確定"
-            : "盤面確定 / 基準段なし";
-        RenderAll();
-    }
-
-    private BoardCommitResult PublishCommittedChain(BoardCommitResult first)
-    {
-        var current = first;
-        while (true)
-        {
-            PublishCommittedBoard(current);
-            if (_boardCommitGate?.TryCommitBuffered() is not { IsCommitted: true } next)
-            {
-                return current;
-            }
-
-            current = next;
-        }
-    }
-
-    private void MarkLockPending(PendingBoardCommit pending, InputSignal signal)
-    {
-        var retainedTerrainTransition = pending.LockedPiece == CellKind.T
-            ? null
-            : _snapshot?.CommittedTerrainTransition;
-        var retainedSpinRecognition = pending.LockedPiece == CellKind.T
-            ? null
-            : _snapshot?.CurrentSpinRecognition;
-        _snapshot = WithLiveAnalysisContext(new AnalysisSnapshot(
-            null,
-            _liveNextQueue,
-            CombinedLiveConfidence(),
-            SyncState.Recovering,
-            signal,
-            signal.TimestampTicks)
-        {
-            CommittedTerrainTransition = retainedTerrainTransition,
-            CurrentSpinRecognition = retainedSpinRecognition,
-        });
-        InvalidateDecisionAnalysis("配置後の盤面確定待ち", signal.TimestampTicks, preserveForReroot: true);
-        if (pending.LockedPiece == CellKind.T)
-        {
-            DiagnosticLog.Info(
-                $"TSPIN pending=G{pending.Generation} " +
-                $"rotation={pending.SpinEvidence?.LastSuccessfulActionWasRotation.ToString() ?? "missing"} " +
-                $"kick={pending.SpinEvidence?.KickIndex?.ToString() ?? "missing"}");
-        }
-        ScenarioDescriptionText.Text = $"固定世代 G{pending.Generation} / 画像確定待ち";
-        BoardPipelineText.Text = $"G{pending.Generation} 確定待ち";
-        RenderAll();
-    }
-
-    private static bool ShouldRetainLastTSpin(BoardCommitResult commit) =>
-        commit.Outcome != BoardCommitOutcome.InitialSeed &&
-        commit.Outcome != BoardCommitOutcome.HistoryLost &&
-        commit.LockedPiece != CellKind.T &&
-        !commit.PlacementTransitions.Any(static transition =>
-            transition.Piece == CellKind.T);
-
-    private static string DescribeTSpinCommit(
-        BoardCommitResult commit,
-        TerrainTransitionTelemetry? analyzed,
-        TSpinRecognitionTelemetry recognition,
-        bool retainedLast) =>
-        SpinRecognitionDiagnosticPresentation.CreateCommitLog(
-            commit,
-            analyzed,
-            recognition,
-            retainedLast);
-
-    private static (string Stage, string Reasons) DescribeLegacyTSpinDiagnostic(
-        BoardCommitResult commit,
-        TerrainTransitionTelemetry? analyzed)
-    {
-        if (analyzed is not null)
-        {
-            return ("TerrainTransitionEvaluated", "None");
-        }
-
-        if (commit.PlacementTransitions.Count == 0)
-        {
-            return ("LockBoundaryObserved", "NoPlacementProvenance");
-        }
-
-        if (commit.PlacementTransitions.Any(static placement =>
-                placement.Piece != CellKind.T))
-        {
-            return ("PlacementReconstructed", "MixedCandidateKinds");
-        }
-
-        if (commit.PlacementTransitions.Any(static placement =>
-                placement.SpinEvidence?.LastSuccessfulActionWasRotation != true))
-        {
-            return ("PoseResolved", "MissingRotationEvidence");
-        }
-
-        if (commit.PlacementTransitions.Any(static placement =>
-                placement.SpinEvidence?.FinalRotationQuarterTurns is null))
-        {
-            return ("RotationEvidenceReconciled", "PoseEvidenceMismatch");
-        }
-
-        return ("SpinRuleEvaluated", "MixedCandidateSpinStatus");
-    }
-
-    private void ResetLiveAnalysis(InputSignal signal, long resetSessionId)
-    {
-        _liveResetAtTicks = signal.TimestampTicks;
-        if (_visionSessionState is not null)
-        {
-            _liveVisionSessionId = resetSessionId > 0
-                ? resetSessionId
-                : _visionSessionState.ResetForRetry(signal.TimestampTicks);
-        }
-
-        _boardTracker?.ResetForRetry(signal);
-        _pieceFlowHistory?.Reset(signal.TimestampTicks, knownEmptyHold: true, _liveVisionSessionId);
-        PublishKnownCurrentHint();
-        _lastCommittedBoardAtTicks = signal.TimestampTicks;
-        _boardCommitGate?.Reset();
-        _historyReseedPending = false;
-        _historyReseedResetsPieceFlow = true;
-        _liveBoardConfidence = 1;
-        _liveNextConfidence = 0;
-        _liveNextQueue = Array.Empty<CellKind>();
-        _board = new BoardSnapshot();
-
-        if (_boardCommitGate is not null &&
-            _boardTracker is not null &&
-            _parityAnalyzer is not null)
-        {
-            var seed = _boardCommitGate.Observe(
-                new BoardObservation(
-                    _board,
-                    1.0,
-                    signal.TimestampTicks,
-                    "retry-known-empty",
-                    Evidence: BoardEvidenceKind.InitialConsensus,
-                    QueueEpoch: 0,
-                    ParentBoardRevision: 0,
-                    BoardRevision: 1,
-                    SessionId: _liveVisionSessionId,
-                    PlacementCount: 0),
-                allowRecovery: false);
-            PublishCommittedBoard(seed);
-        }
-        else
-        {
-            _snapshot = new AnalysisSnapshot(
-                null,
-                _liveNextQueue,
-                0,
-                SyncState.Unsynced,
-                signal,
-                signal.TimestampTicks);
-        }
-
-        BoardPipelineText.Text = "Retry / 空盤面確定";
-        ScenarioDescriptionText.Text = "Retry / 描画完了待ち";
-        StatusText.Text = "新ゲーム初期化中";
-        AddEvent($"RESET   S{_liveVisionSessionId} empty V1 committed");
-        RenderAll();
-    }
-    private double CombinedLiveConfidence() =>
-        _liveBoardConfidence > 0 && _liveNextConfidence > 0
-            ? Math.Min(_liveBoardConfidence, _liveNextConfidence)
-            : Math.Max(_liveBoardConfidence, _liveNextConfidence);
-
-    private AnalysisSnapshot WithLiveAnalysisContext(
-        AnalysisSnapshot snapshot,
-        ParityEvaluation? knownEvaluation = null)
-    {
-        var committedBoard = _boardCommitGate?.CommittedBoard;
-        var evaluation = committedBoard is not null && _parityAnalyzer is not null
-            ? knownEvaluation ?? _parityAnalyzer.Evaluate(committedBoard)
-            : null;
-
-        return snapshot with
-        {
-            BoardAxisColumn = evaluation?.AxisColumn,
-            BoardReferenceRow = evaluation?.ReferenceRow,
-        };
-    }
-
-    private void ScheduleDecisionAnalysis()
-    {
-        if (_decisionCoordinator is not { } coordinator ||
-            _snapshot is null ||
-            _boardTracker is null ||
-            _boardCommitGate?.CommittedBoard is not { } committedBoard)
-        {
-            return;
-        }
-
-        var tracker = _boardTracker.Snapshot;
-        var flow = _pieceFlowHistory?.Snapshot;
-        if (_boardCommitGate.PendingCount > 0 ||
-            _historyReseedPending ||
-            (flow is not null ? flow.LastLockAtTicks > _lastCommittedBoardAtTicks :
-                _snapshot.SyncState == SyncState.Recovering ||
-                !tracker.HasAuthoritativeBoard || tracker.SyncState == TrackerSyncState.Recovering))
-        {
-            InvalidateDecisionAnalysis("確定した盤面履歴を待機中", tracker.TimestampTicks,
-                preserveForReroot: !_historyReseedPending);
-            return;
-        }
-
-        var request = CreateDecisionAnalysisRequest(committedBoard, tracker);
-        var pending = coordinator.Submit(request);
-        _snapshot = _snapshot with { CurrentDecisionAnalysis = pending };
-        DiagnosticLog.Info(
-            $"DECISION queued context={pending.ContextId} revision={tracker.Revision} " +
-            $"current={request.CurrentPiece?.ToString() ?? "unknown"} " +
-            $"hold={request.HoldKnowledge} next={string.Concat(request.NextQueue)} " +
-            $"max={_maxTotalPieces} flowHypotheses={flow?.HypothesisCount.ToString() ?? "legacy"}");
-    }
-
-    private DecisionAnalysisRequest CreateDecisionAnalysisRequest(BoardSnapshot committedBoard, BoardTrackerSnapshot tracker) =>
-        LiveDecisionSearchBridge.CreateRequest(committedBoard, tracker, _pieceFlowHistory?.Snapshot,
-            new(BuildDecisionSearchOptions(), _maxTotalPieces, _boardCommitGate?.CommittedVisualRevision ?? 0,
-                _snapshot?.CurrentSpinRecognition?.Candidates.Count ?? 0, _snapshot?.AxisColumn,
-                _lastAcceptedNextForDecisionTicks, _lastDecisionLockBoundary, _liveVisionSessionId));
 
     private static AuthoritativeSearchLock? CreateDecisionLockBoundary(BoardCommitResult commit) =>
         LiveDecisionSearchBridge.CreateLockBoundary(commit);
@@ -1333,22 +732,6 @@ public partial class MainWindow : Window
             ? heldPiece
             : null;
 
-    private void InvalidateDecisionAnalysis(string reason, long timestampTicks, bool preserveForReroot = false)
-    {
-        if (_decisionCoordinator is not { } coordinator || _snapshot is null)
-        {
-            return;
-        }
-
-        var revision = Math.Max(0, _boardCommitGate?.CommittedVisualRevision ?? 0);
-        var unavailable = coordinator.Invalidate(
-            _maxTotalPieces,
-            revision,
-            timestampTicks,
-            reason,
-            preserveForReroot);
-        _snapshot = _snapshot with { CurrentDecisionAnalysis = unavailable };
-    }
 
     private void DecisionCoordinator_Updated(
         object? sender,
@@ -1356,7 +739,7 @@ public partial class MainWindow : Window
     {
         lock (_decisionDispatchGate)
         {
-            if (!ReferenceEquals(sender, _decisionCoordinator))
+            if (!ReferenceEquals(sender, _liveRuntime.DecisionCoordinator))
             {
                 return;
             }
@@ -1396,14 +779,14 @@ public partial class MainWindow : Window
         }
 
         if (telemetry is null ||
-            !ReferenceEquals(sender, _decisionCoordinator) ||
-            telemetry.ContextId != _decisionCoordinator?.LatestContextId ||
-            _snapshot?.CurrentDecisionAnalysis?.ContextId != telemetry.ContextId)
+            !ReferenceEquals(sender, _liveRuntime.DecisionCoordinator) ||
+            telemetry.ContextId != _liveRuntime.DecisionCoordinator?.LatestContextId ||
+            _liveRuntime.Snapshot?.CurrentDecisionAnalysis?.ContextId != telemetry.ContextId)
         {
             return;
         }
 
-        _snapshot = _snapshot with { CurrentDecisionAnalysis = telemetry };
+        _liveRuntime.Snapshot = _liveRuntime.Snapshot with { CurrentDecisionAnalysis = telemetry };
         var result = telemetry.Result;
         DiagnosticLog.Info(
             $"DECISION published context={telemetry.ContextId} " +
@@ -1451,9 +834,9 @@ public partial class MainWindow : Window
         }
 
         _maxTotalPieces = selected;
-        if (_decisionCoordinator is not null)
+        if (_liveRuntime.DecisionCoordinator is not null)
         {
-            ScheduleDecisionAnalysis();
+            _liveController.Search.ScheduleDecisionAnalysis();
             RenderAll();
         }
     }
@@ -1551,8 +934,8 @@ public partial class MainWindow : Window
 
     private void RestartDecisionSearchForSettings()
     {
-        if (_decisionCoordinator is null) return;
-        ScheduleDecisionAnalysis();
+        if (_liveRuntime.DecisionCoordinator is null) return;
+        _liveController.Search.ScheduleDecisionAnalysis();
         RenderAll();
     }
 
@@ -1566,66 +949,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ApplyLiveInput(LiveInputObservation observation)
-    {
-        var signal = observation.Signal;
-        var isRetry = observation.IsRetry;
-        var inputAccepted = observation.Accepted;
-        var retrySessionId = observation.RetrySessionId;
-        if (_boardTracker is null || _boardCommitGate is null) return;
-        if (isRetry)
-        {
-            ResetLiveAnalysis(signal, retrySessionId);
-        }
-        else if (inputAccepted)
-        {
-            _pieceFlowHistory?.ObserveInput(signal);
-            PublishKnownCurrentHint();
-            var trackingUpdate = _boardTracker.ApplyInput(signal);
-            if (signal.Action == GameAction.Hold &&
-                signal.Transition == KeyTransition.Down)
-            {
-                ScheduleDecisionAnalysis();
-                RenderAll();
-            }
-            if (signal.Action == GameAction.HardDrop &&
-                signal.Transition == KeyTransition.Down &&
-                _boardCommitGate.BeginLock(signal, trackingUpdate) is { } pending)
-            {
-                var bufferedCommit = _boardCommitGate.TryCommitBuffered();
-                if (bufferedCommit is { IsCommitted: true })
-                {
-                    var latestCommit = PublishCommittedChain(bufferedCommit);
-                    BoardPipelineText.Text = $"確定 G{latestCommit.Generation}";
-                }
-                else
-                {
-                    MarkLockPending(pending, signal);
-                }
-            }
-            else if (signal.Action == GameAction.HardDrop && signal.Transition == KeyTransition.Down)
-            {
-                // A delayed input may acknowledge an already
-                // committed visual lock. Replay changed flow,
-                // not the board, and refresh that decision too.
-                ScheduleDecisionAnalysis();
-                RenderAll();
-            }
-        }
-        else if (signal.Transition == KeyTransition.Down)
-        {
-            AddEvent($"INPUT   {signal.Action} ignored during Retry bootstrap");
-        }
-
-        InputPipelineText.Text = inputAccepted || isRetry
-            ? $"{signal.Action} {signal.Transition}"
-            : $"{signal.Action} 初期化中のため無視";
-        if (signal.Transition == KeyTransition.Down &&
-            (inputAccepted || isRetry))
-        {
-            AddEvent($"INPUT   {signal.Action} down");
-        }
-    }
     private async Task ObserveLiveTaskAsync(
         RealtimeAnalysisHost host,
         ForegroundWindowKeyboardInputSource inputSource,
@@ -1656,29 +979,11 @@ public partial class MainWindow : Window
             _liveHost = null;
             _liveInputSource = null;
             _liveTask = null;
-            if (ReferenceEquals(_decisionCoordinator, decisionCoordinator))
-            {
-                _decisionCoordinator = null;
-            }
-            _boardTracker = null;
-            _pieceFlowHistory = null;
-            _lastCommittedBoardAtTicks = long.MinValue;
-            _parityAnalyzer = null;
-            _historyReseedPending = false;
-            _historyReseedResetsPieceFlow = true;
-            _boardCommitGate = null;
-            _visionSessionState = null;
+            _liveController.Recovery.FinishSession();
             _calibrationCapture?.CancelPending();
             _calibrationCapture = null;
             RefreshCalibrationDisplay();
-            _liveVisionSessionId = 0;
-            _liveResetAtTicks = long.MinValue;
-            _liveBoardConfidence = 0;
-            _liveNextConfidence = 0;
-            _liveNextQueue = Array.Empty<CellKind>();
-            _snapshot = CreateSuspendedSnapshot(
-                _snapshot,
-                Stopwatch.GetTimestamp());
+            // Domain state was cleared by the controller before view teardown.
             RenderAll();
             LiveButton.Content = "● 実時間接続";
             LiveButton.IsEnabled = true;
@@ -1695,21 +1000,6 @@ public partial class MainWindow : Window
         });
     }
 
-    private static AnalysisSnapshot CreateSuspendedSnapshot(
-        AnalysisSnapshot? previous,
-        long timestampTicks) =>
-        new(
-            null,
-            Array.Empty<CellKind>(),
-            0,
-            SyncState.Suspended,
-            previous?.LastInput,
-            Math.Max(previous?.TimestampTicks ?? long.MinValue, timestampTicks))
-        {
-            CommittedTerrainTransition = null,
-            CurrentSpinRecognition = null,
-            CurrentDecisionAnalysis = null,
-        };
 
     private void AutoDemoButton_Click(object sender, RoutedEventArgs e)
     {
@@ -1763,9 +1053,9 @@ public partial class MainWindow : Window
             _overlay.Activate();
         }
 
-        if (_snapshot is not null)
+        if (_liveRuntime.Snapshot is not null)
         {
-            _overlay.Present(_snapshot);
+            _overlay.Present(_liveRuntime.Snapshot);
         }
 
         AddEvent(_overlay.IsCaptureAllowed
@@ -1807,8 +1097,7 @@ public partial class MainWindow : Window
         RefreshBindingLabels();
         if (previous != key && _liveInputSource is not null)
         {
-            _pieceFlowHistory?.Reset(Stopwatch.GetTimestamp(), knownEmptyHold: false, _liveVisionSessionId);
-            PublishKnownCurrentHint();
+            _liveController.Recovery.InputBindingsChanged(Stopwatch.GetTimestamp());
         }
         try
         {
@@ -1844,7 +1133,7 @@ public partial class MainWindow : Window
         }
 
         var signal = new InputSignal(match.Key, KeyTransition.Down, Stopwatch.GetTimestamp());
-        _snapshot = _reducer.Reduce(new InputObserved(signal));
+        _liveRuntime.Snapshot = _reducer.Reduce(new InputObserved(signal));
         AddEvent($"INPUT   {match.Key}  down");
         RenderAnalysis();
         e.Handled = true;
@@ -1862,55 +1151,7 @@ public partial class MainWindow : Window
         EventLogText.Text = string.Join(Environment.NewLine, _eventLines.Reverse());
     }
 
-    private static string DescribeBoardObservation(BoardObservation observation)
-    {
-        var board = observation.Board;
-        var rows = new StringBuilder(board.Width * Math.Min(board.Height, VisibleRows));
-        var occupied = 0;
-        var topVisibleRow = Math.Min(board.Height, VisibleRows) - 1;
-        for (var y = topVisibleRow; y >= 0; y--)
-        {
-            for (var x = 0; x < board.Width; x++)
-            {
-                var kind = board[x, y];
-                if (kind != CellKind.Empty)
-                {
-                    occupied++;
-                }
 
-                rows.Append(CellCode(kind));
-            }
-        }
-
-        var candidates = observation.PlacementCandidates.Count == 0
-            ? "-"
-            : string.Join(
-                ';',
-                observation.PlacementCandidates.Select(candidate =>
-                    $"{candidate.Piece}@{string.Join(',', candidate.PlacedCells.Select(
-                        cell => $"{cell.X}:{cell.Y}"))}"));
-        return
-            $"BOARD_OBSERVATION source={observation.SourceId} evidence={observation.Evidence} " +
-            $"session={observation.SessionId} queue={observation.QueueEpoch} " +
-            $"revision={observation.ParentBoardRevision}->{observation.BoardRevision} " +
-            $"placements={observation.PlacementCount} garbage={observation.GarbageRowsAdded} " +
-            $"confidence={observation.Confidence:F4} occupied={occupied} " +
-            $"candidates={candidates} rows20_top_down={rows}";
-    }
-
-    private static char CellCode(CellKind kind) => kind switch
-    {
-        CellKind.Empty => '.',
-        CellKind.Garbage => 'G',
-        CellKind.I => 'I',
-        CellKind.J => 'J',
-        CellKind.L => 'L',
-        CellKind.O => 'O',
-        CellKind.S => 'S',
-        CellKind.T => 'T',
-        CellKind.Z => 'Z',
-        _ => '?',
-    };
 
     private static string KeyLabel(Key key) => key switch
     {

@@ -1,4 +1,5 @@
 using TetrioParity.Core.Domain;
+using TetrioParity.Desktop.Diagnostics;
 using TetrioParity.Engine.Models;
 using TetrioParity.Engine.Realtime;
 using TetrioParity.Search.Bitboards;
@@ -12,13 +13,76 @@ public sealed record LiveDecisionContext(PersistentSearchOptions Options, int Ma
     AuthoritativeSearchLock? LastLockBoundary, long SessionId);
 
 /// <summary>Builds search requests and exact lock evidence from application facts, never controls.</summary>
-public static class LiveDecisionSearchBridge
+public sealed class LiveDecisionSearchBridge
 {
+    private readonly LiveAnalysisRuntime _state;
+    private readonly Func<LiveSearchConfiguration> _settings;
+    private readonly Action _publish;
+
+    internal LiveDecisionSearchBridge(LiveAnalysisRuntime state, Func<LiveSearchConfiguration> settings, Action publish)
+    { _state = state; _settings = settings; _publish = publish; }
+    internal void ScheduleDecisionAnalysis()
+    {
+        if (_state.DecisionCoordinator is not { } coordinator ||
+            _state.Snapshot is null ||
+            _state.BoardTracker is null ||
+            _state.BoardCommitGate?.CommittedBoard is not { } committedBoard)
+        {
+            return;
+        }
+
+        var tracker = _state.BoardTracker.Snapshot;
+        var flow = _state.PieceFlowHistory?.Snapshot;
+        if (_state.BoardCommitGate.PendingCount > 0 ||
+            _state.HistoryReseedPending ||
+            (flow is not null ? flow.LastLockAtTicks > _state.LastCommittedBoardAtTicks :
+                _state.Snapshot.SyncState == SyncState.Recovering ||
+                !tracker.HasAuthoritativeBoard || tracker.SyncState == TrackerSyncState.Recovering))
+        {
+            InvalidateDecisionAnalysis("確定した盤面履歴を待機中", tracker.TimestampTicks,
+                preserveForReroot: !_state.HistoryReseedPending);
+            return;
+        }
+
+        var request = CreateDecisionAnalysisRequest(committedBoard, tracker);
+        var pending = coordinator.Submit(request);
+        _state.Snapshot = _state.Snapshot with { CurrentDecisionAnalysis = pending };
+        _publish();
+        DiagnosticLog.Info(
+            $"DECISION queued context={pending.ContextId} revision={tracker.Revision} " +
+            $"current={request.CurrentPiece?.ToString() ?? "unknown"} " +
+            $"hold={request.HoldKnowledge} next={string.Concat(request.NextQueue)} " +
+            $"max={_settings().MaxTotalPieces} flowHypotheses={flow?.HypothesisCount.ToString() ?? "legacy"}");
+    }
+
+    internal DecisionAnalysisRequest CreateDecisionAnalysisRequest(BoardSnapshot committedBoard, BoardTrackerSnapshot tracker) =>
+        LiveDecisionSearchBridge.CreateRequest(committedBoard, tracker, _state.PieceFlowHistory?.Snapshot,
+            new(_settings().Options, _settings().MaxTotalPieces, _state.BoardCommitGate?.CommittedVisualRevision ?? 0,
+                _state.Snapshot?.CurrentSpinRecognition?.Candidates.Count ?? 0, _state.Snapshot?.AxisColumn,
+                _state.LastAcceptedNextForDecisionTicks, _state.LastDecisionLockBoundary, _state.LiveVisionSessionId));
+
+    internal void InvalidateDecisionAnalysis(string reason, long timestampTicks, bool preserveForReroot = false)
+    {
+        if (_state.DecisionCoordinator is not { } coordinator || _state.Snapshot is null)
+        {
+            return;
+        }
+
+        var revision = Math.Max(0, _state.BoardCommitGate?.CommittedVisualRevision ?? 0);
+        var unavailable = coordinator.Invalidate(
+            _settings().MaxTotalPieces,
+            revision,
+            timestampTicks,
+            reason,
+            preserveForReroot);
+        _state.Snapshot = _state.Snapshot with { CurrentDecisionAnalysis = unavailable };
+        _publish();
+    }
     public static DecisionAnalysisRequest CreateRequest(BoardSnapshot committedBoard, BoardTrackerSnapshot tracker, CausalPieceFlowSnapshot? flow, LiveDecisionContext context)
     {
         var executionOptions = context.Options;
-        var held = flow is null ? tracker.HeldPiece : flow.Held;
-        var holdUnknown = flow?.HoldUnknown ?? tracker.HoldContainsUnknownPiece;
+        var held = flow?.Held;
+        var holdUnknown = flow?.HoldUnknown ?? true;
         var holdKnowledge = holdUnknown
             ? DecisionHoldKnowledge.Unknown
             : held is null
@@ -26,11 +90,11 @@ public static class LiveDecisionSearchBridge
                 : DecisionHoldKnowledge.KnownPiece;
         return new DecisionAnalysisRequest(
             committedBoard,
-            flow is null ? tracker.CurrentPieceKind : flow.Current,
-            flow?.Next ?? tracker.NextQueue,
+            flow?.Current,
+            flow?.Next ?? Array.Empty<CellKind>(),
             holdKnowledge,
             ResolveDecisionHeldPiece(holdKnowledge, held),
-            flow?.HoldAvailable ?? tracker.HoldAvailable,
+            flow?.HoldAvailable ?? false,
             context.MaxTotalPieces,
             Math.Max(0, context.BoardRevision),
             Math.Max(tracker.TimestampTicks, flow?.LastNextAtTicks ?? long.MinValue),

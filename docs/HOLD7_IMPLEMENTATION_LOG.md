@@ -22,7 +22,7 @@ CSV全件の追加検証は直前のTFDB作業で268項目成功済みです。
 |---|---|---|
 | 1 | characterization・診断・比較基準 | 完了：全10実行ファイル成功 |
 | 2 | WPF非依存のlive controllerとlifecycle/observation抽出 | 完了：Desktop 21 / Realtime 6 / Tracking 59 |
-| 3 | piece-flow正本統合、盤面追跡とcommit gateの責務分離 | 未着手 |
+| 3 | piece-flow正本統合、盤面追跡とcommit gateの責務分離 | 完了：全10実行ファイル成功 |
 | 4 | HOLDモデル・ROI・recognizer・host | 未着手 |
 | 5 | HOLD transaction、epoch、event-time replay | 未着手 |
 | 6 | 即時T監査、2ミノ完全探索 | 未着手 |
@@ -67,3 +67,27 @@ MainWindowには受理済み観測の反映を残し、piece-flow/commit/recover
 即時停止・入力異常終了のいずれでも両consumerの終了後にresourceを一度だけ破棄すること、
 キュー済みcallbackがsession変更を越えないこと、UIを止めてもNEXTが検索を中断することを検証しました。
 `hold7-phase2-*.log` にbuild（警告・エラー0）と上記3runnerの成功を保存しています。
+
+## Phase 3
+
+`CausalPieceFlowHistory` は唯一の `PieceFlowReconciler` を持つ薄いfacadeです。
+event buffer、仮説の遷移、全仮説で一致する値の投影を別責務へ分けました。
+`DeterministicBoardTracker` のpose/lock予測は正本の確定値で更新し、
+正本がunknownならCURRENT/HOLD/NEXTを予測値から補完しません。
+検索requestとピース表示の両経路でfallbackを廃止しました。
+
+MainWindowから盤面commit/input/NEXTの判断を `LiveBoardObservationCoordinator`、
+reset/calibration/history recoveryを `LiveRecoveryCoordinator`、
+状態投影を `LiveAnalysisStateReducer`、検索調停を `LiveDecisionSearchBridge` へ移しました。
+共有状態はapplication所有の `LiveAnalysisRuntime` だけに置き、viewへimmutableな
+`LiveViewState` を通知します。新サービスがWPFへ依存しないことを回帰検証します。
+
+Temporal追跡はraw evidence、queue境界、正規化、配置復元、recoveryを独立型へ分離し、
+commit gateもmodel・spin/placement証拠・visual lineage・観測bufferを分離しています。
+既存75個のTemporalシナリオと32個のcommit gateシナリオは機能別fixtureへ移し、
+削除や期待値の緩和はしていません。旧HOLD即時適用のcharacterization変更はPhase 5です。
+
+`scripts/Verify-Hold7Phase.ps1 -Phase phase3` の全10runnerが成功しました。
+Trackingは61 PASS行、Desktopは21、他はPhase 1と同数です。
+最終ビルドは警告0・エラー0。追加2ファイルのimport不足はこの検証中に修正しました。
+詳細な責務対応は [board refactor](HOLD7_BOARD_REFACTOR.md) を参照してください。

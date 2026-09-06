@@ -72,6 +72,33 @@ public sealed class DeterministicBoardTracker
 
     public BoardTrackerSnapshot Snapshot => CreateSnapshot();
 
+    /// <summary>
+    /// Replaces disposable piece-flow predictions with the reconciler's public
+    /// consensus. A kind alone never manufactures an active pose or rotation edge.
+    /// </summary>
+    public void ApplyConfirmedPieceFlow(CausalPieceFlowSnapshot flow)
+    {
+        ArgumentNullException.ThrowIfNull(flow);
+        if (flow.Next.Any(piece => !TetrominoGeometry.IsTetromino(piece)))
+            throw new ArgumentException("Canonical NEXT contains a non-tetromino.", nameof(flow));
+        if (_active?.Kind != flow.Current)
+        {
+            _active = null;
+            ResetSpinAction();
+        }
+        _currentKindWithoutPose = _active is null ? flow.Current : null;
+        _held = flow.Held;
+        _holdContainsUnknown = flow.HoldUnknown;
+        _holdSlotDefinitelyOccupied = !flow.HoldUnknown && flow.Held is not null;
+        _holdAvailable = flow.HoldAvailable;
+        _holdAvailabilityKnown = !flow.HoldUnknown;
+        ReplaceQueue(flow.Next);
+        _awaitingQueueRefresh = flow.AwaitingNext;
+        _timestamp = Math.Max(_timestamp, flow.TimestampTicks);
+        _lastNextObservedAtTicks = Math.Max(_lastNextObservedAtTicks, flow.LastNextAtTicks);
+        SetBestSyncState();
+    }
+
     public TrackingUpdate ResetForRetry(InputSignal signal)
     {
         ArgumentNullException.ThrowIfNull(signal);

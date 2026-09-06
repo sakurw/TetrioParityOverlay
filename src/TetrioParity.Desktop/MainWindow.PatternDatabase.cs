@@ -30,7 +30,7 @@ public partial class MainWindow
         try { _enablePatternDatabase = true; EnablePatternDatabaseCheckBox.IsChecked = true; }
         finally { _updatingSearchSettings = false; }
         // Reapplying the same file must reload its new contents, even when the path/options are equal.
-        InvalidateDecisionAnalysis("Pattern DBの選択・内容を更新しました。", Stopwatch.GetTimestamp());
+        _liveController.Search.InvalidateDecisionAnalysis("Pattern DBの選択・内容を更新しました。", Stopwatch.GetTimestamp());
         RefreshEffectiveSearchSettingsText();
         RestartDecisionSearchForSettings();
     }

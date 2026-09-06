@@ -15,7 +15,7 @@ internal static class NextSearchGuardTests
         using var search = new WaitForCancellationSearch();
         var coordinator = new LatestDecisionAnalysisCoordinator(search);
         var host = new RealtimeAnalysisHost(new NoFrames(), new NoNext());
-        FieldInfo Field(string name) => typeof(MainWindow).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!;
+        LiveTestAccess.FieldAccess Field(string name) => LiveTestAccess.Field(window, name);
         var names = new[] { "_liveHost", "_decisionCoordinator", "_liveVisionSessionId", "_liveResetAtTicks" };
         var saved = names.ToDictionary(name => name, name => Field(name).GetValue(window));
         var handler = typeof(MainWindow).GetMethod("LiveHost_Updated", BindingFlags.NonPublic | BindingFlags.Instance)!;

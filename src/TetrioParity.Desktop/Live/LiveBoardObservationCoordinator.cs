@@ -1,0 +1,196 @@
+using System.Diagnostics;
+using TetrioParity.Core.Analysis;
+using TetrioParity.Core.Domain;
+using TetrioParity.Desktop.Diagnostics;
+using TetrioParity.Engine.Models;
+using TetrioParity.Engine.Realtime;
+using TetrioParity.Search.Planning;
+using TetrioParity.Tetrio.Vision;
+using TetrioParity.Tracking;
+
+namespace TetrioParity.Desktop.Live;
+internal sealed class LiveBoardObservationCoordinator(LiveAnalysisRuntime _state, LiveAnalysisStateReducer _reducer, LiveRecoveryCoordinator _recovery, LiveDecisionSearchBridge _search, Action _publish, Action<string> _log)
+{
+    internal void ApplyLiveObservation(RealtimeAnalysisUpdate update)
+    {
+        if (_state.BoardTracker is null || _state.BoardCommitGate is null || _state.ParityAnalyzer is null) return;
+        if (update.Next is { } next && ApplyLiveNextObservation(next))
+        {
+            if (_state.Status == "新ゲーム初期化中" &&
+                !(_state.VisionSessionState?.IsRestartBootstrapPending(
+                    _state.LiveVisionSessionId) ?? false))
+            {
+                _state.Status = "追跡中";
+                _state.Description = "Retry / 空盤面・NEXT確定";
+            }
+
+            var queue = string.Concat(next.Pieces.Select(piece => piece.ToString()));
+            _log($"NEXT    {queue}  confidence={next.Confidence:P1}");
+        }
+
+        if (update.Board is not { } board)
+        {
+            return;
+        }
+
+        DiagnosticLog.Info(BoardObservationDiagnostic.Describe(board));
+        if (board.Evidence == BoardEvidenceKind.HistoryLost)
+        {
+            _recovery.EnterHistoryRecovery(board);
+            return;
+        }
+
+        _state.LiveBoardConfidence = board.Confidence;
+        var allowRecovery = !_state.BoardTracker.Snapshot.HasAuthoritativeBoard;
+        var commit = _state.BoardCommitGate.Observe(board, allowRecovery);
+        if (commit.Outcome == BoardCommitOutcome.HistoryLost)
+        {
+            _recovery.EnterHistoryRecovery(board);
+            var reseed = _state.BoardCommitGate.Observe(
+                LiveRecoveryCoordinator.CreateHistoryReseedObservation(board),
+                allowRecovery: false);
+            _reducer.PublishCommittedBoard(reseed);
+            _state.BoardPipeline = "履歴欠落 / 最新盤面再取得";
+            _log(
+                $"HISTORY commit-gate lineage gap at V{board.BoardRevision}; " +
+                "latest legal board re-seeded");
+            return;
+        }
+
+        if (commit.IsCommitted)
+        {
+            var latestCommit = _reducer.PublishCommittedChain(commit);
+            _state.BoardPipeline = latestCommit.Outcome == BoardCommitOutcome.InitialSeed
+                ? $"初期確定 {board.Confidence:P0}"
+                : latestCommit.Generation > 0
+                    ? $"確定 G{latestCommit.Generation} {board.Confidence:P0}"
+                    : $"画像確定 V{_state.BoardCommitGate.CommittedVisualRevision} {board.Confidence:P0}";
+        }
+        else
+        {
+            _state.BoardPipeline = commit.Outcome switch
+            {
+                BoardCommitOutcome.AwaitingPostLockPixels => "描画確定待ち",
+                BoardCommitOutcome.RejectedOutOfOrder => "旧フレーム破棄",
+                BoardCommitOutcome.BufferedForOrdering => "履歴接続待ち",
+                BoardCommitOutcome.NoChange => "確定済み",
+                _ => "合法配置待ち",
+            };
+        }
+
+        _log(
+            $"BOARD   {board.SourceId.Split(':')[^1]}  {commit.Outcome}  " +
+            $"S{board.SessionId} Q{board.QueueEpoch} " +
+            $"V{board.ParentBoardRevision}->{board.BoardRevision}x{board.PlacementCount} " +
+            $"P{_state.BoardCommitGate.PendingCount}/B{_state.BoardCommitGate.BufferedObservationCount}  " +
+            $"latency={update.CaptureToPublishLatency.TotalMilliseconds:F1}ms");
+        _publish();
+    }
+
+    internal bool ApplyLiveNextObservation(NextObservation observation)
+    {
+        if (_state.BoardTracker is null) return false;
+        var beforeFlow = _state.PieceFlowHistory?.Snapshot;
+        if (_state.PieceFlowHistory is { } history)
+        {
+            if (!history.ObserveNext(observation)) return false;
+            _reducer.PublishKnownCurrentHint();
+            if (observation.TimestampTicks < history.Snapshot.LastNextAtTicks)
+            {
+                // Late evidence may refine the replay, but cannot roll the
+                // visible NEXT strip back to an older capture.
+                _reducer.RefreshPredictionFromFlow();
+                _search.ScheduleDecisionAnalysis();
+                _publish();
+                return false;
+            }
+        }
+        var update = _state.BoardTracker.ApplyNext(observation);
+        _reducer.RefreshPredictionFromFlow();
+        if (update.Kind == TrackingEventKind.Ignored && _state.PieceFlowHistory is null)
+        {
+            // The tracker rejected an older frame/session. Do not let that same
+            // frame roll back the UI queue or the recovery lineage comparison.
+            DiagnosticLog.Info($"NEXT ignored timestamp={observation.TimestampTicks} reason={update.Detail}");
+            return false;
+        }
+        _state.LiveNextConfidence = observation.Confidence;
+        _state.LastAcceptedNextForDecisionTicks = observation.TimestampTicks;
+        var afterFlow = _state.PieceFlowHistory?.Snapshot;
+        var unchangedRefresh = beforeFlow is not null && afterFlow is not null &&
+            _state.LiveNextQueue.SequenceEqual(observation.Pieces) &&
+            beforeFlow.Current == afterFlow.Current && beforeFlow.Held == afterFlow.Held &&
+            beforeFlow.HoldUnknown == afterFlow.HoldUnknown && beforeFlow.HoldAvailable == afterFlow.HoldAvailable &&
+            beforeFlow.AwaitingNext == afterFlow.AwaitingNext && beforeFlow.LastLockAtTicks == afterFlow.LastLockAtTicks &&
+            beforeFlow.Next.SequenceEqual(afterFlow.Next);
+        if (unchangedRefresh) return false; // Refresh knowledge without repainting/logging/re-submitting at 20 Hz.
+        _state.LiveNextQueue = observation.Pieces.ToArray();
+        _state.NextConfidence = $"{observation.Confidence:P1}";
+        _reducer.RefreshNextDisplay(update);
+        return true;
+    }
+
+    internal void ApplyLiveInput(LiveInputObservation observation)
+    {
+        var signal = observation.Signal;
+        var isRetry = observation.IsRetry;
+        var inputAccepted = observation.Accepted;
+        var retrySessionId = observation.RetrySessionId;
+        if (_state.BoardTracker is null || _state.BoardCommitGate is null) return;
+        if (isRetry)
+        {
+            _recovery.ResetLiveAnalysis(signal, retrySessionId);
+        }
+        else if (inputAccepted)
+        {
+            _state.PieceFlowHistory?.ObserveInput(signal);
+            _reducer.PublishKnownCurrentHint();
+            var trackingUpdate = _state.BoardTracker.ApplyInput(signal);
+            _reducer.RefreshPredictionFromFlow();
+            if (signal.Action == GameAction.Hold &&
+                signal.Transition == KeyTransition.Down)
+            {
+                _search.ScheduleDecisionAnalysis();
+                _publish();
+            }
+            if (signal.Action == GameAction.HardDrop &&
+                signal.Transition == KeyTransition.Down &&
+                _state.BoardCommitGate.BeginLock(signal, trackingUpdate) is { } pending)
+            {
+                var bufferedCommit = _state.BoardCommitGate.TryCommitBuffered();
+                if (bufferedCommit is { IsCommitted: true })
+                {
+                    var latestCommit = _reducer.PublishCommittedChain(bufferedCommit);
+                    _state.BoardPipeline = $"確定 G{latestCommit.Generation}";
+                }
+                else
+                {
+                    _reducer.MarkLockPending(pending, signal);
+                }
+            }
+            else if (signal.Action == GameAction.HardDrop && signal.Transition == KeyTransition.Down)
+            {
+                // A delayed input may acknowledge an already
+                // committed visual lock. Replay changed flow,
+                // not the board, and refresh that decision too.
+                _search.ScheduleDecisionAnalysis();
+                _publish();
+            }
+        }
+        else if (signal.Transition == KeyTransition.Down)
+        {
+            _log($"INPUT   {signal.Action} ignored during Retry bootstrap");
+        }
+
+        _state.InputPipeline = inputAccepted || isRetry
+            ? $"{signal.Action} {signal.Transition}"
+            : $"{signal.Action} 初期化中のため無視";
+        if (signal.Transition == KeyTransition.Down &&
+            (inputAccepted || isRetry))
+        {
+            _log($"INPUT   {signal.Action} down");
+        }
+        _publish();
+    }
+
+}

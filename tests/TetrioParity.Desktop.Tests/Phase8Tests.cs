@@ -89,8 +89,7 @@ internal static class Phase8Tests
         var names = new[] { "_board", "_snapshot", "_boardTracker", "_pieceFlowHistory", "_boardCommitGate", "_parityAnalyzer", "_lastCommittedBoardAtTicks",
             "_historyReseedPending", "_historyReseedResetsPieceFlow", "_liveNextQueue", "_liveVisionSessionId",
             "_liveBoardConfidence", "_liveNextConfidence", "_decisionCoordinator" };
-        var saved = names.ToDictionary(name => name, name => typeof(MainWindow)
-            .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window));
+        var saved = names.ToDictionary(name => name, name => LiveTestAccess.Get(window, name));
         var coordinator = new LatestDecisionAnalysisCoordinator();
         try
         {
@@ -121,8 +120,7 @@ internal static class Phase8Tests
             SetPrivateField(window, "_decisionCoordinator", coordinator);
             SetPrivateField(window, "_snapshot", new AnalysisSnapshot(null, history.Snapshot.Next,
                 1, SyncState.Recovering, null, 60));
-            var requestMethod = typeof(MainWindow).GetMethod("CreateDecisionAnalysisRequest",
-                BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var requestMethod = LiveTestAccess.Method(window, "CreateDecisionAnalysisRequest");
             DecisionAnalysisRequest Request() => (DecisionAnalysisRequest)requestMethod.Invoke(window,
                 [new BoardSnapshot(), tracker.Snapshot])!;
             Assert(Request().CurrentPiece == CellKind.I && Request().HeldPiece == CellKind.T &&
@@ -1671,15 +1669,13 @@ internal static class Phase8Tests
 
     private static void SetPrivateField(object target, string name, object? value)
     {
-        var field = target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException($"Private field {name} was not found.");
+        var field = LiveTestAccess.Field(target, name);
         field.SetValue(target, value);
     }
 
     private static T GetPrivateField<T>(object target, string name)
     {
-        var field = target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException($"Private field {name} was not found.");
+        var field = LiveTestAccess.Field(target, name);
         return field.GetValue(target) is T value
             ? value
             : throw new InvalidOperationException($"Private field {name} did not contain {typeof(T).Name}.");
@@ -1690,8 +1686,7 @@ internal static class Phase8Tests
         string name,
         params object?[] arguments)
     {
-        var method = target.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException($"Private method {name} was not found.");
+        var method = LiveTestAccess.Method(target, name);
         _ = method.Invoke(target, arguments);
     }
 
@@ -1700,10 +1695,7 @@ internal static class Phase8Tests
         string name,
         params object?[] arguments)
     {
-        var method = targetType.GetMethod(
-            name,
-            BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException($"Private static method {name} was not found.");
+        var method = LiveTestAccess.StaticMethod(targetType, name);
         return method.Invoke(null, arguments) is T result
             ? result
             : throw new InvalidOperationException(
