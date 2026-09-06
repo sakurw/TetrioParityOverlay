@@ -1,5 +1,6 @@
 using TetrioParity.Core.Domain;
 using TetrioParity.Engine.Models;
+using TetrioParity.Tracking.PieceFlow;
 
 namespace TetrioParity.Tracking;
 
@@ -23,6 +24,8 @@ public sealed class CausalPieceFlowHistory
     private long _anchorAt = long.MinValue;
     private long _sessionId;
     private long _sequence;
+
+    public PieceFlowDiagnostics Diagnostics { get; private set; } = new();
 
     public CausalPieceFlowSnapshot Snapshot
     {
@@ -49,14 +52,24 @@ public sealed class CausalPieceFlowHistory
         _anchorAt = timestampTicks;
         _sessionId = sessionId;
         _anchor = _state = Initial(knownEmptyHold);
+        Diagnostics = new();
     }
 
     public bool ObserveInput(InputSignal signal)
     {
         ArgumentNullException.ThrowIfNull(signal);
-        if (signal.TimestampTicks <= _anchorAt || signal.Transition != KeyTransition.Down ||
-            signal.Action is not (GameAction.HardDrop or GameAction.Hold)) return false;
-        if (_entries.Any(item => item.Timestamp == signal.TimestampTicks && item.Action == signal.Action)) return false;
+        if (signal.TimestampTicks <= _anchorAt)
+        {
+            Diagnostics = Diagnostics with { StaleRejections = Diagnostics.StaleRejections + 1 };
+            return false;
+        }
+        if (signal.Transition != KeyTransition.Down || signal.Action is not (GameAction.HardDrop or GameAction.Hold)) return false;
+        if (_entries.Any(item => item.Timestamp == signal.TimestampTicks && item.Action == signal.Action))
+        {
+            Diagnostics = Diagnostics with { DuplicateRejections = Diagnostics.DuplicateRejections + 1 };
+            return false;
+        }
+        Diagnostics = Diagnostics with { InputEvents = Diagnostics.InputEvents + 1 };
         Insert(new(signal.TimestampTicks, ++_sequence, signal.Action, null));
         return true;
     }
@@ -64,13 +77,26 @@ public sealed class CausalPieceFlowHistory
     public bool ObserveNext(NextObservation observation)
     {
         ArgumentNullException.ThrowIfNull(observation);
-        if (observation.TimestampTicks <= _anchorAt || observation.Pieces.Count == 0 ||
-            observation.Pieces.Any(piece => !TetrominoGeometry.IsTetromino(piece))) return false;
-        if (_sessionId != 0 && observation.SessionId != 0 && observation.SessionId != _sessionId) return false;
+        if (observation.TimestampTicks <= _anchorAt)
+        {
+            Diagnostics = Diagnostics with { StaleRejections = Diagnostics.StaleRejections + 1 };
+            return false;
+        }
+        if (observation.Pieces.Count == 0 || observation.Pieces.Any(piece => !TetrominoGeometry.IsTetromino(piece))) return false;
+        if (_sessionId != 0 && observation.SessionId != 0 && observation.SessionId != _sessionId)
+        {
+            Diagnostics = Diagnostics with { ForeignRejections = Diagnostics.ForeignRejections + 1 };
+            return false;
+        }
         if (_sessionId == 0) _sessionId = observation.SessionId;
         var queue = observation.Pieces.ToArray();
         if (_entries.Any(item => item.Timestamp == observation.TimestampTicks && item.Next is { } known &&
-            known.SequenceEqual(queue))) return false;
+            known.SequenceEqual(queue)))
+        {
+            Diagnostics = Diagnostics with { DuplicateRejections = Diagnostics.DuplicateRejections + 1 };
+            return false;
+        }
+        Diagnostics = Diagnostics with { NextObservations = Diagnostics.NextObservations + 1 };
         Insert(new(observation.TimestampTicks, ++_sequence, null, queue));
         return true;
     }
@@ -90,7 +116,10 @@ public sealed class CausalPieceFlowHistory
             _entries.Insert(index, entry);
             _state = _anchor;
             foreach (var item in _entries) _state = Apply(_state, item);
+            Diagnostics = Diagnostics with { ReplayPasses = Diagnostics.ReplayPasses + 1,
+                ReplayedEvents = Diagnostics.ReplayedEvents + _entries.Count };
         }
+        Diagnostics = Diagnostics with { PeakHypotheses = Math.Max(Diagnostics.PeakHypotheses, _state.Hypotheses.Length) };
         var trim = _entries.Count > Capacity ? _entries.Count - RetainedEvents : 0;
         while (trim > 0 && trim < _entries.Count &&
                _entries[trim].Timestamp == _entries[trim - 1].Timestamp) trim++;
