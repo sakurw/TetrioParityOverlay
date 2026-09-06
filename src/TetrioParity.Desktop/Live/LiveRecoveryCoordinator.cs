@@ -7,6 +7,7 @@ using TetrioParity.Engine.Realtime;
 using TetrioParity.Search.Planning;
 using TetrioParity.Tetrio.Vision;
 using TetrioParity.Tracking;
+using TetrioParity.Tracking.PieceFlow;
 
 namespace TetrioParity.Desktop.Live;
 internal sealed class LiveRecoveryCoordinator(LiveAnalysisRuntime _state, LiveAnalysisStateReducer _reducer, LiveDecisionSearchBridge _search, Action _publish, Action<string> _log)
@@ -24,6 +25,10 @@ internal sealed class LiveRecoveryCoordinator(LiveAnalysisRuntime _state, LiveAn
         _state.BoardCommitGate = new AuthoritativeBoardCommitGate();
         _state.VisionSessionState = vision;
         _state.LiveVisionSessionId = vision.GetSessionId();
+        _state.LiveLayoutRevision = vision.GetLayout() is null ? 0 : vision.GetSceneContinuity().LayoutRevision;
+        _state.PieceFlowHistory.BeginEpoch(GameEpochReason.InitialConnection, long.MinValue,
+            _state.LiveVisionSessionId, _state.LiveLayoutRevision);
+        _state.LastGameEpochBoundaryAtTicks = long.MinValue;
         _state.LiveResetAtTicks = long.MinValue;
         _state.LiveBoardConfidence = 0;
         _state.LiveNextConfidence = 0;
@@ -49,6 +54,8 @@ internal sealed class LiveRecoveryCoordinator(LiveAnalysisRuntime _state, LiveAn
         _state.BoardCommitGate = null;
         _state.VisionSessionState = null;
         _state.LiveVisionSessionId = 0;
+        _state.LiveLayoutRevision = 0;
+        _state.LastGameEpochBoundaryAtTicks = long.MinValue;
         _state.LiveResetAtTicks = long.MinValue;
         _state.LiveBoardConfidence = 0;
         _state.LiveNextConfidence = 0;
@@ -63,8 +70,11 @@ internal sealed class LiveRecoveryCoordinator(LiveAnalysisRuntime _state, LiveAn
         var now = Stopwatch.GetTimestamp();
         _state.LiveVisionSessionId = vision.SetManualBoardRegion(region, now);
         _state.LiveResetAtTicks = now;
-        _state.PieceFlowHistory = new CausalPieceFlowHistory();
-        _state.PieceFlowHistory.Reset(now, knownEmptyHold: false, _state.LiveVisionSessionId);
+        _state.LiveLayoutRevision = vision.GetLayout() is null ? 0 : vision.GetSceneContinuity().LayoutRevision;
+        _state.PieceFlowHistory ??= new CausalPieceFlowHistory();
+        _state.PieceFlowHistory.BeginEpoch(GameEpochReason.LayoutOrPlayerChanged, now,
+            _state.LiveVisionSessionId, _state.LiveLayoutRevision);
+        _state.LastGameEpochBoundaryAtTicks = now;
         _state.BoardTracker = new DeterministicBoardTracker();
         _state.BoardCommitGate = new AuthoritativeBoardCommitGate();
         _state.LastCommittedBoardAtTicks = long.MinValue;
@@ -84,9 +94,45 @@ internal sealed class LiveRecoveryCoordinator(LiveAnalysisRuntime _state, LiveAn
 
     internal void InputBindingsChanged(long timestamp)
     {
-        _state.PieceFlowHistory?.Reset(timestamp, knownEmptyHold: false, _state.LiveVisionSessionId);
+        _state.PieceFlowHistory?.BeginEpoch(GameEpochReason.HistoryLost, timestamp,
+            _state.LiveVisionSessionId, _state.LiveLayoutRevision);
+        _state.LastGameEpochBoundaryAtTicks = timestamp;
         _reducer.PublishKnownCurrentHint();
         _search.InvalidateDecisionAnalysis("入力設定変更 / CURRENT・HOLD確認待ち", timestamp);
+        _publish();
+    }
+
+    internal void BeginScene(GameEpochReason reason, long timestamp, bool resetVision, long layoutRevision = 0)
+    {
+        if (_state.PieceFlowHistory is null) return;
+        if (resetVision && _state.VisionSessionState is { } vision)
+        {
+            _state.LiveVisionSessionId = vision.Reset(timestamp);
+            layoutRevision = vision.GetLayout() is null ? 0 : vision.GetSceneContinuity().LayoutRevision;
+        }
+        _state.LiveResetAtTicks = timestamp;
+        _state.LiveLayoutRevision = layoutRevision;
+        _state.LastGameEpochBoundaryAtTicks = timestamp;
+        _state.PieceFlowHistory.BeginEpoch(reason, timestamp, _state.LiveVisionSessionId, layoutRevision);
+        _state.BoardTracker = new DeterministicBoardTracker();
+        _state.BoardCommitGate = new AuthoritativeBoardCommitGate();
+        _state.LastCommittedBoardAtTicks = long.MinValue;
+        _state.LastAcceptedNextForDecisionTicks = long.MinValue;
+        _state.LastDecisionLockBoundary = null;
+        _state.HistoryReseedPending = true;
+        _state.HistoryReseedResetsPieceFlow = true;
+        _state.LiveNextQueue = [];
+        _state.LiveNextConfidence = 0;
+        _state.LiveBoardConfidence = 0;
+        _state.Board = new BoardSnapshot();
+        _state.Snapshot = new AnalysisSnapshot(null, [], 0, SyncState.Unsynced, null, timestamp);
+        _reducer.PublishKnownCurrentHint();
+        _search.InvalidateDecisionAnalysis(reason == GameEpochReason.OutsideGame ?
+            "ゲーム画面を確認待ち" : "新しいゲーム履歴を確認待ち", timestamp);
+        _state.BoardPipeline = reason == GameEpochReason.OutsideGame ? "画面確認待ち" : "新epoch / 初期画像待ち";
+        _state.Status = _state.BoardPipeline;
+        _state.Description = reason.ToString();
+        _log($"EPOCH {_state.PieceFlowHistory.Snapshot.GameEpoch} reason={reason} session={_state.LiveVisionSessionId} layout={layoutRevision}");
         _publish();
     }
 
@@ -108,26 +154,31 @@ internal sealed class LiveRecoveryCoordinator(LiveAnalysisRuntime _state, LiveAn
         var retryBootstrapFailed = observation.SourceId.EndsWith(
             ":retry-readiness-history-lost",
             StringComparison.Ordinal);
-        if (identityChanged || retryBootstrapFailed)
-        {
-            _state.PieceFlowHistory?.Reset(observation.TimestampTicks, knownEmptyHold: false, _state.LiveVisionSessionId);
-            _reducer.PublishKnownCurrentHint();
-        }
         var trackerBeforeRecovery = _state.BoardTracker.Snapshot;
-        var queueLineageMatches = trackerBeforeRecovery.HasMatchingNextLineage(_state.LiveNextQueue);
+        var flowBeforeRecovery = _state.PieceFlowHistory?.Snapshot;
+        var queueLineageMatches = flowBeforeRecovery?.Next.SequenceEqual(_state.LiveNextQueue) ?? false;
         var hasProvenBoardOnlyGap =
             trackerBeforeRecovery.RecoveryProvenance ==
             TrackerRecoveryProvenance.BoardResyncAfterProvenLockShift;
         var hasIndependentPieceFlow =
-            trackerBeforeRecovery.CurrentPieceKind is not null &&
-            trackerBeforeRecovery.CurrentPieceIsDeterministic &&
-            trackerBeforeRecovery.NextQueue.Count > 0;
+            flowBeforeRecovery is { Current: not null, AwaitingNext: false } &&
+            flowBeforeRecovery.Next.Count > 0;
         var preservePieceFlow =
             !hiddenRowsWereLost &&
             !identityChanged &&
             !retryBootstrapFailed &&
             queueLineageMatches &&
             (hasProvenBoardOnlyGap || hasIndependentPieceFlow);
+
+        if (observation.TimestampTicks > _state.LastGameEpochBoundaryAtTicks)
+        {
+            _state.PieceFlowHistory?.BeginEpoch(identityChanged ? GameEpochReason.LayoutOrPlayerChanged : GameEpochReason.HistoryLost,
+                observation.TimestampTicks, _state.LiveVisionSessionId, _state.LiveLayoutRevision,
+                policy: preservePieceFlow ? PieceFlowEpochPolicy.PreserveConfirmedFacts : PieceFlowEpochPolicy.ResetAll);
+            _state.LastGameEpochBoundaryAtTicks = observation.TimestampTicks;
+            _reducer.PublishKnownCurrentHint();
+            _reducer.RefreshPredictionFromFlow();
+        }
 
         // A generic HistoryLost observation deliberately carries the previous
         // accepted board while the raw recovery candidate is still unproven.
@@ -197,7 +248,11 @@ internal sealed class LiveRecoveryCoordinator(LiveAnalysisRuntime _state, LiveAn
         }
 
         _state.BoardTracker?.ResetForRetry(signal);
-        _state.PieceFlowHistory?.Reset(signal.TimestampTicks, knownEmptyHold: true, _state.LiveVisionSessionId);
+        _state.LiveLayoutRevision = _state.VisionSessionState?.GetLayout() is null ? 0 :
+            _state.VisionSessionState.GetSceneContinuity().LayoutRevision;
+        _state.PieceFlowHistory?.BeginEpoch(GameEpochReason.Retry, signal.TimestampTicks,
+            _state.LiveVisionSessionId, _state.LiveLayoutRevision);
+        _state.LastGameEpochBoundaryAtTicks = signal.TimestampTicks;
         _reducer.PublishKnownCurrentHint();
         _state.LastCommittedBoardAtTicks = signal.TimestampTicks;
         _state.BoardCommitGate?.Reset();

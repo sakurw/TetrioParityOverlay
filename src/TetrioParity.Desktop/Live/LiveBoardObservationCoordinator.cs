@@ -9,12 +9,13 @@ using TetrioParity.Tetrio.Vision;
 using TetrioParity.Tracking;
 
 namespace TetrioParity.Desktop.Live;
-internal sealed class LiveBoardObservationCoordinator(LiveAnalysisRuntime _state, LiveAnalysisStateReducer _reducer, LiveRecoveryCoordinator _recovery, LiveDecisionSearchBridge _search, Action _publish, Action<string> _log)
+internal sealed class LiveBoardObservationCoordinator(LiveAnalysisRuntime _state, LiveAnalysisStateReducer _reducer, LiveRecoveryCoordinator _recovery, LiveDecisionSearchBridge _search, LiveGameEpochCoordinator _epochs, Action _publish, Action<string> _log)
 {
     private (HoldVisualState State, CellKind? Piece, long Session, long Layout)? _loggedHold;
     internal void ApplyLiveObservation(RealtimeAnalysisUpdate update)
     {
         if (_state.BoardTracker is null || _state.BoardCommitGate is null || _state.ParityAnalyzer is null) return;
+        if (!_epochs.PrepareObservation(update)) return;
         if (update.Next is { } next && ApplyLiveNextObservation(next))
         {
             if (_state.Status == "新ゲーム初期化中" &&
@@ -31,8 +32,17 @@ internal sealed class LiveBoardObservationCoordinator(LiveAnalysisRuntime _state
 
         if (update.Hold is { } hold)
         {
-            // Transport visual content only. Transaction resolution belongs to
-            // the canonical event-time reconciler, introduced in Phase 5.
+            var beforeHold = _state.PieceFlowHistory?.Snapshot;
+            if (_state.PieceFlowHistory?.ObserveHold(hold) == true)
+            {
+                _reducer.PublishKnownCurrentHint();
+                _reducer.RefreshPredictionFromFlow();
+                if (LiveAnalysisStateReducer.HasDecisionFlowChanged(beforeHold, _state.PieceFlowHistory.Snapshot))
+                {
+                    _search.ScheduleDecisionAnalysis();
+                    _publish();
+                }
+            }
             var key = (hold.State, hold.Piece, hold.SessionId, hold.LayoutRevision);
             if (_loggedHold != key)
             {
@@ -134,10 +144,7 @@ internal sealed class LiveBoardObservationCoordinator(LiveAnalysisRuntime _state
         var afterFlow = _state.PieceFlowHistory?.Snapshot;
         var unchangedRefresh = beforeFlow is not null && afterFlow is not null &&
             _state.LiveNextQueue.SequenceEqual(observation.Pieces) &&
-            beforeFlow.Current == afterFlow.Current && beforeFlow.Held == afterFlow.Held &&
-            beforeFlow.HoldUnknown == afterFlow.HoldUnknown && beforeFlow.HoldAvailable == afterFlow.HoldAvailable &&
-            beforeFlow.AwaitingNext == afterFlow.AwaitingNext && beforeFlow.LastLockAtTicks == afterFlow.LastLockAtTicks &&
-            beforeFlow.Next.SequenceEqual(afterFlow.Next);
+            !LiveAnalysisStateReducer.HasDecisionFlowChanged(beforeFlow, afterFlow);
         if (unchangedRefresh) return false; // Refresh knowledge without repainting/logging/re-submitting at 20 Hz.
         _state.LiveNextQueue = observation.Pieces.ToArray();
         _state.NextConfidence = $"{observation.Confidence:P1}";
@@ -158,7 +165,15 @@ internal sealed class LiveBoardObservationCoordinator(LiveAnalysisRuntime _state
         }
         else if (inputAccepted)
         {
-            _state.PieceFlowHistory?.ObserveInput(signal);
+            var acceptedByFlow = _state.PieceFlowHistory?.ObserveInput(signal) ?? true;
+            if ((!acceptedByFlow || signal.IsRepeat) && signal.Transition == KeyTransition.Down &&
+                signal.Action is GameAction.Hold or GameAction.HardDrop)
+            {
+                _state.InputPipeline = $"{signal.Action} 重複/旧入力";
+                _log($"INPUT {signal.Action} duplicate/stale press={signal.PhysicalPressId} repeat={signal.IsRepeat}");
+                _publish();
+                return;
+            }
             _reducer.PublishKnownCurrentHint();
             var trackingUpdate = _state.BoardTracker.ApplyInput(signal);
             _reducer.RefreshPredictionFromFlow();
@@ -194,16 +209,24 @@ internal sealed class LiveBoardObservationCoordinator(LiveAnalysisRuntime _state
         }
         else if (signal.Transition == KeyTransition.Down)
         {
-            _log($"INPUT   {signal.Action} ignored during Retry bootstrap");
+            // A bootstrap rejection is not proof that the game ignored IRS.
+            // Retain only the intent; the canonical reconciler needs images/locks.
+            if (signal.Action == GameAction.Hold && _state.PieceFlowHistory?.ObserveInput(signal) == true)
+            {
+                _reducer.PublishKnownCurrentHint();
+                _reducer.RefreshPredictionFromFlow();
+                _search.ScheduleDecisionAnalysis();
+            }
+            _log($"INPUT   {signal.Action} prediction deferred during bootstrap press={signal.PhysicalPressId}; game acceptance unresolved");
         }
 
         _state.InputPipeline = inputAccepted || isRetry
             ? $"{signal.Action} {signal.Transition}"
-            : $"{signal.Action} 初期化中のため無視";
+            : $"{signal.Action} 初期画像・受理確認待ち";
         if (signal.Transition == KeyTransition.Down &&
             (inputAccepted || isRetry))
         {
-            _log($"INPUT   {signal.Action} down");
+            _log($"INPUT   {signal.Action} down press={signal.PhysicalPressId} repeat={signal.IsRepeat}");
         }
         _publish();
     }

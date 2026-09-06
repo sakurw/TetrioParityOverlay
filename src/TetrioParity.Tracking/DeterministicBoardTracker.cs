@@ -91,7 +91,7 @@ public sealed class DeterministicBoardTracker
         _holdContainsUnknown = flow.HoldUnknown;
         _holdSlotDefinitelyOccupied = !flow.HoldUnknown && flow.Held is not null;
         _holdAvailable = flow.HoldAvailable;
-        _holdAvailabilityKnown = !flow.HoldUnknown;
+        _holdAvailabilityKnown = flow.HoldAvailabilityKnown;
         ReplaceQueue(flow.Next);
         _awaitingQueueRefresh = flow.AwaitingNext;
         _timestamp = Math.Max(_timestamp, flow.TimestampTicks);

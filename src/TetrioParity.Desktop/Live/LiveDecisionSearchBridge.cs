@@ -4,7 +4,9 @@ using TetrioParity.Engine.Models;
 using TetrioParity.Engine.Realtime;
 using TetrioParity.Search.Bitboards;
 using TetrioParity.Search.Planning;
+using TetrioParity.Search.PieceFlow;
 using TetrioParity.Tracking;
+using TetrioParity.Tracking.PieceFlow;
 
 namespace TetrioParity.Desktop.Live;
 
@@ -33,6 +35,17 @@ public sealed class LiveDecisionSearchBridge
 
         var tracker = _state.BoardTracker.Snapshot;
         var flow = _state.PieceFlowHistory?.Snapshot;
+        if (flow is not null && (flow.UnresolvedHoldTransactions.Count > 0 || !flow.HoldAvailabilityKnown ||
+            flow.HoldUnknown || flow.Current is null || flow.AwaitingNext ||
+            flow.EpochPhase is GameEpochPhase.OutsideGame or GameEpochPhase.Recovering))
+        {
+            var reason = flow.UnresolvedHoldTransactions.Count > 0 ? "HOLD確認待ち / 入力意図を画像・ロックと照合中" :
+                flow.Current is null ? "CURRENT確認待ち" : flow.HoldUnknown || !flow.HoldAvailabilityKnown ?
+                    "HOLD確認待ち" : flow.AwaitingNext ? "配置後のNEXT・確定ロック待ち" : "新epochの初期画像待ち";
+            InvalidateDecisionAnalysis(reason, flow.TimestampTicks, preserveForReroot: !_state.HistoryReseedPending);
+            return;
+        }
+        _state.LastDecisionLockBoundary = ReconcileLockAction(_state.LastDecisionLockBoundary, flow);
         if (_state.BoardCommitGate.PendingCount > 0 ||
             _state.HistoryReseedPending ||
             (flow is not null ? flow.LastLockAtTicks > _state.LastCommittedBoardAtTicks :
@@ -81,6 +94,9 @@ public sealed class LiveDecisionSearchBridge
     public static DecisionAnalysisRequest CreateRequest(BoardSnapshot committedBoard, BoardTrackerSnapshot tracker, CausalPieceFlowSnapshot? flow, LiveDecisionContext context)
     {
         var executionOptions = context.Options;
+        var knownFlow = flow is not null && !flow.HoldUnknown && flow.HoldAvailabilityKnown &&
+            flow.UnresolvedHoldTransactions.Count == 0 && !flow.AwaitingNext &&
+            flow.EpochPhase == GameEpochPhase.Playing;
         var held = flow?.Held;
         var holdUnknown = flow?.HoldUnknown ?? true;
         var holdKnowledge = holdUnknown
@@ -90,11 +106,11 @@ public sealed class LiveDecisionSearchBridge
                 : DecisionHoldKnowledge.KnownPiece;
         return new DecisionAnalysisRequest(
             committedBoard,
-            flow?.Current,
+            knownFlow ? flow!.Current : null,
             flow?.Next ?? Array.Empty<CellKind>(),
             holdKnowledge,
             ResolveDecisionHeldPiece(holdKnowledge, held),
-            flow?.HoldAvailable ?? false,
+            flow is { HoldAvailabilityKnown: true, HoldAvailable: true },
             context.MaxTotalPieces,
             Math.Max(0, context.BoardRevision),
             Math.Max(tracker.TimestampTicks, flow?.LastNextAtTicks ?? long.MinValue),
@@ -114,7 +130,7 @@ public sealed class LiveDecisionSearchBridge
             sourceSessionId: context.SessionId);
     }
 
-    public static AuthoritativeSearchLock? CreateLockBoundary(BoardCommitResult commit)
+    public static AuthoritativeSearchLock? CreateLockBoundary(BoardCommitResult commit, CausalPieceFlowSnapshot? flow = null)
     {
         if (!commit.IsCommitted || commit.Board is null || commit.Outcome is not
             (BoardCommitOutcome.ConfirmedPrediction or BoardCommitOutcome.AcceptedLegalRecovery) ||
@@ -147,10 +163,28 @@ public sealed class LiveDecisionSearchBridge
         var pose = first.PoseEvidence;
         if (transitions.Any(transition => transition.PoseEvidence is not { } other || pose is null ||
             other.Rotation != pose.Rotation || other.OriginX != pose.OriginX || other.OriginY != pose.OriginY)) pose = null;
-        return new AuthoritativeSearchLock(before, after, first.Piece, cells, HoldAction: null, pose,
+        return new AuthoritativeSearchLock(before, after, first.Piece, cells,
+            ResolveLockAction(flow, commit.SessionId, commit.BoardRevision, commit.VisualTimestampTicks), pose,
             commit.SessionId, commit.ParentBoardRevision, commit.BoardRevision, commit.Generation,
             commit.VisualTimestampTicks);
     }
+
+    internal static AuthoritativeSearchLock? ReconcileLockAction(AuthoritativeSearchLock? boundary, CausalPieceFlowSnapshot? flow) =>
+        boundary is null ? null : boundary with
+        {
+            HoldAction = ResolveLockAction(flow, boundary.SessionId, boundary.BoardRevision, boundary.TimestampTicks),
+        };
+
+    private static PieceFlowHoldAction? ResolveLockAction(CausalPieceFlowSnapshot? flow, long session, long revision, long timestamp) =>
+        flow is not null && !flow.HoldUnknown && flow.HoldAvailabilityKnown && flow.SessionId == session &&
+        flow.LastAuthoritativeLockRevision == revision && flow.LastAuthoritativeLockAtTicks == timestamp ?
+            flow.LastLockHoldAction switch
+            {
+                ConfirmedHoldAction.None => PieceFlowHoldAction.None,
+                ConfirmedHoldAction.StoreCurrentAndTakeNext => PieceFlowHoldAction.StoreCurrentAndTakeNext,
+                ConfirmedHoldAction.SwapKnownPiece => PieceFlowHoldAction.SwapKnownPiece,
+                _ => null,
+            } : null;
 
     private static CellKind? ResolveDecisionHeldPiece(
         DecisionHoldKnowledge holdKnowledge,

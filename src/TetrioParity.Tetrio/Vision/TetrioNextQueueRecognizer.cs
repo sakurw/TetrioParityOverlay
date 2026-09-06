@@ -21,6 +21,8 @@ public sealed class TetrioNextQueueRecognizer : IPieceClassifier
     private long _layoutRevision = -1;
     private long _lastLayoutSearchAtTicks = long.MinValue;
     private long _lastPublishedAtTicks = long.MinValue;
+    private bool _lastLayoutSearchSucceeded;
+    private bool _queueMatchedThisFrame;
     internal int LayoutSearchCount { get; private set; }
 
     // Scene geometry changes much less often than NEXT. Re-scan at 20 Hz so a
@@ -41,6 +43,17 @@ public sealed class TetrioNextQueueRecognizer : IPieceClassifier
     public ValueTask<NextObservation?> ClassifyNextAsync(
         CapturedFrame frame,
         CancellationToken cancellationToken)
+    {
+        _queueMatchedThisFrame = false;
+        var observedSession = _state.GetSessionId();
+        var result = ClassifyFrame(frame, cancellationToken);
+        if (!cancellationToken.IsCancellationRequested)
+            _state.ReportSceneFrame(frame.TimestampTicks, observedSession,
+                _queueMatchedThisFrame || _lastLayoutSearchSucceeded);
+        return result;
+    }
+
+    private ValueTask<NextObservation?> ClassifyFrame(CapturedFrame frame, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var sessionId = _state.GetSessionId();
@@ -116,6 +129,7 @@ public sealed class TetrioNextQueueRecognizer : IPieceClassifier
         }
 
 QueueRecognized:
+        _queueMatchedThisFrame = true;
         _failedFrames = 0;
         if (bootstrap.RestartPending)
         {
@@ -162,6 +176,7 @@ QueueRecognized:
         _layoutRevision = -1;
         _lastLayoutSearchAtTicks = long.MinValue;
         _lastPublishedAtTicks = long.MinValue;
+        _lastLayoutSearchSucceeded = false;
         LayoutSearchCount = 0;
         _accepted = [];
         _challenger = [];
@@ -202,6 +217,7 @@ QueueRecognized:
         out TetrioScreenLayout layout)
     {
         _lastLayoutSearchAtTicks = frameTimestampTicks;
+        _lastLayoutSearchSucceeded = false;
         LayoutSearchCount++;
         if (!_locator.TryLocate(pixels, out var candidate, _state.GetManualBoardRegion()) || candidate is null ||
             !_state.TrySetLayout(
@@ -216,6 +232,7 @@ QueueRecognized:
         }
 
         SynchronizeLayoutRevision(layoutRevision);
+        _lastLayoutSearchSucceeded = true;
         layout = effectiveLayout;
         return true;
     }

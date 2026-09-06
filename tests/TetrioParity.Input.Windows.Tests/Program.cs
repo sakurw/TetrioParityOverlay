@@ -50,7 +50,8 @@ internal static class Program
             target,
             10,
             out var down), "Configured foreground key-down was rejected.");
-        Assert(down == new InputSignal(GameAction.MoveLeft, KeyTransition.Down, 10),
+        Assert(down is { Action: GameAction.MoveLeft, Transition: KeyTransition.Down, TimestampTicks: 10,
+                PhysicalPressId: > 0, IsRepeat: false },
             "Key-down mapping was incorrect.");
         Assert(!filter.TryTranslate(
             NativeKeyboardMethods.WmKeyDown,
@@ -65,14 +66,16 @@ internal static class Program
             0,
             target,
             10,
-            out _), "The physical key release was rejected.");
+            out var released), "The physical key release was rejected.");
+        Assert(released?.PhysicalPressId == down!.PhysicalPressId, "Down and Up lost their physical press identity.");
         Assert(filter.TryTranslate(
             NativeKeyboardMethods.WmKeyDown,
             VkLeft,
             0,
             target,
             10,
-            out _), "A new press after release was rejected.");
+            out var secondPress), "A new press after release was rejected.");
+        Assert(secondPress!.PhysicalPressId > down.PhysicalPressId, "A new press reused the previous physical press ID.");
 
         Assert(filter.TryTranslate(
             NativeKeyboardMethods.WmKeyUp,

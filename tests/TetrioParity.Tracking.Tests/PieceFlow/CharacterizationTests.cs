@@ -7,21 +7,20 @@ internal static class PieceFlowCharacterizationTests
 {
     internal static void RunAll()
     {
-        LegacyInputOnlyHoldIsExplicitlyCharacterized();
+        InputOnlyHoldRemainsPending();
         ReorderedCallbacksHaveTheSameObservedFlow();
         RejectionDiagnosticsDoNotChangeFacts();
         ResetDoesNotInventCurrent();
         Console.WriteLine("PASS piece-flow characterization: intent-only baseline, callback order, rejection diagnostics and reset");
     }
 
-    private static void LegacyInputOnlyHoldIsExplicitlyCharacterized()
+    private static void InputOnlyHoldRemainsPending()
     {
-        // Phase 1 records the defect, not the desired contract. Phase 5 replaces
-        // this expectation with the evidence-backed pending/acceptance contract.
         var history = CurrentT();
         history.ObserveInput(Key(GameAction.Hold, 40));
-        Require(history.Snapshot.Current == CellKind.I && history.Snapshot.Held == CellKind.T,
-            "Legacy eager HOLD behavior changed before the transaction migration.");
+        Require(history.Snapshot.Current is null && history.Snapshot.HoldUnknown &&
+            history.Snapshot.UnresolvedHoldTransactions.Count == 1,
+            "Input-only HOLD was published as accepted.");
         Require(history.Diagnostics.InputEvents == 1, "Input diagnostic missing.");
     }
 

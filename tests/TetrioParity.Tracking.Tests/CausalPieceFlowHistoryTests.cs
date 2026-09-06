@@ -23,6 +23,8 @@ internal static class CausalPieceFlowHistoryTests
         history.ObserveInput(Down(GameAction.HardDrop, 20));
         Assert(history.Snapshot.Current == CellKind.T, "Late Hard Drop double-consumed NEXT.");
         history.ObserveInput(Down(GameAction.Hold, 40));
+        Assert(history.Snapshot.UnresolvedHoldTransactions.Count == 1, "Input-only HOLD was accepted.");
+        Hold(history, CellKind.T, 50);
         Assert(history.Snapshot.Current == CellKind.I && history.Snapshot.Held == CellKind.T, "Empty HOLD failed.");
         Next(history, "LJSOZ", 60);
         Assert(history.Snapshot.Current == CellKind.I && history.Snapshot.Held == CellKind.T, "HOLD acknowledgement changed CURRENT.");
@@ -30,8 +32,9 @@ internal static class CausalPieceFlowHistoryTests
         history.ObserveInput(Down(GameAction.HardDrop, 80));
         Assert(history.Snapshot.Current == CellKind.L && history.Snapshot.Held == CellKind.T, "Dropped callback destroyed HOLD.");
         history.ObserveInput(Down(GameAction.Hold, 100));
+        Hold(history, CellKind.L, 102);
         Assert(history.Snapshot.Current == CellKind.T && history.Snapshot.Held == CellKind.L, "Occupied HOLD consumed NEXT.");
-        history.ObserveInput(Down(GameAction.Hold, 101));
+        history.ObserveInput(new(GameAction.Hold, KeyTransition.Down, 103, 100, true));
         Assert(history.Snapshot.Current == CellKind.T, "Repeated HOLD swapped twice.");
         Next(history, "SOZTI", 130);
         history.ObserveInput(Down(GameAction.HardDrop, 120));
@@ -46,6 +49,7 @@ internal static class CausalPieceFlowHistoryTests
         history.ObserveInput(Down(GameAction.HardDrop, 2));
         Next(history, "ILJSO", 3);
         history.ObserveInput(Down(GameAction.Hold, 4));
+        Hold(history, CellKind.T, 5);
         Next(history, "LJSOZ", 5);
         // No board event is required by this state machine. Several capture
         // frames/locks can be missed while keyboard and NEXT remain available.
@@ -77,6 +81,7 @@ internal static class CausalPieceFlowHistoryTests
                 current = held ?? stream[cursor++];
                 held = outgoing;
                 history.ObserveInput(Down(GameAction.Hold, time));
+                Hold(history, held, time + 10);
             }
             current = stream[cursor++];
             var image = new NextObservation(stream.Skip(cursor).Take(5).ToArray(), 1, time + 30, "test", turn + 2, 1);
@@ -113,13 +118,18 @@ internal static class CausalPieceFlowHistoryTests
         history.ObserveInput(Down(GameAction.HardDrop, 4));
         Next(history, "LJSOZ", 5);
         history.ObserveInput(Down(GameAction.Hold, 6));
+        Assert(history.Snapshot.UnresolvedHoldTransactions.Count > 0, "Unknown HOLD was eagerly accepted.");
+        Hold(history, CellKind.I, 7);
         Assert(history.Snapshot.Held == CellKind.I && !history.Snapshot.HoldUnknown,
             "Known outgoing CURRENT did not establish HOLD contents.");
         Assert(!history.ObserveNext(new([CellKind.O, CellKind.T], 1, 7, "wrong", 1, 99)),
             "Different session contaminated the journal.");
     }
 
-    private static InputSignal Down(GameAction action, long time) => new(action, KeyTransition.Down, time);
+    private static InputSignal Down(GameAction action, long time) => new(action, KeyTransition.Down, time, time);
+    private static void Hold(CausalPieceFlowHistory history, CellKind? piece, long time) =>
+        history.ObserveHold(new(piece is null ? HoldVisualState.Empty : HoldVisualState.Piece,
+            piece, 1, time, "test", 0, 1));
     private static void Next(CausalPieceFlowHistory history, string queue, long time) =>
         history.ObserveNext(new(queue.Select(letter => Enum.Parse<CellKind>(letter.ToString())).ToArray(), 1, time, "test", 0, 1));
     private static void Assert(bool value, string message) { if (!value) throw new InvalidOperationException(message); }

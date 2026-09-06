@@ -9,4 +9,9 @@ public sealed record PieceFlowDiagnostics(
     long StaleRejections = 0,
     long ForeignRejections = 0,
     long DuplicateRejections = 0,
-    int PeakHypotheses = 1);
+    int PeakHypotheses = 1,
+    long HoldObservations = 0,
+    long AuthoritativeLocks = 0,
+    long EpochBoundaries = 0,
+    long RepeatSuppressions = 0,
+    long HypothesisCollapses = 0);

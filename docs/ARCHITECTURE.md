@@ -72,6 +72,11 @@ tracker flow. `DeterministicBoardTracker` consumes confirmed flow and retains on
 disposable movement/lock predictions; an unknown canonical CURRENT clears stale
 pose evidence rather than inventing a spawn pose. Temporal board evidence is
 independently reconciled by the board-history components.
+HOLD and Hard Drop keys are intents, not accepted game transitions. Dedicated
+input/HOLD/NEXT/lock reducers reconcile them in capture-time order. Explicit game
+epochs discard old pending transactions on connection, scene/retry, layout/player
+and recovery boundaries. The exact contracts are documented in
+[HOLD vision and piece flow](HOLD_VISION_AND_PIECE_FLOW.md).
 The staged migration and validation receipts are in [HOLD7 implementation log](HOLD7_IMPLEMENTATION_LOG.md).
 
 ```text
@@ -305,17 +310,19 @@ queue shifts. `TetrioBoardRecognizer` and its temporal tracker compare successiv
 frames, queue transitions, and valid tetromino placements so a moving/ghost
 piece is not accepted as settled merely because it appears in one image.
 
-`DeterministicBoardTracker` consumes serialized NEXT and logical input events. It models
+`DeterministicBoardTracker` consumes serialized NEXT and logical input events for disposable prediction. It models
 spawn, movement, soft/hard drop, HOLD, lock, clear, Retry, and 90° SRS kicks. The first
-NEXT snapshot by itself does not reveal CURRENT. A Hard Drop promotes the previous
+NEXT snapshot by itself does not reveal CURRENT. Within that prediction only, a Hard Drop promotes the previous
 `NEXT[0]`, a known-empty HOLD consumes that same queue head, a known occupied HOLD swaps
-the held kind, and a strict one-entry NEXT shift independently proves a promotion.
+the held kind, and a strict one-entry NEXT shift can support a promotion. Public CURRENT/HOLD/NEXT
+are always replaced with the reconciler's unanimous evidence-backed snapshot;
+an input-only promotion or swap is never copied back into the authority.
 
 The temporal tracker still retains bounded raw and active/ghost-normalized locked-field
 hypotheses during initial/reseed recovery. This prevents moving and ghost pixels from
 entering committed terrain, but its inferred rendered kind is not transported to
 CURRENT. When board history is lost, the pose is suspended while independently proven
-NEXT/HOLD CURRENT lineage can continue through further Hard Drops. Missing or
+NEXT/HOLD CURRENT lineage can continue through confirmed NEXT/lock evidence. Missing or
 contradictory queue evidence remains unknown.
 
 Physical Down/Up events cannot uniquely reconstruct TETR.IO's internal DAS, ARR,
@@ -423,16 +430,18 @@ parity is available when that reference resolves.
 
 An ordinary visual-history-loss observation deliberately carries the previous accepted
 board while the raw recovery candidate is unproven. Desktop never treats equality with
-that old board as continuity evidence and resets CURRENT/NEXT/HOLD. The only preserving
-path is a board-only gap with independent
-`BoardResyncAfterProvenLockShift` provenance, an exactly matching live NEXT queue, and
-no hidden-row, layout-identity, or Retry boundary. Unattributed or HOLD-ambiguous queue
-shifts reset piece flow.
+that old board as continuity evidence. An explicit recovery epoch can preserve
+independently confirmed canonical CURRENT/HOLD/NEXT for a same-session/layout
+board-only gap with matching NEXT; pending transactions and turn/availability lineage
+are always discarded. Hidden-row loss, layout/player identity changes and Retry reset
+piece flow. Disposable tracker predictions are never sufficient preservation evidence.
 
 Retry is a hard barrier rather than an ordinary timestamped input. It increments the
 vision `SessionId` on the input-consumer thread, clears queue/input/visual lineage, and
 forces the deterministic tracker to reset even if a newer frame callback ran first.
 Desktop and the temporal tracker immediately share a known-empty V1 board.
+That input-created board seed does not prove an empty HOLD or initial visual state.
+Canonical HOLD/CURRENT remain unknown until new-session evidence arrives.
 
 The input-readiness barrier then requires two consecutive qualifying board frames with
 strictly increasing capture-start timestamps and colour confidence `>= 0.70`; replaying
@@ -625,7 +634,7 @@ boundary; Core and Tracking remain unchanged.
 - Add a Windows Graphics Capture `IFrameSource` while retaining the current GDI
   implementation as a visible-client fallback.
 - Supply room-specific 180° kick data through `IRotationKickProvider`.
-- Add HOLD-specific skin variants behind `IHoldRecognizer` while preserving the
+- Extend HOLD-specific skin variants behind `IHoldRecognizer` while preserving the
   explicit Unknown/Empty/Piece boundary. CURRENT/active/ghost imaging is outside
   the HOLD7 scope; availability is never derived from pixel brightness.
 

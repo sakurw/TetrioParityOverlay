@@ -24,7 +24,7 @@ CSV全件の追加検証は直前のTFDB作業で268項目成功済みです。
 | 2 | WPF非依存のlive controllerとlifecycle/observation抽出 | 完了：Desktop 21 / Realtime 6 / Tracking 59 |
 | 3 | piece-flow正本統合、盤面追跡とcommit gateの責務分離 | 完了：全10実行ファイル成功 |
 | 4 | HOLDモデル・ROI・recognizer・host | 完了：全10実行ファイル成功 |
-| 5 | HOLD transaction、epoch、event-time replay | 未着手 |
+| 5 | HOLD transaction、epoch、event-time replay | 完了：全10実行ファイル成功 |
 | 6 | 即時T監査、2ミノ完全探索 | 未着手 |
 | 7 | 回転alternative、安全枝切り | 未着手 |
 | 8 | 有限scopeのproduction Pattern DB | 未着手 |
@@ -111,3 +111,34 @@ Realtime 7、Tetrio 11、Tracking 61、Desktop 21 PASS行で、その他はPhase
 HOLDテスト内のROI中央値は約1.13ms、追加layout探索0回でした。
 この単発のsynthetic fixture値はpaired pipeline benchmarkの代用ではありません。
 平均/P95/P99・allocation・60Hz drop等の最終比較はPhase 12で測定します。
+
+## Phase 5
+
+HOLDはignored/empty-store/occupied-swapの取引仮説となり、入力だけでは公開状態を進めません。
+物理press IDとDown/Up/repeatを記録し、NEXT・HOLD・authoritative lock・初期画像を
+一つのsource-time journalへ統合しました。captureが入力に重なる場合の前後判定も
+共通のordering policyで扱います。384件上限のcheckpoint replay、共通prefix投影、
+仮説collapse時の情報欠落診断を維持し、任意の一仮説へ絞りません。
+
+接続・scene・Retry・layout/player・履歴欠落にepochを導入しました。
+HOLDの内容と使用可否を分離し、途中接続の最初の画像から使用可を推測しません。
+confirmed lockと同じsession/revision/timeの実HoldActionだけをrerootへ渡します。
+UIのHOLD待機・CURRENT未確定表示、検索の不確実性guard、refresh時の再投入抑制を接続しました。
+既存Desktop recoveryの約300行fixtureは機能別ファイルへ抽出し、入力だけの予測を
+正本の証拠とはしない期待へ移行しました。calibration fixtureの新epochフィールドの
+保存/復元漏れは統合検証で見つけ、修正しています。
+
+H1 1–16、capture tie/overlap、自然lock＋遅延authority、collapse、preserve後のNEXT照合、
+5境界×Empty/Pieceの10反例を追加しました。既存700 turn×8 refreshの遅延callback回帰も成功。
+`Verify-Hold7Phase.ps1 -Phase phase5` 最終runは全10runner成功、build警告0・エラー0です。
+PASS行数はCapture 3、Core 50、Desktop 22、Input 4、ParityTracking 15、Realtime 7、
+Search 267、Tetrio 12、Tracking 83、Vision 12です。
+
+初回全体runでは既存Realtime burstのchange-to-publicationが101.23msとなり、
+100ms基準を1.23ms超えました。capture-start offset 50.37ms、capture-to-publication
+50.87msで、このfixtureでは新HOLD recognizerやcanonical flowを実行していません。
+Phase 4にも93.95msの例があり、今回の追加処理が原因だと断定できません。
+失敗は `hold7-phase5-Realtime-firstattempt.log` に保持しました。
+同じ閾値・コードの単独再検証は最大97.39ms、最終全体runは最大82.44msで成功。
+閾値の緩和、人工待機、失敗ログの削除は行っていません。
+この遅延変動と余裕の小ささは最終paired benchmarkへ引き継ぎます。

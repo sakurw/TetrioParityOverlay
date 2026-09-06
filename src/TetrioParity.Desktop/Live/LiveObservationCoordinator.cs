@@ -11,6 +11,33 @@ public sealed class LiveObservationCoordinator(
 {
     public event Action<RealtimeAnalysisUpdate>? Observed;
     public event Action<LiveInputObservation>? InputObserved;
+    public event Action<TetrioParity.Tetrio.Vision.VisionSceneContinuity>? SceneObserved;
+    private (object Host, long Session, long Layout, bool Missing)? _lastSceneNotification;
+
+    public void ObserveFrame(object? sender, RealtimeFrameProcessed frame)
+    {
+        var current = context();
+        if (!ReferenceEquals(sender, current.Host) || current.Host is null || current.Vision is null || !current.Ready ||
+            frame.SourceTimestampTicks < current.ResetAtTicks) return;
+        var scene = current.Vision.GetSceneContinuity();
+        if (scene.SessionId != current.SessionId || scene.SourceTimestampTicks != frame.SourceTimestampTicks) return;
+        // Absence is a conservative tracking boundary, not a claim about game
+        // internals. Cached board-only layouts remain valid presence evidence.
+        var missing = scene.ConsecutiveMissingFrames >= 24;
+        var key = (current.Host, scene.SessionId, scene.LayoutRevision, missing);
+        if (_lastSceneNotification == key) return;
+        _lastSceneNotification = key;
+        dispatch(() =>
+        {
+            var latest = context();
+            if (ReferenceEquals(sender, latest.Host) && latest.Ready && latest.Vision is not null &&
+                frame.SourceTimestampTicks >= latest.ResetAtTicks &&
+                latest.Vision.IsCurrentObservationContext(scene.SessionId, scene.LayoutRevision, frame.SourceTimestampTicks))
+                SceneObserved?.Invoke(scene);
+            else if (_lastSceneNotification == key)
+                _lastSceneNotification = null; // Retry a notification rejected at a dispatch boundary.
+        });
+    }
 
     public bool CanAccept(object? sender, RealtimeAnalysisUpdate update, bool requireReady = true)
     {
@@ -18,6 +45,9 @@ public sealed class LiveObservationCoordinator(
         return ReferenceEquals(sender, current.Host) && current.Host is not null &&
             (!requireReady || current.Ready) && update.SourceTimestampTicks >= current.ResetAtTicks &&
             (update.Next is not { SessionId: > 0 } next || next.SessionId == current.SessionId) &&
+            (update.Next is not { LayoutRevision: > 0 } layoutNext ||
+                (current.Vision?.IsCurrentObservationContext(layoutNext.SessionId,
+                    layoutNext.LayoutRevision, layoutNext.TimestampTicks) ?? true)) &&
             (update.Hold is not { } hold || hold.SessionId == current.SessionId &&
                 (current.Vision?.IsCurrentObservationContext(hold.SessionId, hold.LayoutRevision, hold.TimestampTicks) ?? true)) &&
             (update.Board is not { SessionId: > 0 } board || board.SessionId == current.SessionId);

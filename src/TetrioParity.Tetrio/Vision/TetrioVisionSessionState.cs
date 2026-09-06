@@ -11,6 +11,19 @@ public sealed class TetrioVisionSessionState
     private const int LayoutChangeConfirmationCount = 3;
 
     private readonly object _gate = new();
+    private readonly VisionSceneContinuityTracker _sceneContinuity = new();
+
+    public VisionSceneContinuity GetSceneContinuity()
+    { lock (_gate) return _sceneContinuity.Snapshot(_sessionId, _layoutRevision); }
+
+    internal void ReportSceneFrame(long timestampTicks, long expectedSessionId, bool hasGameplayLayout)
+    {
+        lock (_gate)
+        {
+            if (expectedSessionId == _sessionId && timestampTicks >= _restartAtTicks)
+                _sceneContinuity.Observe(timestampTicks, _sessionId, _layoutRevision, hasGameplayLayout);
+        }
+    }
     private ManualBoardRegion? _manualBoardRegion;
 
     public ManualBoardRegion? GetManualBoardRegion() { lock (_gate) return _manualBoardRegion; }
@@ -402,6 +415,7 @@ public sealed class TetrioVisionSessionState
     public bool ObserveInput(InputSignal signal)
     {
         ArgumentNullException.ThrowIfNull(signal);
+        if (signal.IsRepeat) return false;
         if (signal.Transition != KeyTransition.Down ||
             signal.Action is not (GameAction.HardDrop or GameAction.Hold))
         {
@@ -893,7 +907,7 @@ public sealed class TetrioVisionSessionState
         }
     }
 
-    public long Reset()
+    public long Reset(long notBeforeTicks = long.MinValue)
     {
         lock (_gate)
         {
@@ -916,7 +930,7 @@ public sealed class TetrioVisionSessionState
             _restartLastReadinessTimestamp = long.MinValue;
             ResetTentativeRestartInputTracking();
             _knownEmptyBoard = false;
-            _restartAtTicks = long.MinValue;
+            _restartAtTicks = notBeforeTicks;
             return ++_sessionId;
         }
     }

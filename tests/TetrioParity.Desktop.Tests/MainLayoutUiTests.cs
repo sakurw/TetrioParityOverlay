@@ -44,7 +44,11 @@ internal static class MainLayoutUiTests
             Require(Text(window, "CurrentPieceText") == "T" && Text(window, "HoldPieceText") == "空",
                 "A deterministic queue promotion did not update CURRENT.");
             history.ObserveInput(new(GameAction.Hold, KeyTransition.Down, 40));
+            Invoke(window, "RenderPieceFlow");
+            Require(Text(window, "PieceFlowStatusText").Contains("HOLD確認待ち", StringComparison.Ordinal),
+                "An unconfirmed HOLD keydown was displayed as an accepted game action.");
             history.ObserveNext(Next("LJSOZ", 50));
+            history.ObserveHold(new(HoldVisualState.Piece, CellKind.T, 1, 51, "layout-test", 0, 1));
             Invoke(window, "RenderPieceFlow");
             Require(Text(window, "CurrentPieceText") == "I" && Text(window, "HoldPieceText") == "T" &&
                 Text(window, "HoldAvailabilityText") == "使用済", "HOLD swap or availability was not displayed.");

@@ -17,6 +17,8 @@ public sealed class LiveAnalysisController
     private readonly LiveRecoveryCoordinator? _applicationRecovery;
     private readonly LiveBoardObservationCoordinator? _applicationObservations;
     private readonly LiveDecisionSearchBridge? _applicationSearch;
+    private readonly LiveGameEpochCoordinator? _applicationEpochs;
+    internal LiveGameEpochCoordinator Epochs => _applicationEpochs ?? throw new InvalidOperationException("Application state is not configured.");
     internal LiveAnalysisStateReducer Reducer => _applicationReducer ?? throw new InvalidOperationException("Application state is not configured.");
     internal LiveRecoveryCoordinator Recovery => _applicationRecovery ?? throw new InvalidOperationException("Application state is not configured.");
     internal LiveBoardObservationCoordinator BoardObservations => _applicationObservations ?? throw new InvalidOperationException("Application state is not configured.");
@@ -36,9 +38,11 @@ public sealed class LiveAnalysisController
         _applicationSearch = new(runtime, settings, Publish);
         _applicationReducer = new(runtime, _applicationSearch, Publish);
         _applicationRecovery = new(runtime, _applicationReducer, _applicationSearch, Publish, Log);
-        _applicationObservations = new(runtime, _applicationReducer, _applicationRecovery, _applicationSearch, Publish, Log);
+        _applicationEpochs = new(runtime, _applicationRecovery);
+        _applicationObservations = new(runtime, _applicationReducer, _applicationRecovery, _applicationSearch, _applicationEpochs, Publish, Log);
         Observations.Observed += _applicationObservations.ApplyLiveObservation;
         Observations.InputObserved += _applicationObservations.ApplyLiveInput;
+        Observations.SceneObserved += _applicationEpochs.ObserveScene;
     }
 
     public Task<LiveSessionCompletion> RunAsync(RealtimeAnalysisHost host, IInputSource input,
@@ -46,10 +50,12 @@ public sealed class LiveAnalysisController
     {
         if (_runTask is { IsCompleted: false }) throw new InvalidOperationException("Controller is already running.");
         host.Updated += Observations.Observe;
+        host.FrameProcessed += Observations.ObserveFrame;
         _runTask = _lifecycle.RunAsync(host, input, decisions, cancellation,
             Observations.ConsumeInputsAsync, () =>
             {
                 host.Updated -= Observations.Observe;
+                host.FrameProcessed -= Observations.ObserveFrame;
                 beforeDisposal();
             });
         return _runTask;

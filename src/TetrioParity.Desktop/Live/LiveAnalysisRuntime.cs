@@ -20,6 +20,8 @@ internal sealed class LiveAnalysisRuntime
     internal AuthoritativeBoardCommitGate? BoardCommitGate;
     internal TetrioVisionSessionState? VisionSessionState;
     internal long LiveVisionSessionId;
+    internal long LiveLayoutRevision;
+    internal long LastGameEpochBoundaryAtTicks = long.MinValue;
     internal long LiveResetAtTicks = long.MinValue;
     internal double LiveBoardConfidence;
     internal double LiveNextConfidence;

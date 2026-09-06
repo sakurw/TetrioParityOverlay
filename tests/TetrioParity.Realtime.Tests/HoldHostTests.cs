@@ -13,6 +13,7 @@ internal static class HoldHostTests
         ObservationInvariants();
         await SameFrameOrderAndTiming();
         await HoldOnlyDoesNotInventBoardOrFlow();
+        await FrameCompletionWithoutObservations();
         await RejectConflictingContext();
         await NullHoldStillRunsBoard();
         await CancellationAfterHoldSuppressesPublication();
@@ -47,8 +48,14 @@ internal static class HoldHostTests
             calls.Add(update.Next is not null ? "publish-next" : update.Hold is not null ? "publish-hold" : "publish-board");
             updates.Add(update);
         };
+        host.FrameProcessed += (_, frame) =>
+        {
+            Require(frame.SourceTimestampTicks == 100 && frame.CaptureCompletedAtTicks == 101,
+                "Frame-completion scene evidence lost source capture metadata.");
+            calls.Add("processed");
+        };
         await host.RunAsync();
-        Require(calls.SequenceEqual(new[] { "next", "publish-next", "hold", "publish-hold", "board", "publish-board" }),
+        Require(calls.SequenceEqual(new[] { "next", "publish-next", "hold", "publish-hold", "board", "publish-board", "processed" }),
             "NEXT/HOLD/BOARD did not run and publish in order.");
         Require(source.Lease.Disposed == 1, "The shared captured frame was not released exactly once.");
         Require(updates.Count == 3 && updates[1].Hold!.CaptureCompletedAtTicks == source.Frame.CaptureCompletedAtTicks &&
@@ -89,6 +96,20 @@ internal static class HoldHostTests
         }
     }
 
+    private static async Task FrameCompletionWithoutObservations()
+    {
+        var source = new FrameSource();
+        var recognizers = new Recognizers(source.Frame, []) { HasNext = false, HasHold = false };
+        await using var host = new RealtimeAnalysisHost(source, recognizers, holdRecognizer: recognizers);
+        var completed = 0;
+        var updates = 0;
+        host.FrameProcessed += (_, _) => completed++;
+        host.Updated += (_, _) => updates++;
+        await host.RunAsync();
+        Require(completed == 1 && updates == 0 && source.Lease.Disposed == 1,
+            "A frame without piece observations could not update scene continuity.");
+    }
+
     private static async Task NullHoldStillRunsBoard()
     {
         var source = new FrameSource();
@@ -107,9 +128,11 @@ internal static class HoldHostTests
         var recognizers = new Recognizers(source.Frame, []) { AfterHold = cancellation.Cancel };
         await using var host = new RealtimeAnalysisHost(source, recognizers, recognizers, holdRecognizer: recognizers);
         var holds = 0;
+        var completed = 0;
         host.Updated += (_, update) => { if (update.Hold is not null) holds++; };
+        host.FrameProcessed += (_, _) => completed++;
         await host.RunAsync(cancellation.Token);
-        Require(holds == 0 && recognizers.BoardCalls == 0 && source.Lease.Disposed == 1,
+        Require(holds == 0 && completed == 0 && recognizers.BoardCalls == 0 && source.Lease.Disposed == 1,
             "Cancelled recognition published stale HOLD, entered board processing or leaked its frame.");
     }
 

@@ -88,7 +88,8 @@ internal static class Phase8Tests
     {
         var names = new[] { "_board", "_snapshot", "_boardTracker", "_pieceFlowHistory", "_boardCommitGate", "_parityAnalyzer", "_lastCommittedBoardAtTicks",
             "_historyReseedPending", "_historyReseedResetsPieceFlow", "_liveNextQueue", "_liveVisionSessionId",
-            "_liveBoardConfidence", "_liveNextConfidence", "_decisionCoordinator" };
+            "_liveBoardConfidence", "_liveNextConfidence", "_decisionCoordinator", "_liveLayoutRevision",
+            "_lastGameEpochBoundaryAtTicks", "_liveResetAtTicks" };
         var saved = names.ToDictionary(name => name, name => LiveTestAccess.Get(window, name));
         var coordinator = new LatestDecisionAnalysisCoordinator();
         try
@@ -97,12 +98,13 @@ internal static class Phase8Tests
             history.Reset(0, true, 1);
             NextObservation Next(string text, long time) => new(text.Select(letter =>
                 Enum.Parse<CellKind>(letter.ToString())).ToArray(), 1, time, "journal-ui", 0, 1);
-            InputSignal Down(GameAction action, long time) => new(action, KeyTransition.Down, time);
+            InputSignal Down(GameAction action, long time) => new(action, KeyTransition.Down, time, PhysicalPressId: time);
             history.ObserveNext(Next("TILJS", 10));
             history.ObserveInput(Down(GameAction.HardDrop, 20));
             history.ObserveNext(Next("ILJSO", 30));
             history.ObserveInput(Down(GameAction.Hold, 40));
             history.ObserveNext(Next("LJSOZ", 50));
+            history.ObserveHold(new HoldObservation(HoldVisualState.Piece, CellKind.T, 1, 51, "journal-ui", 0, 1));
             var tracker = new TetrioParity.Tracking.DeterministicBoardTracker();
             tracker.SeedBoard(new BoardSnapshot(), 60);
             tracker.BeginBoardRecovery(60, resetPieceFlow: true);
@@ -116,6 +118,9 @@ internal static class Phase8Tests
             SetPrivateField(window, "_boardCommitGate", gate);
             SetPrivateField(window, "_historyReseedPending", false);
             SetPrivateField(window, "_liveVisionSessionId", 1L);
+            SetPrivateField(window, "_liveLayoutRevision", 0L);
+            SetPrivateField(window, "_lastGameEpochBoundaryAtTicks", 0L);
+            SetPrivateField(window, "_liveResetAtTicks", 0L);
             SetPrivateField(window, "_liveNextQueue", Next("LJSOZ", 50).Pieces);
             SetPrivateField(window, "_decisionCoordinator", coordinator);
             SetPrivateField(window, "_snapshot", new AnalysisSnapshot(null, history.Snapshot.Next,

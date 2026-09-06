@@ -10,7 +10,8 @@ internal sealed class KeyboardHookEventFilter
 {
     private readonly nint _targetWindow;
     private readonly IReadOnlyDictionary<int, GameAction> _actionsByVirtualKey;
-    private readonly HashSet<int> _pressedVirtualKeys = [];
+    private readonly Dictionary<int, long> _pressedVirtualKeys = [];
+    private static long _nextPhysicalPressId;
 
     internal KeyboardHookEventFilter(nint targetWindow, IEnumerable<GameKeyBinding> bindings)
     {
@@ -84,18 +85,22 @@ internal sealed class KeyboardHookEventFilter
             return false;
         }
 
-        if (transition == KeyTransition.Down &&
-            !_pressedVirtualKeys.Add((int)virtualKeyCode))
+        var key = (int)virtualKeyCode;
+        if (transition == KeyTransition.Down && _pressedVirtualKeys.ContainsKey(key))
         {
             return false;
         }
 
-        if (transition == KeyTransition.Up)
+        long physicalPressId;
+        if (transition == KeyTransition.Down)
         {
-            _pressedVirtualKeys.Remove((int)virtualKeyCode);
+            // IDs remain unique when key bindings replace this filter instance.
+            physicalPressId = Interlocked.Increment(ref _nextPhysicalPressId);
+            _pressedVirtualKeys.Add(key, physicalPressId);
         }
+        else _pressedVirtualKeys.Remove(key, out physicalPressId);
 
-        signal = new InputSignal(action, transition.Value, timestampTicks);
+        signal = new InputSignal(action, transition.Value, timestampTicks, physicalPressId);
         return true;
     }
 }

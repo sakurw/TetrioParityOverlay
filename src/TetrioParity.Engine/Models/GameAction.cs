@@ -22,4 +22,6 @@ public enum KeyTransition
 public sealed record InputSignal(
     GameAction Action,
     KeyTransition Transition,
-    long TimestampTicks);
+    long TimestampTicks,
+    long PhysicalPressId = 0,
+    bool IsRepeat = false);

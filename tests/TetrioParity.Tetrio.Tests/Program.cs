@@ -34,6 +34,7 @@ internal static class Program
         try
         {
             FastBoardSamplingTests.Run();
+            SceneContinuityTests.Run();
             VisionSessionResetTests.Run();
             LockGenerationContractTests.RunAll();
             BoardPlacementCandidateTransportTests.RunAll();

@@ -39,6 +39,7 @@ public sealed class RealtimeAnalysisHost : IAsyncDisposable
     }
 
     public event EventHandler<RealtimeAnalysisUpdate>? Updated;
+    public event EventHandler<RealtimeFrameProcessed>? FrameProcessed;
 
     public async Task RunAsync(CancellationToken cancellationToken = default)
     {
@@ -92,6 +93,8 @@ public sealed class RealtimeAnalysisHost : IAsyncDisposable
 
                     if (_boardRecognizer is null)
                     {
+                        token.ThrowIfCancellationRequested();
+                        FrameProcessed?.Invoke(this, new(frame.TimestampTicks, frame.CaptureCompletedAtTicks));
                         continue;
                     }
                     token.ThrowIfCancellationRequested();
@@ -111,6 +114,8 @@ public sealed class RealtimeAnalysisHost : IAsyncDisposable
                     {
                         Publish(frame, board, next: null);
                     }
+                    token.ThrowIfCancellationRequested();
+                    FrameProcessed?.Invoke(this, new(frame.TimestampTicks, frame.CaptureCompletedAtTicks));
                 }
             }
         }

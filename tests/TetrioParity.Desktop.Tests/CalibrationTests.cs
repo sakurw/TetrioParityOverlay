@@ -87,7 +87,8 @@ internal static class CalibrationTests
         var names = new[] { "_manualBoardRegion", "_manualSizeInvalidated", "_visionSessionState", "_liveVisionSessionId",
             "_liveResetAtTicks", "_pieceFlowHistory", "_boardTracker", "_boardCommitGate", "_lastCommittedBoardAtTicks",
             "_historyReseedPending", "_historyReseedResetsPieceFlow", "_liveBoardConfidence", "_liveNextConfidence",
-            "_liveNextQueue", "_board", "_snapshot", "_liveHost", "_decisionCoordinator", "_calibrationCapture" };
+            "_liveNextQueue", "_board", "_snapshot", "_liveHost", "_decisionCoordinator", "_calibrationCapture",
+            "_liveLayoutRevision", "_lastGameEpochBoundaryAtTicks" };
         LiveTestAccess.FieldAccess Field(string name) => LiveTestAccess.Field(window, name);
         var saved = names.ToDictionary(name => name, name => Field(name).GetValue(window));
         var host = new RealtimeAnalysisHost(new NoFrames(), new NoNext());

@@ -7,10 +7,22 @@ using TetrioParity.Engine.Realtime;
 using TetrioParity.Search.Planning;
 using TetrioParity.Tetrio.Vision;
 using TetrioParity.Tracking;
+using TetrioParity.Tracking.PieceFlow;
 
 namespace TetrioParity.Desktop.Live;
 internal sealed class LiveAnalysisStateReducer(LiveAnalysisRuntime _state, LiveDecisionSearchBridge _search, Action _publish)
 {
+    internal static bool HasDecisionFlowChanged(CausalPieceFlowSnapshot? before, CausalPieceFlowSnapshot? after) =>
+        before is null || after is null || before.Current != after.Current || before.Held != after.Held ||
+        before.HoldUnknown != after.HoldUnknown || before.HoldAvailable != after.HoldAvailable ||
+        before.HoldAvailabilityKnown != after.HoldAvailabilityKnown || before.AwaitingNext != after.AwaitingNext ||
+        before.LastLockAtTicks != after.LastLockAtTicks || before.GameEpoch != after.GameEpoch ||
+        before.TurnId != after.TurnId || before.EpochPhase != after.EpochPhase ||
+        before.LastLockHoldAction != after.LastLockHoldAction ||
+        before.LastAuthoritativeLockRevision != after.LastAuthoritativeLockRevision ||
+        before.UnresolvedHoldTransactions.Count != after.UnresolvedHoldTransactions.Count ||
+        !before.Next.SequenceEqual(after.Next);
+
     internal void RefreshNextDisplay(TrackingUpdate update)
     {
         var confidence = CombinedLiveConfidence();
@@ -61,6 +73,26 @@ internal sealed class LiveAnalysisStateReducer(LiveAnalysisRuntime _state, LiveD
         // A NoChange raw frame may refresh the gate's observation clock, but
         // must never acknowledge a new lock against the previous board.
         _state.LastCommittedBoardAtTicks = commit.VisualTimestampTicks;
+        var history = _state.PieceFlowHistory;
+        if (history is not null)
+        {
+            if (commit.Outcome == BoardCommitOutcome.InitialSeed &&
+                history.Snapshot.EpochPhase != GameEpochPhase.OutsideGame &&
+                // A Retry key can seed the predicted empty board at the epoch
+                // boundary; that synthetic seed is not an initial visual frame.
+                commit.VisualTimestampTicks > _state.LastGameEpochBoundaryAtTicks)
+                history.ConfirmInitialVisualState(commit.VisualTimestampTicks, _state.LiveVisionSessionId, _state.LiveLayoutRevision);
+            else if (commit.PlacementCount > 0 && commit.GarbageRowsAdded == 0)
+            {
+                var kinds = commit.PlacementTransitions.Select(transition => transition.Piece).Distinct().ToArray();
+                var locked = commit.PlacementCount == 1 ?
+                    commit.LockedPiece ?? (kinds.Length == 1 ? kinds[0] : (CellKind?)null) : null;
+                history.ObserveLock(new PieceFlowLockObservation(commit.VisualTimestampTicks,
+                    commit.SessionId == 0 ? _state.LiveVisionSessionId : commit.SessionId,
+                    _state.LiveLayoutRevision, commit.BoardRevision, locked, commit.PlacementCount));
+            }
+            PublishKnownCurrentHint();
+        }
         var isHistoryReseed = _state.HistoryReseedPending &&
                               commit.Outcome == BoardCommitOutcome.InitialSeed;
         // BeginBoardRecovery already invalidated unsafe flow at the boundary.
@@ -133,7 +165,7 @@ internal sealed class LiveAnalysisStateReducer(LiveAnalysisRuntime _state, LiveD
             CommittedTerrainTransition = committedTerrainTransition,
             CurrentSpinRecognition = currentSpinRecognition,
         }, parityEvaluation);
-        _state.LastDecisionLockBoundary = LiveDecisionSearchBridge.CreateLockBoundary(commit);
+        _state.LastDecisionLockBoundary = LiveDecisionSearchBridge.CreateLockBoundary(commit, history?.Snapshot);
         _search.ScheduleDecisionAnalysis();
         var boundaryLabel = commit.Generation > 0
             ? $"G{commit.Generation}"

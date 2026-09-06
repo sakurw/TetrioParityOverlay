@@ -13,4 +13,12 @@ public sealed class CausalPieceFlowHistory
         _reconciler.Reset(timestampTicks, knownEmptyHold, sessionId);
     public bool ObserveInput(InputSignal signal) => _reconciler.ObserveInput(signal);
     public bool ObserveNext(NextObservation observation) => _reconciler.ObserveNext(observation);
+    public bool ObserveHold(HoldObservation observation) => _reconciler.ObserveHold(observation);
+    public bool ObserveLock(PieceFlowLockObservation observation) => _reconciler.ObserveLock(observation);
+    public long BeginEpoch(GameEpochReason reason, long timestampTicks, long sessionId = 0,
+        long layoutRevision = 0, bool knownEmptyHold = false,
+        PieceFlowEpochPolicy policy = PieceFlowEpochPolicy.ResetAll) =>
+        _reconciler.BeginEpoch(reason, timestampTicks, sessionId, layoutRevision, knownEmptyHold, policy);
+    public bool ConfirmInitialVisualState(long timestampTicks, long sessionId = 0, long layoutRevision = 0) =>
+        _reconciler.ConfirmInitialVisualState(timestampTicks, sessionId, layoutRevision);
 }

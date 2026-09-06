@@ -25,17 +25,22 @@ public partial class MainWindow
             ? "CURRENT はまだ履歴から確定できません。NEXTの先頭をCURRENTとはみなしません。"
             : "NEXT・HOLD・操作履歴から確定した CURRENT";
         HoldPieceTile.ToolTip = display.HoldUnknown ? "HOLD の中身は未取得です。空とは限りません。"
-            : display.Held is null ? "HOLD が空であることが履歴から確認済みです。" : "履歴から確定した HOLD";
+            : display.Held is null ? "HOLD が空であることを画像で確認済みです。" : "画像と時刻順の履歴から確定した HOLD";
         DrawPiece(CurrentPiecePreview, display.Current);
         DrawPiece(HoldPiecePreview, display.HoldUnknown ? null : display.Held);
-        PieceFlowStatusText.Text = history?.AwaitingNext == true
-            ? "NEXT更新待ち · 確定している履歴を表示"
+        PieceFlowStatusText.Text = history?.UnresolvedHoldTransactions.Count > 0
+            ? "HOLD確認待ち · 入力意図を画像・確定ロックと照合中"
+            : history?.AwaitingNext == true
+            ? "NEXT・確定ロック待ち · 入力だけではCURRENTを進めません"
             : history is not null
-                ? display.Current is null || display.HoldUnknown
+                ? display.Current is null || display.HoldUnknown || display.HoldAvailable is null
                     ? "CURRENT / HOLD：未確定の項目は履歴待ち"
-                    : "CURRENT / HOLD：NEXT・操作履歴から確定"
+                    : "CURRENT / HOLD：画像・確定履歴から確認済み"
                 : "デモ盤面 · CURRENT / HOLD は未確定";
-        PieceFlowStatusText.ToolTip = PieceFlowStatusText.Text;
+        PieceFlowStatusText.ToolTip = history is null ? PieceFlowStatusText.Text :
+            $"{PieceFlowStatusText.Text}\nEpoch {history.GameEpoch} / Turn {history.TurnId} / {history.EpochPhase}" +
+            $"\n仮説 {history.HypothesisCount} / 確定度 {history.Certainty}" +
+            $"\n画像時刻 NEXT={history.Freshness.NextAtTicks} HOLD={history.Freshness.HoldAtTicks} LOCK={history.Freshness.LockAtTicks}";
 
         NextQueuePanel.Children.Clear();
         var queue = history?.Next ?? _liveRuntime.Snapshot?.NextQueue ?? Array.Empty<CellKind>();
@@ -93,6 +98,7 @@ internal sealed record PieceFlowDisplay(CellKind? Current, CellKind? Held, bool 
 {
     internal static PieceFlowDisplay From(CausalPieceFlowSnapshot? history) =>
         history is not null
-            ? new(history.Current, history.Held, history.HoldUnknown, history.HoldAvailable)
+            ? new(history.Current, history.Held, history.HoldUnknown,
+                history.HoldAvailabilityKnown ? history.HoldAvailable : null)
             : new(null, null, true, null);
 }

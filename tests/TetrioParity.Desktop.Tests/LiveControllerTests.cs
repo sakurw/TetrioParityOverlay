@@ -17,6 +17,7 @@ internal static class LiveControllerTests
         StopAndFailureJoinAndDisposeBothPipelines().GetAwaiter().GetResult();
         ControllerSurfaceDoesNotDependOnWpf();
         SearchDoesNotFallBackToPredictedFlow();
+        LiveEpochTests.Run();
         Console.WriteLine("PASS live controller: late identity guards, immediate stop, input failure and resource ownership");
     }
 
@@ -99,6 +100,10 @@ internal static class LiveControllerTests
         context = context with { SessionId = 1, Vision = new TetrioParity.Tetrio.Vision.TetrioVisionSessionState() };
         coordinator.Observe(host, Update(120, 1, 999));
         Require(callbacks.Count == 0, "HOLD from a foreign layout was dispatched.");
+        coordinator.Observe(host, new(new AnalysisSnapshot(null, [], 1, SyncState.Unsynced, null, 120),
+            null, new NextObservation([CellKind.T, CellKind.I], 1, 120, "fixture",
+                SessionId: 1, LayoutRevision: 999), 120, TimeSpan.Zero));
+        Require(callbacks.Count == 0, "NEXT from a foreign layout was dispatched as a new epoch.");
     }
 
     private static void ControllerSurfaceDoesNotDependOnWpf()

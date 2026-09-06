@@ -1,104 +1,116 @@
 using TetrioParity.Core.Domain;
-using TetrioParity.Engine.Models;
 
 namespace TetrioParity.Tracking.PieceFlow;
 
-/// <summary>Pure hypothesis transitions. Event storage and public consensus are separate concerns.</summary>
+/// <summary>Pure dispatch and bounded consensus; no input is itself lock or HOLD evidence.</summary>
 internal static class PieceFlowHypothesisReducer
 {
     internal static ReplayState Apply(ReplayState state, Entry entry)
     {
-        if (entry.Action is { } action)
+        var changed = entry.Kind switch
         {
-            var next = new List<Hypothesis>();
-            foreach (var item in state.Hypotheses)
-            {
-                if (action == GameAction.HardDrop)
-                    next.Add(Promote(item) with { HoldAvailable = true, LastLockAt = entry.Timestamp });
-                else if (!item.HoldAvailable)
-                    next.Add(item); // A second HOLD before lock is ignored.
-                else if (item.HoldUnknown)
-                {
-                    next.Add(item with { Current = null, Held = item.Current,
-                        HoldUnknown = item.Current is null, HoldAvailable = false });
-                    next.Add(Promote(item) with { Held = item.Current,
-                        HoldUnknown = item.Current is null, HoldAvailable = false });
-                }
-                else if (item.Held is { } held)
-                    next.Add(item with { Current = held, Held = item.Current,
-                        HoldUnknown = item.Current is null, HoldAvailable = false });
-                else
-                    next.Add(Promote(item) with { Held = item.Current,
-                        HoldUnknown = item.Current is null, HoldAvailable = false });
-            }
-            return state with { Hypotheses = Unique(next) };
-        }
-
-        var incoming = entry.Next!;
-        var isPreviousImage = state.ObservedNext is not null && incoming.SequenceEqual(state.ObservedNext);
-        var exact = new List<Hypothesis>();
-        var advanced = new List<Hypothesis>();
-        foreach (var item in state.Hypotheses)
-        {
-            // Do not acknowledge a consumed prefix using the pre-drop image.
-            if (isPreviousImage && item.PendingPromotions > 0)
-            {
-                exact.Add(item);
-                continue;
-            }
-            if (StartsWith(incoming, item.Queue))
-            {
-                exact.Add(item with { Queue = incoming, PendingPromotions = 0 });
-                continue;
-            }
-            for (var shift = 1; shift <= item.Queue.Length - 2; shift++)
-            {
-                if (!StartsWith(incoming, item.Queue.AsSpan(shift))) continue;
-                advanced.Add(item with { Current = item.Queue[shift - 1], Queue = incoming,
-                    PendingPromotions = 0, HoldAvailable = true, LastLockAt = entry.Timestamp });
-            }
-        }
-
-        // Prefer an explanation by the observed inputs. Otherwise the NEXT
-        // overlap proves unlogged locks (e.g. lock delay); later HOLD/Drop
-        // callbacks are inserted before this image and replayed, not doubled.
-        var supported = exact.Count > 0 ? exact : advanced;
-        if (supported.Count == 0)
-        {
-            // A skipped/changed queue rebases CURRENT, not independently known
-            // HOLD. A later valid shift can recover without board movement.
-            supported.AddRange(state.Hypotheses.Select(item => item with
-                { Current = null, Queue = incoming, PendingPromotions = 0,
-                  LastLockAt = state.ObservedNext is null ? item.LastLockAt : entry.Timestamp }));
-        }
-        return new(Unique(supported), incoming, entry.Timestamp);
+            PieceFlowEntryKind.Input => PieceFlowInputReducer.Apply(state, entry),
+            PieceFlowEntryKind.Next => PieceFlowNextReducer.Apply(state, entry),
+            PieceFlowEntryKind.Hold => PieceFlowHoldReducer.Apply(state, entry.Hold!),
+            PieceFlowEntryKind.Lock => PieceFlowLockReducer.Apply(state, entry),
+            PieceFlowEntryKind.InitialVisualState => PieceFlowHoldReducer.ConfirmInitial(state, entry.Timestamp),
+            _ => state,
+        };
+        return Normalize(PieceFlowTransactionResolution.Resolve(Normalize(changed), entry.Timestamp));
     }
 
-    internal static Hypothesis Promote(Hypothesis item) => item with
-    {
-        Current = item.Queue.Length == 0 ? null : item.Queue[0],
-        Queue = item.Queue.Length == 0 ? [] : item.Queue[1..],
-        PendingPromotions = item.PendingPromotions + 1,
-    };
+    internal static ReplayState Initial(bool knownEmptyHold) => new(
+        [new Hypothesis { HoldSlot = knownEmptyHold ? HoldSlotState.Empty : HoldSlotState.Unknown }],
+        null, long.MinValue);
 
     internal static bool StartsWith(ReadOnlySpan<CellKind> queue, ReadOnlySpan<CellKind> prefix) =>
         queue.Length >= prefix.Length && queue[..prefix.Length].SequenceEqual(prefix);
 
-    internal static Hypothesis[] Unique(IEnumerable<Hypothesis> source)
+    internal static CellKind[] CommonQueue(IReadOnlyList<Hypothesis> values)
     {
-        var unique = source.DistinctBy(item =>
-            (item.Current, item.Held, item.HoldUnknown, item.HoldAvailable,
-                string.Concat(item.Queue), item.PendingPromotions, item.LastLockAt)).ToArray();
-        // Branching occurs only for initially unknown HOLD and ambiguous
-        // queue alignments. Bound it without choosing a speculative winner.
-        if (unique.Length <= 32) return unique;
-        var first = unique[0];
-        var current = unique.All(item => item.Current == first.Current) ? first.Current : null;
-        var holdKnown = unique.All(item => !item.HoldUnknown && item.Held == first.Held);
-        return [new(current, holdKnown ? first.Held : null, !holdKnown, false, [], 0,
-            unique.Max(item => item.LastLockAt))];
+        var first = values[0].Queue;
+        var count = values.Min(value => value.Queue.Length);
+        for (var index = 0; index < count; index++)
+            if (values.Any(value => value.Queue[index] != first[index])) { count = index; break; }
+        return first[..count];
     }
 
-    internal static ReplayState Initial(bool knownEmptyHold) =>
-        new([new(null, null, !knownEmptyHold, true, [], 0, long.MinValue)], null, long.MinValue);
+    internal static Hypothesis Advance(Hypothesis item, long id, long inputAt, long observedAt,
+        bool isLock, bool confirmed, bool queueAcknowledged, bool authoritative = false)
+    {
+        var promoted = item.Queue.Length == 0 ? (CellKind?)null : item.Queue[0];
+        var queue = item.Queue.Length == 0 ? [] : item.Queue[1..];
+        var action = item.TurnHoldAction is { } used && used != ConfirmedHoldAction.None
+            ? used : item.TurnStartKnown ? ConfirmedHoldAction.None : (ConfirmedHoldAction?)null;
+        var token = new AdvanceToken(id, inputAt, observedAt, item.Current, promoted,
+            item.TurnId, action, isLock, confirmed, authoritative, queueAcknowledged);
+        var turnKnown = promoted is not null && !item.HoldUnknown && queue.Length > 0 &&
+            (authoritative || item.Current is not null);
+        return item with
+        {
+            Current = promoted, Queue = queue,
+            Advances = [.. item.Advances.TakeLast(63), token],
+            TurnId = isLock ? item.TurnId + 1 : item.TurnId,
+            HoldAvailable = isLock || item.HoldAvailable,
+            HoldAvailabilityKnown = isLock || item.HoldAvailabilityKnown,
+            TurnStartKnown = isLock ? turnKnown : item.TurnStartKnown,
+            TurnHoldAction = isLock ? turnKnown ? ConfirmedHoldAction.None : null : item.TurnHoldAction,
+            LastLockAt = isLock && confirmed ? observedAt : item.LastLockAt,
+            LastLockHoldAction = isLock && confirmed ? action : item.LastLockHoldAction,
+        };
+    }
+
+    internal static Hypothesis ConfirmQueueAdvances(Hypothesis item, long captureAt)
+    {
+        var tokens = item.Advances.Select(token => token.QueueAcknowledged ? token : token with
+        { Id = token.IsLock && !token.Authoritative ? captureAt : token.Id,
+            InputAt = token.IsLock ? long.MinValue : token.InputAt,
+            Confirmed = true, QueueAcknowledged = true, ObservedAt = token.Confirmed ? token.ObservedAt : captureAt }).ToArray();
+        var newlyConfirmedLocks = item.Advances.Where(token => token.IsLock && !token.Confirmed).ToArray();
+        var choices = item.HoldChoices.Select(choice => choice.Kind == HoldTransitionKind.StoreCurrentAndTakeNext &&
+            tokens.Any(token => !token.IsLock && token.Id == choice.IntentId && token.Confirmed)
+                ? choice with { Evidence = choice.Evidence | HoldTransactionEvidence.NextImage, ProvenAt = captureAt }
+                : choice).ToArray();
+        if (newlyConfirmedLocks.Length > 0)
+            choices = CloseChoicesThrough(choices, newlyConfirmedLocks.Max(token => token.TurnId),
+                HoldTransactionEvidence.NextImage, captureAt);
+        return item with
+        {
+            Advances = tokens.Where(token => token.IsLock && !token.Authoritative || !token.QueueAcknowledged).ToArray(),
+            HoldChoices = choices,
+            LastLockAt = newlyConfirmedLocks.Length > 0 ? captureAt : item.LastLockAt,
+            LastLockHoldAction = newlyConfirmedLocks.Length > 0 ? newlyConfirmedLocks[^1].HoldAction : item.LastLockHoldAction,
+        };
+    }
+
+    internal static HoldChoice[] CloseChoicesThrough(HoldChoice[] choices, long turn,
+        HoldTransactionEvidence evidence, long timestamp) => choices.Select(choice => choice.TurnId <= turn
+            ? choice with { Closed = true, Evidence = choice.Evidence | evidence, ProvenAt = timestamp }
+            : choice).ToArray();
+
+    internal static ReplayState Normalize(ReplayState state)
+    {
+        var unique = state.Hypotheses.DistinctBy(Key).ToArray();
+        if (unique.Length == 0) throw new InvalidOperationException("Piece-flow must retain an explicit unknown hypothesis.");
+        if (unique.Length <= 32) return state with { Hypotheses = unique };
+        var first = unique[0];
+        var sameHoldSlot = unique.All(item => item.HoldSlot == first.HoldSlot);
+        var collapsed = new Hypothesis
+        {
+            Current = unique.All(item => item.Current == first.Current) ? first.Current : null,
+            Held = unique.All(item => item.Held == first.Held) ? first.Held : null,
+            HoldSlot = sameHoldSlot ? first.HoldSlot : HoldSlotState.Unknown,
+            Queue = CommonQueue(unique),
+            TurnId = unique.Min(item => item.TurnId),
+            LastLockAt = unique.Min(item => item.LastLockAt),
+        };
+        return state with { Hypotheses = [collapsed], InformationLost = true,
+            HypothesisCollapses = state.HypothesisCollapses + 1 };
+    }
+
+    private static string Key(Hypothesis item) =>
+        $"{item.Current}/{item.Held}/{item.HoldSlot}/{item.HoldAvailable}/{item.HoldAvailabilityKnown}/" +
+        $"{string.Concat(item.Queue)}/{item.TurnId}/{item.TurnStartKnown}/{item.TurnHoldAction}/" +
+        $"{item.LastLockAt}/{item.LastLockHoldAction}/{item.LastAuthoritativeLockHoldAction}/" +
+        string.Join<AdvanceToken>(';', item.Advances) + "/" + string.Join<HoldChoice>(';', item.HoldChoices);
 }
