@@ -25,6 +25,9 @@ internal sealed class OrderedBeamStackCursor : IDisposable
     private readonly SearchReachabilityCache _cache;
     private readonly SearchBoardReachableLockEnumerator _reachability = new();
     private readonly PieceFlowTransitions.PlacementAction[] _actions;
+    private readonly PieceFlowState?[] _flows;
+    private readonly Action<CorePrefixFrontier>? _recordPrefix;
+    private readonly SearchSessionKey _receiptContext;
     private readonly FinalRotationAlternativeSet _rotations;
     private readonly int _width;
     private readonly Node _root;
@@ -35,44 +38,52 @@ internal sealed class OrderedBeamStackCursor : IDisposable
     private bool _rootsReady, _disposed, _flowRejected;
 
     internal OrderedBeamStackCursor(GoalDirectedSearchRequest request, TSpinGoal goal,
-        SearchReachabilityCache cache, int width)
+        SearchReachabilityCache cache, int width, Action<CorePrefixFrontier>? recordPrefix = null,
+        IReadOnlyList<PositiveFrontierSeed>? positiveSeeds = null)
     {
         _request = request;
         _goal = goal;
         _cache = cache;
-        if (width < 1 || goal.SetupPieceCount is < 3 or > 6)
+        _recordPrefix = recordPrefix;
+        _receiptContext = SearchSessionKey.Create(request);
+        if (width < 1 || goal.SetupPieceCount > 6 || goal.SetupPieceCount < (positiveSeeds is null ? 3 : 1))
             throw new ArgumentOutOfRangeException(nameof(width));
         _width = width;
         _terminalMask = goal.TerminalT.Cells.Aggregate(SearchBitboard.Empty, (mask, cell) => mask.WithCell(cell.X, cell.Y));
         _rotations = goal.Core.FinalRotationAlternatives ?? FinalRotationAlternativeSet.Create(goal.TerminalT, request.MovementRules);
         _root = new(request.InitialBoard, [], _rotations.AllBits, 0, 0);
         _actions = new PieceFlowTransitions.PlacementAction[goal.SetupPieceCount];
+        _flows = new PieceFlowState?[goal.SetupPieceCount + 1];
         var plan = goal.PieceFlowPlan;
         if (plan.TotalPieceCount > request.SearchOptions.MaxTotalPieces || plan.TerminalTurnIndex != plan.TotalPieceCount - 1 ||
             plan.Turns.Where((turn, index) => turn.TurnIndex != index).Any())
             throw new ArgumentException("Beam stack requires a bounded contiguous terminal-T plan.", nameof(goal));
-        if (request.PieceFlow.CurrentPiece is not { } current)
+        if (!TerminalPrerequisiteRules.ValidatePlan(request.PieceFlow, plan) ||
+            request.PieceFlow.CurrentPiece is not { } current)
         { RejectFlow(); return; }
         var flow = new PieceFlowState(current, 0, request.PieceFlow.HeldPiece,
             request.PieceFlow.HoldKnowledge, request.PieceFlow.HoldAvailable, 0);
-        for (var depth = 0; depth < plan.TotalPieceCount; depth++)
+        _flows[0] = flow;
+        for (var depth = 0; depth < goal.SetupPieceCount; depth++)
         {
             var turn = plan.Turns[depth];
             var matching = PieceFlowTransitions.Expand(flow, request.PieceFlow.NextQueue).Actions
                 .Where(action => action.Piece == turn.Piece && action.HoldAction == turn.HoldAction).ToArray();
             if (matching.Length != 1) { RejectFlow(); return; }
-            if (depth == goal.SetupPieceCount)
-            {
-                if (matching[0].Piece != CellKind.T) RejectFlow();
-                break;
-            }
             _actions[depth] = matching[0];
-            if (!PieceFlowTransitions.TryAdvanceAfterLock(flow, matching[0], request.PieceFlow.NextQueue, out flow))
-            { RejectFlow(); return; }
+            if (!PieceFlowTransitions.TryAdvanceAfterLock(flow, matching[0], request.PieceFlow.NextQueue, out var nextFlow))
+            {
+                if (TerminalPrerequisiteRules.AllowsQueueEndTransition(plan, depth, flow, matching[0], request.PieceFlow.NextQueue))
+                    break; // No invented unknown CURRENT, and no positive endpoint receipt here.
+                RejectFlow(); return;
+            }
+            flow = nextFlow;
+            _flows[depth + 1] = flow;
         }
         if (request.InitialBoard.HasFullRows) { IntermediateClearRejects++; _rootsReady = true; }
         else if (request.InitialBoard.Occupancy.Intersects(goal.RequiredEmpty | _terminalMask))
         { EmptyRejects++; _rootsReady = true; }
+        if (positiveSeeds is not null && !_rootsReady) ImportSeeds(positiveSeeds);
     }
 
     internal bool IsComplete => _flowRejected || (_rootsReady && _partitions.All(partition => partition.Stack.Count == 0));
@@ -85,6 +96,8 @@ internal sealed class OrderedBeamStackCursor : IDisposable
     internal long RotationRejects { get; private set; }
     internal long IntermediateClearRejects { get; private set; }
     internal long PieceFlowRejects { get; private set; }
+    internal int ImportedFrontiers { get; private set; }
+    internal long ImportedPrefixLocks { get; private set; }
     internal IReadOnlyList<BeamStackPartitionMetrics> PartitionMetrics => _partitions.Select(partition =>
         new BeamStackPartitionMetrics(partition.Key, partition.States, partition.Deferred,
             partition.Backtracks, partition.Results, partition.Stack.Count == 0)).ToArray();
@@ -216,7 +229,46 @@ internal sealed class OrderedBeamStackCursor : IDisposable
         var placements = new PlacedPieceTemplate[depth + 1];
         parent.Placements.CopyTo(placements, 0);
         placements[^1] = placement;
-        return new(board, placements, rotations, missing, admission);
+        var child = new Node(board, placements, rotations, missing, admission);
+        if (_flows[placements.Length] is { } knownFlow)
+            _recordPrefix?.Invoke(new(_goal, board, knownFlow, Array.AsReadOnly(placements), rotations, _receiptContext));
+        return child;
+    }
+
+    private void ImportSeeds(IReadOnlyList<PositiveFrontierSeed> seeds)
+    {
+        var grouped = new Dictionary<(BeamStackPartitionKey Key, int Depth), List<Node>>();
+        foreach (var seed in seeds.OrderByDescending(seed => seed.Placements.Count))
+        {
+            if (seed.Context != SearchSessionKey.Create(_request, seed.Context.ConstructionPolicy) ||
+                seed.GoalKey != PositiveFrontierGoalKey.Create(_goal) ||
+                !PositiveFrontierDag.TryValidateTrace(_request, _goal, seed.Placements, out var board, out var flow) ||
+                board != seed.Board || flow != seed.Flow || seed.SurvivingRotations.IsZero ||
+                _rotations.SurvivingBits(board.Occupancy, _rotations.AllBits,
+                    finalBoard: seed.Placements.Count == _goal.SetupPieceCount) != seed.SurvivingRotations)
+                throw new ArgumentException("A positive seed does not match this exact root/goal/flow.", nameof(seeds));
+            var first = seed.Placements[0];
+            var key = new BeamStackPartitionKey(_goal.PieceFlowPlan.TotalPieceCount, _goal.TargetClearRows.Count,
+                new(_actions[0].HoldAction != PieceFlowHoldAction.None, first.Piece, first.Rotation, first.OriginX, first.OriginY),
+                _goal.TerminalT.Rotation, _goal.TerminalT.OriginY / 4);
+            var group = (key, seed.Placements.Count);
+            if (!grouped.TryGetValue(group, out var nodes)) grouped.Add(group, nodes = []);
+            nodes.Add(new(board, seed.Placements.ToArray(), seed.SurvivingRotations,
+                (_goal.RequiredOccupied & ~board.Occupancy).OccupiedCount, nodes.Count));
+            ImportedFrontiers++;
+            ImportedPrefixLocks += seed.Placements.Count;
+            States++;
+        }
+        foreach (var pair in grouped)
+        {
+            var layer = new Layer(pair.Value, _width);
+            var partition = new Partition(pair.Key.Key, layer) { Deferred = layer.Window.DeferredCount };
+            _partitions.Add(partition);
+            DeferredNodes += layer.Window.DeferredCount;
+        }
+        // Do not carry parent negative memos or old consumed beam boundaries.
+        // These finite positive roots supplement, not replace, fresh exact work.
+        _rootsReady = true;
     }
 
     private void Backtrack(Partition partition, Layer layer)

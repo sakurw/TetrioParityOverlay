@@ -22,6 +22,12 @@ ProductionPackAcceptanceTests.Register(Run);
 OrderedPrefixKernelTests.Register(Run);
 OrderedPrefixCursorTests.Register(Run);
 BeamStackTests.Register(Run);
+QueueHorizonIntegrationTests.Register(Run);
+TerminalPrerequisiteTests.Register(Run);
+PositiveFrontierTests.Register(Run);
+VerifiedSuffixScopeTests.Register(Run);
+ExactLockBoundaryMatcherTests.Register(Run);
+VerifiedPlanDagTests.Register(Run);
 ImmediateTSpinDiagnosticTests.Register(Run);
 PersistentSearchTests.Register(Run);
 GoalWorkSchedulerTests.Register(Run);
@@ -61,6 +67,8 @@ return;
 
 void Run(string name, Action test)
 {
+    // Optional name filters isolate a failing suite; the default still runs all tests.
+    if (args.Length != 0 && !args.Any(filter => name.Contains(filter, StringComparison.OrdinalIgnoreCase))) return;
     try
     {
         test();

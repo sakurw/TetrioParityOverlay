@@ -55,7 +55,8 @@ internal sealed class OrderedPrefixKernelSearch : IDisposable
             .GroupBy(plan => plan.TotalPieceCount).OrderBy(group => group.Key)
             .SelectMany(group => new[] { 3, 2 }.SelectMany(clear =>
                 Enumerable.Range(2, Math.Min(_options.MaximumPrefixDepth, group.Key - 1) - 1)
-                    .Select(prefix => new Bucket(group.Key, clear, prefix, new Queue<PieceFlowPlan>(group)))))
+                    .Select(prefix => new Bucket(group.Key, clear, prefix, new Queue<PieceFlowPlan>(group.Where(plan =>
+                        plan.TerminalPrerequisite == PieceFlowTerminalPrerequisite.None || prefix < plan.TotalPieceCount - 1))))))
             .ToArray();
         if (load.Index is null) _stop = "KernelSourceRejected";
         else if (request.PieceFlow.CurrentPiece is null) _stop = "UnknownCurrent";
@@ -329,7 +330,8 @@ internal sealed class OrderedPrefixKernelSearch : IDisposable
         internal PieceFlowPlan Plan => plan;
         internal int PrefixDepth => prefixDepth;
         internal PieceFlowPlan SuffixPlan { get; } = new(plan.Turns.Skip(prefixDepth)
-            .Select((turn, index) => new PieceTurn(index, turn.Piece, turn.HoldAction)), plan.TotalPieceCount - prefixDepth - 1);
+            .Select((turn, index) => new PieceTurn(index, turn.Piece, turn.HoldAction)),
+            plan.TotalPieceCount - prefixDepth - 1, plan.TerminalPrerequisite);
         internal IEnumerator<PatternEmbedding> KernelSource => kernelSource;
         internal List<PatternEmbedding> Kernels { get; } = [];
         internal bool KernelsReady;

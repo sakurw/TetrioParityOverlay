@@ -31,6 +31,11 @@ public sealed record BeamStackMetrics(string Status = "Disabled", long States = 
     bool IsExhausted = false, bool IsProvisional = true)
 {
     public IReadOnlyList<BeamStackPartitionMetrics> Partitions { get; init; } = [];
+    public int ImportedFrontiers { get; init; }
+    public long ImportedPrefixLocks { get; init; }
+    public long ImportedOrderedCalls { get; init; }
+    public long ImportedVerifiedPaths { get; init; }
+    public long ImportedExactVerifiedCandidates { get; init; }
 }
 
 /// <summary>A sorted finite layer and its resumable half-open beam boundary.</summary>

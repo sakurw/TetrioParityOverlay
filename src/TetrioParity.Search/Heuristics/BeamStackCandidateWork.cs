@@ -26,6 +26,7 @@ internal sealed class BeamStackCandidateWork : IDisposable
     private readonly OrderedParityEvaluator _parity = new();
     private readonly Bucket[] _buckets;
     private readonly Func<PieceFlowPlan, int, IEnumerable<TSpinGoal?>> _source;
+    private readonly Action<CorePrefixFrontier>? _recordPrefix;
     private readonly Dictionary<BeamStackPartitionKey, BeamStackPartitionMetrics> _finished = [];
     private readonly HashSet<FirstMoveKey> _first = [];
     private int _next;
@@ -33,19 +34,35 @@ internal sealed class BeamStackCandidateWork : IDisposable
     private string? _stop;
     private long _states, _goalCount, _expanded, _deferred, _backtracks, _results, _ordered;
     private long _verified, _paths, _novelty, _duplicates, _empty, _coverage, _rotation, _midClear, _flow, _peak;
+    private readonly int _importedFrontiers;
+    private readonly long _importedPrefixLocks;
 
     internal BeamStackCandidateWork(GoalDirectedSearchRequest request, PieceFlowAnalysis flow,
         SearchReachabilityCache cache, BeamStackOptions? options = null,
-        Func<PieceFlowPlan, int, IEnumerable<TSpinGoal?>>? goalSource = null)
+        Func<PieceFlowPlan, int, IEnumerable<TSpinGoal?>>? goalSource = null,
+        Action<CorePrefixFrontier>? recordPrefix = null, IReadOnlyList<PositiveFrontierSeed>? positiveSeeds = null)
     {
         _request = request;
         _cache = cache;
         _options = (options ?? new()).Validate();
+        _recordPrefix = recordPrefix;
         _source = goalSource ?? ((plan, clear) => _goals.GenerateProgressively(request.InitialBoard, plan,
             request.MovementRules, request.SpinRules, clear));
-        _buckets = flow.Plans.Where(plan => plan.TotalPieceCount is >= 4 and <= 7)
+        var imported = (positiveSeeds ?? []).GroupBy(seed => seed.GoalKey).Select(group =>
+        {
+            var goal = group.First().Goal;
+            var cursor = new OrderedBeamStackCursor(request, goal, cache, _options.Width, _recordPrefix, group.ToArray());
+            _states += cursor.States;
+            _deferred += cursor.DeferredNodes;
+            _goalCount++;
+            return new Bucket(goal.PieceFlowPlan.TotalPieceCount, goal.TargetClearRows.Count, new())
+            { Imported = true, Plan = goal.PieceFlowPlan, Goal = goal, Cursor = cursor, States = cursor.States };
+        }).ToArray();
+        _importedFrontiers = imported.Sum(bucket => bucket.Cursor!.ImportedFrontiers);
+        _importedPrefixLocks = imported.Sum(bucket => bucket.Cursor!.ImportedPrefixLocks);
+        _buckets = imported.Concat(flow.Plans.Where(plan => plan.TotalPieceCount is >= 4 and <= 7)
             .GroupBy(plan => plan.TotalPieceCount).OrderBy(group => group.Key)
-            .SelectMany(group => new[] { 3, 2, 1 }.Select(clear => new Bucket(group.Key, clear, new(group)))).ToArray();
+            .SelectMany(group => new[] { 3, 2, 1 }.Select(clear => new Bucket(group.Key, clear, new(group))))).ToArray();
         if (request.PieceFlow.CurrentPiece is null) _stop = "UnknownCurrent";
     }
 
@@ -59,7 +76,10 @@ internal sealed class BeamStackCandidateWork : IDisposable
     internal BeamStackMetrics Metrics => new(_stop ?? (IsExhausted ? "FiniteAuxiliaryWorkExhausted" : "Running"),
         _states, _goalCount, _expanded, _deferred, _backtracks, _results, _ordered, _verified,
         _paths, _novelty, _duplicates, _empty, _coverage, _rotation, _midClear, _flow,
-        EstimatedMemoryBytes, _peak, IsExhausted) { Partitions = PartitionMetrics() };
+        EstimatedMemoryBytes, _peak, IsExhausted) { Partitions = PartitionMetrics(), ImportedFrontiers = _importedFrontiers,
+            ImportedPrefixLocks = _importedPrefixLocks, ImportedOrderedCalls = _buckets.Where(bucket => bucket.Imported).Sum(bucket => bucket.Ordered),
+            ImportedVerifiedPaths = _buckets.Where(bucket => bucket.Imported).Sum(bucket => bucket.Paths),
+            ImportedExactVerifiedCandidates = _buckets.Where(bucket => bucket.Imported).Sum(bucket => bucket.VerifiedCount) };
     internal IReadOnlyList<GeneratorExecutionMetrics> GeneratorMetrics => _buckets.Select(bucket =>
         new GeneratorExecutionMetrics(bucket.Depth, bucket.Clear, CandidateGeneratorKind.BeamStack,
             bucket.Advances, bucket.States, bucket.Results, bucket.Ordered, bucket.Paths)).ToArray();
@@ -114,6 +134,7 @@ internal sealed class BeamStackCandidateWork : IDisposable
                 _parity.Evaluate(proof, _request.KnownEventAxisColumn).WithProvenance(provenance);
             bucket.Verified.Dequeue();
             _states++; _verified++;
+            bucket.VerifiedCount++;
             if (path is null) { _duplicates++; pool.AddProvenance(proof.GameplayPathKey, provenance); return; }
             evaluated.Add(path.GameplayPathKey); pool.Add(path);
             _paths++; bucket.Paths++;
@@ -172,7 +193,7 @@ internal sealed class BeamStackCandidateWork : IDisposable
             throw new InvalidOperationException("A beam goal must belong to its exact plan/clear bucket.");
         _goalCount++;
         bucket.Goal = goal;
-        bucket.Cursor = new(_request, goal, _cache, _options.Width);
+        bucket.Cursor = new(_request, goal, _cache, _options.Width, _recordPrefix);
         _flow += bucket.Cursor.PieceFlowRejects;
         _midClear += bucket.Cursor.IntermediateClearRejects;
         _empty += bucket.Cursor.EmptyRejects;
@@ -226,6 +247,7 @@ internal sealed class BeamStackCandidateWork : IDisposable
         internal IReadOnlyList<PlacedPieceTemplate>? Offer;
         internal Queue<VerifiedOrderedConstruction> Verified { get; } = [];
         internal bool Complete => Plans.Count == 0 && Source is null && Cursor is null && Offer is null && Verified.Count == 0;
-        internal long Advances, States, Results, Ordered, Paths;
+        internal long Advances, States, Results, Ordered, Paths, VerifiedCount;
+        internal bool Imported;
     }
 }

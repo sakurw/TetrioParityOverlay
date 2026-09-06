@@ -627,6 +627,7 @@ public sealed class ParkingConstructionCursor : IParkingConstructionCursor
                 nameof(_fullPlan));
         if (_fullGoal.PieceFlowPlan.TerminalTurnIndex !=
                 _fullPlan.TerminalTurnIndex ||
+            _fullGoal.PieceFlowPlan.TerminalPrerequisite != _fullPlan.TerminalPrerequisite ||
             !_fullGoal.PieceFlowPlan.Turns.SequenceEqual(_fullPlan.Turns))
             throw new ArgumentException(
                 "The supplied full plan must exactly match the full goal.",

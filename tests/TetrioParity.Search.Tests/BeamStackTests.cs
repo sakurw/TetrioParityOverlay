@@ -217,7 +217,7 @@ internal static class BeamStackTests
         }
     }
 
-    private static FixtureData Fixture(string id, PieceFlowHoldAction first = PieceFlowHoldAction.None)
+    internal static FixtureData Fixture(string id, PieceFlowHoldAction first = PieceFlowHoldAction.None)
     {
         var seed = Corpus.Single(item => item.Id == id);
         var pieces = seed.Placements.Select(item => item.Piece).Append(CellKind.T).ToArray();
@@ -237,7 +237,7 @@ internal static class BeamStackTests
         Require(goal is not null, $"Known beam goal rejected: {id}/{reason}.");
         return new(seed, request, plan, goal!);
     }
-    private static GoalDirectedSearchRequest Request(PatternConstructionSeed seed, PieceFlowInput? input = null, SearchBoard? board = null) =>
+    internal static GoalDirectedSearchRequest Request(PatternConstructionSeed seed, PieceFlowInput? input = null, SearchBoard? board = null) =>
         new(board ?? seed.Board, input ?? new(seed.Placements[0].Piece,
             seed.Placements.Skip(1).Select(item => item.Piece).Append(CellKind.T), holdAvailable: false),
             MovementRuleProfile.TetrioSrsPlus, SpinRuleProfile.TetrioAllMiniPlus, new(MaxTotalPieces: seed.TotalPieceCount));
@@ -255,7 +255,7 @@ internal static class BeamStackTests
         Require(work.IsExhausted || (stopAfterFirst && paths.Count > 0), "Beam fixture failed to reach its requested terminal condition.");
         return new(paths, work.Metrics);
     }
-    private sealed record FixtureData(PatternConstructionSeed Seed, GoalDirectedSearchRequest Request, PieceFlowPlan Plan, TSpinGoal Goal);
+    internal sealed record FixtureData(PatternConstructionSeed Seed, GoalDirectedSearchRequest Request, PieceFlowPlan Plan, TSpinGoal Goal);
     private sealed record RunResult(IReadOnlyList<RankedTerminalPath> Paths, BeamStackMetrics Metrics);
     private static void Require(bool value, string reason) { if (!value) throw new InvalidOperationException(reason); }
     private static void Throws<T>(Action action) where T : Exception

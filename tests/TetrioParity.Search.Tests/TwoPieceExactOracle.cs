@@ -35,6 +35,9 @@ internal static class TwoPieceExactOracle
             cancellationToken.ThrowIfCancellationRequested();
             var first = PlaceSetupWithoutClear(initial, setup.Pose);
             if (first is null) continue;
+            if (plan.TerminalPrerequisite != PieceFlowTerminalPrerequisite.None &&
+                Enum.GetValues<CellKind>().Where(TetrominoGeometry.IsTetromino).Any(kind =>
+                    graph.Get(first, kind, cancellationToken).Locks.Count == 0)) continue;
             foreach (var terminal in graph.Get(first, CellKind.T, cancellationToken).Locks)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -85,7 +88,8 @@ internal static class TwoPieceExactOracle
             var construction = path.Construction;
             Require(construction.Steps.Count == expectedTotalPieces && path.Rank.TotalPieceCount == expectedTotalPieces,
                 "A verified candidate did not contain its exact expected number of locks.");
-            VerifyFlow(request.PieceFlow, construction.Steps);
+            var unknownFreshSpawn = VerifyFlow(request.PieceFlow, construction.Steps,
+                construction.PlannedGoal.PieceFlowPlan.TerminalPrerequisite);
             var board = request.InitialBoard.ToBoardSnapshot();
             for (var index = 0; index < construction.Steps.Count; index++)
             {
@@ -103,6 +107,10 @@ internal static class TwoPieceExactOracle
                 }
                 else
                 {
+                    if (unknownFreshSpawn)
+                        foreach (var possible in Enum.GetValues<CellKind>().Where(TetrominoGeometry.IsTetromino))
+                            Require(graph.Get(board, possible, CancellationToken.None).Locks.Count > 0,
+                                "A possible unknown fresh CURRENT cannot spawn before the terminal HOLD.");
                     var simulated = simulator.Simulate(board, step.Pose.Piece, GridCells(step.Pose));
                     Require(simulated.IsValid && simulated.AfterBoard is not null, "A candidate lock did not simulate.");
                     Require(step.Pose.Piece == CellKind.T && simulated.ClearedRows.Count is >= 1 and <= 3,
@@ -142,13 +150,15 @@ internal static class TwoPieceExactOracle
         }
     }
 
-    private static void VerifyFlow(PieceFlowInput flow, IReadOnlyList<OrderedPlacementStep> steps)
+    private static bool VerifyFlow(PieceFlowInput flow, IReadOnlyList<OrderedPlacementStep> steps,
+        PieceFlowTerminalPrerequisite prerequisite)
     {
         var current = flow.CurrentPiece;
         var held = flow.HeldPiece;
         var knowledge = flow.HoldKnowledge;
         var available = flow.HoldAvailable;
         var next = 0;
+        var unknownFreshSpawn = false;
         for (var index = 0; index < steps.Count; index++)
         {
             var step = steps[index];
@@ -171,10 +181,19 @@ internal static class TwoPieceExactOracle
             available = true;
             if (index + 1 < steps.Count)
             {
-                Require(next < flow.NextQueue.Count, "A candidate invented the next CURRENT.");
-                current = flow.NextQueue[next++];
+                if (next < flow.NextQueue.Count) current = flow.NextQueue[next++];
+                else
+                {
+                    Require(index == steps.Count - 2 && prerequisite == PieceFlowTerminalPrerequisite.UnknownFreshSpawnThenKnownHeldT &&
+                        knowledge == HoldKnowledge.KnownPiece && held == CellKind.T &&
+                        steps[^1].HoldAction == PieceFlowHoldAction.SwapKnownPiece && steps[^1].Pose.Piece == CellKind.T,
+                        "A candidate invented the next CURRENT.");
+                    current = null;
+                    unknownFreshSpawn = true;
+                }
             }
         }
+        return unknownFreshSpawn;
     }
 
     internal static SearchBitboard Mask(PlacementPoseEvidence pose)

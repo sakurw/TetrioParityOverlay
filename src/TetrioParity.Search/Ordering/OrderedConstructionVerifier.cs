@@ -285,6 +285,10 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
         {
             context.ThrowIfCancellationRequested();
             context.VisitedStates++;
+            // A queue-end HOLD plan must survive every possible fresh spawn on
+            // this actual setup board before the known held T can be released.
+            if (!TerminalPrerequisiteRules.IsSatisfiedOnBoard(pieceFlowPlan, entry.Key.Board))
+            { context.UnreachablePlacementPrunes++; continue; }
             var reachable = context.Enumerate(entry.Key.Board, CellKind.T);
             foreach (var reachableLock in reachable.Locks.Where(item =>
                          SamePose(item.Pose, goal.TerminalT)))
@@ -804,6 +808,7 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
         }
 
         if (goal.PieceFlowPlan.TerminalTurnIndex != plan.TerminalTurnIndex ||
+            goal.PieceFlowPlan.TerminalPrerequisite != plan.TerminalPrerequisite ||
             !goal.PieceFlowPlan.Turns.SequenceEqual(plan.Turns))
         {
             throw new ArgumentException("The supplied plan does not match the goal's plan.", nameof(plan));

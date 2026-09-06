@@ -16,6 +16,15 @@ public enum PieceFlowHoldAction
     StoreCurrentAndTakeNext,
 }
 
+/// <summary>An additional board proof required before the final known T lock.</summary>
+public enum PieceFlowTerminalPrerequisite
+{
+    None,
+    // No unknown piece is placed: a fresh unseen CURRENT must be able to
+    // spawn, then one immediate HOLD retrieves an already known held T.
+    UnknownFreshSpawnThenKnownHeldT,
+}
+
 public enum PieceFlowCompleteness
 {
     Complete,
@@ -108,7 +117,8 @@ public sealed class PieceFlowPlan
 {
     private readonly IReadOnlyList<PieceTurn> _turns;
 
-    public PieceFlowPlan(IEnumerable<PieceTurn> turns, int terminalTurnIndex)
+    public PieceFlowPlan(IEnumerable<PieceTurn> turns, int terminalTurnIndex,
+        PieceFlowTerminalPrerequisite terminalPrerequisite = PieceFlowTerminalPrerequisite.None)
     {
         ArgumentNullException.ThrowIfNull(turns);
         var copy = turns.ToArray();
@@ -127,8 +137,18 @@ public sealed class PieceFlowPlan
             throw new ArgumentException("The terminal turn must place T.", nameof(terminalTurnIndex));
         }
 
+        if (!Enum.IsDefined(terminalPrerequisite))
+            throw new ArgumentOutOfRangeException(nameof(terminalPrerequisite));
+        if (terminalPrerequisite == PieceFlowTerminalPrerequisite.UnknownFreshSpawnThenKnownHeldT &&
+            (terminalTurnIndex < 1 || terminalTurnIndex != copy.Length - 1 ||
+             copy[terminalTurnIndex].HoldAction != PieceFlowHoldAction.SwapKnownPiece))
+            throw new ArgumentException(
+                "An unknown fresh spawn can only precede a final known-held T swap after a known setup lock.",
+                nameof(terminalPrerequisite));
+
         _turns = Array.AsReadOnly(copy);
         TerminalTurnIndex = terminalTurnIndex;
+        TerminalPrerequisite = terminalPrerequisite;
     }
 
     public IReadOnlyList<PieceTurn> Turns => _turns;
@@ -140,6 +160,10 @@ public sealed class PieceFlowPlan
 
     public int HoldUseCount => _turns.Count(static turn => turn.UsesHold);
 
+    public PieceFlowTerminalPrerequisite TerminalPrerequisite { get; }
+
+    // Every LOCKED kind remains known. Conditional fresh-spawn safety is a
+    // separate prerequisite; whole-flow coverage belongs to PieceFlowAnalysis.
     public PieceFlowCompleteness Completeness => PieceFlowCompleteness.Complete;
 }
 

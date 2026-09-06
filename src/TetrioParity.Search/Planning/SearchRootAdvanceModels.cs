@@ -21,4 +21,6 @@ public enum SearchRerootStatus { None, PendingReroot, ExactChild, ExactTransposi
 public sealed record SearchReuseMetrics(long ExactRerootAttempts = 0, long ExactRerootSuccesses = 0,
     long TranspositionRerootSuccesses = 0, long ReusedTerminalSuffixes = 0,
     long ReusedStructuralStates = 0, SearchRerootStatus Status = SearchRerootStatus.None,
-    string? Reason = null, long SuffixOrderedVerifications = 0);
+    string? Reason = null, long SuffixOrderedVerifications = 0,
+    long ReusedPositiveFrontiers = 0, long ReusedPrefixLocks = 0,
+    long FrontierOrderedVerifications = 0, long FrontierVerifiedPaths = 0, long FrontierExactVerifiedCandidates = 0);

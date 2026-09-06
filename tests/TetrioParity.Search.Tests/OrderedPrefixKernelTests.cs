@@ -209,7 +209,7 @@ internal static class OrderedPrefixKernelTests
             $"states={result.Metrics.States}, stop={result.Metrics.Status}");
     }
 
-    private static RunResult Run(GoalDirectedSearchRequest request, PieceFlowAnalysis flow, PatternDatabase database,
+    internal static RunResult Run(GoalDirectedSearchRequest request, PieceFlowAnalysis flow, PatternDatabase database,
         OrderedPrefixKernelOptions? options = null, long quantum = 10_000,
         ConstructionPolicy policy = ConstructionPolicy.StrictRelevant)
     {
@@ -224,7 +224,7 @@ internal static class OrderedPrefixKernelTests
         return new(paths, work.Metrics);
     }
 
-    private static FixtureData Fixture(string name, int prefix)
+    internal static FixtureData Fixture(string name, int prefix)
     {
         var corpus = ProductionPatternCorpus.Create();
         var full = corpus.Single(seed => seed.Id == $"{name}/d00/s3f/strict");
@@ -243,8 +243,8 @@ internal static class OrderedPrefixKernelTests
             seed.Placements.Skip(1).Select(placement => placement.Piece).Append(CellKind.T), holdAvailable: false),
             Movement, Spin, new(MaxTotalPieces: seed.TotalPieceCount));
     private static PatternDatabaseLoadResult Load(PatternDatabase database) => new(new(database), "Loaded", null, TimeSpan.Zero);
-    private sealed record FixtureData(PatternConstructionSeed Full, PatternDatabase Database);
-    private sealed record RunResult(IReadOnlyList<RankedTerminalPath> Paths, OrderedPrefixKernelMetrics Metrics);
+    internal sealed record FixtureData(PatternConstructionSeed Full, PatternDatabase Database);
+    internal sealed record RunResult(IReadOnlyList<RankedTerminalPath> Paths, OrderedPrefixKernelMetrics Metrics);
     private static void Require(bool value, string reason) { if (!value) throw new InvalidOperationException(reason); }
     private static void Throws<T>(Action action) where T : Exception
     { try { action(); } catch (T) { return; } throw new InvalidOperationException($"Expected {typeof(T).Name}."); }

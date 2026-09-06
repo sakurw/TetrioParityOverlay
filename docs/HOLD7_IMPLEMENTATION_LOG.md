@@ -30,7 +30,7 @@ CSV全件の追加検証は直前のTFDB作業で268項目成功済みです。
 | 8 | 有限scopeのproduction Pattern DB | 完了：全10実行ファイル成功 |
 | 9 | ordered prefix × kernel | 完了：全10実行ファイル成功 |
 | 10 | multi-heuristic queue、Beam-Stack | 完了：全10実行ファイル成功 |
-| 11 | DAG/transposition/frontier reroot | 未着手 |
+| 11 | DAG/transposition/frontier reroot・NEXT5境界 | 完了：全10実行ファイル成功 |
 | 12 | UI・診断・全テスト・benchmark・最終文書 | 未着手 |
 
 Phase 1のcharacterizationは、現行の「HOLDキーだけでCURRENT/HOLDを変更する」
@@ -291,3 +291,39 @@ cache constructorの`0`（entry数）/`0L`（byte数）取り違えが原因で�
 `Verify-Hold7Phase.ps1 -Phase phase10`は全10runner成功、Release build警告0・エラー0です。
 Search 410 PASS行、Capture 3、Core 50、Desktop 22、Input 4、ParityTracking 15、
 Realtime 7、Tetrio 12、Tracking 83、Vision 12。相対リンク・fence・差分整形検査も成功しました。
+
+## Phase 11
+
+既存verified trieは717行から244行へ縮小し、境界・flow処理を`ExactLockBoundaryMatcher`と独立modelsへ分離して、
+完全一致のboard/flow/rules/scopeを正規化するDAGへ整理しました。共有prefixと別順序からのtransposition、
+同種HOLD履歴、重複path、terminal suffix参照を別々に計測し、ordered witnessは保持します。
+authoritativeな1ロック・HOLD・全NEXT共通prefixの厳密一致が再利用の必要条件です。
+
+未完了でもCore到達確認済みのprefixを、bounded `PositiveFrontierDag`へ保存する経路を追加しました。
+既定256 witness、FIFO退避はpositive evidenceを忘れるだけで、negative memoや探索済み範囲を引き継ぎません。
+新rootへ残りprefixを取り込んだbeamは最終Ordered/SRS/消去/関連性/parityを再検証します。
+再利用prefix数・省けたprefix lock数・再検証数・重複も含む証明数と、新規経路数を区別します。
+既証明suffixに対して旧fixed-wellの発見制限を再適用しないよう修正し、新rootで証明できないaxisはnullにします。
+
+実環境のCURRENT＋NEXT5＋既知HOLDから7手目のTを使う境界も監査しました。
+一般`PieceFlowState`に未知CURRENTを作らず、最後のsetupの直後だけに
+`UnknownFreshSpawnThenKnownHeldT`という終端前提を付けます。実際の終端直前盤面で全7種のCore spawnが
+空いている場合だけHOLDのTへ交換し、通常の厳密終端検証を続けます。全探索のunknown suffixはIncompleteのままです。
+この前提をexact/beam/parking/kernel/DAG/reroot/identityへ伝え、新NEXTでCURRENTが判明した場合だけ通常planへ置換します。
+未知CURRENTになる境界は正規化DAGへ保存せず、その1手前までのknown stateだけを再利用します。
+
+追加25 PASSは正負のlineage・rule/flow mismatch・異なるordered/HOLD witness・FIFO0/1・取り込み取消と1-state再開、
+発見制限外の既証明suffix、NEXT5の7手TSD/TSTと全7種spawn、最終setupが作るI専用spawn障害を検査します。
+真にNEXT5だけのfixtureで7手TSD3経路・TST1経路を独立Coreで全再生しました。
+小さなsuffix DB＋実flow＋標準補助上限では7 plans、9経路、13,967 work statesです。
+旧NEXT6 fixtureにも追加された合法な末尾HOLD経路を含めると32 plans、108経路、52,542 statesであり、
+以前の17 plans/9経路との増加は探索対象範囲の拡張です。標準全DBや実画面での速度保証ではありません。
+
+途中の全Search runで.NETのAccessViolationがbeamメモリ集計中に1回発生しました。
+`hold7-phase11-Search-recheck.log`に失敗を保存し、同一Releaseの隔離再検証と最終の全体2回で再現しませんでした。
+原因は未特定で、例外をcatchして成功扱いにする変更やruntime設定変更はしていません。
+旧独立oracleの未知NEXT拒否は、末尾の既知HOLDだけを許す独立flow判定と全7種Core spawn再生へ拡張しました。
+
+`Verify-Hold7Phase.ps1 -Phase phase11-verified`は全10runner成功、Release build警告0・エラー0です。
+Search 435 PASS行、Capture 3、Core 50、Desktop 22、Input 4、ParityTracking 15、Realtime 7、
+Tetrio 12、Tracking 83、Vision 12。Phase 12のUI・診断・測定・最終受入れはこの後に実施します。

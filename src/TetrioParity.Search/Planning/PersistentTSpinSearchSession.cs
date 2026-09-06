@@ -28,6 +28,8 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
     private TwoPieceExactLayer? _twoPiece;
     private OrderedPrefixKernelSearch? _prefixKernel;
     private BeamStackCandidateWork? _beamStack;
+    private readonly PositiveFrontierDag _positiveFrontiers;
+    private IReadOnlyList<PositiveFrontierSeed> _pendingFrontiers = [];
     private long TotalStates => (_work?.StructuralStates ?? 0) + (_patterns?.States ?? 0) + (_heuristics?.States ?? 0) +
         (_twoPiece?.States ?? 0) + (_prefixKernel?.States ?? 0) + (_beamStack?.States ?? 0);
     private long TotalStructuralResults => (_work?.StructuralResults ?? 0) + (_patterns?.MatchedEmbeddings ?? 0) +
@@ -62,12 +64,14 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
         _catalogCache = sharedCatalog ?? new PlacementCatalogCache(Options.ReachabilityCacheBytes);
         _terrain = new DirectTerrainEvaluator().Evaluate(request.InitialBoard.ToBoardSnapshot());
         VerifiedPlans = new VerifiedPlanTrie(request, Options.ConstructionPolicy);
+        _positiveFrontiers = new(request, Options.ConstructionPolicy, Options.PositiveFrontierCapacity);
     }
 
     public GoalDirectedSearchRequest Request { get; }
     public PersistentSearchOptions Options { get; }
     public SearchSessionKey Key { get; }
     public VerifiedPlanTrie VerifiedPlans { get; }
+    internal PositiveFrontierDag PositiveFrontiers => _positiveFrontiers;
     public CandidatePool CandidatePool { get; } = new();
     public bool CanContinue => !_disposed && _terminalCoverage is null;
     public long EstimatedResidentBytes => 8192 + (_work?.EstimatedMemoryBytes ?? 0) +
@@ -76,7 +80,8 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
         _evaluated.Sum(key => 80L + key.Length * 2L) + _recent.Count * 256L +
         VerifiedPlans.EstimatedMemoryBytes + _pendingSuffixes.Count * 65536L + (_patterns?.EstimatedMemoryBytes ?? 0) +
         (_heuristics?.EstimatedMemoryBytes ?? 0) + (_twoPiece?.EstimatedMemoryBytes ?? 0) +
-        (_prefixKernel?.EstimatedMemoryBytes ?? 0) + (_beamStack?.EstimatedMemoryBytes ?? 0) + _generatorSchedule.Count * 256L;
+        (_prefixKernel?.EstimatedMemoryBytes ?? 0) + (_beamStack?.EstimatedMemoryBytes ?? 0) + _generatorSchedule.Count * 256L +
+        _positiveFrontiers.EstimatedMemoryBytes + _pendingFrontiers.Sum(seed => seed.EstimatedMemoryBytes);
 
     public PersistentSearchSnapshot Advance(SearchSliceBudget budget, CancellationToken cancellationToken = default)
     {
@@ -208,7 +213,15 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             if (Options.EnableHeuristicPortfolio)
                 _heuristics = new HeuristicPortfolioWork(Request, _flow, Options.HeuristicOptions ?? new(),
                     _reachability, _catalogCache, patternIndex: load?.Index);
-            if (Options.EnableBeamStack) _beamStack = new(Request, _flow, _reachability, Options.BeamOptions);
+            if (Options.EnableBeamStack)
+            {
+                _beamStack = new(Request, _flow, _reachability, Options.BeamOptions,
+                    recordPrefix: _positiveFrontiers.Record, positiveSeeds: _pendingFrontiers);
+                _reuse = _reuse with { ReusedPositiveFrontiers = _reuse.ReusedPositiveFrontiers + _beamStack.Metrics.ImportedFrontiers,
+                    ReusedStructuralStates = _reuse.ReusedStructuralStates + _beamStack.Metrics.ImportedFrontiers,
+                    ReusedPrefixLocks = _reuse.ReusedPrefixLocks + _beamStack.Metrics.ImportedPrefixLocks };
+                _pendingFrontiers = [];
+            }
         }
     }
 
@@ -283,7 +296,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             _allocated, EstimatedResidentBytes, _peakMemory, _reachability.Hits, _reachability.Misses,
             _reachability.Evictions, _evaluated.Count, Array.AsReadOnly(_recent.ToArray()),
             _work?.Scheduler.BucketMetrics ?? [])
-        { Reuse = _reuse, Sharing = _work?.SharingMetrics ?? new(), Solvers = _work?.SolverMetrics ?? new(),
+        { Reuse = ProjectReuseMetrics(), Sharing = _work?.SharingMetrics ?? new(), Solvers = _work?.SolverMetrics ?? new(),
             Generators = (_work?.GeneratorMetrics ?? []).Concat(_patterns?.GeneratorMetrics ?? [])
                 .Concat(_heuristics?.GeneratorMetrics ?? []).Concat(_prefixKernel?.GeneratorMetrics ?? [])
                 .Concat(_beamStack?.GeneratorMetrics ?? []).ToArray(),
@@ -291,6 +304,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             Heuristics = _heuristics?.Metrics, PrefixKernel = _prefixKernel?.Metrics ?? new(),
             BeamStack = _beamStack?.Metrics ?? new(), GeneratorSchedule = GeneratorScheduleMetrics,
             GoalQueues = _work?.QueueMetrics ?? [], PortfolioQueues = _heuristics?.QueueMetrics ?? [],
+            VerifiedDag = VerifiedPlans.Metrics, PositiveDag = _positiveFrontiers.Metrics,
             Candidates = CandidatePool.GetMetrics(), Cursors = _work?.CursorMetrics ?? new(), Immediate = immediate,
             TwoPiece = TwoPieceExactDiagnostics.Create(_twoPiece), Pruning = _work?.PruningMetrics ?? new() };
         return new(result, metrics, changed, CanContinue);
@@ -305,6 +319,8 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
         _heuristics?.Dispose();
         _prefixKernel?.Dispose();
         _beamStack?.Dispose();
+        _positiveFrontiers.Dispose();
+        _pendingFrontiers = [];
         _twoPiece = null;
     }
 }

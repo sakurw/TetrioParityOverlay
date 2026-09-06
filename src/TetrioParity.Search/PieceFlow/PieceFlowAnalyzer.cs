@@ -36,6 +36,7 @@ public sealed class PieceFlowAnalyzer : IPieceFlowAnalyzer
             LockedPieceCount: 0);
         var frontier = new List<SearchNode> { new(initialState, []) };
         var plans = new List<PieceFlowPlan>();
+        var guardedTerminalPlans = new List<PieceFlowPlan>();
         var incompleteReasons = new HashSet<PieceFlowCompleteness>();
         var expansionCache = new Dictionary<PieceFlowState, PieceFlowTransitions.StateExpansion>();
 
@@ -83,6 +84,14 @@ public sealed class PieceFlowAnalyzer : IPieceFlowAnalyzer
                     if (!PieceFlowTransitions.TryAdvanceAfterLock(node.State, action, input.NextQueue, out var nextState))
                     {
                         incompleteReasons.Add(PieceFlowCompleteness.UnknownQueueSuffix);
+                        if (TerminalPrerequisiteRules.CanAppendAfterLock(node.State, action, input.NextQueue))
+                        {
+                            var terminalTurns = new PieceTurn[turns.Length + 1];
+                            turns.CopyTo(terminalTurns, 0);
+                            terminalTurns[^1] = new PieceTurn(lockedCount, CellKind.T, PieceFlowHoldAction.SwapKnownPiece);
+                            guardedTerminalPlans.Add(new(terminalTurns, lockedCount,
+                                PieceFlowTerminalPrerequisite.UnknownFreshSpawnThenKnownHeldT));
+                        }
                         continue;
                     }
 
@@ -92,6 +101,12 @@ public sealed class PieceFlowAnalyzer : IPieceFlowAnalyzer
 
             frontier = nextFrontier;
         }
+
+        // A guarded terminal belongs to the NEXT depth, but creates no unknown
+        // PieceFlowState or further frontier. Stable ordering preserves existing
+        // ordinary plans and emits all candidates in increasing lock count.
+        if (guardedTerminalPlans.Count != 0)
+            plans = plans.Concat(guardedTerminalPlans).OrderBy(plan => plan.TotalPieceCount).ToList();
 
         if (incompleteReasons.Count != 0)
         {

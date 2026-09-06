@@ -14,6 +14,12 @@ public sealed partial class PersistentTSpinSearchSession
     private readonly Queue<VerifiedTerminalSuffix> _pendingSuffixes = new();
     private SearchReuseMetrics _reuse = new();
     private long _suffixOrderedVerifications;
+    private SearchReuseMetrics ProjectReuseMetrics() => _reuse with
+    {
+        FrontierOrderedVerifications = _reuse.FrontierOrderedVerifications + (_beamStack?.Metrics.ImportedOrderedCalls ?? 0),
+        FrontierVerifiedPaths = _reuse.FrontierVerifiedPaths + (_beamStack?.Metrics.ImportedVerifiedPaths ?? 0),
+        FrontierExactVerifiedCandidates = _reuse.FrontierExactVerifiedCandidates + (_beamStack?.Metrics.ImportedExactVerifiedCandidates ?? 0),
+    };
     private long TotalOrderedVerifications => (_work?.OrderedVerifications ?? 0) + _suffixOrderedVerifications +
         (_patterns?.OrderedCalls ?? 0) + (_heuristics?.OrderedCalls ?? 0) + (_twoPiece?.OrderedVerifications ?? 0) +
         (_prefixKernel?.OrderedCalls ?? 0) + (_beamStack?.OrderedCalls ?? 0);
@@ -28,26 +34,31 @@ public sealed partial class PersistentTSpinSearchSession
         ObjectDisposedException.ThrowIf(_disposed, this);
         var match = lineageRejection is null && boundary is not null
             ? VerifiedPlans.TryMatch(boundary, nextRequest, options.ConstructionPolicy) : null;
+        var positive = lineageRejection is null && boundary is not null && options.EnableBeamStack && options.PositiveFrontierCapacity > 0
+            ? _positiveFrontiers.TryMatch(boundary, nextRequest, options.ConstructionPolicy) : null;
+        var kind = match?.Kind ?? positive?.Kind;
+        var previousReuse = ProjectReuseMetrics();
         var successor = new PersistentTSpinSearchSession(nextRequest, options,
             options.ReachabilityCacheBytes == _reachability.CapacityBytes ? _reachability : null,
             options.ReachabilityCacheBytes == _catalogCache.CapacityBytes ? _catalogCache : null);
-        successor._reuse = _reuse with
+        successor._reuse = previousReuse with
         {
-            ExactRerootAttempts = _reuse.ExactRerootAttempts + 1,
-            ExactRerootSuccesses = _reuse.ExactRerootSuccesses + (match?.Kind == SearchRootMatchKind.ExactChild ? 1 : 0),
-            TranspositionRerootSuccesses = _reuse.TranspositionRerootSuccesses + (match?.Kind == SearchRootMatchKind.ExactTransposition ? 1 : 0),
-            Status = match?.Kind switch
+            ExactRerootAttempts = previousReuse.ExactRerootAttempts + 1,
+            ExactRerootSuccesses = previousReuse.ExactRerootSuccesses + (kind == SearchRootMatchKind.ExactChild ? 1 : 0),
+            TranspositionRerootSuccesses = previousReuse.TranspositionRerootSuccesses + (kind == SearchRootMatchKind.ExactTransposition ? 1 : 0),
+            Status = kind switch
             {
                 SearchRootMatchKind.ExactChild => SearchRerootStatus.ExactChild,
                 SearchRootMatchKind.ExactTransposition => SearchRerootStatus.ExactTransposition,
                 _ => SearchRerootStatus.Rejected,
             },
-            Reason = match is not null ? "Full authoritative state matched; ordered suffix rebinding is queued." :
+            Reason = kind is not null ? "Full authoritative state matched; positive continuations await new-root verification." :
                 lineageRejection ?? (boundary is null ? "No authoritative lock boundary." : "Lock/flow/rules did not match an indexed exact state."),
         };
         if (match is not null)
             foreach (var suffix in match.Suffixes.DistinctBy(suffix => (suffix.Path.GameplayPathKey, suffix.ConsumedPlacements)))
                 successor._pendingSuffixes.Enqueue(suffix);
+        if (positive is not null) successor._pendingFrontiers = positive.Seeds;
         return successor;
     }
 
@@ -62,10 +73,11 @@ public sealed partial class PersistentTSpinSearchSession
             var steps = original.Steps.Skip(suffix.ConsumedPlacements).ToArray();
             if (steps.Length == 0 || steps.Length > Request.SearchOptions.MaxTotalPieces)
             { _pendingSuffixes.Dequeue(); continue; }
-            var plan = new PieceFlowPlan(steps.Select((step, index) =>
-                new PieceTurn(index, step.Pose.Piece, step.HoldAction)), steps.Length - 1);
-            // Rebind against the exact newly observed queue; no unknown suffix is filled in.
-            if (_flow is null || !_flow.Plans.Any(known => known.Turns.SequenceEqual(plan.Turns)))
+            var turns = steps.Select((step, index) => new PieceTurn(index, step.Pose.Piece, step.HoldAction)).ToArray();
+            // Use the new analyzer's entire plan, including any fresh-spawn
+            // prerequisite. Newly observed NEXT may legitimately remove it.
+            var plan = _flow?.Plans.FirstOrDefault(known => known.Turns.SequenceEqual(turns));
+            if (plan is null)
             { _pendingSuffixes.Dequeue(); continue; }
             var templates = steps.Take(steps.Length - 1).Select((step, index) => new PlacedPieceTemplate(
                 new PieceOccurrence(index, step.Pose.Piece), step.Pose.Rotation, step.Pose.OriginX, step.Pose.OriginY)).ToArray();
@@ -130,8 +142,12 @@ public sealed partial class PersistentTSpinSearchSession
         // retroactively declared mandatory structure merely because they touch it.
         if (original.TerminalKind == OrderedTerminalKind.PlannedGoal) core = original.PlannedGoal.Core;
         var lowerBand = new FixedWellLowerBandValidator().Validate(Request.InitialBoard, rows[0]);
-        if (!lowerBand.IsValid) return null;
+        // The old fixed-well condition is a discovery envelope, not a legality
+        // condition on this already proved terminal. In particular full N2
+        // permits high kicked TSTs whose lower rows are not nine-filled. Retain
+        // no axis claim when that independent evidence is unavailable; the
+        // new-root SRS/spin/clear/removal/parity proof remains mandatory.
         return new TSpinGoal(core, new AutoConstructionEnvelopeBuilder().Build(Request.InitialBoard, core, structuralCount),
-            plan, minLineFillPieces: 0, lowerBand.AxisColumn);
+            plan, minLineFillPieces: 0, lowerBand.IsValid ? lowerBand.AxisColumn : null);
     }
 }

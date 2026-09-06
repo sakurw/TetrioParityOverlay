@@ -164,6 +164,8 @@ public sealed class TwoPieceExactLayer
 
     private void EnumerateTerminal(CancellationToken token)
     {
+        if (!TerminalPrerequisiteRules.IsSatisfiedOnBoard(_plans[_planIndex], _beforeTerminal))
+        { InvalidSetupPrunes++; States++; CompleteSetup(); return; }
         var result = Enumerate(_beforeTerminal, CellKind.T, token);
         token.ThrowIfCancellationRequested();
         _terminalEnumeration = result;

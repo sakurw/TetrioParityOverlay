@@ -101,6 +101,7 @@ internal static class HeuristicPortfolioIdentity
     {
         var hash = new StableHasher();
         hash.Add(plan.TerminalTurnIndex);
+        hash.Add((int)plan.TerminalPrerequisite);
         hash.Add(plan.Turns.Count);
         foreach (var turn in plan.Turns)
         {
@@ -119,7 +120,8 @@ internal static class HeuristicPortfolioIdentity
                 turn.TurnIndex.ToString(CultureInfo.InvariantCulture),
                 ((int)turn.Piece).ToString(CultureInfo.InvariantCulture),
                 ((int)turn.HoldAction).ToString(CultureInfo.InvariantCulture)))) +
-        "|T=" + plan.TerminalTurnIndex.ToString(CultureInfo.InvariantCulture);
+        "|T=" + plan.TerminalTurnIndex.ToString(CultureInfo.InvariantCulture) +
+        "|P=" + ((int)plan.TerminalPrerequisite).ToString(CultureInfo.InvariantCulture);
 
     internal static ulong StableGoalHash(HeuristicGoalKey key)
     {
