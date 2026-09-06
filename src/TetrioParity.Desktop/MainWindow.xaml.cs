@@ -607,6 +607,7 @@ public partial class MainWindow : Window
             var state = new TetrioVisionSessionState();
             if (_manualBoardRegion is not null) state.SetManualBoardRegion(_manualBoardRegion);
             var nextRecognizer = new TetrioNextQueueRecognizer(classifier, state);
+            var holdRecognizer = new TetrioHoldRecognizer(classifier.Profile, state);
             var boardRecognizer = new TetrioBoardRecognizer(classifier, state);
             var calibrationCapture = new BoardCalibrationCapture(boardRecognizer);
             calibrationCapture.SizeChanged += CalibrationFrameSizeChanged;
@@ -618,7 +619,8 @@ public partial class MainWindow : Window
                 source,
                 nextRecognizer,
                 boardRecognizer,
-                new AnalysisReducer());
+                new AnalysisReducer(),
+                holdRecognizer);
             var cancellation = startingCancellation = new CancellationTokenSource();
             var keyBindings = _bindings.Select(binding => new GameKeyBinding(
                 binding.Key,

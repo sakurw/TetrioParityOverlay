@@ -102,6 +102,15 @@ public sealed class TetrioVisionSessionState
         }
     }
 
+    public bool IsCurrentObservationContext(long sessionId, long layoutRevision, long timestampTicks)
+    {
+        lock (_gate)
+        {
+            return sessionId == _sessionId && layoutRevision == _layoutRevision &&
+                timestampTicks >= _restartAtTicks;
+        }
+    }
+
     internal VisionLayoutState GetLayoutState()
     {
         lock (_gate)

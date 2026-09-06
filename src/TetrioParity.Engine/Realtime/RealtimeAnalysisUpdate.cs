@@ -7,4 +7,5 @@ public sealed record RealtimeAnalysisUpdate(
     BoardObservation? Board,
     NextObservation? Next,
     long SourceTimestampTicks,
-    TimeSpan CaptureToPublishLatency);
+    TimeSpan CaptureToPublishLatency,
+    HoldObservation? Hold = null);

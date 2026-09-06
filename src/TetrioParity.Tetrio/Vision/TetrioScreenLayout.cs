@@ -8,7 +8,8 @@ public sealed record TetrioScreenLayout(
     float CellSize,
     PixelRect Board,
     IReadOnlyList<PixelRect> NextSlots,
-    float Confidence)
+    float Confidence,
+    PixelRect? HoldSlot = null)
 {
     public const int BoardColumns = 10;
     public const int VisibleBoardRows = 20;

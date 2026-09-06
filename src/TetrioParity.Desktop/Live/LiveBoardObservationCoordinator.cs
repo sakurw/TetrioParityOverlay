@@ -11,6 +11,7 @@ using TetrioParity.Tracking;
 namespace TetrioParity.Desktop.Live;
 internal sealed class LiveBoardObservationCoordinator(LiveAnalysisRuntime _state, LiveAnalysisStateReducer _reducer, LiveRecoveryCoordinator _recovery, LiveDecisionSearchBridge _search, Action _publish, Action<string> _log)
 {
+    private (HoldVisualState State, CellKind? Piece, long Session, long Layout)? _loggedHold;
     internal void ApplyLiveObservation(RealtimeAnalysisUpdate update)
     {
         if (_state.BoardTracker is null || _state.BoardCommitGate is null || _state.ParityAnalyzer is null) return;
@@ -26,6 +27,20 @@ internal sealed class LiveBoardObservationCoordinator(LiveAnalysisRuntime _state
 
             var queue = string.Concat(next.Pieces.Select(piece => piece.ToString()));
             _log($"NEXT    {queue}  confidence={next.Confidence:P1}");
+        }
+
+        if (update.Hold is { } hold)
+        {
+            // Transport visual content only. Transaction resolution belongs to
+            // the canonical event-time reconciler, introduced in Phase 5.
+            var key = (hold.State, hold.Piece, hold.SessionId, hold.LayoutRevision);
+            if (_loggedHold != key)
+            {
+                _loggedHold = key;
+                DiagnosticLog.Info($"HOLD visual={hold.State}/{hold.Piece?.ToString() ?? "unknown"} " +
+                    $"confidence={hold.Confidence:F3} session={hold.SessionId} layout={hold.LayoutRevision} " +
+                    $"capture={hold.TimestampTicks}..{hold.CaptureCompletedAtTicks}");
+            }
         }
 
         if (update.Board is not { } board)

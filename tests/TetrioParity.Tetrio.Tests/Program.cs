@@ -42,6 +42,7 @@ internal static class Program
             var atlas = Decode(Path.Combine(AppContext.BaseDirectory, "assets", "skins", "mino_skin.png"));
             var atlasFrame = atlas.AsFrame();
             var profile = MinoSkinProfileBuilder.Build(atlasFrame, MinoSkinLayout.StandardConnected1024);
+            HoldRecognizerTests.Run(profile, atlasFrame);
             var classifier = new ColorPieceClassifier(profile);
             classifier.WarmPixelLookup();
             var locator = new TetrioLayoutLocator(classifier);

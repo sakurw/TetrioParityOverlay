@@ -151,7 +151,9 @@ QueueRecognized:
             frame.TimestampTicks,
             _classifier.Profile.ProfileId,
             queueRevision,
-            sessionId));
+            sessionId,
+            _layoutRevision,
+            frame.CaptureCompletedAtTicks));
     }
 
     private void ResetForSession(long sessionId)

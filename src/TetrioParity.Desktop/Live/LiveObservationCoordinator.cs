@@ -18,6 +18,8 @@ public sealed class LiveObservationCoordinator(
         return ReferenceEquals(sender, current.Host) && current.Host is not null &&
             (!requireReady || current.Ready) && update.SourceTimestampTicks >= current.ResetAtTicks &&
             (update.Next is not { SessionId: > 0 } next || next.SessionId == current.SessionId) &&
+            (update.Hold is not { } hold || hold.SessionId == current.SessionId &&
+                (current.Vision?.IsCurrentObservationContext(hold.SessionId, hold.LayoutRevision, hold.TimestampTicks) ?? true)) &&
             (update.Board is not { SessionId: > 0 } board || board.SessionId == current.SessionId);
     }
 

@@ -8,6 +8,10 @@ public sealed record BoardObserved(BoardObservation Observation)
 public sealed record NextObserved(NextObservation Observation)
     : RuntimeEvent(Observation.TimestampTicks);
 
+/// <summary>Transport event only; AnalysisReducer does not own HOLD state.</summary>
+public sealed record HoldObserved(HoldObservation Observation)
+    : RuntimeEvent(Observation.TimestampTicks);
+
 public sealed record InputObserved(InputSignal Signal)
     : RuntimeEvent(Signal.TimestampTicks);
 

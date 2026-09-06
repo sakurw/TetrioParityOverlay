@@ -23,7 +23,7 @@ CSV全件の追加検証は直前のTFDB作業で268項目成功済みです。
 | 1 | characterization・診断・比較基準 | 完了：全10実行ファイル成功 |
 | 2 | WPF非依存のlive controllerとlifecycle/observation抽出 | 完了：Desktop 21 / Realtime 6 / Tracking 59 |
 | 3 | piece-flow正本統合、盤面追跡とcommit gateの責務分離 | 完了：全10実行ファイル成功 |
-| 4 | HOLDモデル・ROI・recognizer・host | 未着手 |
+| 4 | HOLDモデル・ROI・recognizer・host | 完了：全10実行ファイル成功 |
 | 5 | HOLD transaction、epoch、event-time replay | 未着手 |
 | 6 | 即時T監査、2ミノ完全探索 | 未着手 |
 | 7 | 回転alternative、安全枝切り | 未着手 |
@@ -91,3 +91,23 @@ commit gateもmodel・spin/placement証拠・visual lineage・観測bufferを分
 Trackingは61 PASS行、Desktopは21、他はPhase 1と同数です。
 最終ビルドは警告0・エラー0。追加2ファイルのimport不足はこの検証中に修正しました。
 詳細な責務対応は [board refactor](HOLD7_BOARD_REFACTOR.md) を参照してください。
+
+## Phase 4
+
+EngineにHOLD内容だけのimmutable observation/portを追加し、
+同じframeをNEXT→HOLD→BOARDへ渡すoptionalなhost接続を実装しました。
+NEXT/HOLDにはcapture区間とlayout revisionを保持し、HOLDは既存共有layoutだけを参照します。
+board-only/manual NEXTなしではROIを推測しません。
+Desktopはrecognizerの組立て、観測context確認と状態変化の診断通知のみを行います。
+
+HOLD専用のskin派生・明度正規化・2フレームchallenger・Emptyの肯定的証拠を導入しました。
+最初のdim-Z fixtureはdark prototype間の距離低下で不受理となったため、
+HOLDサンプルとprototype双方の明度を正規化し、既存NEXT/盤面の閾値は維持しました。
+7種類×4輝度=28fixtureと、誤Empty/色付きUI/animation/foreign context等を検証しています。
+詳細は [HOLD画像とピース履歴](HOLD_VISION_AND_PIECE_FLOW.md) に記録しています。
+
+`scripts/Verify-Hold7Phase.ps1 -Phase phase4` で全10runner成功、build警告0・エラー0。
+Realtime 7、Tetrio 11、Tracking 61、Desktop 21 PASS行で、その他はPhase 3と同数です。
+HOLDテスト内のROI中央値は約1.13ms、追加layout探索0回でした。
+この単発のsynthetic fixture値はpaired pipeline benchmarkの代用ではありません。
+平均/P95/P99・allocation・60Hz drop等の最終比較はPhase 12で測定します。

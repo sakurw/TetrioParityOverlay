@@ -21,7 +21,7 @@ multiplayer play.
 TetrioParity.Desktop  (WPF composition root, settings, result UI, overlay)
   ├─ TetrioParity.Capture.Windows  (window discovery + GDI frame source)
   ├─ TetrioParity.Input.Windows    (foreground-scoped gameplay input)
-  ├─ TetrioParity.Tetrio           (layout, NEXT and board recognition)
+  ├─ TetrioParity.Tetrio           (layout, NEXT, HOLD and board recognition)
   ├─ TetrioParity.Tracking         (SRS board prediction and resync)
   ├─ TetrioParity.Vision           (skin colour model and pixel classifier)
   ├─ TetrioParity.Engine           (ports, observations, reducer, real-time host)
@@ -43,10 +43,10 @@ capture, or skin dependency.
 | Project | Responsibility | Important boundary |
 |---|---|---|
 | `Core` | Immutable 10 x 40 board, axis/reference selection, and parity counting | `IAxisSelector`, `IReferenceRowSelector` |
-| `Engine` | Timestamped observations, capture observer/recognizer ports, reduction, live-host lifecycle | `IFrameSource`, `IFrameCaptureObserver`, `IInputSource`, `IPieceClassifier`, `IBoardRecognizer` |
+| `Engine` | Timestamped observations, capture observer/recognizer ports, reduction, live-host lifecycle | `IFrameSource`, `IFrameCaptureObserver`, `IInputSource`, `IPieceClassifier`, `IHoldRecognizer`, `IBoardRecognizer` |
 | `Capture.Windows` | Visible-window discovery, BGRA32 GDI capture, pre-drop observer delivery | `GdiWindowFrameSource` |
 | `Vision` | Atlas-derived colour profiles, OKLab distance, rejection, RGB555 LUT | `ColorPieceClassifier` |
-| `Tetrio` | Automatic screen layout, five-slot NEXT, temporal board recognition | Engine recognizer ports |
+| `Tetrio` | Automatic screen layout, five-slot NEXT, HOLD content, temporal board recognition | Engine recognizer ports |
 | `Input.Windows` | Exact-HWND foreground filter and ordered logical actions | `ForegroundWindowKeyboardInputSource` |
 | `Tracking` | Active-piece/NEXT/HOLD flow, SRS movement, lock and line-clear prediction | `DeterministicBoardTracker`, `IRotationKickProvider` |
 | `Search` | Piece-flow, automatic T goals/regions, structural exact search, ordering, reachability, post-spin ranking | `GoalDirectedTSpinSearch`, `IGoalDirectedTSpinSearch` |
@@ -625,8 +625,9 @@ boundary; Core and Tracking remain unchanged.
 - Add a Windows Graphics Capture `IFrameSource` while retaining the current GDI
   implementation as a visible-client fallback.
 - Supply room-specific 180° kick data through `IRotationKickProvider`.
-- Add HOLD image observations, or an alternative CURRENT evidence provider for skins
-  that cannot expose an exact active/ghost pair reliably.
+- Add HOLD-specific skin variants behind `IHoldRecognizer` while preserving the
+  explicit Unknown/Empty/Piece boundary. CURRENT/active/ghost imaging is outside
+  the HOLD7 scope; availability is never derived from pixel brightness.
 
 ## User-visible configuration
 

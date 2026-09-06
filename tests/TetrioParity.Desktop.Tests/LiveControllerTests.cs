@@ -13,6 +13,7 @@ internal static class LiveControllerTests
     internal static void Run()
     {
         ObservationIdentityIsRecheckedAfterDispatch();
+        HoldContextIsRecheckedAfterDispatch();
         StopAndFailureJoinAndDisposeBothPipelines().GetAwaiter().GetResult();
         ControllerSurfaceDoesNotDependOnWpf();
         SearchDoesNotFallBackToPredictedFlow();
@@ -75,6 +76,29 @@ internal static class LiveControllerTests
                 "A pipeline resource was leaked or disposed twice.");
             Require(input.Exited && frames.Exited, "Resource disposal raced a running consumer.");
         }
+    }
+
+    private static void HoldContextIsRecheckedAfterDispatch()
+    {
+        var host = new object();
+        var context = new LiveObservationContext(host, null, null, null, 1, 100, true);
+        var callbacks = new Queue<Action>();
+        var coordinator = new LiveObservationCoordinator(() => context, callbacks.Enqueue);
+        var received = 0;
+        coordinator.Observed += _ => received++;
+        RealtimeAnalysisUpdate Update(long time, long session, long layout = 0) => new(
+            new AnalysisSnapshot(null, [], 1, SyncState.Unsynced, null, time), null, null, time, TimeSpan.Zero,
+            new HoldObservation(HoldVisualState.Empty, null, 1, time, "fixture", layout, session));
+        coordinator.Observe(host, Update(99, 1));
+        coordinator.Observe(host, Update(110, 9));
+        Require(callbacks.Count == 0, "Stale or foreign-session HOLD was dispatched.");
+        coordinator.Observe(host, Update(110, 1));
+        context = context with { SessionId = 2 };
+        callbacks.Dequeue()();
+        Require(received == 0, "Queued HOLD crossed a session boundary.");
+        context = context with { SessionId = 1, Vision = new TetrioParity.Tetrio.Vision.TetrioVisionSessionState() };
+        coordinator.Observe(host, Update(120, 1, 999));
+        Require(callbacks.Count == 0, "HOLD from a foreign layout was dispatched.");
     }
 
     private static void ControllerSurfaceDoesNotDependOnWpf()

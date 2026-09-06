@@ -95,7 +95,9 @@ public sealed record NextObservation(
     long TimestampTicks,
     string ProfileId,
     long QueueEpoch = 0,
-    long SessionId = 0);
+    long SessionId = 0,
+    long LayoutRevision = 0,
+    long CaptureCompletedAtTicks = 0);
 
 public enum SyncState
 {

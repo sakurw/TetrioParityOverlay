@@ -585,6 +585,7 @@ public sealed class TetrioLayoutLocator
             board,
             slots,
             Math.Clamp(sequence.Score, 0f, 1f));
+        layout = layout with { HoldSlot = TetrioHoldSlotGeometry.Derive(layout) };
         return true;
     }
 
