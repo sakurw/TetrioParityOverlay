@@ -8,7 +8,7 @@ internal static class PersistentAnytimeBenchmark
 {
     internal static void Run(BenchmarkOptions options, string mode)
     {
-        var corpus = AnytimeBenchmarkCorpus.Create();
+        var corpus = mode == "hold7" ? Hold7SearchCorpus.Create() : AnytimeBenchmarkCorpus.Create();
         if (mode == "ablation") corpus = corpus.Where(s => s.Id is "held-t" or "rare-tst" or "deep-six-tsd").ToArray();
         if (mode == "profiles") corpus = corpus.Where(s => s.Id is "current-t-immediate" or "held-t" or "rare-tst" or "deep-seven-tst" or "one-parking").ToArray();
         for (var warmup = 0; warmup < options.WarmupIterations; warmup++)
@@ -25,10 +25,11 @@ internal static class PersistentAnytimeBenchmark
             Environment = AnytimeBenchmarkOutput.EnvironmentReceipt(options),
             Protocol = "Fresh MaxN=7 sessions, continued at 100/500/1000/2000ms. 10ms/512-state/8-result/4-ordered observation quanta, clamped to configured slice maxima. " +
                 "Includes initialization; first result is an upper bound at slice publication. Default ReviewBalanced except named profile runs, strict unless explicitly labeled one/two. " +
-                "Only named feature flags differ in ablation. Actual effective options included. No forced GC or duty sleeps; these are active-search measurements, not UI wall-time under duty control. " +
+                "Only named feature flags differ in ablation. hold7 mode uses true CURRENT+NEXT5+known-held-T cases with the full production catalog; no goal/pattern shortlist is injected. " +
+                "First TSD/TST/five-first-moves are observed upper bounds and null means not observed, not zero latency. Actual effective options included. No forced GC or duty sleeps; these are active-search measurements, not UI wall-time under duty control. " +
                 "Atomic reachability/verification may overshoot time/state quanta. Finished sessions sampled at actual finish, without artificial waiting. Counts are retained verified gameplay paths, not exhaustive totals. " +
                 "Current-thread allocation includes session and observation overhead. Memory is conservative estimated resident payload; process peak is process-lifetime. Exact structural cursor counters exclude heuristic frontier cursors.",
-            Corpus = AnytimeBenchmarkOutput.CorpusReceipt(), Samples = samples,
+            Corpus = AnytimeBenchmarkOutput.CorpusReceipt(corpus), Samples = samples,
         }, options);
     }
 
@@ -42,6 +43,15 @@ internal static class PersistentAnytimeBenchmark
             yield break;
         }
         yield return ("strict", strict);
+        if (mode == "hold7")
+        {
+            yield return ("patterns-on", strict with { EnablePatternDatabase = true });
+            yield return ("prefix-on", strict with { EnableOrderedPrefixKernel = true });
+            yield return ("beam-on", strict with { EnableBeamStack = true });
+            yield return ("all-discovery-on", strict with { EnablePatternDatabase = true,
+                EnableOrderedPrefixKernel = true, EnableBeamStack = true, EnableHeuristicPortfolio = true });
+            yield break;
+        }
         if (mode == "ablation")
         {
             yield return ("mitm-on", strict with { EnableMitm = true });
@@ -63,7 +73,7 @@ internal static class PersistentAnytimeBenchmark
         var started = Stopwatch.GetTimestamp();
         using var session = new PersistentTSpinSearchSession(request, variant.Options);
         PersistentSearchSnapshot? snapshot = null;
-        double? first = null;
+        double? first = null, firstTsd = null, firstTst = null, firstFive = null;
         var checkpoints = new List<object>();
         foreach (var target in targets)
         {
@@ -75,6 +85,10 @@ internal static class PersistentAnytimeBenchmark
                 snapshot = session.Advance(new(quantum, Math.Min(512, variant.Options.Slice.StructuralStateQuantum),
                     Math.Min(8, variant.Options.Slice.StructuralResultQuantum), Math.Min(4, variant.Options.Slice.OrderedVerificationQuantum)));
                 if (first is null && session.CandidatePool.Count > 0) first = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                var elapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                if (firstTsd is null && session.CandidatePool.Paths.Any(path => path.Construction.Simulation.ClearedRows.Count == 2)) firstTsd = elapsed;
+                if (firstTst is null && session.CandidatePool.Paths.Any(path => path.Construction.Simulation.ClearedRows.Count == 3)) firstTst = elapsed;
+                if (firstFive is null && snapshot.Result.TopCandidates.Count >= 5) firstFive = elapsed;
             }
             snapshot ??= session.Advance(new(TimeSpan.FromMilliseconds(1), 1, 1, 1));
             var paths = session.CandidatePool.Paths;
@@ -83,6 +97,8 @@ internal static class PersistentAnytimeBenchmark
             {
                 TargetMs = target, ActualElapsedMs = Stopwatch.GetElapsedTime(started).TotalMilliseconds,
                 snapshot.CanContinue, snapshot.Result.CoverageStatus, snapshot.Result.Completeness, FirstResultMs = first,
+                FirstTsdMs = firstTsd, FirstTstMs = firstTst, FiveDistinctFirstMovesMs = firstFive,
+                SevenPieceVerifiedPaths = paths.Count(path => path.Construction.ActualTotalPieceCount == 7),
                 snapshot.Result.SameCurrentTSpinCount, Retention = metrics.Candidates,
                 TopFiveRankVector = snapshot.Result.TopCandidates.Select(candidate => candidate.Rank).ToArray(),
                 Paths = paths.Select(path => new { path.GameplayPathKey, path.Rank, path.Provenance }).ToArray(),
@@ -95,7 +111,9 @@ internal static class PersistentAnytimeBenchmark
                 metrics.EstimatedResidentBytes, metrics.PeakEstimatedResidentBytes, metrics.ReachabilityHits,
                 metrics.ReachabilityMisses, metrics.ReachabilityEvictions, metrics.Cursors, metrics.Sharing, metrics.Solvers,
                 metrics.Parking, metrics.Patterns, metrics.Heuristics, metrics.Reuse, metrics.Buckets,
-                metrics.Generators, metrics.GeneratorSchedule,
+                metrics.Generators, metrics.GeneratorSchedule, metrics.GoalQueues, metrics.PortfolioQueues,
+                metrics.PrefixKernel, metrics.BeamStack, metrics.VerifiedDag, metrics.PositiveDag,
+                metrics.Immediate, metrics.TwoPiece, metrics.Pruning,
             });
         }
         return new { ScenarioId = scenario.Id, Variant = variant.Id, Sample = sample, EffectiveOptions = variant.Options, Checkpoints = checkpoints };

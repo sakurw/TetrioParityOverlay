@@ -10,4 +10,7 @@
     <ProjectReference Include="..\TetrioParity.Engine\TetrioParity.Engine.csproj" />
     <ProjectReference Include="..\TetrioParity.Vision\TetrioParity.Vision.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="TetrioParity.Search.Benchmarks" />
+  </ItemGroup>
 </Project>

@@ -14,11 +14,19 @@ using TetrioParity.Search.Ranking;
 
 internal static class AnytimeCandidateAudit
 {
+    internal static object AuditPaths(AnytimeScenario scenario, IEnumerable<RankedTerminalPath> paths)
+    {
+        var cache = new Dictionary<(SearchBoard Board, CellKind Piece, bool Allow180), ReachabilityEnumeration>();
+        long bfs = 0, hits = 0, steps = 0;
+        var unique = paths.DistinctBy(path => path.GameplayPathKey).ToArray();
+        foreach (var path in unique) Audit(scenario, path.GameplayPathKey, path.Rank, cache, ref bfs, ref hits, ref steps);
+        return new { UniquePaths = unique.Length, StepsChecked = steps, BfsEnumerations = bfs, CacheHits = hits, FalseCandidates = 0 };
+    }
     internal static void Run(BenchmarkOptions options, IReadOnlyList<string> inputs)
     {
         if (inputs.Count == 0) throw new ArgumentException("Supply --audit-input <benchmark.json> at least once.");
         var jsonOptions = new JsonSerializerOptions { Converters = { new JsonStringEnumConverter() } };
-        var corpus = AnytimeBenchmarkCorpus.Create().ToDictionary(s => s.Id, StringComparer.Ordinal);
+        var corpus = AnytimeBenchmarkCorpus.Create().Concat(Hold7SearchCorpus.Create()).ToDictionary(s => s.Id, StringComparer.Ordinal);
         var candidates = new Dictionary<(string Scenario, string Gameplay), ParityRank>();
         var sources = new List<object>();
         foreach (var input in inputs)
@@ -107,11 +115,12 @@ internal static class AnytimeCandidateAudit
         var rows = parts[1].Split(',').Select(value => int.Parse(value,CultureInfo.InvariantCulture)).ToArray();
         var tokens = parts[0].Split('>');
         var board = scenario.Board;
-        var current = scenario.Flow.CurrentPiece ?? throw new InvalidOperationException("Unknown CURRENT.");
+        CellKind? current = scenario.Flow.CurrentPiece ?? throw new InvalidOperationException("Unknown CURRENT.");
         var held = scenario.Flow.HeldPiece;
         var holdKnown = scenario.Flow.HoldKnowledge;
         var holdAvailable = scenario.Flow.HoldAvailable;
         var nextIndex = 0;
+        var terminalPrerequisite = PieceFlowTerminalPrerequisite.None;
         CellKind Next() { Require(nextIndex < scenario.Flow.NextQueue.Count, "Unknown NEXT was consumed."); return scenario.Flow.NextQueue[nextIndex++]; }
         var steps = new List<OrderedPlacementStep>();
         var turns = new List<PieceTurn>();
@@ -154,7 +163,24 @@ internal static class AnytimeCandidateAudit
                 // Setup locks need no collapse because any intermediate full row is forbidden.
                 board = new SearchBoard(board.Occupancy | placedMask);
                 Require(!board.HasFullRows,"Intermediate line clear.");
-                current = Next(); holdAvailable = true; continue;
+                if (nextIndex < scenario.Flow.NextQueue.Count) current = Next();
+                else
+                {
+                    Require(index == tokens.Length - 2 && holdKnown == HoldKnowledge.KnownPiece && held == CellKind.T,
+                        "An unknown CURRENT would be consumed before a nonterminal lock.");
+                    var terminalFields = tokens[^1].Split(':');
+                    Require(terminalFields.Length == 6 && terminalFields[1] == nameof(PieceFlowHoldAction.SwapKnownPiece) &&
+                        terminalFields[2] == nameof(CellKind.T), "The unknown fresh turn did not immediately use a known held T.");
+                    foreach (var possible in Enum.GetValues<CellKind>().Where(TetrominoGeometry.IsTetromino))
+                    {
+                        var spawn = new ReachableLockEnumerator().Enumerate(board.ToBoardSnapshot(), possible, AnytimeBenchmarkCorpus.Movement(scenario));
+                        bfsCalls++;
+                        Require(spawn.Locks.Count > 0, "A possible unknown fresh CURRENT fails the Core spawn check.");
+                    }
+                    current = null;
+                    terminalPrerequisite = PieceFlowTerminalPrerequisite.UnknownFreshSpawnThenKnownHeldT;
+                }
+                holdAvailable = true; continue;
             }
             Require(piece == CellKind.T,"The terminal piece is not T.");
             var simulation = new LockedPlacementSimulator().Simulate(board.ToBoardSnapshot(),piece,
@@ -166,7 +192,7 @@ internal static class AnytimeCandidateAudit
                 .Where(route => route.SpinRuleResult.IsSpin).ToArray();
             Require(routes.Length > 0, "No legal terminal rotation witnesses an accepted spin.");
             var mask = AnytimeBenchmarkCorpus.Mask(pose.Cells);
-            var plan = new PieceFlowPlan(turns,index);
+            var plan = new PieceFlowPlan(turns,index,terminalPrerequisite);
             // A neutral proof carrier; this audit does not assert StrictRelevant eligibility.
             var core = new TSpinGoalCore(pose,rows,board.Occupancy,board.Occupancy,mask,SearchBitboard.Empty,board.Occupancy | mask);
             var goal = new TSpinGoal(core,new(0,10,0,40),plan,0,null);

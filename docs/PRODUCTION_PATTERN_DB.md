@@ -56,3 +56,8 @@ revision表記はPhase 7入力基準commit＋このPhase 8生成版ラベルで�
 `.manifest.json`です。既存ファイルを置換する場合のみ`--overwrite`を明示します。
 経過時間は本番二回目6.63秒、暫定Two初回4.70秒でした（同一マシンの単発値であり一般保証ではありません）。
 本番peak retained estimateは50,563,092 bytesです。全プロセスRSSとは区別します。
+
+Phase 12の最終版でも同一revision/configで本番・Twoを各2回、新しい出力先へ生成し、
+全4回が配布版の上記SHA-256と一致しました。
+[最終生成receipt](../artifacts/benchmarks/hold7-phase12-db-verification.json)と
+[最終受入報告](HOLD7_FINAL_ACCEPTANCE.md)に結果を記録しています。

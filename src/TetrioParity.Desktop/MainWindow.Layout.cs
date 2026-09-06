@@ -14,33 +14,21 @@ public partial class MainWindow
     // geometry and NEXT[0] are never used to guess CURRENT.
     private void RenderPieceFlow()
     {
-        var history = _liveRuntime.PieceFlowHistory?.Snapshot;
+        var flow = _liveRuntime.PieceFlowHistory;
+        var history = flow?.Snapshot;
         var display = PieceFlowDisplay.From(history);
+        var diagnostics = PieceFlowDiagnosticsPresentation.Create(history, flow?.Diagnostics);
         CurrentPieceText.Text = display.Current?.ToString() ?? "未確定";
         HoldPieceText.Text = display.HoldUnknown ? "未確定" : display.Held?.ToString() ?? "空";
         HoldAvailabilityText.Text = display.HoldAvailable is { } available ? available ? "使用可" : "使用済" : "—";
         CurrentPieceTile.BorderBrush = PieceOutline(display.Current);
         HoldPieceTile.BorderBrush = PieceOutline(display.HoldUnknown ? null : display.Held);
-        CurrentPieceTile.ToolTip = display.Current is null
-            ? "CURRENT はまだ履歴から確定できません。NEXTの先頭をCURRENTとはみなしません。"
-            : "NEXT・HOLD・操作履歴から確定した CURRENT";
-        HoldPieceTile.ToolTip = display.HoldUnknown ? "HOLD の中身は未取得です。空とは限りません。"
-            : display.Held is null ? "HOLD が空であることを画像で確認済みです。" : "画像と時刻順の履歴から確定した HOLD";
+        CurrentPieceTile.ToolTip = diagnostics.CurrentToolTip;
+        HoldPieceTile.ToolTip = diagnostics.HoldToolTip;
         DrawPiece(CurrentPiecePreview, display.Current);
         DrawPiece(HoldPiecePreview, display.HoldUnknown ? null : display.Held);
-        PieceFlowStatusText.Text = history?.UnresolvedHoldTransactions.Count > 0
-            ? "HOLD確認待ち · 入力意図を画像・確定ロックと照合中"
-            : history?.AwaitingNext == true
-            ? "NEXT・確定ロック待ち · 入力だけではCURRENTを進めません"
-            : history is not null
-                ? display.Current is null || display.HoldUnknown || display.HoldAvailable is null
-                    ? "CURRENT / HOLD：未確定の項目は履歴待ち"
-                    : "CURRENT / HOLD：画像・確定履歴から確認済み"
-                : "デモ盤面 · CURRENT / HOLD は未確定";
-        PieceFlowStatusText.ToolTip = history is null ? PieceFlowStatusText.Text :
-            $"{PieceFlowStatusText.Text}\nEpoch {history.GameEpoch} / Turn {history.TurnId} / {history.EpochPhase}" +
-            $"\n仮説 {history.HypothesisCount} / 確定度 {history.Certainty}" +
-            $"\n画像時刻 NEXT={history.Freshness.NextAtTicks} HOLD={history.Freshness.HoldAtTicks} LOCK={history.Freshness.LockAtTicks}";
+        PieceFlowStatusText.Text = diagnostics.StatusText;
+        PieceFlowStatusText.ToolTip = diagnostics.StatusToolTip;
 
         NextQueuePanel.Children.Clear();
         var queue = history?.Next ?? _liveRuntime.Snapshot?.NextQueue ?? Array.Empty<CellKind>();

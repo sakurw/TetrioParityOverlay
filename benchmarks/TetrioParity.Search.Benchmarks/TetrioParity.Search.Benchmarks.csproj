@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\TetrioParity.Search\TetrioParity.Search.csproj" />
+    <ProjectReference Include="..\..\src\TetrioParity.Tetrio\TetrioParity.Tetrio.csproj" />
   </ItemGroup>
 </Project>

@@ -122,6 +122,68 @@ journalは384イベントを超えるとcheckpointを作り、原則256件へ縮
 reroot用の実際のHoldActionは、正本のauthoritative session/revision/source timestampが
 commit境界と完全一致する場合だけ渡します。同種交換などのaction ambiguityはnullのままです。
 
+## 検索のNEXT5境界（Phase 11）
+
+画像認識は従来どおりNEXT5枠だけです。探索のために6枠目を捏造したり、
+CURRENT/ghostの画像認識やbag推測を足したりしません。検索開始時のCURRENTと
+HOLD使用可否を正本で確定するgateも変更しません。
+
+既知CURRENT＋NEXT5を6個ロックした後、次のfresh CURRENT自体は未知でも、
+HOLDにTが既知で残っていれば、`PieceFlowPlan.TerminalPrerequisite`の
+`UnknownFreshSpawnThenKnownHeldT`を持つ最大7手の終端候補を生成できます。
+条件は「実際の最後の既知lock後にNEXT消費indexが既知列の末尾と一致し、HOLDが既知T」であり、
+未知CURRENTを一般の`PieceFlowState`に作る例外ではありません。空HOLDの追加NEXT消費も数え、
+初期`HoldAvailable=false`でも合法lock後には再び使用可能になる従来規則を使います。
+
+表示前には、その候補の実終端直前盤面で全7種のCore spawnが盤内かつ空きであることを
+確認します。Tだけがspawn可能でも、未知CURRENTがIなら(6,22)の衝突で始められない
+場合があるためです。全7種が安全なら即HOLDで既知Tを取り出し、通常のTのSRS、
+最終回転、spin、実clear、消去後盤面とparityを検証します。検索はそこで終わり、
+HOLDへ戻った未知kindを使って続行しません。検索証拠を正本のCURRENT/HOLD確定値へ逆流させません。
+
+この1終端を示しても、未知queueの他の分岐は未探索なので
+`Incomplete / UnknownQueueSuffix`を維持します。初期CURRENT unknownを許可したり、
+未知HOLDにTがあるとみなしたり、2個以上の不足setupを埋めたりする機能ではありません。
+新しいNEXTが実際に観測されたら、その正本prefixでplanを再bindし、fresh CURRENTが
+既知になった場合だけordinary planへ切り替えます。古い終端条件を落として推測を隠しません。
+
+rerootには検証済みsuffixと未完了positive prefixの共通`ExactLockBoundaryMatcher`を使います。
+実単一lock・既知hidden cells・clear/garbageなし・完全一致するflow/rules/scopeを要求し、
+正本がHoldActionを確定できない同種交換は、唯一のactionが証明できなければ再利用しません。
+未知CURRENTとなるendpointはDAGへ入れず、完全既知の過去prefixだけを移します。
+新rootで全残り手を再検証して初手・parityを更新するため、古い推奨の表示を引き継ぐものではありません。
+
+Phase 11時点ではSearch 435件を含む全10ランナーがexit 0、Release警告0・エラー0でした。
+このcheckpoint数はPhase 12の最終受入数とは区別します。
+NEXT5の実7手TSD 3経路・TST 1経路は、未知fresh CURRENTを7種それぞれへ具体化した
+独立Core再生でも検証しています。限定fixtureの成立確認であり、live画面の速度保証ではありません。
+Beam/prefixは既定OFF、補助探索の全深さはprovisionalです。最終性能比較・受入結果・残る制限は
+[HOLD7最終報告](HOLD7_FINAL_ACCEPTANCE.md)と[benchmark文書](TSPIN_SEARCH_BENCHMARKS.md)に集約します。
+共有判定は[TerminalPrerequisiteRules](../src/TetrioParity.Search/PieceFlow/TerminalPrerequisiteRules.cs)、
+探索範囲は[最大7ミノ探索](SEVEN_PIECE_TSPIN_SEARCH.md)を参照してください。
+
+## Phase 12の読み取り専用診断と起動責務
+
+`PieceFlowDiagnosticsPresentation`は正本snapshotと累積diagnosticsを文字列へ投影するだけです。
+epoch/turn、session/layout、HOLD既知性・使用可否、NEXT/HOLD/lockのsource時刻、仮説数、
+authoritative revision、直前lockのHOLD actionを表示します。未知使用可否は「使用済」と解釈しません。
+
+取引は未解決と直近の確定済みをintent IDで重複排除し、未解決優先・新しい順に最大8件表示します。
+各件のphysical press、status、pre-spawn、before、expected transitions、解決証拠と更新時刻を含み、
+表示を省略した件数も示します。expected候補とNEXT表示にも個別の上限を置きますが、
+表示の省略で取引を解決・破棄したり、公開CURRENT/HOLDを推測したりしません。
+
+`SearchDiagnosticsPresentation`は厳密N1/N2、goal/portfolio各queue、prefix/kernel、Beam-Stack、
+verified/positive DAGとreroot後の再検証を分けて表示します。条件付き終端は「未知spawn全7種確認後の
+既知HOLD T」と明示し、短いearly terminalには未使用の終端条件を付けません。
+候補の厳密性と探索全体のcoverage / Provisionalは別の表示です。
+
+`LiveSessionStartup`へ起動資源の部分取得とrollbackを分離しました。capture/input/decisionの取得途中で
+失敗・取消したら取得済み資源を逆順に片付け、cleanup失敗があっても他の解放を続けます。
+runを引き渡した後のjoin/disposeは既存`LiveSessionLifecycle`だけが所有し、startupはapplication stateの
+終了反映を担当します。MainWindowはfactory・設定・dispatch・表示の接続を担い、HOLD正本や資源解放を
+独自に再実装しません。
+
 ## 計測・検証
 
 HOLD ROI処理は呼出し数、公開数、Empty用NEXT確認数、処理時間を計測します。
@@ -130,7 +192,14 @@ HOLD ROI処理は呼出し数、公開数、Empty用NEXT確認数、処理時間
 そのほか正本はepoch数、HOLD観測・確定lock、物理repeat抑制、replay件数、
 仮説上限到達を集計します。Desktopは状態が変わったHOLDとepochだけを通常ログへ出し、
 refreshごとの詳細取引ログは出しません。
-詳細な最終性能比較は [benchmark文書](TSPIN_SEARCH_BENCHMARKS.md) にまとめます。
+最終性能比較と検証の正本は[HOLD7最終報告](HOLD7_FINAL_ACCEPTANCE.md)と
+[benchmark文書](TSPIN_SEARCH_BENCHMARKS.md)です。
+HOLD ROI単体と、同一画像・profile・初期layoutでのNEXT+BOARD / NEXT+HOLD+BOARDを別に測ります。
+合成画像は実skinと共有Core形状を使い、通常の認識器・host・capture observerを通します。
+到着負荷だけをStopwatchの絶対期限に追従させ、実frameの到着・処理・drop・解放を数えます。
+hostや認識器へ待機を追加せず、timerが逃した期限を仮想frameやdropとして足しません。
+cross-thread allocationはprocess全体の差分で、共有bufferの確保・再利用をHOLD固有の節約とは解釈しません。
+合成fixtureの結果はGDI capture、実画面、WPF描画、探索込みのend-to-end保証ではありません。
 
 `HoldHostTests` はモデル不変条件、同一frameの実行/公開順、独立HOLD伝達、
 foreign session/layout/time、null HOLD、キャンセル、frame leaseの一回解放を検証します。

@@ -10,6 +10,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="TetrioParity.Search.Tests" />
+    <InternalsVisibleTo Include="TetrioParity.Search.Benchmarks" />
     <EmbeddedResource Include="Patterns\Data\test-patterns-v1.tspdb"
                       LogicalName="TetrioParity.Search.Patterns.test-patterns-v1.tspdb" />
     <EmbeddedResource Include="Patterns\Data\tfdb-minimal-v1.tspdb"

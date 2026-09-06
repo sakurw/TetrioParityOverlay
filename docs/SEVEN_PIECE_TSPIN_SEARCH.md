@@ -4,6 +4,8 @@
 
 使用上限は終端Tを含む1..7ミノです。CURRENT、既知NEXT prefix、HOLD内容と
 使用可否はpiece-flow正本から受け取り、未知ミノを補完しません。
+NEXT末尾の後は通常stateを作らず、既知HOLDのTだけを使う明示的な終端条件を
+Phase 11で追加しています。初期CURRENT unknownを探索開始できるようにする変更ではありません。
 全候補で実HOLD順、共有CoreのSRS到達性、最終回転とkick証拠、spin/mini分類、
 実消去行、消去後盤面、パリティを検証します。準備中のライン消去は禁止です。
 候補が5件揃うことと、探索scopeが完了することは別です。
@@ -44,7 +46,7 @@ N1の`ImmediateTSpinDiagnostics`は供給元と実消去段数ごとに次を報
 実BFS回数とは解釈しません。未提供の注入診断は0件を捏造せず`?`です。
 N2は計画完了数、setup/mid-clear、terminal/rotation/spin/clear/parity、cache/BFS、
 表示前の実候補数を別に記録します。候補プールは64件、表示はdistinct first move Top 5です。
-全件の完全性検証には表示後の集合ではなく、独立oracleと全検証経路のtrieを用います。
+全件の完全性検証には表示後の集合ではなく、独立oracleと全検証経路のDAGを用います。
 
 未知HOLD、未知CURRENT、未知NEXTの別分岐、時間・state・memoryの打切りはProvisionalです。
 例としてCURRENT Tが既知でも、空HOLDで未知NEXTを取り得るなら全HOLD scopeは未完了です。
@@ -103,8 +105,9 @@ suffixだけのテストDBで、元のDBレーンは7ミノ候補0件、prefix�
 固定planのTSDは432 prefix state、6 joins、13,935 work states、6 ordered calls、
 TSTは1,389 prefix state、2 joins、19,342 work states、2 ordered callsです。
 これは限定fixtureの作業量で、標準全DBを使う速度比較ではありません。
-同じ小さなsuffix DBで実piece-flow列挙の17計画を使っても、標準補助上限内の14,067 work statesで
-9経路を検証して有限補助scopeを完了しました。
+同じ小さなsuffix DBと従来の実piece-flow fixtureは、Phase 11の条件付き終端も含む32計画となり、
+標準補助上限内の52,542 work statesで108経路を検証して有限補助scopeを完了しました。
+以下のNEXT5だけのfixtureとは入力が異なるため、経路数・作業量を混同しません。
 3-prefix、実HOLD、prefix parking、残りNEXT順不一致、unknown/spawn障害、1-step再開、取消も検査します。
 N2用の独立Core oracleは既定の「正確に2手」条件を維持しつつ、明示指定した3/7手の再生にも再利用しました。
 
@@ -145,8 +148,110 @@ BFSのscalar状態数と原子操作、cache eviction後も生きる列挙結果
 
 固定の厳密goalを供給したfixtureでは4〜7ミノTSD・7ミノTSTを発見して独立Core再生しました。
 初回TSD7は873,667 work states、TST7は1,842,363 work statesであり、標準250,000上限での
-深い候補発見を示す数値ではありません。goal列挙を含む実運用速度・既定値の比較はPhase 12で報告します。
+深い候補発見を示す数値ではありません。goal列挙を含む実運用速度・既定値の比較は
+[Phase 12最終報告](HOLD7_FINAL_ACCEPTANCE.md)と[benchmark文書](TSPIN_SEARCH_BENCHMARKS.md)を参照してください。
 
-Phase 11の未完了frontier rerootは[段階別記録](HOLD7_IMPLEMENTATION_LOG.md)で追跡します。
-現時点のsuffix再利用には旧固定well条件が残り、一部の新N2合法経路が再利用対象から落ちます。
-その場合も新rootで再探索し、未検証の候補を引き継ぎません。この制約はPhase 11の対象です。
+## Phase 11: exact DAGと未完了positive frontier
+
+### Verified DAGと共有境界
+
+`VerifiedPlanTrie`は名称を維持した完全状態DAGです。keyは10×40全盤面、元の不変NEXT列と
+消費index、CURRENT、HOLD内容・既知性・使用可否、locked piece count、search scope、
+movement/spinの完全なrule key、objective、construction policyです。hash一致だけでは統合しません。
+同じnodeへ到達しても、異なるミノ分割・順序・初手・HOLD actionのordered witnessと
+各terminal suffixを残します。終端clearは子nodeにせず、新rootで再検証するsuffixとして保持します。
+
+`VerifiedDag`診断はcanonical nodes、edges、shared-prefix hits、transposition hits、
+duplicate paths、terminal suffix referencesを分けます。shared-prefixは既存の同じedge、
+transpositionは既存nodeへ加わる新edgeです。重複した完全経路は保存量を増やしません。
+検証済み経路DAGは表示用64件poolとは別で、session全体のresident上限に計上します。
+
+[ExactLockBoundaryMatcher](../src/TetrioParity.Search/Planning/ExactLockBoundaryMatcher.cs)を
+検証済みsuffixと未完了prefixで共有します。authoritativeな単一4セルlock、既知hidden cells、
+clear/garbageなし、完全一致するbefore/after盤面・幾何・scope・policy・ruleを要求します。
+confidenceは未指定、または有限の0.70〜1です。CURRENT/HOLD不明は拒否し、HOLD actionの
+省略を補えるのは観測された全flowと一致するactionが1つだけの場合です。同種CURRENT/HOLDの
+曖昧さはDAG hitでも解消しません。旧NEXTの残り全prefixは保存し、正当な末尾追加だけを許します。
+session/revision/source時刻の系譜は既存coordinatorが先に確認します。
+event-axisは物理証明の比較条件にせず、新rootのparityを独立に再計算します。
+
+### 未完了positive frontierの再利用
+
+`PositiveFrontierDag`にはBeam cursorが共有Coreで実証した2手以上の準備prefixだけを登録します。
+完了spinがまだなくても保存できますが、そのreceipt自体は候補の証明ではありません。
+完全なendpoint盤面/flow、残り深さ・turn列、goalのmask/envelope/終端条件、回転alternativeと
+生存bitsetをcanonical化します。元rootのqueue/rules/scopeはindexの存続中に固定されます。
+過去のHOLDや順序は別witnessに残し、同じ将来状態の共有を妨げるkeyにはしません。
+
+容量は`PositiveFrontierCapacity`で既定256 witness、0で保存停止、許容上限65,536です。
+FIFOは古い正の証拠を忘れるだけで、evictionは再計算へ戻ります。negative memo、未到達・完了
+判定、旧beamの非採択・deferred境界、root依存のstructural stackは新rootへ移しません。
+live cursorや保持receiptの推定メモリはsessionの上限へ計上します。
+
+同じ共有matcherを通過した実初手だけを1手消費し、残り配置ID・turn・flowを新rootへrebaseします。
+新rootでseedから残り探索を進め、出力前には全残り手を`OrderedConstructionVerifier`で再検証します。
+検証済みsuffixも、同じ終端直前盤面・実clear行・終端後盤面になったものだけを再利用と数えます。
+初手、残りミノ数、holes、parity、rank、candidate集約は新rootの値です。
+`ReusedPositiveFrontiers`/`ReusedPrefixLocks`と、その後のordered calls/verified pathsは別に計測し、
+従来の`ReusedStructuralStates`を正のprefix再利用数として読み替えません。
+
+新rootに固定well lower-bandの証拠がなくても、既証明suffixをその発見条件だけで除外しません。
+その場合はlower-band axisをnullのままにします。scope/policyを変える例外ではなく、
+残りのenvelope・relevance/removal・parking・SRS・spin・clear・parity証明は引き続き必要です。
+N2の合法な高いkick TSTを、構造goalを初めて発見する条件で再び落とさないための境界です。
+
+### NEXT5＋known-held Tの条件付き最大7手
+
+`PieceFlowPlan.TerminalPrerequisite`の
+`UnknownFreshSpawnThenKnownHeldT`は、最後の既知setup lockで既知NEXTをちょうど消費し、
+そのlock後のHOLDが既知Tである場合だけ使います。次は未知CURRENTを即HOLDしてTを置く終端で、
+未知ミノの配置・追加setup・次の通常stateは作りません。`TryAdvanceAfterLock`の通常契約は未変更です。
+既知CURRENT＋NEXT5を6個置き、既知HOLD Tを7個目とする場合が該当します。
+空HOLDでの追加消費も実indexで数え、初期HOLD不可でも合法lock後の再有効化は維持します。
+
+最終TのBFSだけでは足りません。`TerminalPrerequisiteRules`は実際の終端直前盤面で、
+I/J/L/O/S/T/Z全7種のCore spawnセルが盤内・空きであることを要求します。
+例えば(6,22)はTのspawnには含まれませんがIには必要なので、Tが通るだけでは保証できません。
+全7種がspawn可能なら、未知kindを選ばずにHOLD→通常のT到達性・回転・spin証明へ進めます。
+条件を満たしても`PieceFlowAnalysis`は`Incomplete / UnknownQueueSuffix`のままです。
+
+unknown CURRENTになる最後のsetup endpointはverified DAG/positive DAGに保存せず、
+そこより前の完全既知prefixだけを再利用します。suffix再生成では終端条件も保持し、
+新しいNEXTでCURRENTが既知になれば新rootのAnalyzerのordinary planへ再bindします。
+初期CURRENT/HOLD不明、存在しないT、2個以上の不足setupをこの条件で補完しません。
+
+### 検証状況と残る範囲
+
+Phase 11のcheckpointでは`Verify-Hold7Phase.ps1 -Phase phase11-verified`で全10ランナーがexit 0、
+Release buildは警告0・エラー0でした。内訳はSearch 435、Capture 3、Core 50、Desktop 22、
+Input 4、ParityTracking 15、Realtime 7、Tetrio 12、Tracking 83、Vision 12件です。
+この内訳はPhase 11時点の記録であり、Phase 12の最終受入数ではありません。
+NEXT5だけの実7手fixtureではTSD 3経路・TST 1経路を確認し、未知fresh CURRENTを
+7種それぞれのconcrete入力にした独立Core再生も通しています。
+限定suffix DBと実NEXT5のprefix探索では7計画から9経路、13,967 work statesを確認しました。
+これは全DB・live画面の速度保証ではなく、条件付き終端の回帰証拠です。
+既存oracleもこの明示条件に対応させ、既存テストを削除せず全体回帰を確認しました。
+同種ミノの順序/HOLD違いによるDAG共有、FIFO容量、authoritative境界の拒否、
+新rootでのsuffix/positive再証明、1-state再開と取消も含みます。
+
+Beam/prefixとも既定OFF、全深さで補助scopeはprovisionalです。再利用やDAG hitによって
+Complete/Certifiedへ昇格させません。独立N1/N2 exactの既存の完了条件は変更しません。
+Phase 12のgoal列挙を含む実運用比較、既定値、最終受入状態は
+[HOLD7最終報告](HOLD7_FINAL_ACCEPTANCE.md)と[benchmark文書](TSPIN_SEARCH_BENCHMARKS.md)に集約します。
+実行結果と段階の状態は[実装記録](HOLD7_IMPLEMENTATION_LOG.md)で追跡します。
+
+## Phase 12: UI診断と最終比較の読み方
+
+`SearchDiagnosticsPresentation`は検索結果・session snapshotの読み取り専用projectionです。
+厳密N1/N2のfunnel、全9種のgoal/portfolio queue、safe pruning、pattern DB、prefix/kernelのjoinと
+拒否理由、Beam-Stackのdeferred/backtrackとpartition、verified/positive DAG、reroot後の
+再検証を個別に表示します。多いpartitionは最大12件と省略数を示し、表示量の上限を探索制限とは扱いません。
+
+conditional terminalは全7種の未知fresh spawn確認後に既知HOLD Tを使うことを表示します。
+planned goalより短いearly terminalには、使っていない終端条件を引き継ぎません。
+`PieceFlowDiagnosticsPresentation`も未解決と直近の取引を最大8件へ投影するだけで、
+HOLD actionを解決したり、不明CURRENT/NEXTを補ったりしません。
+
+比較では固定goalによる機構確認、有限fixtureの成立、実goal列挙・全catalogを含む運用測定を区別します。
+候補のCore再検証成功、表示Top 5、探索全体の完全性、速度改善は互いに別の受入項目です。
+ここに掲載した過去の限定fixture数値を、最終corpusやlive全盤面への性能保証へ読み替えません。

@@ -6,24 +6,37 @@ namespace TetrioParity.Desktop.Live;
 /// <summary>Owns the two live tasks and their resources; completion of either stops both.</summary>
 public sealed class LiveSessionLifecycle
 {
-    private CancellationTokenSource? _cancellation;
+    private LiveSessionCancellation? _cancellation;
     private int _running;
     public event Action<LiveAnalysisState>? Changed;
 
     public void RequestStop()
     {
-        try { Volatile.Read(ref _cancellation)?.Cancel(); }
-        catch (ObjectDisposedException) { /* Concurrent final disposal already completed stop. */ }
+        Volatile.Read(ref _cancellation)?.Cancel();
     }
 
-    public async Task<LiveSessionCompletion> RunAsync(
+    public Task<LiveSessionCompletion> RunAsync(
         RealtimeAnalysisHost host, IInputSource input, LatestDecisionAnalysisCoordinator decisions,
         CancellationTokenSource cancellation, Func<IInputSource, CancellationToken, Task> consumeInput,
+        Action beforeDisposal) => RunAsync(host, input, decisions, new LiveSessionCancellation(cancellation), consumeInput, beforeDisposal);
+
+    internal async Task<LiveSessionCompletion> RunAsync(
+        RealtimeAnalysisHost host, IInputSource input, LatestDecisionAnalysisCoordinator decisions,
+        LiveSessionCancellation cancellation, Func<IInputSource, CancellationToken, Task> consumeInput,
         Action beforeDisposal)
     {
         if (Interlocked.Exchange(ref _running, 1) != 0) throw new InvalidOperationException("Live session already running.");
         _cancellation = cancellation;
-        Exception? failure = null;
+        var failures = new List<Exception>();
+        void Record(Exception failure) { if (!failures.Contains(failure)) failures.Add(failure); }
+        Exception? Failure() => failures.Count switch { 0 => null, 1 => failures[0],
+            _ => new AggregateException("Live session and cleanup failed.", failures) };
+        void Notify(LiveAnalysisState state)
+        {
+            foreach (var callback in Changed?.GetInvocationList() ?? [])
+                try { ((Action<LiveAnalysisState>)callback)(state); }
+                catch (Exception failure) { Record(failure); }
+        }
         var component = "starting";
         Task captureTask = Task.CompletedTask, inputTask = Task.CompletedTask;
         try
@@ -40,27 +53,29 @@ public sealed class LiveSessionLifecycle
                     : "画面キャプチャまたは認識処理が予期せず終了しました。");
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
-        catch (Exception exception) { failure = exception; }
+        catch (Exception exception) { Record(exception); }
         finally
         {
             cancellation.Cancel();
-            Changed?.Invoke(new(LiveSessionPhase.Stopping, component, failure?.Message));
+            foreach (var failure in cancellation.Failures) Record(failure);
+            Notify(new(LiveSessionPhase.Stopping, component, Failure()?.Message));
             try { beforeDisposal(); }
-            catch (Exception exception) { failure ??= exception; }
+            catch (Exception exception) { Record(exception); }
             // Join both consumers before releasing any borrowed frame/input resource.
             try { await Task.WhenAll(captureTask, inputTask).ConfigureAwait(false); }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
-            catch (Exception exception) { failure ??= exception; }
+            catch (Exception exception) { Record(exception); }
             foreach (var resource in new IAsyncDisposable[] { input, host, decisions })
             {
                 try { await resource.DisposeAsync().ConfigureAwait(false); }
-                catch (Exception exception) { failure ??= exception; }
+                catch (Exception exception) { Record(exception); }
             }
             _cancellation = null;
-            cancellation.Dispose();
-            Interlocked.Exchange(ref _running, 0);
+            try { cancellation.Dispose(); }
+            catch (Exception exception) { Record(exception); }
+            finally { Interlocked.Exchange(ref _running, 0); }
         }
-        Changed?.Invoke(new(failure is null ? LiveSessionPhase.Stopped : LiveSessionPhase.Faulted, component, failure?.Message));
-        return new(failure, component);
+        Notify(new(failures.Count == 0 ? LiveSessionPhase.Stopped : LiveSessionPhase.Faulted, component, Failure()?.Message));
+        return new(Failure(), component);
     }
 }

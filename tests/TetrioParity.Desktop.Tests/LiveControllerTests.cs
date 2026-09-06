@@ -15,6 +15,8 @@ internal static class LiveControllerTests
         ObservationIdentityIsRecheckedAfterDispatch();
         HoldContextIsRecheckedAfterDispatch();
         StopAndFailureJoinAndDisposeBothPipelines().GetAwaiter().GetResult();
+        LiveStartupTests.Run();
+        LiveLifecycleFailureTests.Run();
         ControllerSurfaceDoesNotDependOnWpf();
         SearchDoesNotFallBackToPredictedFlow();
         LiveEpochTests.Run();
@@ -111,7 +113,8 @@ internal static class LiveControllerTests
         foreach (var type in new[] { typeof(LiveAnalysisController), typeof(LiveObservationCoordinator),
             typeof(LiveSessionLifecycle), typeof(LiveDecisionSearchBridge), typeof(LiveAnalysisState),
             typeof(LiveBoardObservationCoordinator), typeof(LiveRecoveryCoordinator),
-            typeof(LiveAnalysisStateReducer), typeof(LiveAnalysisRuntime), typeof(LiveViewState) })
+            typeof(LiveAnalysisStateReducer), typeof(LiveAnalysisRuntime), typeof(LiveViewState),
+            typeof(LiveSessionStartup), typeof(LiveSessionFactories), typeof(LiveSessionCapture), typeof(LiveStartedSession) })
         {
             var fieldTypes = type.GetFields(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
                 .Select(field => field.FieldType);

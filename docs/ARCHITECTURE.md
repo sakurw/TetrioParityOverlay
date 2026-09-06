@@ -52,6 +52,25 @@ capture, or skin dependency.
 | `Search` | Piece-flow, automatic T goals/regions, structural exact search, ordering, reachability, post-spin ranking | `GoalDirectedTSpinSearch`, `IGoalDirectedTSpinSearch` |
 | `Desktop` | Composition, rules confirmation, key configuration, mock and overlay | No recognition logic should be added here |
 
+## Existing large-file exceptions
+
+New production components in this work are kept below 700 lines. The following
+pre-existing files are explicit exceptions; counts include blank lines at the
+Phase 12 review checkpoint, not a claim that every existing file was made small.
+
+| Existing file | Reviewed lines | Reason retained in this change |
+|---|---:|---|
+| [MainWindow.xaml.cs](../src/TetrioParity.Desktop/MainWindow.xaml.cs) | 1,137 | Remaining WPF view, drawing, calibration/overlay, settings and composition. A complete UI reorganization is outside this change. Observation reduction, HOLD/epoch rules, search requests and live resource ownership have moved to independent application types. |
+| [OrderedConstructionVerifier.cs](../src/TetrioParity.Search/Ordering/OrderedConstructionVerifier.cs) | 1,043 (baseline 1,019) | Existing exact ordered-proof boundary couples early T terminals, parking/removal, reachability, spin and clear evidence. This change preserves that verified contract while adding the shared flow/terminal prerequisites; redesigning its complete proof pipeline is a separate task. |
+
+The MainWindow checkpoint contains no `DisposeAsync`, `FinishSession`,
+`new DecisionAnalysisRequest`, `ObserveHold` or `BeginEpoch` implementation.
+Partial startup ownership is in `LiveSessionStartup` (161 lines), application
+coordination in `LiveAnalysisController` (126), and run/join/disposal in
+`LiveSessionLifecycle` (81), with shared cancellation ownership in
+`LiveSessionCancellation` (42). These exceptions do not relax the size rule for new
+components or introduce a second verifier, flow authority or lifecycle owner.
+
 ## Runtime data flow
 
 The live application boundary lives under `Desktop/Live`.
@@ -64,6 +83,33 @@ NEXT invalidation; `LiveSessionLifecycle` joins both consumers before resource d
 `LiveAnalysisRuntime` is the application-owned mutable state; `LiveViewState` is its
 immutable presentation projection. These services never reference WPF controls.
 MainWindow reads configuration and renders controller notifications.
+
+`LiveSessionStartup` owns partial acquisition of capture, input and the decision
+coordinator through factories. A failure or cancellation before handoff unwinds
+successfully acquired resources in reverse order, attempts every cleanup and
+preserves the original failure alongside cleanup failures. Once the run task is
+handed to `LiveSessionLifecycle`, that lifecycle alone joins and disposes live
+resources; startup clears the application state afterward. Starting/stopping
+guards and application-state dispatch are owned by the controller/startup pair,
+not duplicated as resource-lifetime policy in the view.
+
+`LiveSessionCancellation` serializes concurrent stop/finally cancellation and
+retains cancellation-callback failures without interrupting cleanup. Startup
+rollback includes those failures alongside acquisition and disposal errors.
+The running lifecycle still joins both consumers and attempts every resource
+disposal if cancellation callbacks, stopping notifications or pre-disposal
+callbacks throw. Each stopping/final notification subscriber is attempted;
+notification failures, including final notifications, are retained in the
+returned `LiveSessionCompletion.Failure`.
+
+`PieceFlowDiagnosticsPresentation` projects immutable canonical history into text.
+Unresolved and recently closed HOLD transactions are merged by intent ID, with
+unresolved entries first and at most eight transactions shown; omitted counts are
+explicit. Epoch/turn, evidence times, before/expected transitions and reconciler
+counters remain diagnostics, not a second HOLD state machine. Unknown content or
+availability stays unknown. `SearchDiagnosticsPresentation` likewise formats
+exact lanes, all current queue views, auxiliary generators and both DAG stores
+without changing rank, pruning or completeness.
 
 `CausalPieceFlowHistory` is a compatibility facade over one `PieceFlowReconciler`.
 Its bounded event buffer, hypothesis reducer and unanimous-fact projector are the
@@ -155,7 +201,8 @@ confirmed BoardSnapshot + tracked CURRENT/NEXT/HOLD + MaxTotalPieces
    -> optional parking / pattern DB / deterministic heuristic candidates
    -> ordered NEXT/HOLD + SRS reachability + spin rule
    -> UnifiedTerrainTransitionEngine -> after-board direct recount
-   -> verified prefix trie + bounded candidate pool -> Top 5 + separate coverage
+    -> verified state DAG + bounded positive frontiers / candidate pool
+    -> Top 5 + separate coverage
                                       │
                                       ▼
               ContextId recheck before publication
@@ -204,6 +251,16 @@ relevance and beam policy. Its cursor shares reachability caches and alternates 
 N3..7 structural work; one finite Core BFS is the atomic, cancellable work unit.
 Known-plan exhaustion is separate from unknown CURRENT/HOLD/NEXT scope. A missing
 alternative empty-HOLD draw prevents completeness even when a known T can already fire.
+An explicit `PieceFlowPlan.TerminalPrerequisite` also permits the terminal-only
+`UnknownFreshSpawnThenKnownHeldT` case: the final known setup exhausts the exact
+known NEXT prefix and leaves a known T in HOLD. The lock re-enables HOLD, but no
+unknown CURRENT state or additional unknown setup is fabricated. On the actual
+before-terminal board, every I/J/L/O/S/T/Z Core spawn must be in bounds and empty
+before the ordinary held-T reachability/spin proof can run. Checking only the
+root board or T's spawn is insufficient. This can use CURRENT plus NEXT5 and held
+T for seven locks while analysis remains `Incomplete / UnknownQueueSuffix`.
+Newly observed NEXT rebinds the trace to an ordinary analyzer plan when possible;
+the public piece-flow authority and the initial known-CURRENT gate are unchanged.
 See [seven-piece lanes and scope](SEVEN_PIECE_TSPIN_SEARCH.md).
 Terminal goals also retain a complete finite set of potential final rotation entrances,
 reusing Core kick evidence and the existing pattern witness. Structural DFS/MITM prune
@@ -242,7 +299,9 @@ exhausted child layers pop and advance their parent's next beam boundary.
 Only the finite strict goal envelope is searched, and each offered full construction
 passes the existing root ordered proof and post-clear parity evaluation.
 Beam width changes order, not permanent admission; operational limits still leave
-provisional work. Both beam-stack and prefix/kernel remain opt-in pending benchmarks.
+provisional work. Both beam-stack and prefix/kernel remain default OFF; measured
+limits and the accepted configuration are recorded in the
+[HOLD7 final acceptance report](HOLD7_FINAL_ACCEPTANCE.md).
 Cancellation is cooperative, so total search time is not guaranteed to be at most 100 ms.
 The historical 60/100 ms one-shot comparison is recorded in
 [event quality and NEXT search guard](EVENT_QUALITY_AND_NEXT_SEARCH_GUARD.md).
@@ -319,6 +378,14 @@ The current decision boundary has primary-display priority:
    elapsed time, effective budget, and the first three ranked moves plus the remaining-count
    indicator. Guide text distinguishes continuing unproved results and rerooted remaining depth.
 
+Search details retain separate goal/portfolio queue counters, pruning funnels,
+prefix/kernel joins, Beam-Stack/deferred work, verified/positive DAG storage and
+new-root re-verification counters. Large beam partitions are bounded to twelve
+entries with an explicit omitted count. A conditional terminal is labelled as
+an all-seven-kind fresh-spawn check followed by known held T; an earlier terminal
+does not inherit the unused full plan's prerequisite. The view always separates
+an exactly verified candidate from provisional or incomplete search coverage.
+
 Verified paths and search coverage are separate. `CandidateDiscovery` never stops because
 one best candidate or five representatives exist. Its pool retains at most 64 paths and
 protects the best five distinct current moves before applying diversity reserves; neither
@@ -328,13 +395,60 @@ exhaustion of the declared exact scope may certify it even when a supplementary 
 was only heuristic.
 
 NEXT invalidation retains the old session only for a later authoritative single-lock
-boundary. `VerifiedPlanTrie` matches every board cell, CURRENT/NEXT/HOLD state and rules;
-an exact child or exact state transposition supplies suffix geometry, never an unverified
-new-root result. The successor checks SRS, spin, simulation and parity again, and rebases
-turn indices, first move and remaining count. Unknown evidence, mismatches, garbage or
-intermediate clears reject reuse and fall back to a fresh session. Structural root-negative
-memo/frontier does not cross boards; immutable catalog/reachability entries only hit on
-their full keys. See [reroot contracts](TSPIN_SEARCH_REROOT.md),
+boundary. `ExactLockBoundaryMatcher` is shared by verified suffixes and unfinished
+positive prefixes. It requires an authoritative single tetromino lock, known hidden
+cells, no clear or garbage, the exact before/after boards and placement geometry,
+known CURRENT/HOLD and uniquely established HOLD action, and unchanged scope,
+policy, objective and complete rule key. Confidence is absent or finite in 0.70..1.
+The next flow must preserve the complete unconsumed old NEXT prefix; only a newly
+observed suffix may be appended. Session/revision/source-time lineage is checked
+by the coordinator. Unknown or ambiguous evidence rejects reuse and starts fresh.
+
+`VerifiedPlanTrie` retains its API name but shares exact state nodes as a DAG.
+Keys contain all 10 x 40 board cells, immutable original queue and consumed index,
+CURRENT, HOLD content/knowledge/availability, locked-piece count, scope, rules,
+objective and construction policy. Equality is not a hash-only test. Different
+tilings, orders, first moves and HOLD histories retain separate ordered witnesses
+and terminal suffix references even when their endpoint nodes are shared. The
+`VerifiedDag` snapshot separates shared labeled edges, new-edge transpositions
+and duplicate complete paths. This store is independent of the 64-path display
+candidate pool and is included in the session resident estimate.
+
+`PositiveFrontierDag` separately stores receipts for at least two no-clear setup
+locks proved by the Beam cursor's shared Core BFS. A receipt proves its prefix,
+not that a terminal exists. Canonical keys include full endpoint board/flow,
+remaining depth and turns, goal masks/envelope/terminal prerequisite, rotation
+alternatives and surviving bits; the original queue/rules/scope remain fixed for
+the index lifetime. Different consumed orders and HOLD actions remain separate
+witnesses, not restrictions on sharing identical future states. The default
+`PositiveFrontierCapacity` is 256 witnesses, 0 disables storage, and the allowed
+maximum is 65,536. FIFO eviction only forgets positive work and permits recomputation.
+
+After the same exact first-lock match, remaining placement IDs, turns and flow
+are rebased into a new-root seed. The successor rechecks every remaining step,
+SRS, spin, relevance/removal, parking, actual clear and post-clear parity before
+publication. Verified suffix reuse additionally requires identical before-terminal
+and after-clear boards and actual cleared rows. A missing fixed-well lower-band
+discovery witness alone does not discard an already proved suffix: the axis stays
+null unless independently valid, while scope/policy and physical proofs remain
+mandatory. Event-axis changes also require new-root parity evaluation, not a
+fabricated axis or reuse of the old rank.
+
+The unknown-CURRENT endpoint of a terminal prerequisite is never admitted to either
+DAG; earlier fully known prefixes can still be retained. Root-negative memos,
+structural stacks, exhausted branches and old beam/deferred exclusions never cross
+boards. Immutable catalog/reachability entries only hit on their full keys.
+`PositiveDag` storage and `ReusedPositiveFrontiers` / `ReusedPrefixLocks` / later
+frontier ordered-verification results have separate metrics; the older
+`ReusedStructuralStates` remains zero. Neither a DAG hit nor auxiliary exhaustion
+certifies coverage. The Phase 11 checkpoint passed all ten regression runners
+(Search 435) with zero Release warnings/errors; these are historical checkpoint
+counts, not the final Phase 12 acceptance totals. The
+[HOLD7 final acceptance report](HOLD7_FINAL_ACCEPTANCE.md) and
+[benchmark record](TSPIN_SEARCH_BENCHMARKS.md) own final runtime comparisons,
+accepted defaults, validation totals and remaining limits.
+See [Phase 11 contracts](SEVEN_PIECE_TSPIN_SEARCH.md),
+[earlier reroot contracts](TSPIN_SEARCH_REROOT.md),
 [structural sharing/MITM](TSPIN_STRUCTURAL_SHARING_AND_MITM.md),
 [parking and patterns](TSPIN_PARKING_AND_PATTERN_DB.md), and
 [deterministic heuristic discovery](TSPIN_HEURISTIC_PORTFOLIO.md).

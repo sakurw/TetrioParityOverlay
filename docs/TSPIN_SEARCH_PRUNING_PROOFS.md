@@ -264,5 +264,99 @@ Beam-Stackは各layerの全子を保持し、width区間を順に戻って再訪
 異なる順序・初手partitionを同一盤面だけで潰しません。高さ、hole、難しいkick、悪いparityは
 不可能判定に使わず、資源上限や補助scope完了も完全性証明に変換しません。
 
+## Phase 11: 完全状態DAGとpositive frontier
+
+実装: [VerifiedPlanTrie.cs](../src/TetrioParity.Search/Planning/VerifiedPlanTrie.cs)、
+[状態モデル](../src/TetrioParity.Search/Planning/VerifiedPlanTrieModels.cs)、
+[PositiveFrontierDag.cs](../src/TetrioParity.Search/Planning/PositiveFrontierDag.cs)。
+
+検証済みDAGのnode一致には10×40全盤面、不変の元NEXT列と消費index、CURRENT、
+HOLD内容・既知性・使用可否、locked piece count、scope、完全なrule key、objective、
+construction policyの値一致を要求する。hash一致や盤面の下部だけでは共有しない。
+同じ将来状態でも、異なるミノ分割・置いた順序・初手・HOLD actionは別のordered witnessである。
+これらはrelevance/removal、再利用すべき実初手、経路の集約に関係するため、node共有で失わない。
+既存の同じedgeを通るshared-prefix、新edgeで既存nodeへ合流するtransposition、
+完全経路の重複を別に数える。どのhitも未到達枝についての否定証拠ではない。
+
+未完了prefixは、Beam cursorの共有Core BFSが実ロックを証明したreceiptに限る。
+2手以上の準備prefixを対象とし、endpoint盤面/flow、残り深さ/turn列、goalの全maskと
+envelope/終端条件、回転alternativeと生存bitsetを完全keyにする。元queue/rules/scope/policyは
+indexの生存中に固定する。消費済みHOLD履歴はwitnessへ残し、同じ未来状態のkeyには混ぜない。
+この証拠はprefixの合法性だけであり、未完成terminalが存在するとは証明していない。
+容量は既定256 witness、0で無効、上限65,536のFIFOである。正の証拠のevictionは再計算を
+許すだけで、不可能、探索済み、beam非採択の証明を作らない。
+
+再利用境界は共通の[ExactLockBoundaryMatcher.cs](../src/TetrioParity.Search/Planning/ExactLockBoundaryMatcher.cs)
+へ集約する。authoritativeな単一4セルlock、既知hidden cells、clear/garbageなし、
+before/after全盤面とtetromino幾何、CURRENT/HOLDと使用可否、唯一に確定するHOLD action、
+scope/policy/objective/rules一致を要求する。confidenceは未指定または有限の0.70〜1だけとする。
+同種CURRENT/HOLDでNoneとSwapの両方が同じ観測へ一致するなら、明示actionなしには採用しない。
+新NEXTは旧残りprefixを全て保存し、その後への正当な追加だけを許す。
+session/revision/source時刻の系譜確認は既存coordinatorの責務である。
+
+実初手とreceiptの最初のlockが一致すれば、それを除いた残りprefixの各直前盤面は元証拠と同じになる。
+共有flow遷移でHOLDとqueueも一致するため、残り配置のID/turn/flowをrebaseして正のseedにできる。
+ただし新rootの候補としては全残り手をordered verifierで再証明する。検証済みsuffixについても
+同じ終端直前盤面、実消去行、終端後盤面を要求し、初手・残り個数・holes・parity・rankを更新する。
+既知event-axisは物理node一致の代用品にせず、新rootで独立評価する。
+固定well lower-bandの発見条件を失っても、それだけで既証明suffixを拒否しない。
+独立に確認できないaxisはnullに保ち、scope/policy、envelope、relevance/removal、parking、
+SRS、spin、実clear、parityの必要な再証明は省略しない。
+
+root依存negative memo、structural stack、完了/未到達の結論、旧beamのdeferred境界は移さない。
+`ReusedPositiveFrontiers`/`ReusedPrefixLocks`と後続検証結果は独立計測し、
+従来の`ReusedStructuralStates`（0）や完全性証明へ読み替えない。
+
+## Phase 11: 未知fresh spawnから既知HOLD Tへの終端条件
+
+実装: [TerminalPrerequisiteRules.cs](../src/TetrioParity.Search/PieceFlow/TerminalPrerequisiteRules.cs)。
+`UnknownFreshSpawnThenKnownHeldT`は一般の未知CURRENT stateを作る規則ではない。
+既知の準備列を共有piece-flowで再生し、最後の合法setup actionで既知NEXTの末尾をちょうど消費し、
+lock後のHOLDが既知Tとなる時だけ、HOLD交換による終端Tを1個付加する。
+空HOLDなら追加で消費するNEXTも数え、lockによるHOLD再有効化を使う。
+初期CURRENT不明、未知HOLDの内容推測、未知ミノの準備配置、2個以上の不足setupは許可しない。
+`TryAdvanceAfterLock`の通常契約は変更せず、末尾の未知CURRENTを返す通常stateも作らない。
+
+この候補を示すための十分条件は、実際の最後のsetup後の盤面を`B`として、
+全7種`p`のCore spawnセル`S(p)`が盤内に収まり、`B ∩ S(p) = ∅`となることである。
+Coreの`GetAbsoluteCells`とspawn定数から全7種のmaskを作り、候補の終端直前盤面で検査する。
+root時点の空きやTだけのspawn判定では足りない。反例として(6,22)はTのspawnに含まれず、
+Iのspawnには必要であるため、TのBFSが通っても未知Iの出現で失敗し得る。
+
+全7種がspawnできれば、未知kindを選ばず、HOLDへ移して既知Tを出すことができる。
+その後のTのSRS到達性・最終回転・spin・実clearは通常のCore証明を要求し、検索はこの終端で終わる。
+これはmovementモデル内の証明であり、実入力の受付時刻や画像上のCURRENT/HOLD確定を新しく主張しない。
+全7spawn条件の失敗はこの普遍保証付き終端を採用しない理由にはなるが、
+特定の未知kindなら成立する別経路や探索全体の不可能性を証明しない。
+`PieceFlowAnalysis`は`Incomplete / UnknownQueueSuffix`を維持し、資源停止や補助scope終了も
+Complete/Certifiedへ昇格させない。既知配置だけのplanであることと入力scopeの完全性を分離する。
+
+最後のsetup後の未知CURRENT endpointはverified DAGにもpositive DAGにも登録しない。
+そこより前の完全既知prefixは保持できる。新NEXTでfresh CURRENTが既知になれば、
+新rootのAnalyzerが生成したordinary planへ再bindし、古い終端条件を黙って削除しない。
+
+回帰は[境界matcher](../tests/TetrioParity.Search.Tests/ExactLockBoundaryMatcherTests.cs)、
+[verified DAG](../tests/TetrioParity.Search.Tests/VerifiedPlanDagTests.cs)、
+[positive frontier](../tests/TetrioParity.Search.Tests/PositiveFrontierTests.cs)、
+[終端条件](../tests/TetrioParity.Search.Tests/TerminalPrerequisiteTests.cs)で確認する。
+NEXT5の実7手TSD/TSTを未知7種それぞれへ具体化した独立Core再生、同種HOLD/順序共有、
+容量/FIFO、scope/flow/garbage拒否、新root再証明、1-state再開と取消も含む。
+Phase 11 checkpointはSearch 435件を含む全10ランナー成功、Release警告0・エラー0だった。
+この数はPhase 12の最終受入数ではない。Beam/prefixは既定OFF、全深さの補助scopeはprovisionalを維持する。
+最終性能比較・受入状態・既定値は[HOLD7最終報告](HOLD7_FINAL_ACCEPTANCE.md)と
+[benchmark文書](TSPIN_SEARCH_BENCHMARKS.md)を参照する。
+
+## Phase 12: 表示・測定の境界
+
+`SearchDiagnosticsPresentation`は全queue、safe pruning、各補助レーン、verified/positive DAGと
+new-root再検証の既存snapshotを表示するだけで、新しい枝切り・順位・coverage判定を持たない。
+`PieceFlowDiagnosticsPresentation`の最大8取引表示も、正本の取引解決やHOLD状態の変更ではない。
+UI上の省略数、queueでの優先度、候補数、DAG hitは、未探索scopeの不可能証明にならない。
+条件付き終端の表示は実際に使った終端にだけ付け、短いearly terminalへ未使用条件を引き継がない。
+
+有限fixtureの独立Core再生はそのfixtureの合法性証拠であり、全盤面の完全性や速度保証ではない。
+固定goalを注入した再利用機構の比較と、実goal列挙・全catalogを含む運用比較は区別する。
+資源上限で未探索ならprovisionalのままにし、良好な実測値を理由にComplete/Certifiedへ昇格させない。
+
 最後のSRS、最終回転証拠、spin分類、実clear、消去後盤面とパリティは、
 これらの枝切りを通過した後も従来どおり正規verifierで検証する。

@@ -1,6 +1,22 @@
 # T-Spin goal-directed search benchmark
 
-継続探索の現行測定（21ケース、旧版比較、再root、profile/機能別比較）は
+## 現行: HOLD同期・最大7ミノ探索（Phase 12）
+
+同一21 corpusの変更前後69標本ずつ、実NEXT5と全production catalogの30標本、
+未完了positive frontierの分離測定、HOLD ROI/host off-on/60Hz到着、全既存benchmark方式は
+[HOLD7最終受入報告の実測比較](HOLD7_FINAL_ACCEPTANCE.md#9-benchmark比較)へ集約しました。
+速くなった盤面と遅くなった盤面を共に報告し、初TSD/TST・異なる初手5件・7手経路数・
+states/ordered/cache/DAG/reuse・peak推定を区別します。補助レーンは既定OFFを維持します。
+
+再現入口は`--persistent-anytime`、`--hold7-search`、`--hold7-frontier`、`--hold7-vision`です。
+`scripts/Compare-Hold7Benchmarks.ps1`はcorpusと既存EffectiveOptionsが一致しない比較を拒否し、
+`scripts/Run-Hold7BenchmarkSuite.ps1`は既存9方式を直列実行します。
+各JSONにsource label、assembly SHA、環境、実予算、標本数、raw結果を残します。
+実画面のGDI取得/WPF描画を含むlive測定ではありません。固定待機をhostや探索へ追加していません。
+
+## 以下は過去の測定記録
+
+HOLD7改修前の継続探索測定（21ケース、旧版比較、再root、profile/機能別比較）は
 [Phase Kの最終検証](TSPIN_ANYTIME_FINAL_BENCHMARKS.md)を参照してください。
 100msは現在、累積上限と分離したslice上限であり、セッション全体の打ち切りではありません。
 

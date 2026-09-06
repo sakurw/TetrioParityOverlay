@@ -31,7 +31,7 @@ CSV全件の追加検証は直前のTFDB作業で268項目成功済みです。
 | 9 | ordered prefix × kernel | 完了：全10実行ファイル成功 |
 | 10 | multi-heuristic queue、Beam-Stack | 完了：全10実行ファイル成功 |
 | 11 | DAG/transposition/frontier reroot・NEXT5境界 | 完了：全10実行ファイル成功 |
-| 12 | UI・診断・全テスト・benchmark・最終文書 | 未着手 |
+| 12 | UI・診断・全テスト・benchmark・最終文書 | 完了：全10実行ファイル成功、全benchmark方式成功 |
 
 Phase 1のcharacterizationは、現行の「HOLDキーだけでCURRENT/HOLDを変更する」
 不具合を明示的に固定しています。これは最終acceptanceではありません。
@@ -326,4 +326,44 @@ authoritativeな1ロック・HOLD・全NEXT共通prefixの厳密一致が再利�
 
 `Verify-Hold7Phase.ps1 -Phase phase11-verified`は全10runner成功、Release build警告0・エラー0です。
 Search 435 PASS行、Capture 3、Core 50、Desktop 22、Input 4、ParityTracking 15、Realtime 7、
-Tetrio 12、Tracking 83、Vision 12。Phase 12のUI・診断・測定・最終受入れはこの後に実施します。
+Tetrio 12、Tracking 83、Vision 12。以下でPhase 12のUI・診断・測定・最終受入れを実施しました。
+
+## Phase 12
+
+探索診断を純粋な`SearchDiagnosticsPresentation`へ移し、全exact/queue/pruning/prefix/beam/DAG/reuseを
+表示します。HOLDは`PieceFlowDiagnosticsPresentation`が未解決優先の最大8取引をprojectionし、
+physical press、epoch/turn、証拠、stale/foreign/repeat、条件付き末尾HOLDとprovisionalを区別します。
+既存Top5、overlay、mock、calibration、設定、利用制限を維持しています。
+
+最終責務監査でMainWindowに残っていた取得/rollbackを`LiveSessionStartup`へ移しました。
+controller/lifecycleとの資源所有権を一回だけ移譲し、非協力factoryの遅い返却や起動中Stopにも対応します。
+さらに`LiveSessionCancellation`がCancel callback例外を保持し、Stopping/Stopped通知・before-release・
+Disposeの例外でも全taskをjoinし、残り資源を解放して再起動可能な状態へ戻します。
+取得4段階失敗、起動中取消、稼働後single disposal、cleanup複数失敗、公開Stop、通知失敗を追加確認しました。
+
+最終`dotnet restore`とRelease buildは成功（警告0/エラー0）。`Verify-Hold7Phase.ps1 -Phase phase12`は
+全10runner成功、Search 435、Capture 3、Core 50、Desktop 25、Input 4、ParityTracking 15、
+Realtime 7、Tetrio 12、Tracking 83、Vision 12の計646 PASS行です。まとめscenarioを含むため件数とは区別します。
+静的受入は260 productionファイル、追加99ファイル、Live 12型と文書9本を検査し、
+新規ファイル700行未満、禁止された依存/認識/責務逆流なし、リンク/表/fence/差分整形に問題なしです。
+
+同じ21 corpus・同じ既存EffectiveOptionsの旧/新69標本ずつを比較し、速い例と遅い例を両方記録しました。
+真のNEXT5×全production catalog×5variantの30標本は全条件で7手候補を検証しました。
+追加レーンは発見速度・多様性・メモリのtradeoffがあり、既定OFFを維持します。
+未完了positive prefix再利用の固定goal測定は初候補中央値71.17→15.60msですが、本番全探索速度比ではありません。
+既存9benchmark方式、既存5fixtureも全てexit 0でした。
+
+旧persistent exact benchmarkは拡張N2の112経路に対してUI保持64件のguardで停止しました。
+既存の全経路oracle試験と同じverified DAG全体へ検算対象を移し、ledger一致・保持集合包含を必須としました。
+修正版42標本/全304経路と他5recordを合わせ、971の異なるscenario/gameplay・4,082配置を独立Coreで再生し、
+不正候補0、負例control3件拒否でした。旧失敗logも保持しています。
+
+HOLDは15ケース/5,760 ROI呼出しで平均0.1723ms、P95 0.2052ms、P99 0.2616ms、追加scan0です。
+実host36run/4,320 frameは全処理/全解放、実drop0。うち2,160 frameの60Hz sourceは59.899〜60.073Hzでした。
+source期限の丸めを修正した再測定と、NEXT/HOLD/BOARD直接公開遅延を追加した最終測定を区別して残しました。
+FrameProcessed上界と直接公開時刻、少数BOARD公開と全処理frame、process allocationと認識単体を混同しません。
+実GDI/WPF画面でのlive受入ではなく、実skin PNGと既存recognizer/hostによる合成画面測定です。
+
+Pattern DBを本番/Two各2回生成し、全て配布版SHAと一致しました。
+詳細な12項目の最終報告、全比較値、DB scope/hash、既知の制約、意図的な非実装範囲は
+[HOLD7最終受入報告](HOLD7_FINAL_ACCEPTANCE.md)へ集約しました。Phase 12は本節と同じcommitです。

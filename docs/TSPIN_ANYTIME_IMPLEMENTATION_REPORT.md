@@ -1,5 +1,10 @@
 # 継続anytime T-Spin探索 — 最終実装レポート
 
+この文書はHOLD7改修前のPhase A〜Kの履歴です。現在のHOLD正本、全物理N2、NEXT5からの7手、
+production DB、prefix/beam/DAG、既定設定と最新測定は
+[HOLD7最終受入報告](HOLD7_FINAL_ACCEPTANCE.md)を参照してください。
+以下の旧scope制限や当時の性能値を、そのまま現在の保証として解釈しないでください。
+
 対象baselineは23a87c6。Phase A〜Kで実装・移行・検証を行い、phaseごとにコミットした。
 測定値・再現コマンド・生JSONは[最終benchmark報告](TSPIN_ANYTIME_FINAL_BENCHMARKS.md)に集約する。
 

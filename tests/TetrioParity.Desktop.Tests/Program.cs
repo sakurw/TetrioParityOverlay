@@ -46,6 +46,7 @@ internal static class Program
         {
             window.Show();
             Phase8Tests.Run(window);
+            Phase12PresentationTests.Run(window);
             LiveControllerTests.Run();
             MainLayoutUiTests.Run(window);
             PatternDatabaseUiTests.Run();

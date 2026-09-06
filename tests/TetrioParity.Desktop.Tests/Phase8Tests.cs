@@ -1403,13 +1403,14 @@ internal static class Phase8Tests
                 null),
         };
 
-    private static DecisionAnalysisTelemetry CreateRecommendation(
+    internal static DecisionAnalysisTelemetry CreateRecommendation(
         SearchCompleteness completeness,
         int candidateCount = 1,
         SearchCoverageStatus? coverageStatus = null,
         CandidateProvenance? provenance = null,
         ParityEvaluationCertainty certainty =
-            ParityEvaluationCertainty.QualityConfirmed)
+            ParityEvaluationCertainty.QualityConfirmed,
+        PieceFlowTerminalPrerequisite terminalPrerequisite = PieceFlowTerminalPrerequisite.None)
     {
         if (candidateCount is < 1 or > 5)
             throw new ArgumentOutOfRangeException(nameof(candidateCount));
@@ -1456,9 +1457,10 @@ internal static class Phase8Tests
         var plan = new PieceFlowPlan(
             [
                 new PieceTurn(0, CellKind.O, PieceFlowHoldAction.None),
-                new PieceTurn(1, CellKind.T, PieceFlowHoldAction.None),
+                new PieceTurn(1, CellKind.T, terminalPrerequisite == PieceFlowTerminalPrerequisite.None
+                    ? PieceFlowHoldAction.None : PieceFlowHoldAction.SwapKnownPiece),
             ],
-            terminalTurnIndex: 1);
+            terminalTurnIndex: 1, terminalPrerequisite);
         var goal = new TSpinGoal(
             new TSpinGoalCore(
                 terminalPose,
@@ -1502,7 +1504,7 @@ internal static class Phase8Tests
             var steps = new[]
             {
                 new OrderedPlacementStep(0, PieceFlowHoldAction.None, firstPose, null),
-                new OrderedPlacementStep(1, PieceFlowHoldAction.None, terminalPose, null),
+                new OrderedPlacementStep(1, plan.Turns[1].HoldAction, terminalPose, null),
             };
             var construction = new VerifiedOrderedConstruction(
                 OrderedTerminalKind.PlannedGoal,

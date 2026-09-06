@@ -55,10 +55,11 @@ public partial class MainWindow : Window
     private OverlayWindow? _overlay;
     private int _scenarioIndex;
     private bool _isAutoDemoRunning;
-    private CancellationTokenSource? _liveCancellation;
-    private RealtimeAnalysisHost? _liveHost;
-    private ForegroundWindowKeyboardInputSource? _liveInputSource;
-    private Task? _liveTask;
+    private RealtimeAnalysisHost? _liveHost => _liveRuntime.LiveHost;
+    private ForegroundWindowKeyboardInputSource? _liveInputSource => _liveRuntime.LiveInputSource as ForegroundWindowKeyboardInputSource;
+    private Task? _liveViewTask;
+    private long _liveViewSessionId;
+    private bool _viewClosed;
     private bool _liveUseConfirmed;
     private readonly object _decisionDispatchGate = new();
     private object? _pendingDecisionPublicationSender;
@@ -80,11 +81,20 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         _liveController = new LiveAnalysisController(
-            () => new(_liveHost, _liveInputSource, _liveRuntime.DecisionCoordinator, _liveRuntime.VisionSessionState,
+            () => new(_liveRuntime.LiveHost, _liveRuntime.LiveInputSource, _liveRuntime.DecisionCoordinator, _liveRuntime.VisionSessionState,
                 Interlocked.Read(ref _liveRuntime.LiveVisionSessionId), Interlocked.Read(ref _liveRuntime.LiveResetAtTicks),
-                _liveRuntime.BoardTracker is not null && _liveRuntime.BoardCommitGate is not null && _liveRuntime.ParityAnalyzer is not null),
-            action => { if (!Dispatcher.HasShutdownStarted) _ = Dispatcher.BeginInvoke(DispatcherPriority.Normal, action); },
-            _liveRuntime, () => new(_maxTotalPieces, BuildDecisionSearchOptions()));
+                !_viewClosed && _liveRuntime.BoardTracker is not null && _liveRuntime.BoardCommitGate is not null && _liveRuntime.ParityAnalyzer is not null),
+            action => { if (!_viewClosed && !Dispatcher.HasShutdownStarted) _ = Dispatcher.BeginInvoke(DispatcherPriority.Normal, action); },
+            _liveRuntime, () => new(_maxTotalPieces, BuildDecisionSearchOptions()),
+            async action =>
+            {
+                if (_viewClosed || Dispatcher.HasShutdownStarted) action();
+                else
+                {
+                    try { await Dispatcher.InvokeAsync(action); }
+                    catch (OperationCanceledException) when (_viewClosed || Dispatcher.HasShutdownStarted) { action(); }
+                }
+            });
         _liveController.ViewChanged += ApplyLiveView;
         _liveController.Logged += AddEvent;
 
@@ -113,14 +123,10 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _demoTimer.Stop();
-        _liveController.RequestStop();
-        if (_liveHost is null && _liveRuntime.DecisionCoordinator is { } coordinator)
-        {
-            coordinator.Updated -= DecisionCoordinator_Updated;
-            _liveRuntime.DecisionCoordinator = null;
-            ClearPendingDecisionPublication();
-            _ = coordinator.DisposeAsync().AsTask();
-        }
+        _viewClosed = true;
+        _liveController.ViewChanged -= ApplyLiveView;
+        _liveController.Logged -= AddEvent;
+        _ = _liveController.CloseAsync(DecisionCoordinator_Updated, ClearPendingDecisionPublication);
         _overlay?.Close();
         base.OnClosed(e);
     }
@@ -541,9 +547,10 @@ public partial class MainWindow : Window
         AnalyzeEditedBoard();
     }
 
+
     private async void LiveButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_liveHost is not null)
+        if (_liveController.IsActive || _liveHost is not null)
         {
             await StopLiveAsync();
             return;
@@ -555,14 +562,8 @@ public partial class MainWindow : Window
                 "この実時間機能は、許可されたソロ／リプレイ研究用途だけで使用してください。\n" +
                 "TETR.IOの現行ルールでは、対戦中に利益を与える補助ツールは禁止されています。\n\n" +
                 "許可用途でのみ接続しますか？",
-                "使用範囲の確認",
-                MessageBoxButton.OKCancel,
-                MessageBoxImage.Warning);
-            if (answer != MessageBoxResult.OK)
-            {
-                return;
-            }
-
+                "使用範囲の確認", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
+            if (answer != MessageBoxResult.OK) return;
             _liveUseConfirmed = true;
         }
 
@@ -571,11 +572,8 @@ public partial class MainWindow : Window
             .FirstOrDefault(candidate => candidate.ProcessId != currentProcessId);
         if (target is null)
         {
-            MessageBox.Show(
-                "表示中のTETR.IOウィンドウを検出できませんでした。TETR.IOを開いてから再試行してください。",
-                "TETR.IO未検出",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            MessageBox.Show("表示中のTETR.IOウィンドウを検出できませんでした。TETR.IOを開いてから再試行してください。",
+                "TETR.IO未検出", MessageBoxButton.OK, MessageBoxImage.Information);
             AddEvent("CAPTURE TETR.IO window not found");
             return;
         }
@@ -583,74 +581,55 @@ public partial class MainWindow : Window
         LiveButton.IsEnabled = false;
         StatusText.Text = "初期化中";
         AddEvent($"CAPTURE target={target.Title} ({target.ClientWidth}x{target.ClientHeight})");
-
-        RealtimeAnalysisHost? startingHost = null;
-        ForegroundWindowKeyboardInputSource? startingInputSource = null;
-        CancellationTokenSource? startingCancellation = null;
-        LatestDecisionAnalysisCoordinator? startingDecisionCoordinator = null;
+        var manualRegion = _manualBoardRegion;
+        var keyBindings = _bindings.Select(binding => new GameKeyBinding(
+            binding.Key, KeyInterop.VirtualKeyFromKey(binding.Value))).ToArray();
+        BoardCalibrationCapture? startingPreview = null;
         try
         {
-            var skinPath = Path.Combine(AppContext.BaseDirectory, "assets", "skins", "mino_skin.png");
-            if (!File.Exists(skinPath))
+            // View-specific bitmap loading stays in this factory. Resource
+            // acquisition order, rollback and disposal belong to the controller.
+            var started = await _liveController.StartAsync(new(
+                async cancellationToken =>
+                {
+                    var skinPath = Path.Combine(AppContext.BaseDirectory, "assets", "skins", "mino_skin.png");
+                    if (!File.Exists(skinPath)) throw new FileNotFoundException("スキン画像が出力先にありません。", skinPath);
+                    var classifier = await Task.Run(() =>
+                    {
+                        var profile = SkinProfileLoader.Load(skinPath);
+                        var value = new ColorPieceClassifier(profile);
+                        value.WarmPixelLookup();
+                        return value;
+                    }, cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var vision = new TetrioVisionSessionState();
+                    if (manualRegion is not null) vision.SetManualBoardRegion(manualRegion);
+                    var next = new TetrioNextQueueRecognizer(classifier, vision);
+                    var hold = new TetrioHoldRecognizer(classifier.Profile, vision);
+                    var board = new TetrioBoardRecognizer(classifier, vision);
+                    startingPreview = new BoardCalibrationCapture(board);
+                    startingPreview.SizeChanged += CalibrationFrameSizeChanged;
+                    var source = new GdiWindowFrameSource(target.Handle, targetFramesPerSecond: 60,
+                        captureObserver: startingPreview);
+                    return new LiveSessionCapture(new RealtimeAnalysisHost(source, next, board, new AnalysisReducer(), hold), vision);
+                },
+                async cancellationToken => await ForegroundWindowKeyboardInputSource.StartAsync(target, keyBindings, cancellationToken),
+                () => new LatestDecisionAnalysisCoordinator(), DecisionCoordinator_Updated, ClearPendingDecisionPublication));
+            if (_viewClosed)
             {
-                throw new FileNotFoundException("スキン画像が出力先にありません。", skinPath);
+                await _liveController.StopAsync();
+                startingPreview?.CancelPending();
+                if (startingPreview is not null) startingPreview.SizeChanged -= CalibrationFrameSizeChanged;
+                return;
             }
-
-            var classifier = await Task.Run(() =>
-            {
-                var profile = SkinProfileLoader.Load(skinPath);
-                var colorClassifier = new ColorPieceClassifier(profile);
-                colorClassifier.WarmPixelLookup();
-                return colorClassifier;
-            });
-
-            var state = new TetrioVisionSessionState();
-            if (_manualBoardRegion is not null) state.SetManualBoardRegion(_manualBoardRegion);
-            var nextRecognizer = new TetrioNextQueueRecognizer(classifier, state);
-            var holdRecognizer = new TetrioHoldRecognizer(classifier.Profile, state);
-            var boardRecognizer = new TetrioBoardRecognizer(classifier, state);
-            var calibrationCapture = new BoardCalibrationCapture(boardRecognizer);
-            calibrationCapture.SizeChanged += CalibrationFrameSizeChanged;
-            var source = new GdiWindowFrameSource(
-                target.Handle,
-                targetFramesPerSecond: 60,
-                captureObserver: calibrationCapture);
-            var host = startingHost = new RealtimeAnalysisHost(
-                source,
-                nextRecognizer,
-                boardRecognizer,
-                new AnalysisReducer(),
-                holdRecognizer);
-            var cancellation = startingCancellation = new CancellationTokenSource();
-            var keyBindings = _bindings.Select(binding => new GameKeyBinding(
-                binding.Key,
-                KeyInterop.VirtualKeyFromKey(binding.Value)));
-            var inputSource = startingInputSource = await ForegroundWindowKeyboardInputSource.StartAsync(
-                target,
-                keyBindings,
-                cancellation.Token);
-            var decisionCoordinator = startingDecisionCoordinator =
-                new LatestDecisionAnalysisCoordinator();
-
-            decisionCoordinator.Updated += DecisionCoordinator_Updated;
-            _liveController.Recovery.Initialize(state, decisionCoordinator);
-            RenderAll();
-            _liveCancellation = cancellation;
-            _liveHost = host;
-            _calibrationCapture = calibrationCapture;
+            _liveViewSessionId = started.Id;
+            _calibrationCapture = startingPreview;
             RefreshCalibrationDisplay();
-            _liveInputSource = inputSource;
-            _liveTask = ObserveLiveTaskAsync(
-                host,
-                inputSource,
-                decisionCoordinator,
-                cancellation);
-
+            _liveViewTask = ObserveLiveTaskAsync(started);
             _demoTimer.Stop();
             _isAutoDemoRunning = false;
             AutoDemoButton.Content = "▶ 自動デモ";
             LiveButton.Content = "■ 実時間停止";
-            LiveButton.IsEnabled = true;
             ScenarioCombo.IsEnabled = false;
             BoardPipelineText.Text = "GDI 60 Hz / latest";
             NextPipelineText.Text = "Skin OKLab + LUT";
@@ -662,48 +641,26 @@ public partial class MainWindow : Window
             ShowOverlay(activate: false, target);
             WindowState = WindowState.Minimized;
         }
+        catch (OperationCanceledException)
+        {
+            startingPreview?.CancelPending();
+            if (startingPreview is not null) startingPreview.SizeChanged -= CalibrationFrameSizeChanged;
+            if (!_viewClosed) StatusText.Text = "停止中";
+        }
         catch (Exception exception)
         {
+            await _liveController.StopAsync();
+            startingPreview?.CancelPending();
+            if (startingPreview is not null) startingPreview.SizeChanged -= CalibrationFrameSizeChanged;
             DiagnosticLog.Error("live-start-failed", exception);
-            if (_liveHost is not null)
+            if (!_viewClosed)
             {
-                _liveCancellation?.Cancel();
+                StatusText.Text = "接続失敗";
+                AddEvent($"ERROR   {exception.Message}");
+                MessageBox.Show(exception.Message, "実時間接続に失敗しました", MessageBoxButton.OK, MessageBoxImage.Error);
             }
-            else
-            {
-                startingCancellation?.Cancel();
-                if (startingInputSource is not null)
-                {
-                    await startingInputSource.DisposeAsync();
-                }
-
-                if (startingHost is not null)
-                {
-                    await startingHost.DisposeAsync();
-                }
-
-                if (startingDecisionCoordinator is not null)
-                {
-                    startingDecisionCoordinator.Updated -= DecisionCoordinator_Updated;
-                    await startingDecisionCoordinator.DisposeAsync();
-                    if (ReferenceEquals(_liveRuntime.DecisionCoordinator, startingDecisionCoordinator))
-                    {
-                        _liveRuntime.DecisionCoordinator = null;
-                    }
-                }
-
-                startingCancellation?.Dispose();
-            }
-
-            LiveButton.IsEnabled = true;
-            StatusText.Text = "接続失敗";
-            AddEvent($"ERROR   {exception.Message}");
-            MessageBox.Show(
-                exception.Message,
-                "実時間接続に失敗しました",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
         }
+        finally { if (!_viewClosed) LiveButton.IsEnabled = true; }
     }
 
     private void LiveHost_Updated(object? sender, RealtimeAnalysisUpdate update) =>
@@ -950,46 +907,31 @@ public partial class MainWindow : Window
 
     private async Task StopLiveAsync()
     {
-        var task = _liveTask;
-        _liveController.RequestStop();
-        if (task is not null)
-        {
-            await task;
-        }
+        await _liveController.StopAsync();
+        if (_liveViewTask is { } task) await task;
     }
 
-    private async Task ObserveLiveTaskAsync(
-        RealtimeAnalysisHost host,
-        ForegroundWindowKeyboardInputSource inputSource,
-        LatestDecisionAnalysisCoordinator decisionCoordinator,
-        CancellationTokenSource cancellation)
+    private async Task ObserveLiveTaskAsync(LiveStartedSession session)
     {
-        var completion = await _liveController.RunAsync(host, inputSource, decisionCoordinator, cancellation, () =>
-        {
-            decisionCoordinator.Updated -= DecisionCoordinator_Updated;
-            ClearPendingDecisionPublication();
-        }).ConfigureAwait(false);
+        var completion = await session.Completion.ConfigureAwait(false);
         var failure = completion.Failure;
         if (failure is not null) DiagnosticLog.Error($"live-pipeline-failed component={completion.Component}", failure);
 
-        if (Dispatcher.HasShutdownStarted)
+        if (_viewClosed || Dispatcher.HasShutdownStarted)
         {
             return;
         }
 
         await Dispatcher.InvokeAsync(() =>
         {
-            if (!ReferenceEquals(_liveHost, host))
+            if (_viewClosed || _liveViewSessionId != session.Id)
             {
                 return;
             }
 
-            _liveCancellation = null;
-            _liveHost = null;
-            _liveInputSource = null;
-            _liveTask = null;
-            _liveController.Recovery.FinishSession();
+            _liveViewTask = null;
             _calibrationCapture?.CancelPending();
+            if (_calibrationCapture is not null) _calibrationCapture.SizeChanged -= CalibrationFrameSizeChanged;
             _calibrationCapture = null;
             RefreshCalibrationDisplay();
             // Domain state was cleared by the controller before view teardown.

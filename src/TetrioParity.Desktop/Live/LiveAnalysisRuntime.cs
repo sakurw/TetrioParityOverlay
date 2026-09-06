@@ -1,6 +1,7 @@
 using TetrioParity.Core.Analysis;
 using TetrioParity.Core.Domain;
 using TetrioParity.Engine.Models;
+using TetrioParity.Engine.Ports;
 using TetrioParity.Engine.Realtime;
 using TetrioParity.Search.Planning;
 using TetrioParity.Tracking;
@@ -11,6 +12,8 @@ namespace TetrioParity.Desktop.Live;
 /// <summary>Serialized application state. Components share this object; the view receives immutable projections.</summary>
 internal sealed class LiveAnalysisRuntime
 {
+    internal RealtimeAnalysisHost? LiveHost;
+    internal IInputSource? LiveInputSource;
     internal BoardSnapshot Board = new();
     internal AnalysisSnapshot? Snapshot;
     internal DeterministicBoardTracker? BoardTracker;

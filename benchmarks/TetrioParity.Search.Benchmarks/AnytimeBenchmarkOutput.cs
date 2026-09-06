@@ -26,7 +26,7 @@ internal static class AnytimeBenchmarkOutput
             ManagedTotalAllocatedBytes = GC.GetTotalAllocatedBytes(precise: true),
         };
     }
-    internal static object[] CorpusReceipt() => AnytimeBenchmarkCorpus.Create().Select(scenario => (object)new
+    internal static object[] CorpusReceipt(IEnumerable<AnytimeScenario>? corpus = null) => (corpus ?? AnytimeBenchmarkCorpus.Create()).Select(scenario => (object)new
     {
         scenario.Id, scenario.Purpose, scenario.MaxTotalPieces, scenario.Policy, scenario.Allow180,
         BoardRowsBottomUp = Enumerable.Range(0, 40).Select(y => scenario.Board.Occupancy.GetRowMask(y)).ToArray(),

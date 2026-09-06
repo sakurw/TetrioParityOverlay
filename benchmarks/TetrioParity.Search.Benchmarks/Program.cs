@@ -10,6 +10,16 @@ using TetrioParity.Search.Models;
 using TetrioParity.Search.Planning;
 using TetrioParity.Search.Structural;
 
+if (args.Contains("--hold7-vision", StringComparer.Ordinal))
+{
+    await HoldVisionBenchmark.RunAsync(BenchmarkOptions.Parse(args.Where(arg => arg != "--hold7-vision").ToArray()));
+    return;
+}
+if (args.Contains("--hold7-frontier", StringComparer.Ordinal))
+{
+    PositiveFrontierBenchmark.Run(BenchmarkOptions.Parse(args.Where(arg => arg != "--hold7-frontier").ToArray()));
+    return;
+}
 if (args.Contains("--anytime-audit", StringComparer.Ordinal))
 {
     var remaining = args.Where(arg => arg != "--anytime-audit").ToList();
@@ -35,6 +45,11 @@ if (args.Contains("--anytime-mitm", StringComparer.Ordinal))
 if (args.Contains("--anytime-reroot", StringComparer.Ordinal))
 {
     RerootTransitionBenchmark.Run(BenchmarkOptions.Parse(args.Where(arg => arg != "--anytime-reroot").ToArray()));
+    return;
+}
+if (args.Contains("--hold7-search", StringComparer.Ordinal))
+{
+    PersistentAnytimeBenchmark.Run(BenchmarkOptions.Parse(args.Where(arg => arg != "--hold7-search").ToArray()), "hold7");
     return;
 }
 if (args.Contains("--persistent-anytime", StringComparer.Ordinal) || args.Contains("--anytime-ablation", StringComparer.Ordinal) || args.Contains("--anytime-profiles", StringComparer.Ordinal))
