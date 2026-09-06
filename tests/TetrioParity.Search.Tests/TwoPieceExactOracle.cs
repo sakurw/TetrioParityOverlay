@@ -73,7 +73,7 @@ internal static class TwoPieceExactOracle
         return result;
     }
 
-    internal static void VerifyAll(GoalDirectedSearchRequest request, IEnumerable<RankedTerminalPath> paths)
+    internal static void VerifyAll(GoalDirectedSearchRequest request, IEnumerable<RankedTerminalPath> paths, int expectedTotalPieces = 2)
     {
         var graph = new CoreGraph(request);
         var simulator = new LockedPlacementSimulator();
@@ -83,8 +83,8 @@ internal static class TwoPieceExactOracle
         foreach (var path in paths)
         {
             var construction = path.Construction;
-            Require(construction.Steps.Count == 2 && path.Rank.TotalPieceCount == 2,
-                "An exact two-piece candidate did not contain exactly two locks.");
+            Require(construction.Steps.Count == expectedTotalPieces && path.Rank.TotalPieceCount == expectedTotalPieces,
+                "A verified candidate did not contain its exact expected number of locks.");
             VerifyFlow(request.PieceFlow, construction.Steps);
             var board = request.InitialBoard.ToBoardSnapshot();
             for (var index = 0; index < construction.Steps.Count; index++)
@@ -93,7 +93,7 @@ internal static class TwoPieceExactOracle
                 var reachable = graph.Get(board, step.Pose.Piece, CancellationToken.None).Locks
                     .SingleOrDefault(item => SamePose(item.Pose, step.Pose));
                 Require(reachable is not null, "A candidate step is not in the independent Core BFS.");
-                if (index == 0)
+                if (index < construction.Steps.Count - 1)
                 {
                     var afterSetup = PlaceSetupWithoutClear(board, step.Pose);
                     Require(afterSetup is not null, "A candidate crossed an intermediate clear.");

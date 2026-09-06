@@ -19,6 +19,8 @@ FinalRotationAlternativeTests.Register(Run);
 ProductionPatternCorpusTests.Register(Run);
 ProductionPatternGeneratorTests.Register(Run);
 ProductionPackAcceptanceTests.Register(Run);
+OrderedPrefixKernelTests.Register(Run);
+OrderedPrefixCursorTests.Register(Run);
 ImmediateTSpinDiagnosticTests.Register(Run);
 PersistentSearchTests.Register(Run);
 GoalWorkSchedulerTests.Register(Run);

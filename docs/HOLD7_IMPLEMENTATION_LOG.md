@@ -28,7 +28,7 @@ CSV全件の追加検証は直前のTFDB作業で268項目成功済みです。
 | 6 | 即時T監査、2ミノ完全探索 | 完了：全10実行ファイル成功 |
 | 7 | 回転alternative、安全枝切り | 完了：全10実行ファイル成功 |
 | 8 | 有限scopeのproduction Pattern DB | 完了：全10実行ファイル成功 |
-| 9 | ordered prefix × kernel | 未着手 |
+| 9 | ordered prefix × kernel | 完了：全10実行ファイル成功 |
 | 10 | multi-heuristic queue、Beam-Stack | 未着手 |
 | 11 | DAG/transposition/frontier reroot | 未着手 |
 | 12 | UI・診断・全テスト・benchmark・最終文書 | 未着手 |
@@ -231,4 +231,32 @@ capture-start offset 52.42ms、capture-to-publication 56.23msです。このfixt
 
 `Verify-Hold7Phase.ps1 -Phase phase8-final`は全10runner成功、Release build警告0・エラー0です。
 Search 378 PASS行、Capture 3、Core 50、Desktop 22、Input 4、ParityTracking 15、
+Realtime 7、Tetrio 12、Tracking 83、Vision 12。相対リンク・fence・差分整形検査も成功しました。
+
+## Phase 9
+
+実Core lockを2〜3手進める`OrderedPrefixCursor`と、残りtemplateへの
+`OrderedPrefixKernelSearch`を独立generatorとして追加しました。
+実piece-flowと異なるordered witnessを保持し、prefixがrootで不足していた支持を補います。
+全深さ/clear/prefix bucketのfrontier、join、parking試行、検証済みoutboxをslice間で保持します。
+結合条件と完全性の境界は[7ミノ探索](SEVEN_PIECE_TSPIN_SEARCH.md)と
+[安全枝切り](TSPIN_SEARCH_PRUNING_PROOFS.md)へ追記しました。
+既定OFFを維持し、DBレーンとの同時使用では同じindexを一度だけ保持・計上します。
+
+16専用PASSを追加しました。小さなsuffixのみのDBを用い、旧DB lookupは7ミノ0件、
+prefix結合は7ミノTSD 9経路・TST 1経路です。独立Core oracleで全手、HOLD、全回転証拠、
+消去後盤面、パリティを再生しました。3-prefix、実支持・残りNEXT順、prefix parking、
+unknown、blocked spawn、positive FIFO eviction、途中BFS取消、1-step/batch一致も検査しています。
+実`PieceFlowAnalyzer`の17計画＋標準の補助上限でも9経路を14,067 work statesで検証し、
+有限補助scopeを完了しました。これは小さなsuffix DBの結果で、標準全DBの速度保証ではありません。
+
+最初の全体runは全10runner成功（Search 393）。追加した実flowテスト込みの次のrunは
+Search 394成功後、既存Tetrioの「2回Hard Dropを1フレームで復元」で一度失敗しました。
+当該production経路は今回未変更で、共有35ms wall-clock recovery上限がありますが、
+失敗時elapsedを記録していないため時間上限が直接原因だったと断定はしません。
+失敗は`hold7-phase9-Tetrio-failedattempt.log`へ保持し、同じコード・閾値の単独再検証と
+最終全体runで成功しました。この時間依存fixtureの変動はPhase 12へ引き継ぎます。
+
+`Verify-Hold7Phase.ps1 -Phase phase9-verified`は全10runner成功、Release build警告0・エラー0です。
+Search 394 PASS行、Capture 3、Core 50、Desktop 22、Input 4、ParityTracking 15、
 Realtime 7、Tetrio 12、Tracking 83、Vision 12。相対リンク・fence・差分整形検査も成功しました。

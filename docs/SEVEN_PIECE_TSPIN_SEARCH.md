@@ -70,7 +70,45 @@ Phase 8では[production DB](PRODUCTION_PATTERN_DB.md)を追加しました。�
 runtimeは(depth, clear)ごとのembedding cursorをround-robinで保持し、浅いTSSへの偏りを避けます。
 候補は実CURRENT/NEXT/HOLDから再結合し、全手をCoreで再検証します。
 
-Phase 9以降のprefix×kernel、multi-queue、
-Beam-Stack、未完了frontier rerootは[段階別記録](HOLD7_IMPLEMENTATION_LOG.md)で追跡します。
+## Phase 9: ordered prefix × terminal kernel
+
+`OrderedPrefixCursor`は共有Core BFSで実際に置ける2〜3手を前向きに列挙します。
+各手のCURRENT/HOLD actionとNEXT消費は`PieceFlowTransitions`で確かめ、満行なら準備を続けません。
+占有盤面＋完全なpiece-flow stateをcanonical化しますが、異なるミノ分割・配置順・HOLD履歴は
+別のordered witnessとして残します。同じmaskの非T姿勢ラベルだけの重複はまとめられます。
+正の重複表をFIFOで捨てても再計算が増えるだけで、negative memoにはなりません。
+
+`OrderedPrefixKernelSearch`は残りplanの多重集合で既存DBのsuffix templateを引きます。
+prefixが、元rootには足りなかった`RequiredExistingSupport`を実際に補ってよいため、
+全構造のDB検索とは異なる結合です。新しいKernelモデルや既存MITMのboolean分岐は導入しません。
+prefix盤面で空きと不足セル、実支持順、残りのCURRENT/NEXT/HOLD順、完成後の回転入口を再確認します。
+保存された支持辺は元のwitness固有なので、別のprefix支持がある場合の普遍的必須条件にはしません。
+prefixにparkingが必要なら許可数内の部分集合を試し、元rootで関連性と配置除去の証明をやり直します。
+
+最後はprefix＋suffixの全配置集合を元rootの`OrderedConstructionVerifier`へ渡します。
+同種ミノの交換で検証器が別の合法順序を返す場合も、その実証された全経路を返します。
+未検証suffixを手作業で継ぎ足してverified pathにはしません。パリティも実消去後盤面から再評価します。
+
+深さ×TSD/TST×prefix長をround-robinで進め、embedding列挙・prefix DFS・join・parking候補・
+未公開の検証済み経路をslice越しに保持します。sessionでは独立generatorの5番目のslotです。
+DBレーンと同時ONならindexを共有し、メモリを二重計上しません。BFS cacheから追い出された
+列挙結果も、cursorが参照中ならfrontierメモリへ計上します。
+
+既定の補助上限はprefix最大3手、250,000 work states、100,000 join checks、frontier推定16MiB、
+正の重複表256 witnessです。BFSは有限の原子処理で、slice/state上限を一回分超える可能性があります。
+work/join/memory打切りと有限補助scope完了を区別し、このレーン単独ではComplete/Certifiedを証明しません。
+`EnableOrderedPrefixKernel`は現段階で既定OFFです。旧レーンの予算と既定設定を無断で置換しません。
+
+suffixだけのテストDBで、元のDBレーンは7ミノ候補0件、prefix結合はTSD 9経路・TST 1経路を検証しました。
+固定planのTSDは432 prefix state、6 joins、13,935 work states、6 ordered calls、
+TSTは1,389 prefix state、2 joins、19,342 work states、2 ordered callsです。
+これは限定fixtureの作業量で、標準全DBを使う速度比較ではありません。
+同じ小さなsuffix DBで実piece-flow列挙の17計画を使っても、標準補助上限内の14,067 work statesで
+9経路を検証して有限補助scopeを完了しました。
+3-prefix、実HOLD、prefix parking、残りNEXT順不一致、unknown/spawn障害、1-step再開、取消も検査します。
+N2用の独立Core oracleは既定の「正確に2手」条件を維持しつつ、明示指定した3/7手の再生にも再利用しました。
+
+Phase 10以降のmulti-queue、Beam-Stack、未完了frontier rerootは
+[段階別記録](HOLD7_IMPLEMENTATION_LOG.md)で追跡します。
 現時点のsuffix再利用には旧固定well条件が残り、一部の新N2合法経路が再利用対象から落ちます。
 その場合も新rootで再探索し、未検証の候補を引き継ぎません。この制約はPhase 11の対象です。

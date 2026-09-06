@@ -16,7 +16,7 @@ public sealed partial class PersistentTSpinSearchSession
             pair.Value.Ordered, pair.Value.NewPaths)).ToArray();
 
     /// <summary>
-    /// Persistent RR between two-piece exact, structural, pattern and heuristic work. The structural lane gets
+    /// Persistent RR between two-piece exact, structural, pattern, prefix/kernel and heuristic work. The structural lane gets
     /// a larger quantum, while even one-state slices rotate to the next generator.
     /// Exact-only execution retains the original unsplit call and proof frontier.
     /// Auxiliary exhaustion is never interpreted as exact-scope completion.
@@ -36,9 +36,9 @@ public sealed partial class PersistentTSpinSearchSession
             if (time <= TimeSpan.Zero || states <= 0 || results <= 0 || ordered <= 0) return;
             var slot = NextRunnable();
             if (slot < 0) return;
-            _nextGenerator = (slot + 1) % 4;
+            _nextGenerator = (slot + 1) % 5;
             var auxiliaryActive = _patterns is { IsComplete: false } || _heuristics is { IsExhausted: false } ||
-                _twoPiece is { IsComplete: false };
+                _twoPiece is { IsComplete: false } || _prefixKernel is { IsExhausted: false };
             var maximumTime = TimeSpan.FromMilliseconds(slot switch { 0 => 20, 3 => 8, _ => 5 });
             var quantum = slot == 0 && !auxiliaryActive
                 ? new SearchSliceBudget(time, states, (int)results, ordered)
@@ -52,6 +52,7 @@ public sealed partial class PersistentTSpinSearchSession
             var started = Stopwatch.GetTimestamp();
             var kind = slot switch { 1 => CandidateGeneratorKind.PatternDatabase,
                 2 => CandidateGeneratorKind.HeuristicPortfolio, 3 => CandidateGeneratorKind.TwoPieceExact,
+                4 => CandidateGeneratorKind.OrderedPrefixKernel,
                 _ => CandidateGeneratorKind.GoalDirectedDfs };
             try
             {
@@ -65,6 +66,7 @@ public sealed partial class PersistentTSpinSearchSession
                         CandidatePool.Add(path);
                         if (_evaluated.Add(path.GameplayPathKey)) VerifiedPlans.Add(path);
                     }, token); break;
+                    case 4: _prefixKernel!.Advance(quantum, CandidatePool, _evaluated, VerifiedPlans.Add, token); break;
                 }
             }
             finally
@@ -81,17 +83,18 @@ public sealed partial class PersistentTSpinSearchSession
             if (slot == 0 && !auxiliaryActive) return;
             noProgress = beforeStates == TotalStates && beforeResults == TotalStructuralResults &&
                 beforeOrdered == TotalOrderedVerifications ? noProgress + 1 : 0;
-            if (noProgress >= 4) return;
+            if (noProgress >= 5) return;
         }
     }
 
     private int NextRunnable()
     {
-        for (var offset = 0; offset < 4; offset++)
+        for (var offset = 0; offset < 5; offset++)
         {
-            var slot = (_nextGenerator + offset) % 4;
+            var slot = (_nextGenerator + offset) % 5;
             if (slot switch { 0 => _work is { IsComplete: false }, 1 => _patterns is { IsComplete: false },
-                2 => _heuristics is { IsExhausted: false }, _ => _twoPiece is { IsComplete: false } }) return slot;
+                2 => _heuristics is { IsExhausted: false }, 3 => _twoPiece is { IsComplete: false },
+                _ => _prefixKernel is { IsExhausted: false } }) return slot;
         }
         return -1;
     }

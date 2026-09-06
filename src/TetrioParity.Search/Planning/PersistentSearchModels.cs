@@ -28,7 +28,9 @@ public sealed record PersistentSearchOptions(
     bool EnableMitm = false,
     ParkingSearchOptions? ParkingOptions = null,
     string? PatternDatabasePath = null,
-    HeuristicPortfolioOptions? HeuristicOptions = null)
+    HeuristicPortfolioOptions? HeuristicOptions = null,
+    bool EnableOrderedPrefixKernel = false,
+    OrderedPrefixKernelOptions? PrefixKernelOptions = null)
 {
     public static PersistentSearchOptions ForProfile(SearchExecutionProfile profile) => profile switch
     {
@@ -55,6 +57,7 @@ public sealed record PersistentSearchOptions(
         Slice.Validate();
         ParkingOptions?.Validate();
         HeuristicOptions?.Validate();
+        PrefixKernelOptions?.Validate();
         if (PatternDatabasePath is not null && string.IsNullOrWhiteSpace(PatternDatabasePath))
             throw new ArgumentException("A pattern database path must be nonempty when supplied.", nameof(PatternDatabasePath));
         if (!Enum.IsDefined(Profile) || !Enum.IsDefined(ConstructionPolicy) ||
@@ -126,6 +129,7 @@ public sealed record SearchSessionMetrics(long SliceCount, TimeSpan ActiveElapse
     public ParkingMetrics Parking { get; init; } = new(0, 0, 0, 0, 0, 0, false);
     public PatternRuntimeMetrics Patterns { get; init; } = new();
     public HeuristicPortfolioMetrics? Heuristics { get; init; }
+    public OrderedPrefixKernelMetrics PrefixKernel { get; init; } = new();
     public IReadOnlyList<GeneratorSchedulingMetrics> GeneratorSchedule { get; init; } = [];
     public IReadOnlyList<GeneratorExecutionMetrics> Generators { get; init; } = [];
     public CandidateRetentionMetrics Candidates { get; init; } = new();

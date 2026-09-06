@@ -220,6 +220,14 @@ two-parking templates are provisional and never silently enter the default catal
 Neither component completeness nor catalog exhaustion proves runtime completeness.
 Pattern embeddings rotate across depth/clear buckets and always undergo runtime
 piece-flow and ordered verification before presentation.
+`OrderedPrefixKernelSearch` independently joins actual two/three-lock Core prefixes
+with a remaining template kernel. Prefix cells can supply support missing at the
+original root. Canonical board/flow nodes retain distinct ordered geometry/HOLD
+witnesses. Actual support/flow DPs and surviving rotations guard the join, followed
+by full-root ordered verification and parity evaluation; stored edges or witnesses
+grant no authority. Depth/clear/prefix buckets and the session's fifth generator
+slot retain cancellable frontiers across slices. Operational limits and finite
+auxiliary exhaustion are always provisional evidence, never an exact certificate.
 Cancellation is cooperative, so total search time is not guaranteed to be at most 100 ms.
 The historical 60/100 ms one-shot comparison is recorded in
 [event quality and NEXT search guard](EVENT_QUALITY_AND_NEXT_SEARCH_GUARD.md).

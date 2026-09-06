@@ -231,5 +231,19 @@ alternativeの回転前空き、支持候補、先行kick遮蔽セルを関連�
 これにより静的scopeが広がるため、旧40-result回帰fixtureは再びNodeLimitで終了します。
 N1/N2完了と候補保持、上限遵守は維持し、N3の未探索をCompleteとは表記しません。
 
+## Phase 9: prefix × kernelの結合フィルタ
+
+この補助レーンでprefix前に除外するのは、初期占有とsuffix追加セル/必須空きの衝突、
+または「不足支持＋消去行の不足」がprefixの4pセル容量を超える場合です。
+初期セルは中間clearなしでは減らず、容量は過大近似なので候補を早まって除外しません。
+prefix自身は全合法Core lockの有限DFSであり、高さ・hole・難しいkickを失敗条件にしません。
+
+結合時にはprefix盤面に対する不足被覆、`CheckPlanSupport`、正確な残りflowでの
+`CheckPieceFlow`を使います。保存SupportOrderの全辺を必須とはみなしません。
+既存辺がなくても新prefixが別支持を提供できるためです。支持/flowのInconclusiveはfail openです。
+回転入口の`finalBoard:true`は全suffix配置を加えた盤面でのみ使用し、全滅を除外します。
+prefix＋suffixの全体は元rootの関連性・中間満行・SRS・spin・消去・parityで再検証します。
+auxiliaryの打切りや重複表のevictionは不可能証明やroot依存negative memoになりません。
+
 最後のSRS、最終回転証拠、spin分類、実clear、消去後盤面とパリティは、
 これらの枝切りを通過した後も従来どおり正規verifierで検証する。
