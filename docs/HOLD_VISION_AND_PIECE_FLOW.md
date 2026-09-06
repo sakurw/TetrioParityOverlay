@@ -11,7 +11,7 @@ HOLDの使用可否は画像の明暗から分かる事実ではなく、確定�
 source capture start/completion、skin profile、session、layout revisionを保持します。
 レコードの内容は生成後に変更できません。
 
-## ROIと色分類
+## ROIと色・形状分類
 
 `TetrioLayoutLocator` が選択した盤面と実測NEXT列からのみ、optionalなHOLD ROIを導出します。
 NEXT先頭のXを盤面中心で反転し、同じ大きさの枠を使用します。
@@ -21,7 +21,7 @@ frame境界、盤面/NEXTとの非重複、セル比、NEXT列の相対位置を
 board-only、NEXT未検出のmanual calibration、範囲外の鏡像はfail closedです。
 
 `TetrioHoldRecognizer` は既存 `TetrioVisionSessionState` のlayoutを消費し、
-全画面locatorを持ちません。サンプル数は最大16×12です。
+全画面locatorを持ちません。有彩色判定は最大16×12、無彩色の形状判定は同じROI内の最大64×48サンプルです。
 HOLD専用のprofileは元skinのprototypeからsRGB倍率
 1.0 / 0.85 / 0.70 / 0.55 / 0.40 / 0.30のdimmed variantを派生させます。
 HOLD内の有彩色サンプルと派生prototypeの双方でsRGB最大channelを192へ正規化し、
@@ -34,6 +34,23 @@ HOLD内の幾何条件を合わせます。輝度は背景・遷移の拒否に�
 `HoldAvailable` を生成することはありません。
 色占有率10〜46%、winning-colorの面積・セル比・周辺余白、太い実色面の支持を検証し、
 単色panelや文字strokeを除外します。位置の移動も2フレームの安定条件に含めます。
+
+使用済みHOLDで色が消えた場合は`HoldSilhouetteClassifier`が形状を判定します。
+ROI外周の背景輝度を基準に無彩色の前景を取り、共有Coreの7種spawn形状と照合します。
+実測cell size、縦横比、4セルの内側の充填、空くセル、ROI余白を確認し、一つの形状だけが
+成立した場合に`Piece`を返します。別のSRSやCURRENT認識を実装するものではありません。
+灰色T/J/L/S/Zの向きはpreviewのspawn向きで比較します。
+
+形状のある無彩色ROIは、色がないことを理由に`Empty`へ落としません。
+低コントラスト、欠けた3セル、文字、クリップ、複数形状一致は判定不能です。
+形状確定にも連続2フレームと同じframeの既存NEXTの可視証拠を要求します。
+真に空のHOLDは従来の背景・NEXT・安定条件で`Empty`になります。
+HOLD内容がEmptyかPieceかと、このturnで再使用できるかは別の状態であり、
+使用可否は確定取引・lock境界から更新します。
+
+7種×4灰色輝度、7種×5cell size（8/12/16/20/28px）、Empty→灰色T→有彩色T→Empty、
+低コントラスト・欠損形状・不可視NEXTの回帰試験を追加しています。
+合成画像による検証であり、任意skinや実画面の全描画を検証した保証ではありません。
 
 ## 時系列の受理
 
@@ -185,6 +202,8 @@ runを引き渡した後のjoin/disposeは既存`LiveSessionLifecycle`だけが�
 独自に再実装しません。
 
 ## 計測・検証
+
+使用済み灰色HOLDと無制限レビューの追加検証は[追加修正報告](HOLD_GRAYSCALE_AND_UNLIMITED_REVIEW.md)を参照してください。
 
 HOLD ROI処理は呼出し数、公開数、Empty用NEXT確認数、処理時間を計測します。
 ホストもNEXT/HOLD/BOARDの呼出し数・Stopwatch ticks・context拒否数を独立集計します。

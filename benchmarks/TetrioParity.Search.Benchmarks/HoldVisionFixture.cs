@@ -16,10 +16,10 @@ internal sealed class HoldVisionFixture
     internal static readonly CellKind[] ExpectedNext = [CellKind.S, CellKind.O, CellKind.Z, CellKind.I, CellKind.T];
     private static readonly Bgra32 Background = Bgra32.FromRgba(17, 20, 25);
 
-    internal HoldVisionFixture(HoldVisionSkin skin, CellKind? held, float brightness)
+    internal HoldVisionFixture(HoldVisionSkin skin, CellKind? held, float brightness, bool achromatic = false)
     {
-        Id = held is { } piece ? $"{piece}-{(int)MathF.Round(brightness * 100)}pct" : "empty";
-        Held = held; Brightness = brightness; Profile = skin.Profile;
+        Id = held is { } piece ? $"{piece}-{(int)MathF.Round(brightness * 100)}pct{(achromatic ? "-gray" : "")}" : "empty";
+        Held = held; Brightness = brightness; Achromatic = achromatic; Profile = skin.Profile;
         Pixels = new byte[Width * Height * 4];
         var slots = Enumerable.Range(0, 5).Select(index => new PixelRect(627, 154 + index * 60, 100, 51)).ToArray();
         var layout = new TetrioScreenLayout(Width, Height, Cell, new(420, 120, 200, 400), slots, 0.98f);
@@ -42,6 +42,11 @@ internal sealed class HoldVisionFixture
         if (held is { } kind)
         {
             var color = skin.Colors[kind];
+            if (achromatic)
+            {
+                var gray = (byte)((77 * color.R + 150 * color.G + 29 * color.B) >> 8);
+                color = Bgra32.FromRgba(gray, gray, gray);
+            }
             DrawPiece(Layout.HoldSlot.Value, kind, Bgra32.FromRgba(
                 (byte)MathF.Round(color.R * brightness), (byte)MathF.Round(color.G * brightness), (byte)MathF.Round(color.B * brightness)));
         }
@@ -51,6 +56,7 @@ internal sealed class HoldVisionFixture
     internal string Id { get; }
     internal CellKind? Held { get; }
     internal float Brightness { get; }
+    internal bool Achromatic { get; }
     internal MinoColorProfile Profile { get; }
     internal byte[] Pixels { get; }
     internal string PixelSha256 { get; }
@@ -63,7 +69,7 @@ internal sealed class HoldVisionFixture
         state.SetLayout(Layout);
         return state;
     }
-    internal object Receipt() => new { Id, Held, Brightness, PixelSha256, Layout,
+    internal object Receipt() => new { Id, Held, Brightness, Achromatic, PixelSha256, Layout,
         Next = ExpectedNext, BoardRowsBottomUp = Enumerable.Range(0, 20)
             .Select(y => string.Concat(Enumerable.Range(0, 10).Select(x => ExpectedBoard[x, y] == CellKind.Empty ? "." : ExpectedBoard[x, y].ToString()))).ToArray() };
 

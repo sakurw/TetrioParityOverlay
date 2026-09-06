@@ -13,7 +13,8 @@ internal static class PersistentSessionTests
         run("persistent arbitrary slices preserve complete small-scope results and work", SlicedDifferential);
         run("slice expiry preserves context and does not report resource exhaustion", SliceExpiry);
         run("persistent search continues after five verified candidates", FiveDoesNotStop);
-        run("persistent cumulative state and memory limits are terminal and honest", CumulativeCeilings);
+        run("finite execution profiles stop at cumulative quotas", CumulativeCeilings);
+        run("review unlimited ignores cumulative work quotas but retains slices and memory protection", ReviewUnlimited);
         run("persistent cancellation cannot publish an exhaustive result", Cancellation);
         run("persistent context uses full board flow policy and rule semantics", FullContextKey);
         run("persistent metrics retain bounded history and coalesce unchanged display", MetricsAndPublication);
@@ -98,15 +99,67 @@ internal static class PersistentSessionTests
 
     private static void CumulativeCeilings()
     {
-        using var stateLimited = new PersistentTSpinSearchSession(Small(7), LargeOptions() with { CumulativeStateLimit = 1 });
-        var state = stateLimited.Advance(new SearchSliceBudget(TimeSpan.FromSeconds(1), 128, 8, 8));
-        Require(!state.CanContinue && state.Result.CoverageStatus == SearchCoverageStatus.ResourceLimited &&
-            state.Metrics.StructuralStates == 1, "Cumulative state ceiling was not respected.");
+        foreach (var profile in Enum.GetValues<SearchExecutionProfile>()
+                     .Where(profile => profile != SearchExecutionProfile.ReviewUnlimited))
+        {
+            using var stateLimited = new PersistentTSpinSearchSession(Small(7),
+                PersistentSearchOptions.ForProfile(profile) with
+                {
+                    CumulativeCpuLimit = TimeSpan.FromMinutes(5),
+                    CumulativeStateLimit = 1,
+                    CumulativeOrderedLimit = 100_000,
+                });
+            var state = stateLimited.Advance(new SearchSliceBudget(TimeSpan.FromSeconds(1), 128, 8, 8));
+            Require(!state.CanContinue && state.Result.CoverageStatus == SearchCoverageStatus.ResourceLimited &&
+                state.Metrics.StructuralStates == 1, $"{profile} cumulative state ceiling was not respected.");
+        }
         using var memoryLimited = new PersistentTSpinSearchSession(Small(7), LargeOptions() with
             { MaxEstimatedResidentBytes = 1024, ReachabilityCacheBytes = 0 });
         var memory = memoryLimited.Advance(new SearchSliceBudget(TimeSpan.FromSeconds(1), 128, 8, 8));
         Require(!memory.CanContinue && memory.Result.Completeness == SearchCompleteness.MemoryLimitReached,
             "Memory pressure silently completed or discarded proof work.");
+    }
+
+    private static void ReviewUnlimited()
+    {
+        var options = PersistentSearchOptions.ForProfile(SearchExecutionProfile.ReviewUnlimited) with
+        {
+            // These deliberately tiny values must not become hidden sentinels for this policy.
+            CumulativeCpuLimit = TimeSpan.FromTicks(1),
+            CumulativeStateLimit = 1,
+            CumulativeOrderedLimit = 1,
+        };
+        Require(options.HasUnlimitedCumulativeWork &&
+            options.CumulativeLimitPolicy == CumulativeSearchLimitPolicy.UnlimitedCpuStateAndOrdered,
+            "ReviewUnlimited did not declare its no-cumulative-work policy.");
+
+        using var session = new PersistentTSpinSearchSession(Small(2), options);
+        var slice = new SearchSliceBudget(TimeSpan.FromMilliseconds(10), 2, 1, 1);
+        PersistentSearchSnapshot? snapshot = null;
+        for (var i = 0; session.CanContinue && i < 10_000; i++) snapshot = session.Advance(slice);
+        Require(snapshot is not null && !snapshot.CanContinue &&
+            snapshot.Result.CoverageStatus == SearchCoverageStatus.CompleteInScope,
+            "ReviewUnlimited did not finish the known exact scope naturally.");
+        Require(snapshot!.Metrics.StructuralStates > options.CumulativeStateLimit &&
+            snapshot.Metrics.OrderedVerifications > options.CumulativeOrderedLimit &&
+            snapshot.Metrics.ActiveElapsed > options.CumulativeCpuLimit,
+            "ReviewUnlimited stopped at a configured cumulative CPU/state/ordered quota.");
+
+        using var memoryLimited = new PersistentTSpinSearchSession(Small(7), options with
+        {
+            MaxEstimatedResidentBytes = 1024,
+            ReachabilityCacheBytes = 0,
+        });
+        var memory = memoryLimited.Advance(slice);
+        Require(!memory.CanContinue && memory.Result.Completeness == SearchCompleteness.MemoryLimitReached,
+            "ReviewUnlimited bypassed retained-memory protection.");
+
+        using var cancelledSession = new PersistentTSpinSearchSession(Small(7), options);
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        var cancelled = cancelledSession.Advance(slice, stop.Token);
+        Require(!cancelled.CanContinue && cancelled.Result.CoverageStatus == SearchCoverageStatus.Cancelled,
+            "ReviewUnlimited bypassed context cancellation.");
     }
 
     private static void Cancellation()
@@ -168,8 +221,13 @@ internal static class PersistentSessionTests
         foreach (var profile in Enum.GetValues<SearchExecutionProfile>())
         {
             var options = PersistentSearchOptions.ForProfile(profile).Validate();
-            Require(options.CumulativeCpuLimit > options.Slice.TimeQuantum &&
-                options.CumulativeStateLimit > options.Slice.StructuralStateQuantum, "Session is a renamed single slice.");
+            if (profile == SearchExecutionProfile.ReviewUnlimited)
+                Require(options.HasUnlimitedCumulativeWork, "ReviewUnlimited was given a finite cumulative policy.");
+            else
+                Require(!options.HasUnlimitedCumulativeWork &&
+                    options.CumulativeCpuLimit > options.Slice.TimeQuantum &&
+                    options.CumulativeStateLimit > options.Slice.StructuralStateQuantum,
+                    "Finite session is a renamed single slice or lost its cumulative policy.");
             Require(options.YieldAfter(TimeSpan.FromMilliseconds(100)) > TimeSpan.Zero, "Worker has no duty-cycle yield.");
         }
     }

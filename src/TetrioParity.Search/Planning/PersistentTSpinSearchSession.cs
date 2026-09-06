@@ -14,7 +14,7 @@ namespace TetrioParity.Search.Planning;
 
 /// <summary>
 /// Single-worker, resumable exact discovery. A time quantum yields live cursors;
-/// only a context cancellation or a cumulative ceiling ends their lifetime.
+/// only a context cancellation, natural exact-scope completion, or enabled ceiling ends their lifetime.
 /// </summary>
 public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearchSession
 {
@@ -253,10 +253,10 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
         if (!CanContinue) return;
         if (EstimatedResidentBytes >= Options.MaxEstimatedResidentBytes)
             Limit(SearchCompleteness.MemoryLimitReached, "Estimated retained payload reached the configured memory ceiling.");
-        else if (_budgetCpu >= Options.CumulativeCpuLimit)
+        else if (!Options.HasUnlimitedCumulativeWork && _budgetCpu >= Options.CumulativeCpuLimit)
             Limit(SearchCompleteness.TimeLimitReached, "The cumulative CPU allowance was reached.");
-        else if (TotalStates >= Options.CumulativeStateLimit ||
-                 TotalOrderedVerifications >= Options.CumulativeOrderedLimit)
+        else if (!Options.HasUnlimitedCumulativeWork && (TotalStates >= Options.CumulativeStateLimit ||
+                 TotalOrderedVerifications >= Options.CumulativeOrderedLimit))
             Limit(SearchCompleteness.NodeLimitReached, "The cumulative structural/ordered allowance was reached.");
     }
 

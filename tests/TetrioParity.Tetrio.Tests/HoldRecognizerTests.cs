@@ -35,6 +35,7 @@ internal static class HoldRecognizerTests
             colors[group.Kind] = atlas.GetPixel((group.TileX + 1) * 64 + 32, group.TileY * 64 + 32);
         ProfileIsolation(profile, colors);
         BrightAndDimPieces(profile, colors);
+        AchromaticPiecesAndEmptyTransitions(profile, colors);
         EmptyNeedsPositiveEvidence(profile, colors);
         RejectUiAndAnimation(profile, colors);
         GeometryAndNeighborIsolation(profile, colors);
@@ -42,6 +43,66 @@ internal static class HoldRecognizerTests
         CancellationAndStalePublication(profile, colors);
         SharedLayoutAndMetadata(profile, colors);
         Console.WriteLine("PASS HOLD bright/dim seven-piece, empty, UI/animation, context/refresh, cancellation and shared-layout contracts");
+    }
+
+    private static void AchromaticPiecesAndEmptyTransitions(MinoColorProfile profile,
+        IReadOnlyDictionary<TetrominoKind, Bgra32> colors)
+    {
+        foreach (var shade in new byte[] { 40, 75, 130, 210 })
+        foreach (var kind in TetrominoKindExtensions.All)
+        {
+            var fixture = new Fixture(profile, colors);
+            DrawPiece(fixture.Pixels, fixture.Hold, kind, Bgra32.FromRgba(shade, shade, shade));
+            Assert(fixture.Observe(1) is null, $"Grey {kind}/{shade} bypassed two-frame stability.");
+            var observation = fixture.Observe(2);
+            Assert(observation?.State == HoldVisualState.Piece && observation.Piece == ToCellKind(kind),
+                $"Grey {kind}/{shade} was not distinguished from Empty: {fixture.Recognizer.LastSilhouetteEvidence}.");
+            Assert(fixture.Recognizer.SilhouettePieceCount == 2 && fixture.Recognizer.EmptyLayoutValidationCount == 0,
+                "Grey piece was treated as an empty-panel observation.");
+        }
+
+        foreach (var cell in new[] { 8, 12, 16, 20, 28 })
+        foreach (var kind in TetrominoKindExtensions.All)
+        {
+            var fixture = new Fixture(profile, colors, cell);
+            DrawPiece(fixture.Pixels, fixture.Hold, kind, Bgra32.FromRgba(85, 85, 85), cell: cell);
+            Assert(fixture.Observe(1) is null && fixture.Observe(2)?.Piece == ToCellKind(kind),
+                $"Grey {kind} failed at preview cell size {cell}: {fixture.Recognizer.LastSilhouetteEvidence}.");
+        }
+
+        var transition = new Fixture(profile, colors);
+        Assert(transition.Observe(1) is null && transition.Observe(2)?.State == HoldVisualState.Empty,
+            "Initial never-used HOLD was not empty.");
+        DrawPiece(transition.Pixels, transition.Hold, TetrominoKind.T, Bgra32.FromRgba(75, 75, 75));
+        Assert(transition.Observe(20) is null && transition.Observe(21)?.Piece == CellKind.T,
+            "Empty to used achromatic HOLD did not stabilize as occupied T.");
+        transition.SetPiece(TetrominoKind.T);
+        Assert(transition.Observe(30) is null && transition.Observe(31)?.Piece == CellKind.T,
+            "Grey-to-colour transition changed identity or bypassed stability.");
+        transition.FillHold(Background);
+        Assert(transition.Observe(40) is null && transition.Observe(41)?.State == HoldVisualState.Empty,
+            "A genuinely cleared HOLD panel did not recover to Empty.");
+
+        foreach (var kind in TetrominoKindExtensions.All)
+        {
+            var fixture = new Fixture(profile, colors);
+            DrawPiece(fixture.Pixels, fixture.Hold, kind, Bgra32.FromRgba(24, 24, 24));
+            Assert(fixture.Observe(1) is null && fixture.Observe(2) is null,
+                $"Low-contrast uncertain {kind} became Empty or a guessed piece.");
+        }
+        var invalid = new Fixture(profile, colors);
+        DrawPiece(invalid.Pixels, invalid.Hold, TetrominoKind.T, Bgra32.FromRgba(75, 75, 75));
+        // Remove the upper T cell: three blocks must not be scaled into an I.
+        var top = invalid.Hold.Y + (invalid.Hold.Height - 40) / 2;
+        Fill(invalid.Pixels, new PixelRect(invalid.Hold.X + 40, top, 20, 20), Background);
+        Assert(invalid.Observe(1) is null && invalid.Observe(2) is null,
+            "A three-cell silhouette was scaled into a tetromino.");
+        invalid.FillHold(Background);
+        DrawPiece(invalid.Pixels, invalid.Hold, TetrominoKind.L, Bgra32.FromRgba(75, 75, 75));
+        Fill(invalid.Pixels, invalid.Layout.NextSlots[0], Background);
+        Assert(invalid.Observe(10) is null && invalid.Observe(11) is null,
+            "An achromatic cached panel without current NEXT evidence was accepted.");
+        Console.WriteLine("PASS HOLD achromatic seven-shape matching, never-used empty/occupied transitions, uncertain and partial shape rejection");
     }
 
     private static void ProfileIsolation(MinoColorProfile profile,
@@ -100,8 +161,8 @@ internal static class HoldRecognizerTests
             "Insufficient opaque samples made HOLD Empty.");
         fixture.FillHold(Background);
         DrawPiece(fixture.Pixels, fixture.Hold, TetrominoKind.O, Bgra32.FromRgba(45, 45, 45));
-        Assert(fixture.Observe(40) is null && fixture.Observe(41) is null,
-            "A colourless but non-uniform silhouette made HOLD Empty.");
+        Assert(fixture.Observe(40) is null && fixture.Observe(41)?.Piece == CellKind.O,
+            "A colourless O silhouette was not distinguished from Empty.");
 
         fixture.FillHold(Background);
         Fill(fixture.Pixels, fixture.Layout.NextSlots[0], Background);
@@ -293,31 +354,33 @@ internal static class HoldRecognizerTests
         Console.WriteLine($"HOLD bounded ROI: median={timings[timings.Count / 2] * 1000.0 / Stopwatch.Frequency:F3} ms, additional layout scans=0");
     }
 
-    private static TetrioScreenLayout CreateLayout(int boardLeft = 420)
+    private static TetrioScreenLayout CreateLayout(int boardLeft = 420, int cell = 20)
     {
         var slots = Enumerable.Range(0, 5).Select(index =>
-            new PixelRect(boardLeft + 207, 154 + index * 60, 100, 51)).ToArray();
-        var layout = new TetrioScreenLayout(Width, Height, 20,
-            new PixelRect(boardLeft, 120, 200, 400), slots, 0.98f);
+            new PixelRect(boardLeft + (int)MathF.Round(10.35f * cell), 120 + (int)MathF.Round(1.7f * cell) + index * 3 * cell,
+                5 * cell, (int)MathF.Round(2.55f * cell))).ToArray();
+        var layout = new TetrioScreenLayout(Width, Height, cell,
+            new PixelRect(boardLeft, 120, 10 * cell, 20 * cell), slots, 0.98f);
         return layout with { HoldSlot = TetrioHoldSlotGeometry.Derive(layout) };
     }
 
     private sealed class Fixture
     {
         private readonly IReadOnlyDictionary<TetrominoKind, Bgra32> _colors;
-        internal Fixture(MinoColorProfile profile, IReadOnlyDictionary<TetrominoKind, Bgra32> colors)
+        private readonly int _cell;
+        internal Fixture(MinoColorProfile profile, IReadOnlyDictionary<TetrominoKind, Bgra32> colors, int cell = 20)
         {
-            _colors = colors;
+            _colors = colors; _cell = cell;
             Pixels = new byte[Width * Height * 4];
             Fill(Pixels, new PixelRect(0, 0, Width, Height), Background);
-            Layout = CreateLayout();
+            Layout = CreateLayout(cell: cell);
             State.SetLayout(Layout);
             Recognizer = new TetrioHoldRecognizer(profile, State,
                 new TetrioHoldRecognizerOptions { RefreshIntervalTicks = 10, MaximumEvidenceGapTicks = 1000 });
             for (var index = 0; index < 5; index++)
             {
                 var kind = TetrominoKindExtensions.All[index];
-                DrawPiece(Pixels, Layout.NextSlots[index], kind, colors[kind]);
+                DrawPiece(Pixels, Layout.NextSlots[index], kind, colors[kind], cell: cell);
             }
         }
         internal byte[] Pixels { get; }
@@ -334,18 +397,18 @@ internal static class HoldRecognizerTests
             FillHold(Background);
             var color = _colors[kind];
             DrawPiece(Pixels, Hold, kind, Bgra32.FromRgba((byte)MathF.Round(color.R * brightness),
-                (byte)MathF.Round(color.G * brightness), (byte)MathF.Round(color.B * brightness)), offsetX);
+                (byte)MathF.Round(color.G * brightness), (byte)MathF.Round(color.B * brightness)), offsetX, _cell);
         }
     }
 
     private static void DrawPiece(byte[] pixels, PixelRect slot, TetrominoKind kind, Bgra32 color,
-        int offsetX = 0)
+        int offsetX = 0, int cell = 20)
     {
         var shape = Shapes[kind];
-        var left = slot.X + (slot.Width - (shape.Max(cell => cell.X) + 1) * 20) / 2 + offsetX;
-        var top = slot.Y + (slot.Height - (shape.Max(cell => cell.Y) + 1) * 20) / 2;
-        foreach (var cell in shape)
-            Fill(pixels, new PixelRect(left + cell.X * 20 + 1, top + cell.Y * 20 + 1, 18, 18), color);
+        var left = slot.X + (slot.Width - (shape.Max(point => point.X) + 1) * cell) / 2 + offsetX;
+        var top = slot.Y + (slot.Height - (shape.Max(point => point.Y) + 1) * cell) / 2;
+        foreach (var point in shape)
+            Fill(pixels, new PixelRect(left + point.X * cell + 1, top + point.Y * cell + 1, cell - 2, cell - 2), color);
     }
 
     private static void Fill(byte[] pixels, PixelRect rect, Bgra32 color)

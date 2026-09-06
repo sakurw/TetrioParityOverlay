@@ -36,6 +36,13 @@ round-robinで進みます。BFS一回は原子的な有限処理なのでsoft t
 超える可能性があります。固定待機や100msの人工sleepではありません。
 state/ordered/result予算、CPU、cache、resident estimateにN2の実作業を含めます。
 
+`ReviewUnlimited` はレビュー専用の明示的な lifetime policy です。累積CPU時間、累積structural
+state、累積ordered verifier call を停止条件にしません（`TimeSpan.MaxValue` や `long.MaxValue` を
+意味づけに使いません）。一方で各 `Advance` は既定100ms/1,500 states/40 results/40 ordered の短い
+sliceのままなので、停止、盤面・NEXT・HOLD文脈変更、アプリ終了で取消できます。resident estimate の
+上限とcache上限は引き続き実際の停止条件であり、診断にも「累積無制限、メモリ上限は維持」と表示します。
+既知scopeを自然に全消費した時だけ完全性を報告し、候補5件の発見は完了扱いにしません。
+
 N1の`ImmediateTSpinDiagnostics`は供給元と実消去段数ごとに次を報告します。
 
 - source plans / reachable locks / rotation-ended locks

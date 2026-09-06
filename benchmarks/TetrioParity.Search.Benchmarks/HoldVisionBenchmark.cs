@@ -17,7 +17,8 @@ internal static class HoldVisionBenchmark
         var skin = HoldVisionSkin.Load();
         CellKind[] kinds = [CellKind.I, CellKind.J, CellKind.L, CellKind.O, CellKind.S, CellKind.T, CellKind.Z];
         var fixtures = kinds.SelectMany(kind => new[] { new HoldVisionFixture(skin, kind, 1f),
-            new HoldVisionFixture(skin, kind, 0.3f) }).Append(new HoldVisionFixture(skin, null, 1f)).ToArray();
+            new HoldVisionFixture(skin, kind, 0.3f), new HoldVisionFixture(skin, kind, 1f, achromatic: true) })
+            .Append(new HoldVisionFixture(skin, null, 1f)).ToArray();
         var hostFixtures = fixtures.Where(fixture => fixture.Held is null or CellKind.T).ToArray();
         for (var warmup = 0; warmup < options.WarmupIterations; warmup++)
         {

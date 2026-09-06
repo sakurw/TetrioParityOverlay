@@ -66,7 +66,7 @@ public sealed partial class PersistentTSpinSearchSession
     {
         while (_pendingSuffixes.TryPeek(out var suffix) && Stopwatch.GetElapsedTime(started) < budget.TimeQuantum &&
                TotalOrderedVerifications - startOrdered < budget.OrderedVerificationQuantum &&
-               TotalOrderedVerifications < Options.CumulativeOrderedLimit)
+               (Options.HasUnlimitedCumulativeWork || TotalOrderedVerifications < Options.CumulativeOrderedLimit))
         {
             token.ThrowIfCancellationRequested();
             var original = suffix.Path.Construction;

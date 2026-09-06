@@ -225,10 +225,14 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
                     {
                         var options = item.Request.PersistentSearchOptions with
                         {
-                            Slice = new SearchSliceBudget(item.Request.TimeLimit,
-                                item.Request.StructuralBudget.MaxVisitedStates,
-                                item.Request.StructuralBudget.MaxResults,
-                                item.Request.PersistentSearchOptions.Slice.OrderedVerificationQuantum),
+                            // ReviewUnlimited owns its deliberately short, cancellable slice.
+                            // Legacy finite profiles retain the request-level realtime projection.
+                            Slice = item.Request.PersistentSearchOptions.HasUnlimitedCumulativeWork
+                                ? item.Request.PersistentSearchOptions.Slice
+                                : new SearchSliceBudget(item.Request.TimeLimit,
+                                    item.Request.StructuralBudget.MaxVisitedStates,
+                                    item.Request.StructuralBudget.MaxResults,
+                                    item.Request.PersistentSearchOptions.Slice.OrderedVerificationQuantum),
                         };
                         var session = CreatePersistentSession(item.Request, request, options, item.PendingRerootSince);
                         try

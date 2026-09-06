@@ -250,7 +250,10 @@ public partial class OverlayWindow : Window, IOverlaySink
             OverlaySearchBudget.ToolTip =
                 $"policy {options.ConstructionPolicy} · MITM {(options.EnableMitm ? "ON" : "OFF")} · " +
                 $"DB {(options.EnablePatternDatabase ? "ON" : "OFF")} · " +
-                $"Heuristic {(options.EnableHeuristicPortfolio ? "ON" : "OFF")}";
+                $"Heuristic {(options.EnableHeuristicPortfolio ? "ON" : "OFF")}" +
+                (options.HasUnlimitedCumulativeWork
+                    ? $" · cumulative CPU/states/ordered unlimited · resident {options.MaxEstimatedResidentBytes / (1024 * 1024)} MiB cap remains"
+                    : string.Empty);
         }
         else
         {

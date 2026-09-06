@@ -887,12 +887,16 @@ public partial class MainWindow : Window
             $"{options.Profile} / {options.ConstructionPolicy} / " +
             $"MITM {(options.EnableMitm ? "ON" : "OFF")} / " +
             $"DB {(options.EnablePatternDatabase ? "ON" : "OFF")} / " +
-            $"Heuristic {(options.EnableHeuristicPortfolio ? "ON" : "OFF")}";
+            $"Heuristic {(options.EnableHeuristicPortfolio ? "ON" : "OFF")}" +
+            (options.HasUnlimitedCumulativeWork ? " / 累積CPU・探索量 無制限" : string.Empty);
         EffectiveSearchSettingsText.ToolTip =
             $"slice {options.Slice.TimeQuantum.TotalMilliseconds:F0}ms · " +
             $"states {options.Slice.StructuralStateQuantum:N0} · " +
             $"results {options.Slice.StructuralResultQuantum:N0} · " +
-            $"ordered {options.Slice.OrderedVerificationQuantum:N0}";
+            $"ordered {options.Slice.OrderedVerificationQuantum:N0}" +
+            (options.HasUnlimitedCumulativeWork
+                ? $" · cumulative CPU/states/ordered unlimited · resident {options.MaxEstimatedResidentBytes / (1024 * 1024)} MiB cap remains"
+                : string.Empty);
         PatternDatabaseSelectionText.Text = _patternDatabasePath is null
             ? "使用DB: 内蔵DB" : $"使用DB: {Path.GetFileName(_patternDatabasePath)}";
         PatternDatabaseSelectionText.ToolTip = _patternDatabasePath ?? "内蔵DB（TFDB検証済みパターンを含む）";

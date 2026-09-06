@@ -10,7 +10,17 @@ using TetrioParity.Search.PieceFlow;
 
 namespace TetrioParity.Search.Planning;
 
-public enum SearchExecutionProfile { LivePreview, ReviewBalanced, ReviewDeep }
+public enum SearchExecutionProfile { LivePreview, ReviewBalanced, ReviewDeep, ReviewUnlimited }
+
+/// <summary>
+/// Selects whether a session lifetime is bounded by cumulative CPU/state/ordered work.
+/// Slices and retained-memory protection are independent and always remain in force.
+/// </summary>
+public enum CumulativeSearchLimitPolicy
+{
+    EnforceCpuStateAndOrdered,
+    UnlimitedCpuStateAndOrdered,
+}
 
 /// <summary>Slice limits and session lifetime limits are deliberately independent.</summary>
 public sealed record PersistentSearchOptions(
@@ -35,6 +45,16 @@ public sealed record PersistentSearchOptions(
     BeamStackOptions? BeamOptions = null,
     int PositiveFrontierCapacity = 256)
 {
+    /// <summary>
+    /// Explicit lifetime policy. The numeric cumulative fields remain calibrated values for
+    /// finite profiles; this policy, rather than sentinel values, decides whether they apply.
+    /// </summary>
+    public CumulativeSearchLimitPolicy CumulativeLimitPolicy { get; init; } =
+        CumulativeSearchLimitPolicy.EnforceCpuStateAndOrdered;
+
+    public bool HasUnlimitedCumulativeWork =>
+        CumulativeLimitPolicy == CumulativeSearchLimitPolicy.UnlimitedCpuStateAndOrdered;
+
     public static PersistentSearchOptions ForProfile(SearchExecutionProfile profile) => profile switch
     {
         // Phase-A measured 1,500 states / 40 results / 100ms with p95 105.2ms.
@@ -46,6 +66,13 @@ public sealed record PersistentSearchOptions(
             { ConstructionPolicy = ConstructionPolicy.ExactOneParking },
         SearchExecutionProfile.ReviewDeep => Create(profile, 300, 256, 32, 0.75) with
             { ConstructionPolicy = ConstructionPolicy.ExactOneParking },
+        // This is intentionally not TimeSpan.MaxValue/long.MaxValue. Short slices preserve
+        // cancellation and UI responsiveness; memory remains a real terminal protection.
+        SearchExecutionProfile.ReviewUnlimited => Create(profile, 300, 256, 32, 0.75) with
+        {
+            ConstructionPolicy = ConstructionPolicy.ExactOneParking,
+            CumulativeLimitPolicy = CumulativeSearchLimitPolicy.UnlimitedCpuStateAndOrdered,
+        },
         _ => throw new ArgumentOutOfRangeException(nameof(profile)),
     };
 
@@ -66,6 +93,7 @@ public sealed record PersistentSearchOptions(
         if (PatternDatabasePath is not null && string.IsNullOrWhiteSpace(PatternDatabasePath))
             throw new ArgumentException("A pattern database path must be nonempty when supplied.", nameof(PatternDatabasePath));
         if (!Enum.IsDefined(Profile) || !Enum.IsDefined(ConstructionPolicy) ||
+            !Enum.IsDefined(CumulativeLimitPolicy) ||
             CumulativeCpuLimit <= TimeSpan.Zero || CumulativeStateLimit <= 0 ||
             CumulativeOrderedLimit <= 0 || MaxEstimatedResidentBytes <= 0 || ReachabilityCacheBytes < 0 ||
             ReachabilityCacheBytes > MaxEstimatedResidentBytes || !double.IsFinite(DutyCycle) ||

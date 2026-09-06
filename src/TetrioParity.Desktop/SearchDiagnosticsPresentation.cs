@@ -40,8 +40,7 @@ internal static class SearchDiagnosticsPresentation
             $"{options.Slice.StructuralStateQuantum} states/" +
             $"{options.Slice.StructuralResultQuantum} results/" +
             $"{options.Slice.OrderedVerificationQuantum} ordered; " +
-            $"cumulative CPU={options.CumulativeCpuLimit.TotalSeconds:F1}s/" +
-            $"{options.CumulativeStateLimit} states/{options.CumulativeOrderedLimit} ordered; " +
+            $"cumulative {FormatCumulativeLimits(options)}; " +
             $"resident limit={FormatBytes(options.MaxEstimatedResidentBytes)}; " +
             $"cache limit={FormatBytes(options.ReachabilityCacheBytes)}; duty={options.DutyCycle:P0}; " +
             $"MITM={OnOff(options.EnableMitm)} DB={OnOff(options.EnablePatternDatabase)} " +
@@ -248,6 +247,12 @@ internal static class SearchDiagnosticsPresentation
                 : $"{value} B";
 
     private static string OnOff(bool value) => value ? "on" : "off";
+
+    private static string FormatCumulativeLimits(PersistentSearchOptions options) =>
+        options.HasUnlimitedCumulativeWork
+            ? "CPU/states/ordered=unlimited (resident limit still enforced)"
+            : $"CPU={options.CumulativeCpuLimit.TotalSeconds:F1}s/" +
+              $"{options.CumulativeStateLimit} states/{options.CumulativeOrderedLimit} ordered";
 
     internal static string FormatFrontierUpperBound(GoalDirectedTSpinSearchResult result) =>
         result.FrontierUpperBound is { } bound

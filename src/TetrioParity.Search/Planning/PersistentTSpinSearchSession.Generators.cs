@@ -29,10 +29,10 @@ public sealed partial class PersistentTSpinSearchSession
         {
             var time = budget.TimeQuantum - Stopwatch.GetElapsedTime(sliceStarted);
             var states = Math.Min(budget.StructuralStateQuantum - (TotalStates - initialStates),
-                Options.CumulativeStateLimit - TotalStates);
+                Options.HasUnlimitedCumulativeWork ? long.MaxValue : Options.CumulativeStateLimit - TotalStates);
             var results = budget.StructuralResultQuantum - (TotalStructuralResults - initialResults);
             var ordered = Math.Min(budget.OrderedVerificationQuantum - (TotalOrderedVerifications - initialOrdered),
-                Options.CumulativeOrderedLimit - TotalOrderedVerifications);
+                Options.HasUnlimitedCumulativeWork ? long.MaxValue : Options.CumulativeOrderedLimit - TotalOrderedVerifications);
             if (time <= TimeSpan.Zero || states <= 0 || results <= 0 || ordered <= 0) return;
             var slot = NextRunnable();
             if (slot < 0) return;

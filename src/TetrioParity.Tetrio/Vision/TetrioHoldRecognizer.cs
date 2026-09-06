@@ -56,6 +56,9 @@ public sealed class TetrioHoldRecognizer : IHoldRecognizer
     public long TotalRecognitionElapsedTicks { get; private set; }
     public long LastRecognitionElapsedTicks { get; private set; }
     public long MaximumRecognitionElapsedTicks { get; private set; }
+    public long SilhouetteClassificationCount { get; private set; }
+    public long SilhouettePieceCount { get; private set; }
+    internal HoldSilhouetteEvidence LastSilhouetteEvidence { get; private set; }
     internal ColorClassification LastColorClassification { get; private set; }
     internal (int WinnerSamples, int SolidSamples) LastFootprintSamples { get; private set; }
 
@@ -151,6 +154,7 @@ public sealed class TetrioHoldRecognizer : IHoldRecognizer
     {
         LastColorClassification = default;
         LastFootprintSamples = default;
+        LastSilhouetteEvidence = default;
         Span<PixelSamplePoint> chromaticPoints = stackalloc PixelSamplePoint[GridColumns * GridRows];
         Span<PixelSamplePoint> normalizedPoints = stackalloc PixelSamplePoint[GridColumns * GridRows];
         Span<byte> normalizedPixels = stackalloc byte[GridColumns * GridRows * 4];
@@ -218,6 +222,17 @@ public sealed class TetrioHoldRecognizer : IHoldRecognizer
             return null;
         }
 
+        SilhouetteClassificationCount++;
+        var silhouette = HoldSilhouetteClassifier.Classify(frame, hold, layout.CellSize, cancellationToken);
+        LastSilhouetteEvidence = silhouette;
+        if (silhouette.HasForeground)
+        {
+            if (silhouette.Piece is not { } piece || !TryVisibleNext(frame, layout, cancellationToken, out var confidence)) return null;
+            SilhouettePieceCount++;
+            return new HoldFrameEvidence(HoldVisualState.Piece, piece, Math.Min(silhouette.Confidence, confidence),
+                new OklabColor(silhouette.Luminance, 0, 0), silhouette.Fraction, silhouette.CenterX, silhouette.CenterY);
+        }
+
         var mean = new OklabColor(sumL / opaque, sumA / opaque, sumB / opaque);
         var luminanceStdDev = MathF.Sqrt(MathF.Max(0, sumL2 / opaque - mean.L * mean.L));
         if (colorFraction > _options.MaximumEmptyColorFraction ||
@@ -227,11 +242,17 @@ public sealed class TetrioHoldRecognizer : IHoldRecognizer
         // Positive evidence that this cached panel still belongs to a visible
         // game, not a menu fade. This is one bounded ROI, never layout discovery.
         EmptyLayoutValidationCount++;
+        if (!TryVisibleNext(frame, layout, cancellationToken, out var nextConfidence)) return null;
+        return new HoldFrameEvidence(HoldVisualState.Empty, null,
+            Math.Min(nextConfidence, (float)background / opaque), mean, colorFraction, 0.5f, 0.5f);
+    }
+
+    private bool TryVisibleNext(BgraFrame frame, TetrioScreenLayout layout, CancellationToken cancellationToken, out double confidence)
+    {
         cancellationToken.ThrowIfCancellationRequested();
         var next = _layoutEvidenceClassifier.ClassifyRoi(frame, layout.NextSlots[0]);
-        if (!next.IsAccepted || next.Confidence < 0.68f || next.EvidenceSamples < 12) return null;
-        return new HoldFrameEvidence(HoldVisualState.Empty, null,
-            Math.Min(next.Confidence, (float)background / opaque), mean, colorFraction, 0.5f, 0.5f);
+        confidence = next.Confidence;
+        return next.IsAccepted && next.Confidence >= 0.68f && next.EvidenceSamples >= 12;
     }
 
     private bool HasPieceFootprint(BgraFrame frame, PixelRect hold, float cell,

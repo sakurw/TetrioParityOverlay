@@ -328,6 +328,13 @@ internal static class Phase8Tests
                 var actual = (PersistentSearchOptions)typeof(MainWindow).GetMethod("BuildDecisionSearchOptions", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window,null)!;
                 Assert(actual == PersistentSearchOptions.ForProfile(profile), "Profile control did not resolve its real defaults.");
             }
+            var unlimitedOptions = PersistentSearchOptions.ForProfile(SearchExecutionProfile.ReviewUnlimited);
+            Assert(unlimitedOptions.HasUnlimitedCumulativeWork &&
+                Text(window, "EffectiveSearchSettingsText").Contains("無制限", StringComparison.Ordinal) &&
+                SearchDiagnosticsPresentation.FormatExecutionOptions(unlimitedOptions).Contains("unlimited", StringComparison.Ordinal) &&
+                SearchDiagnosticsPresentation.FormatExecutionOptions(unlimitedOptions).Contains("resident limit still enforced", StringComparison.Ordinal),
+                "ReviewUnlimited did not disclose its unlimited cumulative work policy and remaining memory stop.");
+            profileCombo.SelectedItem = SearchExecutionProfile.ReviewDeep;
             RequireElement<CheckBox>(window,"EnablePatternDatabaseCheckBox").IsChecked = true;
             var changed = (PersistentSearchOptions)typeof(MainWindow).GetMethod("BuildDecisionSearchOptions", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window,null)!;
             Assert(changed.EnablePatternDatabase && changed.Profile == SearchExecutionProfile.ReviewDeep,

@@ -7,6 +7,7 @@ using TetrioParity.Search.Bitboards;
 using TetrioParity.Search.Models;
 using TetrioParity.Search.PieceFlow;
 using TetrioParity.Search.Planning;
+using TetrioParity.Search.Structural;
 
 namespace TetrioParity.Realtime.Tests;
 
@@ -19,6 +20,7 @@ internal static partial class Program
     private static async Task AssertPersistentCoordinatorAsync()
     {
         await AssertPersistentSlicesAndSameContextAsync();
+        await AssertReviewUnlimitedKeepsItsCancellableSliceAsync();
         await AssertPersistentNewContextCancellationAsync();
         await AssertPersistentNextCancellationAsync();
         Console.WriteLine("PASS persistent latest-only decision coordinator");
@@ -177,6 +179,33 @@ internal static partial class Program
             "A snapshot returned after new-context cancellation was published stale.");
         Assert(Volatile.Read(ref ordinal) == 2,
             "Unexpected persistent session factory count for context replacement.");
+    }
+
+    private static async Task AssertReviewUnlimitedKeepsItsCancellableSliceAsync()
+    {
+        var profile = PersistentSearchOptions.ForProfile(SearchExecutionProfile.ReviewUnlimited);
+        var created = NewCompletion<TerminalPersistentSession>();
+        await using var coordinator = new LatestDecisionAnalysisCoordinator(
+            sessionFactory: (request, options) =>
+            {
+                var session = new TerminalPersistentSession(options,
+                    PersistentSnapshot(EmptyDecisionResult(request.SearchOptions.MaxTotalPieces), 1,
+                        publicationChanged: true, canContinue: false));
+                created.TrySetResult(session);
+                return session;
+            });
+        var request = new DecisionAnalysisRequest(new BoardSnapshot(), CellKind.T,
+            [CellKind.I, CellKind.J, CellKind.L, CellKind.O, CellKind.S],
+            DecisionHoldKnowledge.KnownEmpty, heldPiece: null, holdAvailable: true,
+            maxTotalPieces: 1, sourceBoardRevision: 611, sourceTimestampTicks: 611,
+            timeLimit: TimeSpan.FromTicks(1), structuralBudget: new SearchBudget(1, 1, 1),
+            persistentSearchOptions: profile);
+        coordinator.Submit(request);
+        var session = await created.Task.WaitAsync(PersistentCoordinatorTestTimeout);
+        Assert(session.Options.HasUnlimitedCumulativeWork && session.Options.Slice == profile.Slice,
+            "ReviewUnlimited was replaced with the request's tiny one-shot budget instead of its cancellable profile slice.");
+        Assert(session.Disposed.Wait(PersistentCoordinatorTestTimeout),
+            "ReviewUnlimited terminal session was not disposed.");
     }
 
     private static async Task AssertPersistentNextCancellationAsync()
