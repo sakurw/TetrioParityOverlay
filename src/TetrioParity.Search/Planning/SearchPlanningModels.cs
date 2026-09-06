@@ -212,6 +212,13 @@ public sealed class SearchBudgetLedger
             result.Constructions.Count);
     }
 
+    internal void ConsumeExactMovement(long workItems, long results)
+    {
+        if (workItems < 0 || results < 0) throw new ArgumentOutOfRangeException(nameof(workItems));
+        UsedStructuralStates = SaturatingAdd(UsedStructuralStates, workItems);
+        UsedStructuralResults = SaturatingAdd(UsedStructuralResults, results);
+    }
+
     private static long SaturatingAdd(long left, long right) =>
         left > long.MaxValue - right ? long.MaxValue : left + right;
 }
@@ -281,6 +288,9 @@ public sealed class GoalDirectedTSpinSearchResult
     public DirectTerrainAssessment CurrentTerrain { get; }
 
     public Evaluation.SameCurrentTSpinSearchResult SameCurrentSearch { get; }
+
+    public ImmediateTSpinDiagnostics Immediate { get; init; } = ImmediateTSpinDiagnostics.NotStarted;
+    public TwoPieceExactDiagnostics? TwoPiece { get; init; }
 
     public int SameCurrentTSpinCount => SameCurrentSearch.Candidates.Count;
 

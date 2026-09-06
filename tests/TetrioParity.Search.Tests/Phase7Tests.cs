@@ -579,7 +579,7 @@ internal static class Phase7Tests
             False(result.TopCandidates[0].Key.UsesHoldBeforePlacement);
         }
         var complete = new GoalDirectedTSpinSearch().Search(new GoalDirectedSearchRequest(board,
-            new PieceFlowInput(CellKind.T, []), MovementRuleProfile.TetrioSrsPlus,
+            new PieceFlowInput(CellKind.T, [], holdAvailable: false), MovementRuleProfile.TetrioSrsPlus,
             SpinRuleProfile.TetrioAllMiniPlus, new TSpinSearchOptions(MaxTotalPieces: 1),
             structuralBudget: new SearchBudget(MaxVisitedStates: 1, MaxResults: 1, MaxMemoEntries: 1)));
         Equal(SearchCompleteness.CompleteAutoScope, complete.Completeness);
@@ -638,7 +638,7 @@ internal static class Phase7Tests
     {
         var request = CreateLoggedCurrentTRequest(
             CreateLoggedCurrentTBoard().WithCell(6, 2));
-        var result = new GoalDirectedTSpinSearch().Search(request);
+        var result = new GoalDirectedTSpinSearch(layerExplorer: new GoalDirectedSearchLayerExplorer()).Search(request);
 
         Equal(1, result.SameCurrentTSpinCount);
         Equal(1, result.TopCandidates.Count);
@@ -652,11 +652,22 @@ internal static class Phase7Tests
         True(result.TieSetFullyEnumerated);
         True(result.IsBestCertified);
         True(result.IsTopFiveCertified);
+        // Full legal N2 includes additional first moves. Five displayed results
+        // cannot certify the still-unfinished cursor under the same 1,500-state cap.
+        var expanded = new GoalDirectedTSpinSearch().Search(request);
+        Equal(5, expanded.TopCandidates.Count);
+        True(expanded.TwoPiece is { IsComplete: false, EmittedCandidates: > 0 });
+        Equal(SearchCompleteness.NodeLimitReached, expanded.Completeness);
+        True(expanded.IsProvisional);
+        False(expanded.IsBestCertified);
+        False(expanded.IsTopFiveCertified);
     }
 
     private static void LoggedMaxThreeRetainsSameCandidate()
     {
-        var result = new GoalDirectedTSpinSearch().Search(
+        // Preserve the original structural-budget characterization on the legacy
+        // layer seam; default N2 now uses its independent finite movement scope.
+        var result = new GoalDirectedTSpinSearch(layerExplorer: new GoalDirectedSearchLayerExplorer()).Search(
             CreateLoggedCurrentTRequest(CreateLoggedCurrentTBoard()));
 
         Equal(1, result.SameCurrentTSpinCount);

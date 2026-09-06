@@ -7,7 +7,7 @@ namespace TetrioParity.Search.Planning;
 public sealed partial class PersistentTSpinSearchSession
 {
     private HeuristicPortfolioWork? _heuristics;
-    private int _nextGenerator;
+    private int _nextGenerator = 3;
     private readonly Dictionary<CandidateGeneratorKind, GeneratorCounters> _generatorSchedule = [];
 
     private IReadOnlyList<GeneratorSchedulingMetrics> GeneratorScheduleMetrics => _generatorSchedule
@@ -16,7 +16,7 @@ public sealed partial class PersistentTSpinSearchSession
             pair.Value.Ordered, pair.Value.NewPaths)).ToArray();
 
     /// <summary>
-    /// Persistent RR between exact, pattern and heuristic work. The exact lane gets
+    /// Persistent RR between two-piece exact, structural, pattern and heuristic work. The structural lane gets
     /// a larger quantum, while even one-state slices rotate to the next generator.
     /// Exact-only execution retains the original unsplit call and proof frontier.
     /// Auxiliary exhaustion is never interpreted as exact-scope completion.
@@ -36,9 +36,10 @@ public sealed partial class PersistentTSpinSearchSession
             if (time <= TimeSpan.Zero || states <= 0 || results <= 0 || ordered <= 0) return;
             var slot = NextRunnable();
             if (slot < 0) return;
-            _nextGenerator = (slot + 1) % 3;
-            var auxiliaryActive = _patterns is { IsComplete: false } || _heuristics is { IsExhausted: false };
-            var maximumTime = slot == 0 ? TimeSpan.FromMilliseconds(20) : TimeSpan.FromMilliseconds(5);
+            _nextGenerator = (slot + 1) % 4;
+            var auxiliaryActive = _patterns is { IsComplete: false } || _heuristics is { IsExhausted: false } ||
+                _twoPiece is { IsComplete: false };
+            var maximumTime = TimeSpan.FromMilliseconds(slot switch { 0 => 20, 3 => 8, _ => 5 });
             var quantum = slot == 0 && !auxiliaryActive
                 ? new SearchSliceBudget(time, states, (int)results, ordered)
                 : new SearchSliceBudget(time < maximumTime ? time : maximumTime,
@@ -50,7 +51,8 @@ public sealed partial class PersistentTSpinSearchSession
             var beforePaths = _evaluated.Count;
             var started = Stopwatch.GetTimestamp();
             var kind = slot switch { 1 => CandidateGeneratorKind.PatternDatabase,
-                2 => CandidateGeneratorKind.HeuristicPortfolio, _ => CandidateGeneratorKind.GoalDirectedDfs };
+                2 => CandidateGeneratorKind.HeuristicPortfolio, 3 => CandidateGeneratorKind.TwoPieceExact,
+                _ => CandidateGeneratorKind.GoalDirectedDfs };
             try
             {
                 switch (slot)
@@ -58,6 +60,11 @@ public sealed partial class PersistentTSpinSearchSession
                     case 0: _work!.Advance(quantum, CandidatePool, _evaluated, token); break;
                     case 1: _patterns!.Advance(quantum, CandidatePool, _evaluated, VerifiedPlans.Add, token); break;
                     case 2: _heuristics!.Advance(quantum, CandidatePool, _evaluated, VerifiedPlans.Add, token); break;
+                    case 3: _twoPiece!.Advance(quantum, path =>
+                    {
+                        CandidatePool.Add(path);
+                        if (_evaluated.Add(path.GameplayPathKey)) VerifiedPlans.Add(path);
+                    }, token); break;
                 }
             }
             finally
@@ -74,17 +81,17 @@ public sealed partial class PersistentTSpinSearchSession
             if (slot == 0 && !auxiliaryActive) return;
             noProgress = beforeStates == TotalStates && beforeResults == TotalStructuralResults &&
                 beforeOrdered == TotalOrderedVerifications ? noProgress + 1 : 0;
-            if (noProgress >= 3) return;
+            if (noProgress >= 4) return;
         }
     }
 
     private int NextRunnable()
     {
-        for (var offset = 0; offset < 3; offset++)
+        for (var offset = 0; offset < 4; offset++)
         {
-            var slot = (_nextGenerator + offset) % 3;
+            var slot = (_nextGenerator + offset) % 4;
             if (slot switch { 0 => _work is { IsComplete: false }, 1 => _patterns is { IsComplete: false },
-                _ => _heuristics is { IsExhausted: false } }) return slot;
+                2 => _heuristics is { IsExhausted: false }, _ => _twoPiece is { IsComplete: false } }) return slot;
         }
         return -1;
     }

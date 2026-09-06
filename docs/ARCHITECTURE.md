@@ -194,6 +194,17 @@ The slice time is a computation budget, not a debounce, capture delay, or
 presentation delay. The finite immediate-T movement query completes first and seeds the
 ranked candidates without structural node/memo limits; NEXT/caller cancellation applies to it.
 Its elapsed time is charged to that slice and to the cumulative session allowance.
+The immediate query covers CURRENT T, a known held T, and the first NEXT T through
+an available empty HOLD. Logical sources share the physical BFS but retain distinct
+HOLD first moves. Per-source and per-clear funnels expose reachable/rotation-ended
+locks, spin, clear, parity, retained and displayed counts in detail and publication logs.
+`TwoPieceExactLayer` then enumerates every legal setup lock followed by every terminal
+T lock, rejecting intermediate clears. It is independent of structural goal sampling,
+relevance and beam policy. Its cursor shares reachability caches and alternates with
+N3..7 structural work; one finite Core BFS is the atomic, cancellable work unit.
+Known-plan exhaustion is separate from unknown CURRENT/HOLD/NEXT scope. A missing
+alternative empty-HOLD draw prevents completeness even when a known T can already fire.
+See [seven-piece lanes and scope](SEVEN_PIECE_TSPIN_SEARCH.md).
 Cancellation is cooperative, so total search time is not guaranteed to be at most 100 ms.
 The historical 60/100 ms one-shot comparison is recorded in
 [event quality and NEXT search guard](EVENT_QUALITY_AND_NEXT_SEARCH_GUARD.md).
@@ -226,7 +237,8 @@ The terminal T counts toward this limit. Manual pivot, fill, margin, or roof set
 not part of the request.
 
 Candidate discovery schedules all reachable depths fairly and stops at the first line-clear T-Spin on each
-physical path. Setup line clears are outside this model. Goals require the fixed-well
+physical path. Setup line clears are outside this model. N1/N2 use the full finite
+movement scope without a fixed-well prerequisite. N3..7 structural goals require the fixed-well
 lower band and use an automatically derived full-width construction envelope. Structural
 geometry is verified again in exact CURRENT/NEXT/HOLD order and through shared SRS/spin
 rules. Every accepted terminal passes through `UnifiedTerrainTransitionEngine`; ranking

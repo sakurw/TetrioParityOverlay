@@ -68,10 +68,11 @@ internal static class ParkingIntegrationTests
 
     private static void OneParking()
     {
-        using var strict = new PersistentTSpinSearchSession(Request(), Options(ConstructionPolicy.StrictRelevant));
+        var request = StructuralParkingRequest();
+        using var strict = new PersistentTSpinSearchSession(request, Options(ConstructionPolicy.StrictRelevant));
         var old = Complete(strict);
         var oldKeys = strict.VerifiedPlans.Root.TerminalSuffixes.Select(suffix => suffix.Path.GameplayPathKey).ToHashSet();
-        using var parking = new PersistentTSpinSearchSession(Request(), Options(ConstructionPolicy.ExactOneParking));
+        using var parking = new PersistentTSpinSearchSession(request, Options(ConstructionPolicy.ExactOneParking));
         var result = Complete(parking);
         Require(old.Result.CoverageStatus == SearchCoverageStatus.CompleteInScope &&
             result.Result.CoverageStatus == SearchCoverageStatus.CompleteInScope, "Exact small scope was not exhausted.");
@@ -91,7 +92,7 @@ internal static class ParkingIntegrationTests
 
     private static void ParkingReroot()
     {
-        var request = Request();
+        var request = StructuralParkingRequest();
         var options = Options(ConstructionPolicy.ExactOneParking);
         using var root = new PersistentTSpinSearchSession(request, options);
         _ = Complete(root);
@@ -101,14 +102,14 @@ internal static class ParkingIntegrationTests
         var mask = SearchBitboard.Empty;
         foreach (var cell in first.Pose.Cells) mask = mask.WithCell(cell.X, cell.Y);
         var board = new SearchBoard(request.InitialBoard.Occupancy | mask);
-        var next = Request(board, new PieceFlowInput(CellKind.T, [CellKind.I, CellKind.S, CellKind.Z]), maximum: 2);
+        var next = Request(board, new PieceFlowInput(CellKind.Z, [CellKind.T, CellKind.I, CellKind.S, CellKind.Z]), maximum: 3);
         var boundary = new AuthoritativeSearchLock(request.InitialBoard, board, CellKind.O, mask,
             PieceFlowHoldAction.None, first.Pose, 7, 20, 21, 5, 300);
         using var successor = root.CreateSuccessor(next, options, boundary);
         var result = successor.Advance(new(TimeSpan.FromSeconds(10), 1, 1000, 1000));
         Require(result.Metrics.Reuse.Status == SearchRerootStatus.ExactChild &&
             result.Metrics.Reuse.ReusedTerminalSuffixes > 0, "Parked authoritative child did not revalidate its suffix.");
-        Require(successor.CandidatePool.Paths.Any(candidate => candidate.Construction.ActualTotalPieceCount == 1 &&
+        Require(successor.CandidatePool.Paths.Any(candidate => candidate.Construction.ActualTotalPieceCount == 2 &&
             candidate.Construction.Steps.All(step => !step.IsParking)), "Consumed parking metadata leaked into the next turn.");
     }
 
@@ -184,10 +185,10 @@ internal static class ParkingIntegrationTests
 
     private static void RelevanceEndToEnd()
     {
-        using var strict = new PersistentTSpinSearchSession(Request(), Options(ConstructionPolicy.StrictRelevant));
+        using var strict = new PersistentTSpinSearchSession(StructuralParkingRequest(), Options(ConstructionPolicy.StrictRelevant));
         _ = Complete(strict);
         var before = strict.VerifiedPlans.Root.TerminalSuffixes.Select(suffix => suffix.Path.GameplayPathKey).ToHashSet();
-        var request = Request(requireRelevance: false);
+        var request = StructuralParkingRequest(requireRelevance: false);
         using var relaxed = new PersistentTSpinSearchSession(request, Options(ConstructionPolicy.StrictRelevant));
         var result = Complete(relaxed);
         var after = relaxed.VerifiedPlans.Root.TerminalSuffixes.Select(suffix => suffix.Path.GameplayPathKey).ToHashSet();
@@ -203,6 +204,13 @@ internal static class ParkingIntegrationTests
             legacy.AllFirstMoves.Any(move => extraFirstMoves.Contains(move.Key)),
             "Relevance false was not wired to the legacy exact facade.");
     }
+
+    // N2 is now full legal scope under every profile. Keep the original parking /
+    // relevance policy differential on N3: unrelated O, necessary Z roof, terminal T.
+    private static GoalDirectedSearchRequest StructuralParkingRequest(bool requireRelevance = true) => Request(
+        AnytimeBenchmarkCorpus.Create().Single(item => item.Id == "rare-tsd").Board,
+        new PieceFlowInput(CellKind.O, [CellKind.Z, CellKind.T, CellKind.I, CellKind.S, CellKind.Z], holdAvailable: false),
+        maximum: 3, requireRelevance: requireRelevance);
 
     private static void Require(bool condition, string message)
     { if (!condition) throw new InvalidOperationException(message); }

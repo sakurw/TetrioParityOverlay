@@ -130,6 +130,8 @@ public sealed record SearchSessionMetrics(long SliceCount, TimeSpan ActiveElapse
     public IReadOnlyList<GeneratorExecutionMetrics> Generators { get; init; } = [];
     public CandidateRetentionMetrics Candidates { get; init; } = new();
     public StructuralCursorReuseMetrics Cursors { get; init; } = new();
+    public ImmediateTSpinDiagnostics Immediate { get; init; } = ImmediateTSpinDiagnostics.NotStarted;
+    public TwoPieceExactDiagnostics? TwoPiece { get; init; }
 }
 
 /// <summary>Counts retained exact paths, not a coverage proof. Source counts may overlap.</summary>

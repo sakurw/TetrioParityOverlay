@@ -13,6 +13,8 @@ Phase5Tests.Register(Run);
 Phase5OracleTests.Register(Run);
 Phase7Tests.Register(Run);
 Phase6Tests.Register(Run);
+TwoPieceExactTests.Register(Run);
+ImmediateTSpinDiagnosticTests.Register(Run);
 PersistentSearchTests.Register(Run);
 GoalWorkSchedulerTests.Register(Run);
 StructuralCursorTests.Register(Run);
@@ -35,6 +37,7 @@ HeuristicPortfolioTests.Register(Run);
 HeuristicSessionTests.Register(Run);
 FinalAcceptanceTests.Register(Run);
 PersistentExpandedExactTests.Register(Run);
+ExactShallowIntegrationTests.Register(Run);
 
 if (failures.Count > 0)
 {

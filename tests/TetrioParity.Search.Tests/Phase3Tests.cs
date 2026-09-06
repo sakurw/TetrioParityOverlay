@@ -149,6 +149,7 @@ internal static class Phase3Tests
 
         Equal(0, result.Candidates.Count);
         Equal(0, result.RotationEndedPoseCount);
+        Equal(new TSpinStageCounters(1, 0, 0, 0, 0), result.StageCounters!);
         Equal(0, engine.Requests.Count);
     }
 
@@ -176,6 +177,8 @@ internal static class Phase3Tests
 
         Equal(0, result.Candidates.Count);
         Equal(1, result.RotationEndedPoseCount);
+        Equal(new TSpinStageCounters(1, 1, 1, 0, 0), result.StageCounters!);
+        Equal(0, result.ClearStageCounters.Single().ClearCount);
         Equal(0, engine.Requests.Count);
         var rule = new TSpinRuleEvaluator().Evaluate(new TSpinEvaluationRequest(
             board,

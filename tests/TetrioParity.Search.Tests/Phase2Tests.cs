@@ -94,7 +94,7 @@ internal static class Phase2Tests
     {
         var analyzer = new PieceFlowAnalyzer();
         var current = analyzer.Analyze(
-            new PieceFlowInput(CellKind.T, []),
+            new PieceFlowInput(CellKind.T, [], holdAvailable: false),
             maxTotalPieces: 1);
         Equal(PieceFlowAnalysisStatus.Complete, current.Status);
         Equal(0, current.IncompleteReasons.Count);

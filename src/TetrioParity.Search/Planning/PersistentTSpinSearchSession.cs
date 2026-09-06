@@ -25,11 +25,15 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
     private readonly DirectTerrainAssessment _terrain;
     private GoalDirectedDiscoveryWork? _work;
     private PatternCandidateWork? _patterns;
-    private long TotalStates => (_work?.StructuralStates ?? 0) + (_patterns?.States ?? 0) + (_heuristics?.States ?? 0);
+    private TwoPieceExactLayer? _twoPiece;
+    private long TotalStates => (_work?.StructuralStates ?? 0) + (_patterns?.States ?? 0) + (_heuristics?.States ?? 0) +
+        (_twoPiece?.States ?? 0);
     private long TotalStructuralResults => (_work?.StructuralResults ?? 0) + (_patterns?.MatchedEmbeddings ?? 0) +
-        (_heuristics?.StructuralResults ?? 0);
+        (_heuristics?.StructuralResults ?? 0) + (_twoPiece?.EmittedCandidates ?? 0);
     private PieceFlowAnalysis? _flow;
     private SameCurrentTSpinSearchResult _sameCurrent = SameCurrentTSpinAnalyzer.Empty();
+    private SameCurrentTSpinSearchResult? _immediateEvaluation;
+    private IReadOnlyList<PieceFlowHoldAction> _immediateActions = [];
     private SearchLayerMetrics? _immediateMetrics;
     private SearchCompleteness _completeness = SearchCompleteness.TimeLimitReached;
     private SearchCoverageStatus? _terminalCoverage;
@@ -68,7 +72,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
         _reachability.EstimatedRetainedBytes + CandidatePool.Count * 65536L +
         _evaluated.Sum(key => 80L + key.Length * 2L) + _recent.Count * 256L +
         VerifiedPlans.EstimatedMemoryBytes + _pendingSuffixes.Count * 65536L + (_patterns?.EstimatedMemoryBytes ?? 0) +
-        (_heuristics?.EstimatedMemoryBytes ?? 0) + _generatorSchedule.Count * 256L;
+        (_heuristics?.EstimatedMemoryBytes ?? 0) + (_twoPiece?.EstimatedMemoryBytes ?? 0) + _generatorSchedule.Count * 256L;
 
     public PersistentSearchSnapshot Advance(SearchSliceBudget budget, CancellationToken cancellationToken = default)
     {
@@ -95,7 +99,8 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             CheckCeilings();
             if (CanContinue) AdvanceReusedSuffixes(budget, started, startOrdered, cancellationToken);
             if (CanContinue) AdvanceDiscoveryGenerators(budget, started, startStates, startResults, startOrdered, cancellationToken);
-            if (CanContinue && _work?.IsComplete == true && (_patterns is null || _patterns.IsComplete) &&
+            if (CanContinue && _work?.IsComplete == true && (_twoPiece is null || _twoPiece.IsComplete) &&
+                (_patterns is null || _patterns.IsComplete) &&
                 _pendingSuffixes.Count == 0) FinishKnownScope();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -147,7 +152,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             _initialized = true;
             return;
         }
-        var actions = ImmediateTSpinLayer.Actions(Request.PieceFlow);
+        var actions = _immediateActions = ImmediateTSpinLayer.Actions(Request.PieceFlow);
         if (actions.Count > 0)
         {
             var immediateRequest = Request.PieceFlow.CurrentPiece == CellKind.T ? Request :
@@ -156,6 +161,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
                     Request.StructuralBudget, Request.KnownEventAxisColumn);
             var immediate = new SameCurrentTSpinAnalyzer().AnalyzeWithCache(immediateRequest,
                 _terrain, _reachability, token);
+            _immediateEvaluation = immediate;
             if (Request.PieceFlow.CurrentPiece == CellKind.T) _sameCurrent = immediate;
             foreach (var path in ImmediateTSpinLayer.Rank(Request, immediate, actions, token))
             {
@@ -170,7 +176,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             CandidatePool.Paths.Count(path => path.Parity.Certainty == ParityEvaluationCertainty.ExactAffine),
             CandidatePool.Aggregate().DistinctFirstMoveCount, 0, null,
             GC.GetAllocatedBytesForCurrentThread() - allocated, Stopwatch.GetElapsedTime(started),
-            _flow.Status == PieceFlowAnalysisStatus.Complete);
+            new PieceFlowAnalyzer().Analyze(Request.PieceFlow, 1).Status != PieceFlowAnalysisStatus.Incomplete);
         _initialized = true;
         if (_flow.Status == PieceFlowAnalysisStatus.NoReachableTargetT)
         {
@@ -180,7 +186,9 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
         else
         {
             _work = new GoalDirectedDiscoveryWork(Request, _flow, _reachability, VerifiedPlans.Add, _catalogCache,
-                Options.EnableMitm, Options.MaxEstimatedResidentBytes / 4, Options.ConstructionPolicy, Options.ParkingOptions);
+                Options.EnableMitm, Options.MaxEstimatedResidentBytes / 4, Options.ConstructionPolicy, Options.ParkingOptions,
+                minimumTotalPieces: 3);
+            if (Request.SearchOptions.MaxTotalPieces >= 2) _twoPiece = new TwoPieceExactLayer(Request, _reachability);
             if (Options.EnablePatternDatabase)
                 _patterns = new PatternCandidateWork(Request, _flow, Options.ConstructionPolicy,
                     PatternDatabaseSource.Load(Options.PatternDatabasePath, Math.Max(1, Options.MaxEstimatedResidentBytes / 4)), _reachability);
@@ -240,11 +248,15 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             candidate.Rank.PostSpinHoleCount == 0) ? SearchCoverageStatus.HighQualitySet :
             top.Count > 0 ? SearchCoverageStatus.BestFound : SearchCoverageStatus.Searching);
         var layers = (_immediateMetrics is null ? Array.Empty<SearchLayerMetrics>() : new[] { _immediateMetrics })
+            .Concat(_twoPiece is null ? [] : new[] { TwoPieceExactDiagnostics.ProjectLayer(_twoPiece) })
             .Concat(_work?.LayerMetrics ?? []).ToArray();
+        var immediate = ImmediateTSpinDiagnosticProjection.Create(_immediateEvaluation, _immediateActions,
+            CandidatePool.Paths, top, _immediateMetrics?.Completed == true);
         var result = new GoalDirectedTSpinSearchResult(_completeness, aggregation, layers,
             Request.SearchOptions.MaxTotalPieces, _terrain, _sameCurrent, _flow,
             _diagnostic ?? "Exact discovery continues from retained cursors; no best/Top-5 proof is claimed.",
-            coverageStatus: coverage, objective: Request.Objective);
+            coverageStatus: coverage, objective: Request.Objective)
+            { Immediate = immediate, TwoPiece = TwoPieceExactDiagnostics.Create(_twoPiece) };
         // Progress-only counters do not trigger UI repaint. Coverage, visible routes/rank and depth state do.
         var signature = $"{coverage}|" + string.Join(';', top.Select(candidate =>
             $"{candidate.BestPath.GameplayPathKey}:{candidate.Rank}")) + "|" +
@@ -261,7 +273,8 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
                 .Concat(_heuristics?.GeneratorMetrics ?? []).ToArray(),
             Parking = _work?.ParkingMetrics ?? new(0, 0, 0, 0, 0, 0, false), Patterns = _patterns?.Metrics ?? new(),
             Heuristics = _heuristics?.Metrics, GeneratorSchedule = GeneratorScheduleMetrics,
-            Candidates = CandidatePool.GetMetrics(), Cursors = _work?.CursorMetrics ?? new() };
+            Candidates = CandidatePool.GetMetrics(), Cursors = _work?.CursorMetrics ?? new(), Immediate = immediate,
+            TwoPiece = TwoPieceExactDiagnostics.Create(_twoPiece) };
         return new(result, metrics, changed, CanContinue);
     }
 
@@ -272,6 +285,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
         _work?.Dispose();
         _patterns?.Dispose();
         _heuristics?.Dispose();
+        _twoPiece = null;
     }
 }
 

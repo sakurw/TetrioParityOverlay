@@ -423,7 +423,13 @@ internal sealed class DecisionAnalysisPresentation
             return $"M={result.MaxTotalPieces} / layers — / metrics —";
         }
 
-        return string.Join(
+        return $"N1 complete={result.Immediate.IsComplete}: {result.Immediate.Describe()}\n" +
+            (result.TwoPiece is { } two ?
+                $"N2 plans={two.CompletedPlans}/{two.Plans} complete={two.IsComplete} " +
+                $"setup={two.SetupLocks} intermediate-clear={two.IntermediateClearPrunes} " +
+                $"locks={two.TerminalLocks} rotation={two.RotationEnded} spin={two.SpinValid} " +
+                $"clear={two.ClearValid} parity={two.ParityEvaluated} emitted={two.EmittedCandidates}\n" : "") +
+            string.Join(
             Environment.NewLine,
             result.LayerMetrics.Select(metric =>
                 $"M={metric.TotalPieceCount} / " +

@@ -54,7 +54,10 @@ public sealed class SameCurrentTSpinSearchResult
         IEnumerable<SameCurrentTSpinCandidate> candidates,
         int reachableStateCount,
         int groundedPoseCount,
-        int rotationEndedPoseCount)
+        int rotationEndedPoseCount,
+        TSpinStageCounters? stageCounters = null,
+        IEnumerable<TSpinClearStageCounters>? clearStageCounters = null,
+        bool isComplete = true)
     {
         ArgumentNullException.ThrowIfNull(candidates);
         if (reachableStateCount < 0 || groundedPoseCount < 0 || rotationEndedPoseCount < 0)
@@ -68,6 +71,9 @@ public sealed class SameCurrentTSpinSearchResult
         ReachableStateCount = reachableStateCount;
         GroundedPoseCount = groundedPoseCount;
         RotationEndedPoseCount = rotationEndedPoseCount;
+        StageCounters = stageCounters;
+        ClearStageCounters = Array.AsReadOnly((clearStageCounters ?? []).ToArray());
+        IsComplete = isComplete;
     }
 
     public IReadOnlyList<SameCurrentTSpinCandidate> Candidates => _candidates;
@@ -78,5 +84,10 @@ public sealed class SameCurrentTSpinSearchResult
 
     public int RotationEndedPoseCount { get; }
 
-    public bool IsComplete => true;
+    /// <summary>Null for legacy injected analyzers which do not report measured stages.</summary>
+    public TSpinStageCounters? StageCounters { get; }
+
+    public IReadOnlyList<TSpinClearStageCounters> ClearStageCounters { get; }
+
+    public bool IsComplete { get; }
 }

@@ -49,7 +49,8 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
         SearchReachabilityCache reachability, Action<RankedTerminalPath>? pathVerified = null,
         PlacementCatalogCache? catalogCache = null, bool enableMitm = true,
         long maxMitmHalfBytes = 16L * 1024 * 1024,
-        ConstructionPolicy policy = ConstructionPolicy.StrictRelevant, ParkingSearchOptions? parkingOptions = null)
+        ConstructionPolicy policy = ConstructionPolicy.StrictRelevant, ParkingSearchOptions? parkingOptions = null,
+        int minimumTotalPieces = 2)
     {
         _request = request ?? throw new ArgumentNullException(nameof(request));
         _flow = flow ?? throw new ArgumentNullException(nameof(flow));
@@ -62,7 +63,7 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
         _pathVerified = pathVerified;
         var maxParking = policy switch { ConstructionPolicy.ExactOneParking => 1,
             ConstructionPolicy.HeuristicTwoParking => 2, _ => 0 };
-        _buckets = flow.Plans.Where(plan => plan.TotalPieceCount > 1)
+        _buckets = flow.Plans.Where(plan => plan.TotalPieceCount >= minimumTotalPieces)
             .GroupBy(plan => plan.TotalPieceCount)
             .SelectMany(group => new[] { 3, 2, 1 }.SelectMany(clear =>
                 Enumerable.Range(0, Math.Min(maxParking, group.Key - 1) + 1).Select(parking => new Bucket(

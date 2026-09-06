@@ -41,6 +41,7 @@ public enum CandidateGeneratorKind
     ExactOneParking,
     HeuristicTwoParking,
     HeuristicPortfolio,
+    TwoPieceExact,
 }
 
 /// <summary>Parking changes the declared construction scope, not movement or spin rules.</summary>
@@ -67,4 +68,8 @@ public sealed record CandidateProvenance(
 
     public static CandidateProvenance SameCurrentExact { get; } =
         new(CandidateGeneratorKind.SameCurrentExact);
+
+    // Lane B permits any one legal setup, independently of structural sampling.
+    public static CandidateProvenance TwoPieceExact { get; } =
+        new(CandidateGeneratorKind.TwoPieceExact, ConstructionPolicy.ExactOneParking);
 }

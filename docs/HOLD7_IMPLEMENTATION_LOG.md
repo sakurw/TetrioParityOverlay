@@ -25,7 +25,7 @@ CSV全件の追加検証は直前のTFDB作業で268項目成功済みです。
 | 3 | piece-flow正本統合、盤面追跡とcommit gateの責務分離 | 完了：全10実行ファイル成功 |
 | 4 | HOLDモデル・ROI・recognizer・host | 完了：全10実行ファイル成功 |
 | 5 | HOLD transaction、epoch、event-time replay | 完了：全10実行ファイル成功 |
-| 6 | 即時T監査、2ミノ完全探索 | 未着手 |
+| 6 | 即時T監査、2ミノ完全探索 | 完了：全10実行ファイル成功 |
 | 7 | 回転alternative、安全枝切り | 未着手 |
 | 8 | 有限scopeのproduction Pattern DB | 未着手 |
 | 9 | ordered prefix × kernel | 未着手 |
@@ -142,3 +142,30 @@ Phase 4にも93.95msの例があり、今回の追加処理が原因だと断定
 同じ閾値・コードの単独再検証は最大97.39ms、最終全体runは最大82.44msで成功。
 閾値の緩和、人工待機、失敗ログの削除は行っていません。
 この遅延変動と余裕の小ささは最終paired benchmarkへ引き継ぎます。
+
+## Phase 6
+
+即時Tの3供給元を共有BFSで調べ、供給元・消去段数別の到達/回転/spin/clear/parity/
+retained/displayedカウンタを詳細表示と構造化ログへ接続しました。
+ゼロ消去spinをclear段階で分離し、非対応ルールは未探索を完全扱いにしません。
+既知Tの別HOLD分岐に未知NEXTがある場合の誤ったComplete判定も修正しました。
+
+`TwoPieceExactLayer`が全合法準備ロック→全合法終端Tを直接列挙します。
+構造goal・relevance・固定well・beamから独立し、cursorと共有cacheをsessionへ統合しました。
+N3以降の探索を飢餓させず、状態・順序・候補・メモリの計上も含めます。
+one-shot全objectiveにも統合し、集約器の注入だけではN2を旧strict scopeへ戻しません。
+
+初回統合テストはN2が0候補となる問題を検出しました。T専用のCore simulatorに準備O/L等を
+渡したことが原因で、既存ordered verifierと同じ準備盤面合成＋満行拒否へ修正しています。
+独立oracleはCore盤面を合成して全行を別に検査し、終端の全rotation証拠・消去・parityまで比較します。
+旧strictの全候補が新N2の部分集合であることも維持します。
+
+従来のN2 strict/parking差分は全合法化により同一集合になるため、N3の実O/Z/T反例へ移しました。
+構造cursor lifecycleもN3で継続検証します。単に古いテストを削除して通す変更ではありません。
+同じ1,500-state要求で5件を表示できてもN2未完了になる実例を追加し、Provisionalを確認しました。
+各試行ログは`artifacts/benchmarks/hold7-phase6-*`です。
+`Verify-Hold7Phase.ps1 -Phase phase6`は全10runner成功、Release build警告0・エラー0でした。
+Searchは326 PASS行（N2専用43条件、即時診断、全objectiveと集約器注入の回帰を含む）、
+Capture 3、Core 50、Desktop 22、Input 4、ParityTracking 15、Realtime 7、
+Tetrio 12、Tracking 83、Vision 12です。候補通知中の取消でも15種の確定カウンタを
+増やさず、再開後は無中断実行と全カウンタ・全候補集合が一致します。

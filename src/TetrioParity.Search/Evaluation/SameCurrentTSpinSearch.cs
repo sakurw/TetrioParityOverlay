@@ -87,6 +87,8 @@ public sealed class SameCurrentTSpinSearch : ISameCurrentTSpinSearch
         ArgumentNullException.ThrowIfNull(movementRules);
         ArgumentNullException.ThrowIfNull(spinRules);
         cancellationToken.ThrowIfCancellationRequested();
+        if (!movementRules.IsSupportedTetrioRecognitionProfile || !spinRules.IsSupported)
+            return new([], 0, 0, 0, new(), [], isComplete: false);
         var requestedFrames = targetFrames?.ToArray() ?? [];
         var beforeBoard = board.ToBoardSnapshot();
         var reachable = sharedReachabilityCache is null
@@ -105,6 +107,9 @@ public sealed class SameCurrentTSpinSearch : ISameCurrentTSpinSearch
 
         var candidates = new List<SameCurrentTSpinCandidate>();
         var rotationEndedPoseCount = 0;
+        var spinValid = 0;
+        var clearValid = 0;
+        var clearStages = new Dictionary<int, TSpinStageCounters>();
 
         foreach (var reachableLock in reachable.Locks
                      .OrderByDescending(item => TSpinExplorationOrder.CountCompletedRows(board, item.Pose))
@@ -113,25 +118,16 @@ public sealed class SameCurrentTSpinSearch : ISameCurrentTSpinSearch
                      .ThenBy(static item => item.Pose.OriginX))
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var completedRows = TSpinExplorationOrder.CountCompletedRows(board, reachableLock.Pose);
+            var stages = clearStages.GetValueOrDefault(completedRows) ?? new();
+            clearStages[completedRows] = stages = stages with { ReachableLocks = stages.ReachableLocks + 1 };
             if (reachableLock.Pose.Piece != CellKind.T || !reachableLock.CanEndWithRotation)
             {
                 continue;
             }
 
             rotationEndedPoseCount++;
-            var placedCells = reachableLock.Pose.Cells
-                .Select(static cell => (GridPoint)cell)
-                .ToArray();
-            var simulation = _placementSimulator.Simulate(
-                beforeBoard,
-                CellKind.T,
-                placedCells);
-            if (!simulation.IsValid ||
-                simulation.AfterBoard is null ||
-                simulation.ClearedRows.Count is < 1 or > 3)
-            {
-                continue;
-            }
+            clearStages[completedRows] = stages = stages with { RotationEndedLocks = stages.RotationEndedLocks + 1 };
 
             var routes = reachableLock.RotationEndEdges
                 .Select(edge => new SameCurrentTSpinRoute(
@@ -155,6 +151,15 @@ public sealed class SameCurrentTSpinSearch : ISameCurrentTSpinSearch
                 continue;
             }
 
+            spinValid++;
+            clearStages[completedRows] = stages = stages with { SpinValid = stages.SpinValid + 1 };
+            var placedCells = reachableLock.Pose.Cells.Select(static cell => (GridPoint)cell).ToArray();
+            var simulation = _placementSimulator.Simulate(beforeBoard, CellKind.T, placedCells);
+            if (!simulation.IsValid || simulation.AfterBoard is null || simulation.ClearedRows.Count is < 1 or > 3)
+                continue;
+            clearValid++;
+            clearStages[completedRows] = stages = stages with { ClearValid = stages.ClearValid + 1 };
+
             var preferred = routes[0];
             var placement = new LockedPlacementTransition(
                 beforeBoard,
@@ -172,6 +177,7 @@ public sealed class SameCurrentTSpinSearch : ISameCurrentTSpinSearch
                 });
             var parity = _transitionEngine.Analyze(
                 new TerrainTransitionRequest(placement, requestedFrames));
+            clearStages[completedRows] = stages with { ParityEvaluated = stages.ParityEvaluated + 1 };
             candidates.Add(new SameCurrentTSpinCandidate(
                 reachableLock.Pose,
                 routes,
@@ -183,6 +189,8 @@ public sealed class SameCurrentTSpinSearch : ISameCurrentTSpinSearch
             candidates,
             reachable.ReachableStateCount,
             reachable.Locks.Count,
-            rotationEndedPoseCount);
+            rotationEndedPoseCount,
+            new(reachable.Locks.Count, rotationEndedPoseCount, spinValid, clearValid, candidates.Count),
+            clearStages.OrderBy(pair => pair.Key).Select(pair => new TSpinClearStageCounters(pair.Key, pair.Value)));
     }
 }

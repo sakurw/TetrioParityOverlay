@@ -25,11 +25,20 @@ internal static class PersistentExpandedExactTests
             structuralBudget: new SearchBudget(MaxVisitedStates: 2_000_000, MaxResults: 100_000, MaxMemoEntries: 100),
             timeLimit: TimeSpan.FromSeconds(30), objective: objective);
 
-        // The explicit exhaustive objective and recording aggregator exercise the legacy
-        // layer explorer as the oracle; the implementation under test is a real session.
+        // Keep the original strict structural oracle, and independently expand N2
+        // to every legal setup lock. This must be a superset, never a lost old route.
         var recording = new RecordingAggregator();
-        var expected = new GoalDirectedTSpinSearch(aggregator: recording).Search(Request(SearchObjective.ExhaustiveInScope));
+        var expected = new GoalDirectedTSpinSearch(layerExplorer: new GoalDirectedSearchLayerExplorer(),
+            aggregator: recording).Search(Request(SearchObjective.ExhaustiveInScope));
         Require(IsComplete(expected.Completeness), $"{context}: exhaustive oracle did not complete ({expected.Completeness}).");
+        var expectedPaths = new Dictionary<string, ParityRank>(recording.Paths, StringComparer.Ordinal);
+        if (depth == 2)
+        {
+            var exactTwo = TwoPieceExactOracle.Enumerate(Request(SearchObjective.ExhaustiveInScope));
+            var strictTwo = recording.Paths.Keys.Where(key => key.Contains('>')).ToArray();
+            Require(strictTwo.All(exactTwo.ContainsKey), $"{context}: independent N2 oracle lost a strict route.");
+            foreach (var pair in exactTwo) expectedPaths[pair.Key] = pair.Value.Rank;
+        }
 
         var configuration = PersistentSearchOptions.ForProfile(SearchExecutionProfile.ReviewBalanced) with
         {
@@ -53,20 +62,22 @@ internal static class PersistentExpandedExactTests
             $"{context}: persistent scope did not complete ({actual?.Result.Completeness}/{actual?.Result.CoverageStatus}).");
         Require(actual!.Result.Completeness == expected.Completeness,
             $"{context}: completion differs, legacy={expected.Completeness}, persistent={actual.Result.Completeness}.");
-        Require(session.CandidatePool.EvictedPaths == 0 && session.CandidatePool.Count < session.CandidatePool.Options.InternalCapacity &&
-            actual.Metrics.VerifiedPathsSeen == session.CandidatePool.Count,
-            $"{context}: retention prevented a full exact comparison; seen={actual.Metrics.VerifiedPathsSeen}, " +
-                $"retained={session.CandidatePool.Count}, evicted={session.CandidatePool.EvictedPaths}.");
-
-        var observed = session.CandidatePool.Paths.ToDictionary(path => path.GameplayPathKey, path => path.Rank, StringComparer.Ordinal);
-        var missing = recording.Paths.Keys.Except(observed.Keys, StringComparer.Ordinal).ToArray();
-        var unexpected = observed.Keys.Except(recording.Paths.Keys, StringComparer.Ordinal).ToArray();
+        // The UI pool is deliberately bounded; the proof trie retains every verified
+        // root path, so exact coverage is compared before display retention.
+        var observed = session.VerifiedPlans.Root.TerminalSuffixes.Select(suffix => suffix.Path)
+            .ToDictionary(path => path.GameplayPathKey, path => path.Rank, StringComparer.Ordinal);
+        Require(actual.Metrics.VerifiedPathsSeen == observed.Count, $"{context}: verified ledger and trie differ.");
+        var missing = expectedPaths.Keys.Except(observed.Keys, StringComparer.Ordinal).ToArray();
+        var unexpected = observed.Keys.Except(expectedPaths.Keys, StringComparer.Ordinal).ToArray();
         Require(missing.Length == 0 && unexpected.Length == 0,
             $"{context}: exact gameplay sets differ; missing=[{string.Join("; ", missing)}], unexpected=[{string.Join("; ", unexpected)}].");
-        foreach (var (key, rank) in recording.Paths)
+        foreach (var (key, rank) in expectedPaths)
             Require(observed[key] == rank, $"{context}: rank differs for {key}; legacy={rank}, persistent={observed[key]}.");
         Require(actual.Result.SameCurrentTSpinCount == expected.SameCurrentTSpinCount,
             $"{context}: SAME candidate count differs, legacy={expected.SameCurrentTSpinCount}, persistent={actual.Result.SameCurrentTSpinCount}.");
+        var expectedTop = new FirstMoveAggregator().Aggregate(session.VerifiedPlans.Root.TerminalSuffixes.Select(suffix => suffix.Path)).TakeTop(5);
+        Require(expectedTop.Select(move => (move.Key, move.Rank)).SequenceEqual(actual.Result.TopCandidates.Select(move => (move.Key, move.Rank))),
+            $"{context}: bounded retention changed exact distinct-first-move Top 5.");
     }
 
     private static bool IsComplete(SearchCompleteness completeness) =>

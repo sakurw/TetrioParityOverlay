@@ -799,6 +799,13 @@ public partial class MainWindow : Window
             $"elapsed={telemetry.Elapsed.TotalMilliseconds:F1}ms");
         if (result is not null)
         {
+            DiagnosticLog.Info($"DECISION immediate context={telemetry.ContextId} complete={result.Immediate.IsComplete} " +
+                result.Immediate.Describe());
+            if (result.TwoPiece is { } two)
+                DiagnosticLog.Info($"DECISION two-piece context={telemetry.ContextId} " +
+                    $"plans={two.CompletedPlans}/{two.Plans} complete={two.IsComplete} setup={two.SetupLocks} " +
+                    $"intermediate-clear={two.IntermediateClearPrunes} rotation={two.RotationEnded} " +
+                    $"spin={two.SpinValid} clear={two.ClearValid} parity={two.ParityEvaluated} emitted={two.EmittedCandidates}");
             for (var index = 0; index < result.TopCandidates.Count; index++)
             {
                 var path = result.TopCandidates[index].BestPath;

@@ -55,12 +55,9 @@ public sealed class PieceFlowAnalyzer : IPieceFlowAnalyzer
                     incompleteReasons.Add(PieceFlowCompleteness.UnknownHold);
                 }
 
-                // Once an exact action already places the target T, an unavailable
-                // NEXT used only by an alternative empty-HOLD action cannot weaken
-                // that terminal plan. Deeper continuation still reports a missing
-                // suffix below when the requested layer actually needs it.
-                if (expansion.QueueSuffixMissing &&
-                    !expansion.Actions.Any(static action => action.Piece == CellKind.T))
+                // A known terminal remains a valid candidate, but an unknown
+                // alternative HOLD action prevents a full-scope coverage proof.
+                if (expansion.QueueSuffixMissing)
                 {
                     incompleteReasons.Add(PieceFlowCompleteness.UnknownQueueSuffix);
                 }

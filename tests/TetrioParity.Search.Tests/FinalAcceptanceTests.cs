@@ -45,7 +45,8 @@ internal static class FinalAcceptanceTests
 
     private static void CursorMetrics()
     {
-        using var session = new PersistentTSpinSearchSession(SearchRerootTests.Request(), Configuration());
+        // N2 uses its dedicated cursor; retain the structural lifecycle check at N3.
+        using var session = new PersistentTSpinSearchSession(SearchRerootTests.Request(maximum: 3), Configuration());
         PersistentSearchSnapshot? snapshot = null;
         for (var i = 0; session.CanContinue && i < 30_000; i++)
             snapshot = session.Advance(new(TimeSpan.FromSeconds(1), 1, 1, 1));

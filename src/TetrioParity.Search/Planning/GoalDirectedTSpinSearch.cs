@@ -32,6 +32,7 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
     private readonly GoalDirectedSearchLayerExplorer? _cacheAwareLayerExplorer;
     private readonly SameCurrentTSpinAnalyzer? _cacheAwareSameCurrentAnalyzer;
     private readonly bool _useScheduledDiscovery;
+    private readonly bool _useExactTwoPiece;
 
     public GoalDirectedTSpinSearch(
         IPieceFlowAnalyzer? pieceFlowAnalyzer = null,
@@ -42,6 +43,9 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
     {
         _useScheduledDiscovery = pieceFlowAnalyzer is null && layerExplorer is null &&
             aggregator is null && currentTerrainEvaluator is null && sameCurrentAnalyzer is null;
+        // Presentation/ranking instrumentation cannot silently narrow the physical
+        // N2 movement scope. Explicit injected movement/flow explorers retain their seam.
+        _useExactTwoPiece = pieceFlowAnalyzer is null && layerExplorer is null && sameCurrentAnalyzer is null;
         _pieceFlowAnalyzer = pieceFlowAnalyzer ?? new PieceFlowAnalyzer();
         _layerExplorer = layerExplorer ?? new GoalDirectedSearchLayerExplorer();
         _aggregator = aggregator ?? new FirstMoveAggregator();
@@ -107,6 +111,10 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
         var currentTerrain = _currentTerrainEvaluator.Evaluate(
             request.InitialBoard.ToBoardSnapshot());
         var sameCurrent = SameCurrentTSpinAnalyzer.Empty();
+        SameCurrentTSpinSearchResult? immediateEvaluation = null;
+        IReadOnlyList<PieceFlowHoldAction> immediateSourceActions = [];
+        var immediateComplete = false;
+        TwoPieceExactLayer? twoPiece = null;
         var requestReachabilityCache =
             _cacheAwareLayerExplorer is not null &&
             _cacheAwareSameCurrentAnalyzer is not null
@@ -125,9 +133,13 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (!request.MovementRules.IsSupportedTetrioRecognitionProfile || !request.SpinRules.IsSupported)
+                return BuildResult(!request.MovementRules.IsSupportedTetrioRecognitionProfile
+                    ? SearchCompleteness.UnsupportedMovementRules : SearchCompleteness.UnsupportedSpinRules,
+                    "Unsupported rules do not provide a complete immediate or construction scope.");
             var immediateStarted = Stopwatch.GetTimestamp();
             var immediateAllocated = GC.GetAllocatedBytesForCurrentThread();
-            var immediateActions = ImmediateTSpinLayer.Actions(request.PieceFlow);
+            var immediateActions = immediateSourceActions = ImmediateTSpinLayer.Actions(request.PieceFlow);
             var immediate = SameCurrentTSpinAnalyzer.Empty();
             if (immediateActions.Count != 0)
             {
@@ -140,6 +152,7 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                     : _cacheAwareSameCurrentAnalyzer!.AnalyzeWithCache(immediateRequest,
                         currentTerrain, requestReachabilityCache, cancellationToken);
                 if (request.PieceFlow.CurrentPiece == CellKind.T) sameCurrent = immediate;
+                immediateEvaluation = immediate;
                 foreach (var path in ImmediateTSpinLayer.Rank(request, immediate, immediateActions, cancellationToken))
                 {
                     AddPath(path);
@@ -147,12 +160,13 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                 }
             }
             var immediatePaths = CurrentPaths();
+            immediateComplete = new PieceFlowAnalyzer().Analyze(request.PieceFlow, 1).Status != PieceFlowAnalysisStatus.Incomplete;
             var immediateLayer = new SearchLayerExploration(immediatePaths, new SearchLayerMetrics(
                 1, immediateActions.Count, immediatePaths.Count, null, 0, 0, 0, immediatePaths.Count, immediatePaths.Count,
                 immediatePaths.Count(path => path.Parity.Certainty == ParityEvaluationCertainty.ExactAffine),
                 immediatePaths.Select(path => path.FirstMove).Distinct().Count(), 0, null,
                 GC.GetAllocatedBytesForCurrentThread() - immediateAllocated,
-                Stopwatch.GetElapsedTime(immediateStarted), true));
+                Stopwatch.GetElapsedTime(immediateStarted), immediateEvaluation?.IsComplete ?? true));
             // Retain the bounded immediate-T result, but charge its elapsed
             // time to the SAME request budget. NEXT/context cancellation also
             // interrupts this initial movement query; it has no artificial wait.
@@ -166,6 +180,8 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
             pieceFlow = _pieceFlowAnalyzer.Analyze(
                 request.PieceFlow,
                 request.SearchOptions.MaxTotalPieces);
+            if (_useExactTwoPiece && request.SearchOptions.MaxTotalPieces >= 2)
+                twoPiece = new TwoPieceExactLayer(request, requestReachabilityCache!);
             workToken.ThrowIfCancellationRequested();
 
             if (pieceFlow.Status == PieceFlowAnalysisStatus.NoReachableTargetT)
@@ -177,24 +193,25 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
 
             if (_useScheduledDiscovery && request.Objective == SearchObjective.CandidateDiscovery)
             {
-                metrics.Add(immediateLayer.Metrics with { Completed = pieceFlow.Status == PieceFlowAnalysisStatus.Complete });
-                using var work = new GoalDirectedDiscoveryWork(request, pieceFlow, requestReachabilityCache!);
+                metrics.Add(immediateLayer.Metrics with { Completed = immediateComplete });
+                using var work = new GoalDirectedDiscoveryWork(request, pieceFlow, requestReachabilityCache!,
+                    minimumTotalPieces: 3);
                 try
                 {
-                    var remaining = request.TimeLimit is { } totalTime
-                        ? totalTime - Stopwatch.GetElapsedTime(requestStarted) : TimeSpan.MaxValue;
-                    if (remaining <= TimeSpan.Zero)
-                        return BuildResult(SearchCompleteness.TimeLimitReached, "The first discovery quantum used the one-shot time allowance.");
-                    work.Advance(new SearchSliceBudget(remaining, request.StructuralBudget.MaxVisitedStates,
-                        request.StructuralBudget.MaxResults, long.MaxValue), pool!, evaluatedGameplayPathKeys, workToken);
+                    ExactShallowSearchIntegration.AdvanceDiscovery(request, requestStarted, twoPiece, work,
+                        pool!, evaluatedGameplayPathKeys, workToken);
                 }
-                finally { metrics.AddRange(work.LayerMetrics); }
-                if (work.IsComplete)
+                finally
+                {
+                    if (twoPiece is not null) metrics.Add(TwoPieceExactDiagnostics.ProjectLayer(twoPiece));
+                    metrics.AddRange(work.LayerMetrics);
+                }
+                if (work.IsComplete && (twoPiece is null || twoPiece.IsComplete))
                     return pieceFlow.Status == PieceFlowAnalysisStatus.Complete
                         ? BuildResult(SearchCompleteness.CompleteAutoScope, "All exact scheduled work lanes in scope were exhausted.")
                         : BuildResult(MapPieceFlowIncomplete(pieceFlow.IncompleteReasons), "All known exact piece-flow work was exhausted; unknown pieces were not invented.");
-                return BuildResult(work.StructuralStates >= request.StructuralBudget.MaxVisitedStates ||
-                    work.StructuralResults >= request.StructuralBudget.MaxResults
+                return BuildResult(work.StructuralStates + (twoPiece?.States ?? 0) >= request.StructuralBudget.MaxVisitedStates ||
+                    work.StructuralResults + (twoPiece?.EmittedCandidates ?? 0) >= request.StructuralBudget.MaxResults
                         ? SearchCompleteness.NodeLimitReached : SearchCompleteness.TimeLimitReached,
                     "The one-shot allowance ended with resumable work remaining; candidate count did not stop discovery.");
             }
@@ -210,6 +227,8 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                     .ToArray();
                 var layer = totalPieceCount == 1 && _cacheAwareLayerExplorer is not null
                     ? immediateLayer
+                    : totalPieceCount == 2 && twoPiece is not null
+                    ? ExactShallowSearchIntegration.ExploreLayer(request, requestStarted, twoPiece, budgetLedger, AddPath, workToken)
                     : requestReachabilityCache is null
                     ? _layerExplorer.Explore(
                         request,
@@ -232,7 +251,9 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                 }
 
                 var exactPieceFlow = pieceFlow.Status == PieceFlowAnalysisStatus.Complete;
-                var completed = layer.IsComplete && exactPieceFlow;
+                var layerFlowComplete = _pieceFlowAnalyzer.Analyze(request.PieceFlow, totalPieceCount).Status !=
+                    PieceFlowAnalysisStatus.Incomplete;
+                var completed = layer.IsComplete && layerFlowComplete;
                 metrics.Add(layer.Metrics with { Completed = completed });
                 if (completed)
                 {
@@ -245,7 +266,7 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                 // own shallower terminal plan. Completed shallower layers plus
                 // GameplayPathKey dedup therefore make d+1 the minimum depth
                 // of every still-unseen physical path.
-                frontierUpperBound = completed &&
+                frontierUpperBound = completed && exactPieceFlow &&
                     totalPieceCount < request.SearchOptions.MaxTotalPieces
                         ? new ParityRank(
                             IsQualityConfirmed: true,
@@ -335,10 +356,12 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
         GoalDirectedTSpinSearchResult BuildResult(
             SearchCompleteness completeness,
             string diagnostic,
-            FirstMoveAggregationResult? aggregation = null) =>
-            new(
+            FirstMoveAggregationResult? aggregation = null)
+        {
+            aggregation ??= _aggregator.Aggregate(CurrentPaths());
+            return new(
                 completeness,
-                aggregation ?? _aggregator.Aggregate(CurrentPaths()),
+                aggregation,
                 metrics,
                 request.SearchOptions.MaxTotalPieces,
                 currentTerrain,
@@ -346,7 +369,13 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                 pieceFlow,
                 diagnostic,
                 frontierUpperBound,
-                objective: request.Objective);
+                objective: request.Objective)
+            {
+                Immediate = ImmediateTSpinDiagnosticProjection.Create(immediateEvaluation, immediateSourceActions,
+                    CurrentPaths(), aggregation.TakeTop(5), immediateComplete),
+                TwoPiece = TwoPieceExactDiagnostics.Create(twoPiece),
+            };
+        }
     }
 
     private static bool CanCertifyTopK(
