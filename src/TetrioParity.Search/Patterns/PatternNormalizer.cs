@@ -15,7 +15,8 @@ public static class PatternNormalizer
         VerifiedOrderedConstruction candidate,
         MovementRuleProfile movement,
         SpinRuleProfile spin,
-        ConstructionPolicy policy)
+        ConstructionPolicy policy,
+        SearchBitboard additionalRequiredSupport = default)
     {
         ArgumentNullException.ThrowIfNull(candidate);
         ArgumentNullException.ThrowIfNull(movement);
@@ -26,6 +27,8 @@ public static class PatternNormalizer
                 nameof(candidate));
         if (!Enum.IsDefined(policy))
             throw new ArgumentOutOfRangeException(nameof(policy));
+        if (!initial.Occupancy.ContainsAll(additionalRequiredSupport))
+            throw new ArgumentException("Additional required support must be present in the verified initial board.", nameof(additionalRequiredSupport));
         var setupSteps = candidate.Steps.Take(candidate.Steps.Count - 1).ToArray();
         if (setupSteps.Length > 6 ||
             setupSteps.Any(static step => step.Template is null))
@@ -72,9 +75,9 @@ public static class PatternNormalizer
         // complete line again. The declared local window retains every root
         // cell it contains after being anchored by construction support,
         // terminal corners, setup cells, and rotation witnesses.
-        var supportSeed = initial.Occupancy & (
+        var supportSeed = additionalRequiredSupport | (initial.Occupancy & (
             candidate.PlannedGoal.CornerMask |
-            DirectSupportCells(rawPlacements, candidate.TerminalPose));
+            DirectSupportCells(rawPlacements, candidate.TerminalPose)));
         var witnessCells = SearchBitboard.Empty;
         foreach (var route in candidate.Routes)
         {

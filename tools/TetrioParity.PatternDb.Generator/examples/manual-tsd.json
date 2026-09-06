@@ -1,0 +1,10 @@
+{
+  "BoardTopDown": [
+    "......#...",
+    ".....##..#",
+    "######...#",
+    "#######.##"
+  ],
+  "Steps": ["T Reverse 6 0"],
+  "Policy": "StrictRelevant"
+}

@@ -89,6 +89,7 @@ public partial class MainWindow : Window
         ConstructionPolicy.StrictRelevant;
     private bool _enableSearchMitm;
     private bool _enablePatternDatabase;
+    private string? _patternDatabasePath;
     private bool _enableHeuristicPortfolio;
     private bool _updatingSearchSettings;
 
@@ -302,82 +303,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void RenderNextQueue()
-    {
-        NextQueuePanel.Children.Clear();
-        if (_snapshot is null)
-        {
-            return;
-        }
-
-        for (var index = 0; index < _snapshot.NextQueue.Count; index++)
-        {
-            var piece = _snapshot.NextQueue[index];
-            var tile = new Border
-            {
-                Height = index == 0 ? 52 : 38,
-                Margin = new Thickness(0, 0, 0, 7),
-                CornerRadius = new CornerRadius(8),
-                Background = new SolidColorBrush(Color.FromRgb(10, 13, 20)),
-                BorderBrush = new SolidColorBrush(index == 0
-                    ? PieceColors[piece]
-                    : Color.FromRgb(38, 46, 63)),
-                BorderThickness = new Thickness(index == 0 ? 2 : 1),
-            };
-
-            var grid = new Grid { Margin = new Thickness(12, 0, 12, 0) };
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.ColumnDefinitions.Add(new ColumnDefinition());
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            var marker = new Border
-            {
-                Width = index == 0 ? 28 : 22,
-                Height = index == 0 ? 28 : 22,
-                CornerRadius = new CornerRadius(6),
-                Background = new SolidColorBrush(PieceColors[piece]),
-                Child = new TextBlock
-                {
-                    Text = piece.ToString(),
-                    Foreground = Brushes.White,
-                    FontFamily = new FontFamily("Segoe UI Black"),
-                    FontSize = index == 0 ? 16 : 13,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                },
-            };
-            Grid.SetColumn(marker, 0);
-            grid.Children.Add(marker);
-
-            var label = new TextBlock
-            {
-                Text = index == 0 ? "NEXT / detected" : $"+{index}",
-                Margin = new Thickness(10, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                FontSize = index == 0 ? 13 : 12,
-                Foreground = new SolidColorBrush(Color.FromRgb(155, 168, 186)),
-            };
-            Grid.SetColumn(label, 1);
-            grid.Children.Add(label);
-
-            if (index == 0)
-            {
-                var confidence = new TextBlock
-                {
-                    Text = NextConfidenceText.Text,
-                    FontFamily = new FontFamily("Cascadia Mono"),
-                    FontSize = 12,
-                    Foreground = new SolidColorBrush(Color.FromRgb(110, 242, 198)),
-                    VerticalAlignment = VerticalAlignment.Center,
-                };
-                Grid.SetColumn(confidence, 2);
-                grid.Children.Add(confidence);
-            }
-
-            tile.Child = grid;
-            NextQueuePanel.Children.Add(tile);
-        }
-    }
+    private void RenderNextQueue() => RenderPieceFlow();
 
     private void RenderAnalysis()
     {
@@ -1684,6 +1610,7 @@ public partial class MainWindow : Window
             ConstructionPolicy = _searchConstructionPolicy,
             EnableMitm = _enableSearchMitm,
             EnablePatternDatabase = _enablePatternDatabase,
+            PatternDatabasePath = _patternDatabasePath,
             EnableHeuristicPortfolio = _enableHeuristicPortfolio,
         }).Validate();
 
@@ -1700,6 +1627,9 @@ public partial class MainWindow : Window
             $"states {options.Slice.StructuralStateQuantum:N0} · " +
             $"results {options.Slice.StructuralResultQuantum:N0} · " +
             $"ordered {options.Slice.OrderedVerificationQuantum:N0}";
+        PatternDatabaseSelectionText.Text = _patternDatabasePath is null
+            ? "使用DB: 内蔵DB" : $"使用DB: {Path.GetFileName(_patternDatabasePath)}";
+        PatternDatabaseSelectionText.ToolTip = _patternDatabasePath ?? "内蔵DB（TFDB検証済みパターンを含む）";
     }
 
     private void RestartDecisionSearchForSettings()

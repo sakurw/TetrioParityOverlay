@@ -13,12 +13,18 @@ try
     var values = Parse(args);
     if (values.ContainsKey("help"))
     {
+        Console.WriteLine("閲覧: --inspect embedded|PATH [--export-json PATH] [--overwrite]\n" +
+            "手入力: --add-manual INPUT.json --output PATH [--base-db embedded|empty|PATH] [--overwrite]\n" +
+            "TFDB取込: --import-tfdb INPUT.csv --output PATH [--base-db embedded|empty|PATH] [--report PATH] [--source-url URL] [--overwrite]\n");
         Console.WriteLine("--output PATH [--max-total-pieces 1..7] [--clear-counts 1,2,3] [--orientations Spawn,Right,Reverse,Left] " +
             "[--window-width 10] [--window-height 8] [--policy StrictRelevant|ExactOneParking|HeuristicTwoParking] " +
             "[--seed-mode smoke|fixed-wells] [--boards-json PATH] [--time-ms 30000] [--max-states 2000000] " +
             "[--max-ordered 100000] [--max-patterns 10000] [--memory-mib 256] [--source-revision HASH] [--report PATH] [--overwrite]");
         return;
     }
+    if (TfdbImportCommand.TryRun(values)) return;
+    if (values.ContainsKey("source-url")) throw new ArgumentException("--source-url needs --import-tfdb.");
+    if (PatternDatabaseCommands.TryRun(values)) return;
     var output = Path.GetFullPath(Get("output", "artifacts/patterns/test-patterns-v1.tspdb"));
     if (File.Exists(output) && !values.ContainsKey("overwrite"))
         throw new IOException("Output already exists; pass --overwrite explicitly to replace it.");
@@ -95,7 +101,7 @@ static Dictionary<string, string> Parse(string[] arguments)
     var values = new Dictionary<string, string>(StringComparer.Ordinal);
     var allowed = new HashSet<string>(["output", "max-total-pieces", "clear-counts", "orientations", "window-width", "window-height",
         "policy", "seed-mode", "boards-json", "time-ms", "max-states", "max-ordered", "max-patterns", "memory-mib", "source-revision",
-        "report", "overwrite", "help", "movement", "spin"], StringComparer.Ordinal);
+        "report", "overwrite", "help", "movement", "spin", "inspect", "export-json", "add-manual", "base-db", "import-tfdb", "source-url"], StringComparer.Ordinal);
     for (var index = 0; index < arguments.Length; index++)
     {
         if (!arguments[index].StartsWith("--", StringComparison.Ordinal)) throw new ArgumentException("Every argument must name an option.");

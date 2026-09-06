@@ -4,7 +4,44 @@ This tool generates discovery templates, not trusted runtime proofs. Runtime
 matching always uses the current board, actual NEXT/HOLD flow and common exact
 ordered/SRS/spin/after-board/parity verification. No production DB is required.
 
+## Inspect and manually add patterns
+
+The desktop app provides a browser/editor under search settings, with in-app help.
+See the [Japanese UI and CLI guide](../../docs/PATTERN_DB_EDITOR_GUIDE.md).
+
+```powershell
+dotnet run --project tools/TetrioParity.PatternDb.Generator -c Release -- --inspect embedded --export-json artifacts/patterns/embedded-view.json
+dotnet run --project tools/TetrioParity.PatternDb.Generator -c Release -- --add-manual tools/TetrioParity.PatternDb.Generator/examples/manual-tsd.json --base-db empty --output artifacts/patterns/manual.tspdb
+dotnet run --project tools/TetrioParity.PatternDb.Generator -c Release -- --inspect artifacts/patterns/manual.tspdb
+```
+
+`--base-db` accepts `empty`, `embedded` (default), or a `.tspdb` path. Manual inputs
+contain `BoardTopDown` (10 characters per row, top down, `#` occupied / `.` empty),
+`Steps` (`T Reverse 6 0`, etc., in actual order), and `Policy` (optional;
+`StrictRelevant` by default). The final piece must be T; total depth is 1..7.
+Append `park` to an explicitly parked setup and select a sufficient parking policy.
+Inputs are at most 64 KiB; unknown fields are rejected. Verification has a 15-second
+cancellation limit. Invalid/unreachable/non-spin/intermediate-clear constructions
+are rejected. New additions are normalized, deduplicated, and do not claim scope
+completeness. Runtime still verifies current board and actual NEXT/HOLD.
+
+Inspection JSON is read-only normalized template data, not the manual-input format.
+Keep the input JSON to re-edit the original board/order. Existing output files are
+rejected unless `--overwrite` is supplied. Use distinct input/output paths; outputs
+must use `.json` for inspection and `.tspdb` for database files.
+
 ## Deterministic test pack
+
+The current default embedded DB is the 113-pattern TFDB-expanded pack. The original
+30-pattern pack below remains embedded separately for deterministic regression tests.
+To reproduce the expanded pack, use `--import-tfdb INPUT.csv --base-db
+src/TetrioParity.Search/Patterns/Data/test-patterns-v1.tspdb --output OUTPUT.tspdb
+--report REPORT.json`. Use distinct input/output/report paths. See the
+[TFDB source, minimization and receipt](../../docs/TFDB_PATTERN_IMPORT.md).
+The actual CSV column is `FumenPage01`; the final 10 bits are the Fumen garbage row,
+not the playable bottom row. Import proves immediate line-clearing T-spins on the
+actual source field, re-proves cell deletion, and deduplicates against minimized
+aliases of existing ready-T patterns. It does not invent setup orders.
 
 From the repository root (PowerShell):
 

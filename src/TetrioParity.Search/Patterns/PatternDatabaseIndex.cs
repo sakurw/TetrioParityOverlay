@@ -49,6 +49,7 @@ public sealed record PatternDatabaseLoadResult(PatternDatabaseIndex? Index, stri
 public static class PatternDatabaseSource
 {
     public const string EmbeddedResourceName = "TetrioParity.Search.Patterns.test-patterns-v1.tspdb";
+    public const string DefaultEmbeddedResourceName = "TetrioParity.Search.Patterns.tfdb-minimal-v1.tspdb";
 
     public static PatternDatabaseLoadResult Load(string? path, long maxEstimatedBytes)
     {
@@ -56,9 +57,9 @@ public static class PatternDatabaseSource
         try
         {
             using var stream = path is null
-                ? typeof(PatternDatabaseSource).Assembly.GetManifestResourceStream(EmbeddedResourceName)
+                ? typeof(PatternDatabaseSource).Assembly.GetManifestResourceStream(DefaultEmbeddedResourceName)
                 : File.OpenRead(path);
-            if (stream is null) return new(null, "Unavailable", "No embedded test database is installed; exact search remains active.", Stopwatch.GetElapsedTime(started));
+            if (stream is null) return new(null, "Unavailable", "No embedded pattern database is installed; exact search remains active.", Stopwatch.GetElapsedTime(started));
             var database = PatternDatabaseCodec.Read(stream, maxPayloadBytes: Math.Min(256L * 1024 * 1024, maxEstimatedBytes));
             return new(new(database, maxEstimatedBytes), "Loaded", null, Stopwatch.GetElapsedTime(started));
         }

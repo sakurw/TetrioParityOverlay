@@ -28,6 +28,8 @@ MeetInTheMiddleTests.Register(Run);
 ParkingVerifierTests.Register(Run);
 ParkingIntegrationTests.Register(Run);
 PatternDatabaseCodecTests.Register(Run);
+PatternDatabaseEditorTests.Register(Run);
+TfdbPatternImportTests.Register(Run);
 PatternRuntimeTests.Register(Run);
 HeuristicPortfolioTests.Register(Run);
 HeuristicSessionTests.Register(Run);
