@@ -251,7 +251,7 @@ internal sealed class ScaffoldRoofSearchCursor
     {
         _board = board; _goal = goal; _pieces = pieces; _catalog = catalog; _context = context; _relevance = relevance;
         _useIndexedMrv = useIndexedMrv;
-        _baseAnchor = goal.CoreMask | ConstructionRelevanceValidator.ExpandOrthogonally(goal.RequiredEmpty);
+        _baseAnchor = ConstructionRelevanceValidator.DependencyAnchor(goal);
         if (partial.Placements.Count >= goal.MinLineFillPieces && partial.RemainingOccurrences.Count <= goal.MaxRoofPieces)
         {
             var selected = partial.Placements.Select(StructuralPlacementHelpers.ToCanonical).ToArray();

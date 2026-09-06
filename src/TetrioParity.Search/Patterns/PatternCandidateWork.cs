@@ -31,6 +31,7 @@ internal sealed class PatternCandidateWork : IDisposable
     private readonly Queue<(Attempt Attempt, PatternEmbedding Embedding, TSpinGoal Goal, PieceFlowPlan Plan)> _pending = [];
     private readonly OrderedConstructionVerifier _verifier = new();
     private readonly OrderedParityEvaluator _parity = new();
+    private readonly PatternGoalBuilder _goals = new();
     private readonly Dictionary<(int Depth, int Clear), Counters> _counters = [];
     private bool _exhausted;
     private long _states, _matched, _ordered, _verified, _newPaths;
@@ -49,7 +50,7 @@ internal sealed class PatternCandidateWork : IDisposable
     public long States => _states;
     public long MatchedEmbeddings => _matched;
     public long OrderedCalls => _ordered;
-    public long EstimatedMemoryBytes => (_load.Index?.EstimatedMemoryBytes ?? 0) + 4096 + _pending.Count * 8192L;
+    public long EstimatedMemoryBytes => (_load.Index?.EstimatedMemoryBytes ?? 0) + 4096 + _pending.Count * 8192L + _goals.EstimatedMemoryBytes;
     public PatternRuntimeMetrics Metrics => new(_load.Status, _load.Diagnostic, _load.Index?.Database.Patterns.Count ?? 0,
         _load.Index?.Database.PatternScopeComplete ?? false, _states, _matched, _ordered, _verified, _newPaths,
         EstimatedMemoryBytes, _load.Elapsed);
@@ -134,6 +135,26 @@ internal sealed class PatternCandidateWork : IDisposable
             .OrderByDescending(item => item.Variant.Template.ClearCount)
             .ThenBy(item => item.Variant.SetupPieces.Count)
             .ThenBy(item => item.Variant.Template.PatternId, StringComparer.Ordinal);
+        var groups = candidates.GroupBy(candidate => (candidate.Variant.SetupPieces.Count, candidate.Variant.Template.ClearCount))
+            .Select(group => Embeddings(group).GetEnumerator()).ToArray();
+        try
+        {
+            // Large shallow packs cannot drain every embedding before deep
+            // TSD/TST get a turn. Enumeration retains each group's frontier.
+            var active = Enumerable.Repeat(true, groups.Length).ToArray();
+            while (active.Any(value => value))
+                for (var group = 0; group < groups.Length; group++)
+                    if (active[group])
+                    {
+                        active[group] = groups[group].MoveNext();
+                        if (active[group]) yield return groups[group].Current;
+                    }
+        }
+        finally { foreach (var group in groups) group.Dispose(); }
+    }
+
+    private static IEnumerable<Attempt> Embeddings(IEnumerable<(PatternVariant Variant, IReadOnlyList<PieceFlowPlan> Plans)> candidates)
+    {
         foreach (var candidate in candidates)
         {
             var template = candidate.Variant.Template;
@@ -149,35 +170,11 @@ internal sealed class PatternCandidateWork : IDisposable
     {
         var terminal = TetrominoGeometry.CreatePose(CellKind.T, embedding.Terminal.Rotation,
             embedding.Terminal.OriginX, embedding.Terminal.OriginY, EvidenceConfidence.GeometryDerived);
-        var rowsMask = SearchBitboard.Empty;
-        foreach (var row in embedding.TargetClearRows)
-            for (var x = 0; x < SearchBitboard.Width; x++) rowsMask = rowsMask.WithCell(x, row);
-        var corners = SearchBitboard.Empty;
-        foreach (var x in new[] { terminal.OriginX, terminal.OriginX + 2 })
-        foreach (var y in new[] { terminal.OriginY, terminal.OriginY + 2 })
-            if ((uint)x < SearchBitboard.Width && (uint)y < SearchBitboard.Height) corners = corners.WithCell(x, y);
         var structural = embedding.Placements.Where(placement => !placement.IsParking)
             .Select(placement => new PlacedPieceTemplate(new PieceOccurrence(placement.OccurrenceIndex, placement.Piece),
                 placement.Rotation, placement.OriginX, placement.OriginY)).ToArray();
-        var structuralBoard = new SearchBoard(_request.InitialBoard.Occupancy |
-            structural.Aggregate(SearchBitboard.Empty, (mask, placement) => mask | placement.Mask));
-        var line = rowsMask & ~embedding.Terminal.Mask;
-        var requiredCorners = corners & structuralBoard.Occupancy;
-        var core = new TSpinGoalCore(terminal, embedding.TargetClearRows, line, line | requiredCorners,
-            embedding.RequiredEmpty, requiredCorners, rowsMask | embedding.Terminal.Mask | corners);
-        var lower = new FixedWellLowerBandValidator().Validate(_request.InitialBoard, embedding.TargetClearRows[0]);
-        if (!lower.IsValid || structuralBoard.HasFullRows) return null;
-        var bound = new PieceSpecificLineFillLowerBound().CalculateBounded(_request.InitialBoard, line,
-            embedding.RequiredEmpty, structural.Select(placement => placement.Piece).ToArray(), 4096, token);
-        if (bound.Status == PieceSpecificLineFillLowerBoundStatus.ProvenImpossible) return null;
-        var minimum = bound.MinimumPieces ?? ((line & ~_request.InitialBoard.Occupancy).OccupiedCount + 3) / 4;
-        if (minimum > structural.Length) return null;
-        var envelope = new AutoConstructionEnvelopeBuilder().Build(_request.InitialBoard, core, structural.Length);
-        var goal = new TSpinGoal(core, envelope, plan, minimum, lower.AxisColumn);
-        if (structural.Any(placement => placement.Cells.Any(cell => !envelope.Contains(cell.X, cell.Y))) ||
-            !new ConstructionRelevanceValidator(_request.SearchOptions.RequireConstructionRelevance)
-                .Validate(_request.InitialBoard, goal, structural).IsValid) return null;
-        return goal;
+        return _goals.TryBuild(_request.InitialBoard, terminal, embedding.TargetClearRows, embedding.RequiredEmpty,
+            structural, plan, _request.MovementRules, _request.SearchOptions.RequireConstructionRelevance, token, out _);
     }
 
     private Counters Counter(Attempt attempt)

@@ -20,8 +20,8 @@ internal static class FinalAcceptanceTests
         Require(proofs.Count == 5 && proofs.All(proof => proof.VerifiedPaths > 0), "A named deep/rare fixture has no actual SRS/order proof.");
         Require(proofs.Where(proof => proof.ExpectedClearCount == 2).All(proof => proof.StrictEligibleVerifiedPaths > 0),
             "A strict TSD witness did not satisfy structural eligibility and ordered proof for the same goal.");
-        Require(proofs.Where(proof => proof.ExpectedClearCount == 3).All(proof => proof.StructurallyEligibleGoals == 0 &&
-            proof.StructuralStatuses.Contains("RedundantPlacement")), "The kicked TST witness must be labelled outside legacy strict scope, not a strict-search discovery.");
+        Require(proofs.Where(proof => proof.ExpectedClearCount == 3).All(proof => proof.StructurallyEligibleGoals > 0 &&
+            proof.StrictEligibleVerifiedPaths > 0), "A necessary SRS kick blocker was still rejected as a redundant roof.");
         Require(proofs.Select(proof => proof.TotalPieces).Contains(7), "No real seven-piece construction was checked.");
     }
 

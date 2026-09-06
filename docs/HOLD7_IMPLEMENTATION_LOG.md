@@ -27,7 +27,7 @@ CSV全件の追加検証は直前のTFDB作業で268項目成功済みです。
 | 5 | HOLD transaction、epoch、event-time replay | 完了：全10実行ファイル成功 |
 | 6 | 即時T監査、2ミノ完全探索 | 完了：全10実行ファイル成功 |
 | 7 | 回転alternative、安全枝切り | 完了：全10実行ファイル成功 |
-| 8 | 有限scopeのproduction Pattern DB | 未着手 |
+| 8 | 有限scopeのproduction Pattern DB | 完了：全10実行ファイル成功 |
 | 9 | ordered prefix × kernel | 未着手 |
 | 10 | multi-heuristic queue、Beam-Stack | 未着手 |
 | 11 | DAG/transposition/frontier reroot | 未着手 |
@@ -203,3 +203,32 @@ SAME候補の保持とwork上限に加え、全layer完了を検査する期待�
 `Verify-Hold7Phase.ps1 -Phase phase7`は最終差分でも全10runner成功、Release build警告0・エラー0でした。
 Search 363 PASS行、Capture 3、Core 50、Desktop 22、Input 4、ParityTracking 15、
 Realtime 7、Tetrio 12、Tracking 83、Vision 12です。差分整形検査も成功しました。
+
+## Phase 8
+
+既存template/schema/normalizer/codecを使う有限構築compilerとCLIを追加しました。
+Strict/Oneは5,040入力→1,413形、暫定Twoは別の2,320入力→1,291形です。
+2..7深さ×TSD/TST×Strict/Oneの24区分を全て保持し、既存113形も標準catalog内に残します。
+全設定・入力checksum・source receipt・生成版を保持し、同条件で二回生成してbinary SHAが一致しました。
+scope、実測work、再生成コマンド、checksumは[production DB](PRODUCTION_PATTERN_DB.md)に記録します。
+
+実データから7ミノTSTのkick遮蔽物を旧静的relevanceが落とす問題を検出し、
+potential rotationの遮蔽・支持領域を関連性へ追加しました。最後のCore removal検証は維持します。
+旧40-result盤面はこの拡大で再びNodeLimitとなり、N1/N2完了・SAME保持・上限を確認します。
+custom reachabilityの分離テストはN1に限定してBFS一回の契約を保ち、深い再訪とは分離しました。
+標準DB拡大に伴い16MiBのindex制限は拒否、LivePreviewのDB割当32MiBでは読込成功です。
+手動merge fixtureは本番に既収録となったOneから、標準外の明示Twoへ移し、加算・重複・scopeを維持検証します。
+
+15専用PASSを追加し、全2,704形を生成器・Search verifierとは独立にCoreで再生しました。
+6,734 BFS、7,281 cache hit、4,285,849 states、推定cache peak 13,238,272 bytesで全件成功です。
+入力順反転、blocked spawn、回転入口が一つだけの構造、同一設定再生成、caller mutation、
+最終原子workのbudget超過、取消、culture別checksumも検査しています。
+
+初回Realtime burstの1遷移は108.65msで100ms基準を超えました。
+capture-start offset 52.42ms、capture-to-publication 56.23msです。このfixtureはHOLDもDBも実行しません。
+失敗は`hold7-phase8-Realtime-firstattempt.log`へ保存し、閾値を変更せず単独再検証の最大54.59ms、
+最終全体runの最大85.74msで成功しました。実画面時間変動はPhase 12で引き続き報告します。
+
+`Verify-Hold7Phase.ps1 -Phase phase8-final`は全10runner成功、Release build警告0・エラー0です。
+Search 378 PASS行、Capture 3、Core 50、Desktop 22、Input 4、ParityTracking 15、
+Realtime 7、Tetrio 12、Tracking 83、Vision 12。相対リンク・fence・差分整形検査も成功しました。

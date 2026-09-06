@@ -220,5 +220,16 @@ oracleはproductionのmax-flow、subset DP、共有HOLD遷移を呼ばない。
 | 満行 | 0/6/39行の全1,024占有mask×4強制mask、計12,288ケースを全セル走査と比較。9セルは切らない |
 | 未知・中断 | 不完全domain、重複ID、未知CURRENT/HOLD/NEXT、各work上限、事前取消、domain列挙中の取消 |
 
+## Phase 8: kick遮蔽物の関連性
+
+実7ミノTSTのO張り出しは先行kickを塞ぐために必要ですが、旧来の静的core/empty近傍だけでは
+無関係と誤判定していました。`ConstructionRelevanceValidator.DependencyAnchor`は全potential
+alternativeの回転前空き、支持候補、先行kick遮蔽セルを関連領域へ含めます。
+この拡大は候補を残す方向だけに作用します。最後のremoval検証はCore reachabilityで
+その配置を除いても本当に同じ終端spinを成立できるかを検査します。
+独立forward oracleにも同じ規則を独立に組み立て、厳密に必要なkick屋根を残します。
+これにより静的scopeが広がるため、旧40-result回帰fixtureは再びNodeLimitで終了します。
+N1/N2完了と候補保持、上限遵守は維持し、N3の未探索をCompleteとは表記しません。
+
 最後のSRS、最終回転証拠、spin分類、実clear、消去後盤面とパリティは、
 これらの枝切りを通過した後も従来どおり正規verifierで検証する。

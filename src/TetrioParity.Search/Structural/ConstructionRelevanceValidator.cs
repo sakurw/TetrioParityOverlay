@@ -69,8 +69,7 @@ public sealed class ConstructionRelevanceValidator(bool requireMinimality = true
                 ConstructionRelevanceStatus.FullRowBeforeTerminal);
         }
 
-        var localInfluence = ExpandOrthogonally(goal.RequiredEmpty);
-        var dependencyAnchor = goal.CoreMask | localInfluence;
+        var dependencyAnchor = DependencyAnchor(goal);
         if (!IsConnectedToAnchor(placements, dependencyAnchor))
         {
             return new ConstructionRelevanceResult(
@@ -133,6 +132,21 @@ public sealed class ConstructionRelevanceValidator(bool requireMinimality = true
         SearchBoard initialBoard,
         IReadOnlyList<CanonicalPlacement> placements)
         => !SetupOrderFeasibility.CheckSupport(initialBoard, placements.Select(placement => placement.Mask).ToArray()).CanPrune;
+
+    // A roof can be essential solely because it blocks an earlier SRS kick.
+    // Preserve these potential dependencies here; the ordered removal pass
+    // still proves actual relevance using Core BFS, spin and exact clear rows.
+    internal static SearchBitboard DependencyAnchor(TSpinGoal goal)
+    {
+        var anchor = goal.CoreMask | ExpandOrthogonally(goal.RequiredEmpty);
+        if (goal.Core.FinalRotationAlternatives is { } rotations)
+            foreach (var alternative in rotations.Alternatives)
+            {
+                anchor |= alternative.RequiredEmptyBefore | alternative.SupportAny;
+                foreach (var blocker in alternative.EarlierKickMustHit) anchor |= blocker;
+            }
+        return anchor;
+    }
 
     internal static bool IsConnectedToAnchor(
         IReadOnlyList<CanonicalPlacement> placements,

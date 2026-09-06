@@ -25,10 +25,8 @@ public static class PatternDatabaseEditor
 
     public static PatternDatabase Load(string? path)
     {
-        using var stream = path is null
-            ? typeof(PatternDatabaseSource).Assembly.GetManifestResourceStream(PatternDatabaseSource.DefaultEmbeddedResourceName)
-                ?? throw new InvalidDataException("内蔵 Pattern DB が見つかりません。")
-            : File.OpenRead(path);
+        if (path is null) return PatternDatabaseSource.LoadEmbeddedCatalog(PayloadLimit);
+        using var stream = File.OpenRead(path);
         if (stream.CanSeek && stream.Length > PayloadLimit + 64)
             throw new InvalidDataException("Pattern DB は 64 MiB 以下である必要があります。");
         return PatternDatabaseCodec.Read(stream, PayloadLimit);

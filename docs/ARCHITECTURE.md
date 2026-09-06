@@ -212,6 +212,14 @@ that future setup/parking may supply. Row-signature caching, relaxed cell-capaci
 and support/piece-flow subset DPs are necessary-condition filters before the same exact
 ordered verifier. Incomplete budgets fail open; setup-T early terminals are not pruned
 using impossibility of the later full plan. See [pruning proofs](TSPIN_SEARCH_PRUNING_PROOFS.md).
+The [production pattern compiler](PRODUCTION_PATTERN_DB.md) uses the same template,
+normalizer and codec, validating explicit input orders and final spins with Core.
+Its finite 5,040-input grammar produces 1,413 strict/one-parking TSD/TST templates;
+the default catalog retains the former 113 references as well. The separate 1,291
+two-parking templates are provisional and never silently enter the default catalog.
+Neither component completeness nor catalog exhaustion proves runtime completeness.
+Pattern embeddings rotate across depth/clear buckets and always undergo runtime
+piece-flow and ordered verification before presentation.
 Cancellation is cooperative, so total search time is not guaranteed to be at most 100 ms.
 The historical 60/100 ms one-shot comparison is recorded in
 [event quality and NEXT search guard](EVENT_QUALITY_AND_NEXT_SEARCH_GUARD.md).

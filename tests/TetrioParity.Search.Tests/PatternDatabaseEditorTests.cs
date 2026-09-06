@@ -23,12 +23,12 @@ internal static class PatternDatabaseEditorTests
     private static void Inspection()
     {
         var database = PatternDatabaseEditor.Load(null);
-        Require(database.Patterns.Count == 113, "Default embedded pattern count changed without updating its receipt.");
+        Require(database.Patterns.Count == 1526, "Default catalog must preserve 113 reference plus 1413 production patterns.");
         using var json = JsonDocument.Parse(PatternDatabaseEditor.ExportJson(database));
         Require(json.RootElement.GetProperty("PatternCount").GetInt32() == database.Patterns.Count, "JSON lost patterns.");
         foreach (var item in json.RootElement.GetProperty("Patterns").EnumerateArray())
         {
-            Require(item.GetProperty("Policy").GetString() == "StrictRelevant", "Enum is not readable.");
+            Require(item.GetProperty("Policy").GetString() is "StrictRelevant" or "ExactOneParking", "Enum is not readable or provisional corpus leaked into default.");
             var pattern = database.Patterns.Single(pattern => pattern.PatternId == item.GetProperty("PatternId").GetString());
             var mask = item.GetProperty("RequiredExistingSupport");
             var rows = mask.GetProperty("RowsTopDown").EnumerateArray().Select(row => row.GetString()!).ToArray();
@@ -98,11 +98,12 @@ internal static class PatternDatabaseEditorTests
         var database = PatternDatabaseEditor.Load(null);
         Require(ReferenceEquals(database, PatternDatabaseEditor.AddTemplates(database, database.Patterns)), "Duplicates mutated DB metadata.");
         var pattern = PatternDatabaseEditor.CreateFromManual(ReadyTsd,
-            "O Spawn -1 1 park\nT Reverse 6 0", ConstructionPolicy.ExactOneParking);
+            "O Spawn -1 1 park\nO Spawn -1 3 park\nT Reverse 6 0", ConstructionPolicy.HeuristicTwoParking);
+        Require(database.Patterns.All(item => item.PatternId != pattern.PatternId), "Merge fixture must be outside the default exact catalog.");
         var merged = PatternDatabaseEditor.AddTemplates(database, [pattern, pattern]);
         Require(merged.Patterns.Count == database.Patterns.Count + 1 && !merged.PatternScopeComplete && merged.Checksum is null,
             "Merge lost entries or retained stale complete/checksum metadata.");
-        Require(merged.Scope.Policy == ConstructionPolicy.ExactOneParking &&
+        Require(merged.Scope.Policy == ConstructionPolicy.HeuristicTwoParking &&
             merged.Scope.MaxWindowWidth >= pattern.WindowWidth && merged.Scope.MaxWindowHeight >= pattern.WindowHeight,
             "Merge scope did not grow to contain actual patterns.");
         var empty = PatternDatabaseEditor.CreateEmpty();

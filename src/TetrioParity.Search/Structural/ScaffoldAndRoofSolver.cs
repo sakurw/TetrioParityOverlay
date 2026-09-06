@@ -88,9 +88,7 @@ public sealed class ScaffoldAndRoofSolver : IScaffoldAndRoofSolver
             .ToDictionary(
                 static piece => piece,
                 piece => catalog.Get(piece));
-        var baseDependencyAnchor =
-            goal.CoreMask |
-            ConstructionRelevanceValidator.ExpandOrthogonally(goal.RequiredEmpty);
+        var baseDependencyAnchor = ConstructionRelevanceValidator.DependencyAnchor(goal);
         var seen = new HashSet<ScaffoldStateKey>();
         Search(
             board,

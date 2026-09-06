@@ -25,7 +25,7 @@ internal static class PatternDatabaseUiTests
                 WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false };
             manager.Show(); manager.UpdateLayout();
             var grid = (DataGrid)manager.FindName("PatternGrid");
-            Assert(grid.Items.Count == 113, "Embedded pattern browser did not list all 113 patterns.");
+            Assert(grid.Items.Count == 1526, "Embedded pattern browser did not preserve 113 reference and 1413 production patterns.");
             Capture(manager, "pattern-db-browser.png");
             manager.Close();
 
@@ -88,7 +88,7 @@ internal static class PatternDatabaseUiTests
             Invoke(main, "ApplyPatternDatabase", new object?[] { null });
             options = (PersistentSearchOptions)Invoke(main, "BuildDecisionSearchOptions")!;
             Assert(options.EnablePatternDatabase && options.PatternDatabasePath is null, "Embedded database reset did not reach runtime settings.");
-            Console.WriteLine("PASS Pattern DB UI: 113-template browsing, real manual proof, add/dedup, stale-input rejection, save/draft reload and runtime application");
+            Console.WriteLine("PASS Pattern DB UI: 1526-template browsing, real manual proof, add/dedup, stale-input rejection, save/draft reload and runtime application");
         }
         finally
         {

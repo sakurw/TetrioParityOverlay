@@ -64,7 +64,13 @@ Coreの逆回転入口をgoalに保持し、必要空きの単調衝突で全候
 行寄与signature cache、被覆max-flow、支持/HOLD順subset DPは必要条件であり、
 通過しても表示前のCore reachability・spin・実消去・parity検証を省略しません。
 
-Phase 8以降のproduction DB、prefix×kernel、multi-queue、
+Phase 8では[production DB](PRODUCTION_PATTERN_DB.md)を追加しました。明示した有限構築grammarの
+全5,040入力から1,413形を生成し、全2..7深さ×TSD/TST×Strict/Oneの24区分を保持します。
+従来113形を残した標準catalogは1,526形です。2-parkingは別の1,291形で常にProvisionalです。
+runtimeは(depth, clear)ごとのembedding cursorをround-robinで保持し、浅いTSSへの偏りを避けます。
+候補は実CURRENT/NEXT/HOLDから再結合し、全手をCoreで再検証します。
+
+Phase 9以降のprefix×kernel、multi-queue、
 Beam-Stack、未完了frontier rerootは[段階別記録](HOLD7_IMPLEMENTATION_LOG.md)で追跡します。
 現時点のsuffix再利用には旧固定well条件が残り、一部の新N2合法経路が再利用対象から落ちます。
 その場合も新rootで再探索し、未検証の候補を引き継ぎません。この制約はPhase 11の対象です。

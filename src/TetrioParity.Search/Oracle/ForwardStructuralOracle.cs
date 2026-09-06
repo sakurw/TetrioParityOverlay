@@ -285,6 +285,14 @@ public sealed class ForwardStructuralOracle : IForwardStructuralOracle
         SearchBitboard finalOccupied)
     {
         var dependencyAnchor = goal.CoreMask | ExpandOrthogonally(goal.RequiredEmpty);
+        // Independently collect the declared final-rotation dependency cells;
+        // do not call the production relevance helper or either solver.
+        if (goal.Core.FinalRotationAlternatives is { } rotations)
+            foreach (var alternative in rotations.Alternatives)
+            {
+                dependencyAnchor |= alternative.RequiredEmptyBefore | alternative.SupportAny;
+                foreach (var blocker in alternative.EarlierKickMustHit) dependencyAnchor |= blocker;
+            }
         if (!finalOccupied.ContainsAll(goal.Core.LineRequiredMask) ||
             !finalOccupied.ContainsAll(goal.RequiredOccupied) ||
             HasFullRow(finalOccupied) ||

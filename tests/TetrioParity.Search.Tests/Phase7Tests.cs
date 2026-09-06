@@ -673,12 +673,12 @@ internal static class Phase7Tests
         Equal(1, result.SameCurrentTSpinCount);
         Equal(1, result.TopCandidates.Count);
         Equal(TerrainQuality.OneSideDisturbed, result.TopCandidates[0].Rank.Quality);
-        // Proven dead rotation entrances no longer spend all 40 results on
-        // unrealizable structures, so the same declared scope now exhausts.
-        Equal(SearchCompleteness.CompleteAutoScope, result.Completeness);
+        // Kick-dependent roofs now belong to the structural scope, so the
+        // original 40-result budget again stops before exhausting that scope.
+        Equal(SearchCompleteness.NodeLimitReached, result.Completeness);
         Equal(3, result.LayerMetrics.Count);
-        True(result.LayerMetrics.All(static layer => layer.Completed));
-        True(result.LayerMetrics.Sum(static layer => layer.StructuralCandidates) < 40);
+        True(result.LayerMetrics.Take(2).All(static layer => layer.Completed));
+        Equal(40L, result.LayerMetrics.Sum(static layer => layer.StructuralCandidates));
         True(result.LayerMetrics.Sum(static layer =>
             layer.LineFillStates + layer.RoofStates) < 1_000);
     }
@@ -764,15 +764,17 @@ internal static class Phase7Tests
         False(sameAnalyzer.UsesDefaultReachability);
         False(layerExplorer.UsesDefaultReachability);
 
+        // Limit this cache-identity test to N1. Deeper strict goals can now
+        // legitimately revisit this board after retaining necessary kick roofs.
         var request = CreateLoggedCurrentTRequest(
-            CreateLoggedCurrentTBoard().WithCell(6, 2));
+            CreateLoggedCurrentTBoard().WithCell(6, 2), maxTotalPieces: 1);
         var result = new GoalDirectedTSpinSearch(
                 layerExplorer: layerExplorer,
                 sameCurrentAnalyzer: sameAnalyzer)
             .Search(request);
 
         Equal(0, result.SameCurrentTSpinCount);
-        Equal(1, result.TopCandidates.Count);
+        True(result.TopCandidates.Count > 0);
         Equal(TerrainQuality.Balanced, result.TopCandidates[0].Rank.Quality);
         Equal(
             1,
@@ -813,7 +815,7 @@ internal static class Phase7Tests
                 CellKind.T));
     }
 
-    private static GoalDirectedSearchRequest CreateLoggedCurrentTRequest(SearchBoard board) =>
+    private static GoalDirectedSearchRequest CreateLoggedCurrentTRequest(SearchBoard board, int maxTotalPieces = 3) =>
         new(
             board,
             new PieceFlowInput(
@@ -822,7 +824,7 @@ internal static class Phase7Tests
                 HoldKnowledge.KnownEmpty),
             MovementRuleProfile.TetrioSrsPlus,
             SpinRuleProfile.TetrioAllMiniPlus,
-            new TSpinSearchOptions(MaxTotalPieces: 3),
+            new TSpinSearchOptions(MaxTotalPieces: maxTotalPieces),
             structuralBudget: new SearchBudget(
                 MaxVisitedStates: 1_500,
                 MaxResults: 40,

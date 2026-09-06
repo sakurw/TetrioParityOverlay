@@ -27,6 +27,12 @@ public sealed record OfflinePatternGenerationOptions(
     IReadOnlyList<int>? ClearCounts = null,
     IReadOnlyList<RotationState>? TerminalOrientations = null)
 {
+    internal OfflinePatternGenerationOptions Snapshot() => this with
+    {
+        ClearCounts = ClearCounts is null ? null : Array.AsReadOnly(ClearCounts.ToArray()),
+        TerminalOrientations = TerminalOrientations is null ? null : Array.AsReadOnly(TerminalOrientations.ToArray()),
+    };
+
     public OfflinePatternGenerationOptions Validate()
     {
         if (MaxTotalPieces is < 1 or > 7 || WindowWidth is < 1 or > 10 || WindowHeight is < 1 or > 40 ||
@@ -41,14 +47,19 @@ public sealed record OfflinePatternGenerationOptions(
 
 public sealed record OfflinePatternGenerationResult(IReadOnlyList<TSpinConstructionTemplate> Templates,
     bool PatternScopeComplete, string StopReason, long States, long OrderedCalls,
-    long VerifiedConstructions, long Goals, long PeakEstimatedResidentBytes, TimeSpan Elapsed);
+    long VerifiedConstructions, long Goals, long PeakEstimatedResidentBytes, TimeSpan Elapsed)
+{
+    public IReadOnlyList<PatternSourceReceipt> Sources { get; init; } = [];
+    public IReadOnlyDictionary<string, long> Rejections { get; init; } = new Dictionary<string, long>();
+    public long ExaminedConstructions { get; init; }
+}
 
 /// <summary>
 /// Offline finite grammar: explicit seed boards x every setup multiset x every
 /// distinct no-HOLD ordering x selected terminal goals. Runtime flow is re-proved.
 /// Time/state/memory stops preserve partial patterns but never certify the grammar.
 /// </summary>
-public sealed class OfflinePatternGenerator
+public sealed partial class OfflinePatternGenerator
 {
     private static readonly CellKind[] Kinds = [CellKind.I, CellKind.J, CellKind.L, CellKind.O, CellKind.S, CellKind.T, CellKind.Z];
 
@@ -57,7 +68,7 @@ public sealed class OfflinePatternGenerator
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(seeds);
-        options.Validate();
+        options = options.Snapshot().Validate();
         _ = PatternRuleSignature.From(movement, spin);
         var seedCopy = seeds.Take(10_001).OrderBy(seed => seed.Id, StringComparer.Ordinal).ToArray();
         if (seedCopy.Length > 10_000)
@@ -195,7 +206,7 @@ public sealed class OfflinePatternGenerator
         {
             token.ThrowIfCancellationRequested();
             var memory = _seedBytes + _planBytes + _patternBytes + _structuralFrontierBytes + frontierBytes +
-                _reachability.EstimatedRetainedBytes + _catalog.EstimatedRetainedBytes;
+                _reachability.EstimatedRetainedBytes + _catalog.EstimatedRetainedBytes + _goals.GoalCacheEstimatedBytes;
             _peakMemory = Math.Max(_peakMemory, memory);
             _stop ??= _states >= options.MaxStates ? "StateLimit" : _orderedCalls >= options.MaxOrderedCalls ? "OrderedLimit" :
                 _patterns.Count >= options.MaxPatterns ? "PatternLimit" : memory >= options.MaxEstimatedResidentBytes ? "MemoryLimit" :

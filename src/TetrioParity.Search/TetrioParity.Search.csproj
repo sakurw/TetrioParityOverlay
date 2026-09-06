@@ -14,5 +14,13 @@
                       LogicalName="TetrioParity.Search.Patterns.test-patterns-v1.tspdb" />
     <EmbeddedResource Include="Patterns\Data\tfdb-minimal-v1.tspdb"
                       LogicalName="TetrioParity.Search.Patterns.tfdb-minimal-v1.tspdb" />
+    <EmbeddedResource Include="Patterns\Data\production-tsd-tst-v1.tspdb"
+                      LogicalName="TetrioParity.Search.Patterns.production-tsd-tst-v1.tspdb" />
+    <EmbeddedResource Include="Patterns\Data\production-tsd-tst-v1.manifest.json"
+                      LogicalName="TetrioParity.Search.Patterns.production-tsd-tst-v1.manifest.json" />
+    <EmbeddedResource Include="Patterns\Data\provisional-two-parking-v1.tspdb"
+                      LogicalName="TetrioParity.Search.Patterns.provisional-two-parking-v1.tspdb" />
+    <EmbeddedResource Include="Patterns\Data\provisional-two-parking-v1.manifest.json"
+                      LogicalName="TetrioParity.Search.Patterns.provisional-two-parking-v1.manifest.json" />
   </ItemGroup>
 </Project>

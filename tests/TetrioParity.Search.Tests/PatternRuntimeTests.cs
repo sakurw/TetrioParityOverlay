@@ -173,8 +173,10 @@ internal static class PatternRuntimeTests
         using var encoded = new MemoryStream();
         PatternDatabaseCodec.Write(encoded, rebuilt);
         Require(original.ToArray().SequenceEqual(encoded.ToArray()), "Deterministic DB generation differs from the checked-in bytes.");
-        Require(PatternDatabaseSource.Load(null, 16L * 1024 * 1024).Index is not null,
+        Require(PatternDatabaseSource.Load(null, 32L * 1024 * 1024).Index is not null,
             "Default embedded loader failed.");
+        Require(PatternDatabaseSource.Load(null, 16L * 1024 * 1024).Status == "Rejected",
+            "Production catalog must respect the smaller retained-memory budget.");
         Require(PatternDatabaseSource.Load(null, 64).Status == "Rejected", "Loader ignored its memory allowance.");
     }
 

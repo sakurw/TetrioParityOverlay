@@ -14,6 +14,7 @@ try
     if (values.ContainsKey("help"))
     {
         Console.WriteLine("閲覧: --inspect embedded|PATH [--export-json PATH] [--overwrite]\n" +
+            "Production: --production --source-revision REV [--output PATH] [--report PATH] [--provisional-two-parking] [--overwrite]\n" +
             "手入力: --add-manual INPUT.json --output PATH [--base-db embedded|empty|PATH] [--overwrite]\n" +
             "TFDB取込: --import-tfdb INPUT.csv --output PATH [--base-db embedded|empty|PATH] [--report PATH] [--source-url URL] [--overwrite]\n");
         Console.WriteLine("--output PATH [--max-total-pieces 1..7] [--clear-counts 1,2,3] [--orientations Spawn,Right,Reverse,Left] " +
@@ -22,6 +23,7 @@ try
             "[--max-ordered 100000] [--max-patterns 10000] [--memory-mib 256] [--source-revision HASH] [--report PATH] [--overwrite]");
         return;
     }
+    if (ProductionPatternCommand.TryRun(values)) return;
     if (TfdbImportCommand.TryRun(values)) return;
     if (values.ContainsKey("source-url")) throw new ArgumentException("--source-url needs --import-tfdb.");
     if (PatternDatabaseCommands.TryRun(values)) return;
@@ -101,13 +103,14 @@ static Dictionary<string, string> Parse(string[] arguments)
     var values = new Dictionary<string, string>(StringComparer.Ordinal);
     var allowed = new HashSet<string>(["output", "max-total-pieces", "clear-counts", "orientations", "window-width", "window-height",
         "policy", "seed-mode", "boards-json", "time-ms", "max-states", "max-ordered", "max-patterns", "memory-mib", "source-revision",
-        "report", "overwrite", "help", "movement", "spin", "inspect", "export-json", "add-manual", "base-db", "import-tfdb", "source-url"], StringComparer.Ordinal);
+        "report", "overwrite", "help", "movement", "spin", "inspect", "export-json", "add-manual", "base-db", "import-tfdb", "source-url",
+        "production", "provisional-two-parking"], StringComparer.Ordinal);
     for (var index = 0; index < arguments.Length; index++)
     {
         if (!arguments[index].StartsWith("--", StringComparison.Ordinal)) throw new ArgumentException("Every argument must name an option.");
         var key = arguments[index][2..];
         if (!allowed.Contains(key) || values.ContainsKey(key)) throw new ArgumentException($"Unknown or duplicate option: {key}.");
-        if (key is "help" or "overwrite") values.Add(key, "true");
+        if (key is "help" or "overwrite" or "production" or "provisional-two-parking") values.Add(key, "true");
         else if (++index < arguments.Length) values.Add(key, arguments[index]);
         else throw new ArgumentException($"Missing value for {key}.");
     }

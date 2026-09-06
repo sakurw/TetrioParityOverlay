@@ -181,10 +181,15 @@ internal static class TfdbPatternImportTests
             result.NoImmediateSpinBoards + result.BoardsWithImmediateSpin, "Exclusions do not reconcile.");
         Require(result.VerifiedSourceOutcomes == result.AddedPatterns + result.ExistingShapeOutcomes +
             result.RepeatedImportedShapeOutcomes, "Shape outcome counts do not reconcile.");
-        var bundled = PatternDatabaseEditor.Load(null);
+        using var legacyStream = typeof(PatternDatabaseSource).Assembly.GetManifestResourceStream(
+            PatternDatabaseSource.DefaultEmbeddedResourceName) ?? throw new InvalidOperationException("Reference DB missing.");
+        var bundled = PatternDatabaseCodec.Read(legacyStream);
         Require(result.Database.Patterns.Select(pattern => pattern.PatternId).Order(StringComparer.Ordinal)
             .SequenceEqual(bundled.Patterns.Select(pattern => pattern.PatternId).Order(StringComparer.Ordinal)),
-            "The shipped default database differs from the fully reproduced source import.");
+            "The shipped reference component differs from the fully reproduced source import.");
+        var catalogIds = PatternDatabaseEditor.Load(null).Patterns.Select(pattern => pattern.PatternId).ToHashSet();
+        Require(bundled.Patterns.All(pattern => catalogIds.Contains(pattern.PatternId)),
+            "The production catalog lost a preserved reference shape.");
         foreach (var origin in result.Origins)
         {
             var page = pages.Single(page => page.CsvRow == origin.CsvRow);
