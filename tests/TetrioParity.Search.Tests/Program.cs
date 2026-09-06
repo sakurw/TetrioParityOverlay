@@ -14,6 +14,8 @@ Phase5OracleTests.Register(Run);
 Phase7Tests.Register(Run);
 Phase6Tests.Register(Run);
 TwoPieceExactTests.Register(Run);
+SafeFeasibilityTests.Register(Run);
+FinalRotationAlternativeTests.Register(Run);
 ImmediateTSpinDiagnosticTests.Register(Run);
 PersistentSearchTests.Register(Run);
 GoalWorkSchedulerTests.Register(Run);

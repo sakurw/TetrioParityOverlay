@@ -103,7 +103,8 @@ public sealed class ScaffoldAndRoofSolver : IScaffoldAndRoofSolver
             baseDependencyAnchor,
             seen,
             results,
-            context);
+            context,
+            catalog);
     }
 
     private void Search(
@@ -117,7 +118,8 @@ public sealed class ScaffoldAndRoofSolver : IScaffoldAndRoofSolver
         SearchBitboard baseDependencyAnchor,
         HashSet<ScaffoldStateKey> seen,
         Dictionary<string, StructuralConstruction> results,
-        StructuralSearchContext context)
+        StructuralSearchContext context,
+        CanonicalPlacementCatalog catalog)
     {
         if (!context.VisitScaffold())
         {
@@ -125,6 +127,9 @@ public sealed class ScaffoldAndRoofSolver : IScaffoldAndRoofSolver
         }
 
         var currentBoard = new SearchBoard(initialBoard.Occupancy | addedOccupancy);
+        if (StructuralFeasibilityPruning.SurvivingRotations(goal, currentBoard.Occupancy,
+            StructuralFeasibilityPruning.InitialRotations(goal), context).IsZero)
+            return;
         if (remainingCounts.Total == 0)
         {
             var placementSetKey = StructuralPlacementHelpers.PlacementSetKey(selected);
@@ -144,7 +149,7 @@ public sealed class ScaffoldAndRoofSolver : IScaffoldAndRoofSolver
                 selected);
             if (!relevance.IsValid)
             {
-                context.RecordRelevancePrune();
+                context.RecordRelevancePrune(relevance.Status);
                 return;
             }
 
@@ -177,6 +182,8 @@ public sealed class ScaffoldAndRoofSolver : IScaffoldAndRoofSolver
         }
 
         var missingRequired = goal.RequiredOccupied & ~currentBoard.Occupancy;
+        if (!StructuralFeasibilityPruning.HasCapacity(missingRequired, currentBoard.Occupancy,
+            remainingCounts, catalog, context)) return;
         if (missingRequired.OccupiedCount > 4 * remainingCounts.Total ||
             !CanCoverEveryMissingCell(
                 initialBoard,
@@ -244,7 +251,8 @@ public sealed class ScaffoldAndRoofSolver : IScaffoldAndRoofSolver
                     baseDependencyAnchor,
                     seen,
                     results,
-                    context);
+                    context,
+                    catalog);
                 selected.RemoveAt(selected.Count - 1);
             }
         }

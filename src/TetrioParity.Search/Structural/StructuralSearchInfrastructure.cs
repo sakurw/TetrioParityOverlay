@@ -99,6 +99,7 @@ internal sealed class StructuralSearchContext
     }
 
     public SearchBudget Budget { get; }
+    internal CancellationToken CancellationToken => _cancellationToken;
 
     public StructuralSearchStopReason StopReason { get; private set; } =
         StructuralSearchStopReason.Complete;
@@ -122,6 +123,18 @@ internal sealed class StructuralSearchContext
     public long FullRowPrunes { get; private set; }
 
     public long RelevancePrunes { get; private set; }
+    private long _redundancyPrunes;
+    private long _rotationChecks, _rotationPrunes, _rotationRemoved, _capacityChecks, _capacityPrunes, _inconclusive;
+
+    public void RecordRotationPruning(bool pruned, int removed)
+    { _rotationChecks++; _rotationPrunes += pruned ? 1 : 0; _rotationRemoved += removed; }
+
+    public void RecordCapacityPruning(SafeFeasibilityResult result)
+    {
+        _capacityChecks++;
+        _capacityPrunes += result.CanPrune ? 1 : 0;
+        _inconclusive += result.Status == SafeFeasibilityStatus.Inconclusive ? 1 : 0;
+    }
 
     public void CheckCancellation() => _cancellationToken.ThrowIfCancellationRequested();
 
@@ -215,7 +228,11 @@ internal sealed class StructuralSearchContext
 
     public void RecordFullRowPrune() => FullRowPrunes++;
 
-    public void RecordRelevancePrune() => RelevancePrunes++;
+    public void RecordRelevancePrune(ConstructionRelevanceStatus reason)
+    {
+        RelevancePrunes++;
+        if (reason == ConstructionRelevanceStatus.RedundantPlacement) _redundancyPrunes++;
+    }
 
     public StructuralSearchDiagnostics CreateDiagnostics() => new(
         LineFillStates,
@@ -226,7 +243,9 @@ internal sealed class StructuralSearchContext
         LineFillPartials,
         StructuralCandidates,
         FullRowPrunes,
-        RelevancePrunes);
+        RelevancePrunes)
+        { Pruning = new(_rotationChecks, _rotationPrunes, _rotationRemoved, _capacityChecks,
+            _capacityPrunes, _inconclusive, IntermediateClearPrunes: FullRowPrunes, RedundancyPrunes: _redundancyPrunes) };
 
     private bool TryVisit()
     {

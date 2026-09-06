@@ -205,6 +205,13 @@ N3..7 structural work; one finite Core BFS is the atomic, cancellable work unit.
 Known-plan exhaustion is separate from unknown CURRENT/HOLD/NEXT scope. A missing
 alternative empty-HOLD draw prevents completeness even when a known T can already fire.
 See [seven-piece lanes and scope](SEVEN_PIECE_TSPIN_SEARCH.md).
+Terminal goals also retain a complete finite set of potential final rotation entrances,
+reusing Core kick evidence and the existing pattern witness. Structural DFS/MITM prune
+only monotone empty conflicts, not presently missing support or earlier-kick blockers
+that future setup/parking may supply. Row-signature caching, relaxed cell-capacity flow,
+and support/piece-flow subset DPs are necessary-condition filters before the same exact
+ordered verifier. Incomplete budgets fail open; setup-T early terminals are not pruned
+using impossibility of the later full plan. See [pruning proofs](TSPIN_SEARCH_PRUNING_PROOFS.md).
 Cancellation is cooperative, so total search time is not guaranteed to be at most 100 ms.
 The historical 60/100 ms one-shot comparison is recorded in
 [event quality and NEXT search guard](EVENT_QUALITY_AND_NEXT_SEARCH_GUARD.md).

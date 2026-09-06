@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using TetrioParity.Core.Domain;
+using TetrioParity.Search.Models;
 using TetrioParity.Search.Goals;
 using TetrioParity.Search.Ordering;
 using TetrioParity.Search.PieceFlow;
@@ -101,6 +103,7 @@ public sealed class GoalDirectedSearchLayerExplorer : IGoalDirectedSearchLayerEx
         long reachableTerminalTs = 0;
         long exactParityCandidates = 0;
         long transpositionHits = 0;
+        var pruning = new SafePruningMetrics();
         SearchCompleteness? stopReason = null;
         string? diagnostic = null;
         var concreteOrderedVerifier = _orderedVerifier as OrderedConstructionVerifier;
@@ -139,6 +142,7 @@ public sealed class GoalDirectedSearchLayerExplorer : IGoalDirectedSearchLayerEx
                         remainingBudget) { RequireConstructionRelevance = request.SearchOptions.RequireConstructionRelevance },
                     cancellationToken);
                 budgetLedger.Consume(structural);
+                pruning += structural.Diagnostics.Pruning;
                 lineFillStates = SaturatingAdd(lineFillStates, structural.Diagnostics.LineFillStates);
                 roofStates = SaturatingAdd(roofStates, structural.Diagnostics.ScaffoldStates);
                 structuralCandidates = SaturatingAdd(
@@ -151,6 +155,16 @@ public sealed class GoalDirectedSearchLayerExplorer : IGoalDirectedSearchLayerEx
                 foreach (var construction in structural.Constructions)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    if (concreteOrderedVerifier is not null &&
+                        construction.Placements.All(placement => placement.Piece != CellKind.T))
+                    {
+                        var flowCheck = SetupOrderFeasibility.CheckPieceFlow(request.InitialBoard,
+                            construction.Placements, request.PieceFlow, plan, cancellationToken);
+                        pruning += new SafePruningMetrics(PieceFlowChecks: 1,
+                            PieceFlowPrunes: flowCheck.CanPrune ? 1 : 0,
+                            Inconclusive: flowCheck.Status == SafeFeasibilityStatus.Inconclusive ? 1 : 0);
+                        if (flowCheck.CanPrune) continue;
+                    }
                     var ordered = concreteOrderedVerifier is not null &&
                         sharedReachabilityCache is not null
                             ? concreteOrderedVerifier.VerifyWithOptions(
@@ -175,6 +189,7 @@ public sealed class GoalDirectedSearchLayerExplorer : IGoalDirectedSearchLayerEx
                                 request.MovementRules,
                                 request.SpinRules,
                                 cancellationToken);
+                    pruning += ordered.Diagnostics.Pruning;
                     orderedCandidates = SaturatingAdd(
                         orderedCandidates,
                         ordered.Constructions.Count);
@@ -244,7 +259,7 @@ public sealed class GoalDirectedSearchLayerExplorer : IGoalDirectedSearchLayerEx
             PeakFrontier: null,
             AllocatedBytes: Math.Max(0, GC.GetAllocatedBytesForCurrentThread() - allocatedStart),
             timer.Elapsed,
-            Completed: stopReason is null);
+            Completed: stopReason is null) { Pruning = pruning };
         return new SearchLayerExploration(
             paths.Values
                 .OrderBy(static path => path, TerminalPathPresentationComparer.Instance),

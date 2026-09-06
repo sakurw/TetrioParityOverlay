@@ -156,6 +156,21 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
             return Result(accepted, context);
         }
 
+        // A preparation T may fire before an impossible later setup; preserve
+        // that existing EarlyTerminal contract by leaving those plans fail-open.
+        if (templates.All(template => template.Piece != CellKind.T))
+        {
+            var support = SetupOrderFeasibility.CheckSupport(initialBoard,
+                templates.Select(template => template.Mask).ToArray(), cancellationToken);
+            context.SupportChecks++;
+            context.FeasibilityInconclusive += support.Status == SafeFeasibilityStatus.Inconclusive ? 1 : 0;
+            if (support.CanPrune) { context.SupportPrunes++; return Result(accepted, context); }
+            var order = SetupOrderFeasibility.CheckPlanSupport(initialBoard, templates, pieceFlowPlan, cancellationToken);
+            context.PlanOrderChecks++;
+            context.FeasibilityInconclusive += order.Status == SafeFeasibilityStatus.Inconclusive ? 1 : 0;
+            if (order.CanPrune) { context.PlanOrderPrunes++; return Result(accepted, context); }
+        }
+
         var frontier = new Dictionary<OrderedStateKey, PrefixState>
         {
             [new OrderedStateKey(0, initialBoard, null)] = new PrefixState([], 1),
@@ -935,6 +950,7 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
         public long RelevanceChecks { get; set; }
 
         public long RelevancePrunes { get; set; }
+        public long SupportChecks, SupportPrunes, PlanOrderChecks, PlanOrderPrunes, FeasibilityInconclusive;
 
         public void ThrowIfCancellationRequested() =>
             _cancellationToken.ThrowIfCancellationRequested();
@@ -1012,7 +1028,10 @@ public sealed class OrderedConstructionVerifier : IOrderedConstructionVerifier
             ReachableTerminalTs,
             EarlyTerminalCandidates,
             RelevanceChecks,
-            RelevancePrunes);
+            RelevancePrunes)
+            { Pruning = new(Inconclusive: FeasibilityInconclusive, SupportChecks: SupportChecks,
+                SupportPrunes: SupportPrunes, PieceFlowChecks: PlanOrderChecks, PieceFlowPrunes: PlanOrderPrunes,
+                IntermediateClearPrunes: IntermediateLineClearPrunes, RedundancyPrunes: RelevancePrunes) };
 
         private readonly record struct ReachabilityCacheKey(SearchBoard Board, CellKind Piece);
     }

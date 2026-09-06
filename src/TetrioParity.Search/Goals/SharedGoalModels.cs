@@ -115,14 +115,16 @@ public readonly record struct StructuralProblemKey(SearchBoard InitialBoard, Ter
     ulong TargetRows, SearchBitboard LineRequired, SearchBitboard RequiredOccupied,
     SearchBitboard RequiredEmpty, SearchBitboard CornerMask, SearchBitboard CoreMask,
     PieceMultiset SetupPieces, AutoConstructionEnvelope Envelope, int MinLineFillPieces,
-    int? LowerBandAxisColumn, ConstructionPolicy ConstructionPolicy, bool RequireConstructionRelevance = true)
+    int? LowerBandAxisColumn, ConstructionPolicy ConstructionPolicy, bool RequireConstructionRelevance = true,
+    string? RotationAlternatives = null)
 {
     public static StructuralProblemKey Create(SearchBoard board, TSpinGoalGeometry geometry,
         ConstructionPolicy policy = ConstructionPolicy.StrictRelevant, bool requireConstructionRelevance = true) => new(board,
         TerminalPoseKey.From(geometry.Core.TerminalT), Rows(geometry.Core.TargetClearRows),
         geometry.Core.LineRequiredMask, geometry.Core.RequiredOccupied, geometry.Core.RequiredEmpty,
         geometry.Core.CornerMask, geometry.Core.CoreMask, geometry.SetupPieceMultiset, geometry.Envelope,
-        geometry.MinLineFillPieces, geometry.LowerBandAxisColumn, policy, requireConstructionRelevance);
+        geometry.MinLineFillPieces, geometry.LowerBandAxisColumn, policy, requireConstructionRelevance,
+        geometry.Core.FinalRotationAlternatives?.Key);
     internal static ulong Rows(IEnumerable<int> rows) => rows.Aggregate(0UL, (mask, row) => mask | (1UL << row));
 }
 
@@ -135,10 +137,11 @@ public sealed record RoofAlternative(SearchBitboard CornerRequirement, SearchBit
 
 internal readonly record struct LineFillProblemKey(SearchBoard Board, TerminalPoseKey Terminal,
     ulong TargetRows, SearchBitboard Required, SearchBitboard Empty, PieceMultiset Pieces,
-    AutoConstructionEnvelope Envelope, int MinLineFill, int? LowerAxis)
+    AutoConstructionEnvelope Envelope, int MinLineFill, int? LowerAxis, string? RotationAlternatives)
 {
     public static LineFillProblemKey Create(SearchBoard board, TSpinGoalGeometry geometry) => new(board,
         TerminalPoseKey.From(geometry.Core.TerminalT), StructuralProblemKey.Rows(geometry.Core.TargetClearRows),
         geometry.Core.LineRequiredMask, geometry.Core.RequiredEmpty, geometry.SetupPieceMultiset,
-        geometry.Envelope, geometry.MinLineFillPieces, geometry.LowerBandAxisColumn);
+        geometry.Envelope, geometry.MinLineFillPieces, geometry.LowerBandAxisColumn,
+        geometry.Core.FinalRotationAlternatives?.Key);
 }

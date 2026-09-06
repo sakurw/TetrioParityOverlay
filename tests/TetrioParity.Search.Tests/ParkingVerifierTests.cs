@@ -133,7 +133,7 @@ internal static class ParkingVerifierTests
     {
         var fixture = ScriptedOneParking();
         var cursor = fixture.Verifier.CreateCursor(
-            SearchBoard.Empty, fixture.Goal, [], fixture.Plan,
+            fixture.Board, fixture.Goal, [], fixture.Plan,
             MovementRuleProfile.TetrioSrsPlus,
             SpinRuleProfile.TetrioTSpins,
             ConstructionPolicy.ExactOneParking);
@@ -244,7 +244,7 @@ internal static class ParkingVerifierTests
     {
         var baselineFixture = ScriptedOneParking();
         var baselineCursor = baselineFixture.Verifier.CreateCursor(
-            SearchBoard.Empty, baselineFixture.Goal, [], baselineFixture.Plan,
+            baselineFixture.Board, baselineFixture.Goal, [], baselineFixture.Plan,
             MovementRuleProfile.TetrioSrsPlus,
             SpinRuleProfile.TetrioTSpins,
             ConstructionPolicy.ExactOneParking);
@@ -254,7 +254,7 @@ internal static class ParkingVerifierTests
 
         var slicedFixture = ScriptedOneParking();
         var slicedCursor = slicedFixture.Verifier.CreateCursor(
-            SearchBoard.Empty, slicedFixture.Goal, [], slicedFixture.Plan,
+            slicedFixture.Board, slicedFixture.Goal, [], slicedFixture.Plan,
             MovementRuleProfile.TetrioSrsPlus,
             SpinRuleProfile.TetrioTSpins,
             ConstructionPolicy.ExactOneParking);
@@ -268,7 +268,7 @@ internal static class ParkingVerifierTests
         var cancelFixture = ScriptedOneParking();
         var concrete = (ParkingConstructionCursor)
             cancelFixture.Verifier.CreateCursor(
-                SearchBoard.Empty, cancelFixture.Goal, [], cancelFixture.Plan,
+                cancelFixture.Board, cancelFixture.Goal, [], cancelFixture.Plan,
                 MovementRuleProfile.TetrioSrsPlus,
                 SpinRuleProfile.TetrioTSpins,
                 ConstructionPolicy.ExactOneParking);
@@ -401,8 +401,8 @@ internal static class ParkingVerifierTests
         {
             Pose(CellKind.O, RotationState.Spawn, 0, -1),
             Pose(CellKind.O, RotationState.Spawn, 3, -1),
-            // Deliberately floating and outside the narrow envelope. The
-            // scripted reachability result is authoritative for this test.
+            // Outside the narrow envelope, grounded on one existing cell;
+            // the unfilled column below still contains holes.
             Pose(CellKind.O, RotationState.Spawn, 0, 3),
         };
         var goal = Goal(
@@ -416,6 +416,7 @@ internal static class ParkingVerifierTests
             _ => [],
         });
         return new ScriptedFixture(
+            SearchBoard.Empty.WithCell(1, 3),
             new ParkingConstructionVerifier(
                 reachability, SyntheticVerifier(reachability)),
             goal,
@@ -576,6 +577,7 @@ internal static class ParkingVerifierTests
     }
 
     private sealed record ScriptedFixture(
+        SearchBoard Board,
         ParkingConstructionVerifier Verifier,
         TSpinGoal Goal,
         PieceFlowPlan Plan,

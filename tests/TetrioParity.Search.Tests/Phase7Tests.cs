@@ -673,10 +673,12 @@ internal static class Phase7Tests
         Equal(1, result.SameCurrentTSpinCount);
         Equal(1, result.TopCandidates.Count);
         Equal(TerrainQuality.OneSideDisturbed, result.TopCandidates[0].Rank.Quality);
-        Equal(SearchCompleteness.NodeLimitReached, result.Completeness);
+        // Proven dead rotation entrances no longer spend all 40 results on
+        // unrealizable structures, so the same declared scope now exhausts.
+        Equal(SearchCompleteness.CompleteAutoScope, result.Completeness);
         Equal(3, result.LayerMetrics.Count);
-        True(result.LayerMetrics.Take(2).All(static layer => layer.Completed));
-        Equal(40L, result.LayerMetrics.Sum(static layer => layer.StructuralCandidates));
+        True(result.LayerMetrics.All(static layer => layer.Completed));
+        True(result.LayerMetrics.Sum(static layer => layer.StructuralCandidates) < 40);
         True(result.LayerMetrics.Sum(static layer =>
             layer.LineFillStates + layer.RoofStates) < 1_000);
     }

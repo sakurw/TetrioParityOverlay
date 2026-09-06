@@ -26,7 +26,7 @@ CSV全件の追加検証は直前のTFDB作業で268項目成功済みです。
 | 4 | HOLDモデル・ROI・recognizer・host | 完了：全10実行ファイル成功 |
 | 5 | HOLD transaction、epoch、event-time replay | 完了：全10実行ファイル成功 |
 | 6 | 即時T監査、2ミノ完全探索 | 完了：全10実行ファイル成功 |
-| 7 | 回転alternative、安全枝切り | 未着手 |
+| 7 | 回転alternative、安全枝切り | 完了：全10実行ファイル成功 |
 | 8 | 有限scopeのproduction Pattern DB | 未着手 |
 | 9 | ordered prefix × kernel | 未着手 |
 | 10 | multi-heuristic queue、Beam-Stack | 未着手 |
@@ -169,3 +169,37 @@ Searchは326 PASS行（N2専用43条件、即時診断、全objectiveと集約�
 Capture 3、Core 50、Desktop 22、Input 4、ParityTracking 15、Realtime 7、
 Tetrio 12、Tracking 83、Vision 12です。候補通知中の取消でも15種の確定カウンタを
 増やさず、再開後は無中断実行と全カウンタ・全候補集合が一致します。
+
+## Phase 7
+
+`FinalRotationAlternativeSet`はCoreのkick順と既存`NormalizedRotationWitness`を使い、
+各終端Tの逆回転入口、前後の必須空き、先行kickの遮蔽、床または支持条件を保存します。
+goalとfamily完全一致keyへ統合し、DFS・resumable DFS・MITMの各frontierに生存bitsetを保持します。
+将来の配置が先行kickを塞ぐ場合や支持を追加する場合は残し、必須空きの衝突など
+追加セルで回復しない失敗だけで全滅判定します。parking追加前の構造leafでも同じ規則です。
+
+既存の行寄与signature DPに完全board/mask/multiset cacheを追加しました。
+512件FIFOでExact/ProvenImpossibleだけを保存し、予算未完了は不可能と扱いません。
+MRVを維持し、物理piece occurrence別容量の過大近似max-flow、支持順subset DP、
+正確なNEXT/HOLD遷移を共有するpiece-flow subset DPを接続しました。
+途中setup Tが先に発火できるplanは、残り全planの不可能性で除外しません。
+予定外の中間満行は拒否しますが、9セル行・高い地形・hole・難しいkickではhard pruneしません。
+
+証明と適用範囲は[安全枝切り](TSPIN_SEARCH_PRUNING_PROOFS.md)に記録しています。
+診断は回転全滅、被覆不能、signature cache/不能、支持/flow、未完了、中間clear、
+冗長性を分離し、構造cursor・ordered verifier・session/layerへ集約します。
+再開可能cursorのStep内は有限の原子的処理として外側で取消を確認し、
+取消でenteredだけが残って未探索枝を失う状態を作りません。
+
+追加テストはcapacity 8,192例、支持1,024例、flow 3,024例の独立列挙と11専用条件、
+全21盤面のCore BFS回転edge包含、未来kick/支持・単調衝突・全滅・cache条件です。
+全滅は旧DFS、単独/共有DFS、単独/共有MITMで検査します。N1/N2の全経路oracle比較も維持します。
+回帰で見つかった旧合成fixtureの重なりと空中parkingは、固定NEXT順・hole付きparkingという
+目的を保って非重複かつ支持ありの配置へ修正しました。別注入verifierは元の契約を保ちます。
+旧40結果で打切りになる盤面は、証明可能な枝を早期に除外して同scopeを完了するため、
+SAME候補の保持とwork上限に加え、全layer完了を検査する期待へ変更しました。
+
+各試行の記録は`artifacts/benchmarks/hold7-phase7-*`に保存します。
+`Verify-Hold7Phase.ps1 -Phase phase7`は最終差分でも全10runner成功、Release build警告0・エラー0でした。
+Search 363 PASS行、Capture 3、Core 50、Desktop 22、Input 4、ParityTracking 15、
+Realtime 7、Tetrio 12、Tracking 83、Vision 12です。差分整形検査も成功しました。

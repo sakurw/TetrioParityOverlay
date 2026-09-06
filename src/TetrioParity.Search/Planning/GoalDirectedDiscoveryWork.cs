@@ -78,12 +78,15 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
     public long StructuralStates => _buckets.Values.Sum(bucket => bucket.TotalStates);
     public long StructuralResults => _buckets.Values.Sum(bucket => bucket.StructuralResults);
     public long OrderedVerifications => _buckets.Values.Sum(bucket => bucket.OrderedVerifications);
-    public long EstimatedMemoryBytes => 4096 + _catalogCache.EstimatedRetainedBytes + _buckets.Values.Sum(bucket =>
+    public long EstimatedMemoryBytes => 4096 + _catalogCache.EstimatedRetainedBytes + _generator.GoalCacheEstimatedBytes + _buckets.Values.Sum(bucket =>
         1024L + bucket.Plans.Count * 512L + (bucket.Cursor?.EstimatedMemoryBytes ?? 0) +
         bucket.Pending.Sum(pending => 8192L + (pending.ParkingCursor?.EstimatedMemoryBytes ?? 0)));
 
     public ParkingMetrics ParkingMetrics => _buckets.Values.Select(bucket => bucket.Parking)
         .Aggregate(new ParkingMetrics(0, 0, 0, 0, 0, 0, false), AddParking);
+
+    public SafePruningMetrics PruningMetrics => _buckets.Values.Aggregate(_generator.PruningMetrics,
+        (sum, bucket) => sum + bucket.Pruning);
 
     public StructuralCursorReuseMetrics CursorMetrics => new(
         _buckets.Values.Sum(bucket => bucket.CursorsCreated),
@@ -121,7 +124,8 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
             group.Sum(bucket => bucket.TranspositionHits), null, group.Sum(bucket => bucket.Allocated),
             TimeSpan.FromTicks(group.Sum(bucket => bucket.Elapsed.Ticks)),
             _buckets.Values.Where(bucket => bucket.Key.TotalPieceCount == group.Key).All(bucket => bucket.Complete) &&
-                _flow.Status == PieceFlowAnalysisStatus.Complete && _policy != ConstructionPolicy.HeuristicTwoParking)).ToArray();
+                _flow.Status == PieceFlowAnalysisStatus.Complete && _policy != ConstructionPolicy.HeuristicTwoParking)
+            { Pruning = group.Aggregate(new SafePruningMetrics(), (sum, bucket) => sum + bucket.Pruning) }).ToArray();
 
     public DiscoveryWorkSlice Advance(SearchSliceBudget budget, CandidatePool pool,
         ISet<string> evaluatedGameplayPathKeys, CancellationToken cancellationToken = default)
@@ -244,6 +248,17 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
                         }
                         continue;
                     }
+                    // Exact actual flow is checked before SRS. A setup T can
+                    // terminate early, so full-plan impossibility is not a prune there.
+                    if (pending.Construction.Placements.All(placement => placement.Piece != TetrioParity.Core.Domain.CellKind.T))
+                    {
+                        var flowCheck = SetupOrderFeasibility.CheckPieceFlow(_request.InitialBoard,
+                            pending.Construction.Placements, _request.PieceFlow, goal.PieceFlowPlan, cancellationToken);
+                        bucket.OrderedPruning += new SafePruningMetrics(PieceFlowChecks: 1,
+                            PieceFlowPrunes: flowCheck.CanPrune ? 1 : 0,
+                            Inconclusive: flowCheck.Status == SafeFeasibilityStatus.Inconclusive ? 1 : 0);
+                        if (flowCheck.CanPrune) { bucket.Pending.Dequeue(); continue; }
+                    }
                     bucket.OrderedVerifications++;
                     bucket.Generator(pending.Provenance?.GeneratorKind ?? CandidateGeneratorKind.GoalDirectedDfs).Ordered++;
                     var ordered = _verifier.VerifyWithOptions(_request.InitialBoard, goal, pending.Construction.Placements,
@@ -253,6 +268,7 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
                     bucket.Pending.Dequeue();
                     bucket.OrderedCandidates += ordered.Constructions.Count;
                     bucket.ReachableTs += ordered.Diagnostics.ReachableTerminalTs;
+                    bucket.OrderedPruning += ordered.Diagnostics.Pruning;
                     bucket.OrderedTranspositionHits += ordered.Diagnostics.TranspositionHits;
                     foreach (var terminal in ordered.Constructions)
                         Accept(terminal, pending.Provenance ?? CandidateProvenance.GoalDirectedDfs,
@@ -417,6 +433,9 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
         public bool Complete { get; set; }
         public long Visits, Goals, StructuralResults, OrderedVerifications, OrderedCandidates, ReachableTs, ExactParity;
         public long CompletedLineStates, CompletedRoofStates, CompletedTranspositionHits, OrderedTranspositionHits, Allocated;
+        public SafePruningMetrics CompletedPruning = new();
+        public SafePruningMetrics OrderedPruning = new();
+        public SafePruningMetrics Pruning => CompletedPruning + OrderedPruning + (Cursor?.Diagnostics.Pruning ?? new());
         public long Families, PlanSolvesAvoided, LineFillReuses;
         public long DfsFamilies, MitmFamilies, MitmLeft, MitmRight, MitmJoins, MitmAccepted;
         public long CursorsCreated, CursorResumeCalls, CursorsCompleted, CursorAdvanceCalls;
@@ -438,6 +457,7 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
             CompletedLineStates += diagnostics.LineFillStates;
             CompletedRoofStates += diagnostics.ScaffoldStates;
             CompletedTranspositionHits += diagnostics.TranspositionHits;
+            CompletedPruning += diagnostics.Pruning;
             LineFillReuses += (Cursor as GoalFamilySearchCursor)?.LineFillReuses ?? 0;
             if (Cursor is MitmGoalFamilySearchCursor mitm)
             {

@@ -198,7 +198,10 @@ public sealed record StructuralSearchDiagnostics(
     long LineFillPartials,
     long StructuralCandidates,
     long FullRowPrunes,
-    long RelevancePrunes);
+    long RelevancePrunes)
+{
+    public TetrioParity.Search.Models.SafePruningMetrics Pruning { get; init; } = new();
+}
 
 public sealed class StructuralSearchResult
 {

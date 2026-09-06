@@ -91,7 +91,8 @@ public sealed class LineFillExactCoverSolver : ILineFillExactCoverSolver
             selected,
             partials,
             dead,
-            context);
+            context,
+            catalog);
 
         return partials
             .OrderBy(static pair => pair.Key, StringComparer.Ordinal)
@@ -110,7 +111,8 @@ public sealed class LineFillExactCoverSolver : ILineFillExactCoverSolver
         List<CanonicalPlacement> selected,
         Dictionary<string, PartialConstruction> partials,
         HashSet<LineFillStateKey> dead,
-        StructuralSearchContext context)
+        StructuralSearchContext context,
+        CanonicalPlacementCatalog catalog)
     {
         context.CheckCancellation();
         if (context.IsStopped)
@@ -122,6 +124,10 @@ public sealed class LineFillExactCoverSolver : ILineFillExactCoverSolver
         {
             return false;
         }
+
+        if (StructuralFeasibilityPruning.SurvivingRotations(goal, initialBoard.Occupancy | addedOccupancy,
+            StructuralFeasibilityPruning.InitialRotations(goal), context).IsZero)
+            return false;
 
         if (remainingRequired.OccupiedCount == 0)
         {
@@ -160,6 +166,9 @@ public sealed class LineFillExactCoverSolver : ILineFillExactCoverSolver
             RememberDead(dead, state, context);
             return false;
         }
+
+        if (!StructuralFeasibilityPruning.HasCapacity(remainingRequired, initialBoard.Occupancy | addedOccupancy,
+            remainingCounts, catalog, context)) { RememberDead(dead, state, context); return false; }
 
         var choices = SelectMrvChoices(
             initialBoard,
@@ -208,7 +217,8 @@ public sealed class LineFillExactCoverSolver : ILineFillExactCoverSolver
                 selected,
                 partials,
                 dead,
-                context);
+                context,
+                catalog);
             selected.RemoveAt(selected.Count - 1);
         }
 

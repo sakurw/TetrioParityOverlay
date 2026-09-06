@@ -37,7 +37,7 @@ public sealed class PieceFlowAnalyzer : IPieceFlowAnalyzer
         var frontier = new List<SearchNode> { new(initialState, []) };
         var plans = new List<PieceFlowPlan>();
         var incompleteReasons = new HashSet<PieceFlowCompleteness>();
-        var expansionCache = new Dictionary<PieceFlowState, StateExpansion>();
+        var expansionCache = new Dictionary<PieceFlowState, PieceFlowTransitions.StateExpansion>();
 
         while (frontier.Count != 0)
         {
@@ -46,7 +46,7 @@ public sealed class PieceFlowAnalyzer : IPieceFlowAnalyzer
             {
                 if (!expansionCache.TryGetValue(node.State, out var expansion))
                 {
-                    expansion = Expand(node.State, input.NextQueue);
+                    expansion = PieceFlowTransitions.Expand(node.State, input.NextQueue);
                     expansionCache.Add(node.State, expansion);
                 }
 
@@ -80,19 +80,12 @@ public sealed class PieceFlowAnalyzer : IPieceFlowAnalyzer
                         continue;
                     }
 
-                    if (action.NextIndexAfterHold >= input.NextQueue.Count)
+                    if (!PieceFlowTransitions.TryAdvanceAfterLock(node.State, action, input.NextQueue, out var nextState))
                     {
                         incompleteReasons.Add(PieceFlowCompleteness.UnknownQueueSuffix);
                         continue;
                     }
 
-                    var nextState = new PieceFlowState(
-                        input.NextQueue[action.NextIndexAfterHold],
-                        action.NextIndexAfterHold + 1,
-                        action.HeldPieceAfter,
-                        action.HoldKnowledgeAfter,
-                        HoldAvailable: true,
-                        LockedPieceCount: lockedCount);
                     nextFrontier.Add(new SearchNode(nextState, turns));
                 }
             }
@@ -112,72 +105,5 @@ public sealed class PieceFlowAnalyzer : IPieceFlowAnalyzer
                 : PieceFlowAnalysisStatus.Complete);
     }
 
-    private static StateExpansion Expand(PieceFlowState state, IReadOnlyList<CellKind> nextQueue)
-    {
-        var actions = new List<PlacementAction>(capacity: 2)
-        {
-            new(
-                state.Current,
-                PieceFlowHoldAction.None,
-                state.NextIndex,
-                state.HeldPiece,
-                state.HoldKnowledge),
-        };
-        var holdUnknown = false;
-        var queueSuffixMissing = false;
-
-        if (!state.HoldAvailable)
-        {
-            return new StateExpansion(actions.ToArray(), holdUnknown, queueSuffixMissing);
-        }
-
-        switch (state.HoldKnowledge)
-        {
-            case HoldKnowledge.KnownPiece:
-                actions.Add(new PlacementAction(
-                    state.HeldPiece!.Value,
-                    PieceFlowHoldAction.SwapKnownPiece,
-                    state.NextIndex,
-                    state.Current,
-                    HoldKnowledge.KnownPiece));
-                break;
-
-            case HoldKnowledge.KnownEmpty:
-                if (state.NextIndex < nextQueue.Count)
-                {
-                    actions.Add(new PlacementAction(
-                        nextQueue[state.NextIndex],
-                        PieceFlowHoldAction.StoreCurrentAndTakeNext,
-                        state.NextIndex + 1,
-                        state.Current,
-                        HoldKnowledge.KnownPiece));
-                }
-                else
-                {
-                    queueSuffixMissing = true;
-                }
-
-                break;
-
-            case HoldKnowledge.Unknown:
-                holdUnknown = true;
-                break;
-        }
-
-        return new StateExpansion(actions.ToArray(), holdUnknown, queueSuffixMissing);
-    }
-
     private sealed record SearchNode(PieceFlowState State, PieceTurn[] Turns);
-
-    private readonly record struct PlacementAction(
-        CellKind Piece,
-        PieceFlowHoldAction HoldAction,
-        int NextIndexAfterHold,
-        CellKind? HeldPieceAfter,
-        HoldKnowledge HoldKnowledgeAfter);
-
-    private readonly record struct StateExpansion(
-        IReadOnlyList<PlacementAction> Actions,
-        bool HoldUnknown,
-        bool QueueSuffixMissing);
 }

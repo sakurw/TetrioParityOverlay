@@ -132,6 +132,7 @@ public sealed record SearchSessionMetrics(long SliceCount, TimeSpan ActiveElapse
     public StructuralCursorReuseMetrics Cursors { get; init; } = new();
     public ImmediateTSpinDiagnostics Immediate { get; init; } = ImmediateTSpinDiagnostics.NotStarted;
     public TwoPieceExactDiagnostics? TwoPiece { get; init; }
+    public SafePruningMetrics Pruning { get; init; } = new();
 }
 
 /// <summary>Counts retained exact paths, not a coverage proof. Source counts may overlap.</summary>

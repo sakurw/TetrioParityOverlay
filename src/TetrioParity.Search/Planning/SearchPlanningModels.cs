@@ -42,7 +42,10 @@ public sealed record SearchLayerMetrics(
     long? PeakFrontier,
     long AllocatedBytes,
     TimeSpan Elapsed,
-    bool Completed);
+    bool Completed)
+{
+    public SafePruningMetrics Pruning { get; init; } = new();
+}
 
 public sealed record TopKSearchOptions(
     int ResultLimit = TSpinSearchOptions.RequiredResultLimit,

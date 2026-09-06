@@ -132,27 +132,7 @@ public sealed class ConstructionRelevanceValidator(bool requireMinimality = true
     internal static bool HasStaticSupportOrder(
         SearchBoard initialBoard,
         IReadOnlyList<CanonicalPlacement> placements)
-    {
-        var supported = initialBoard.Occupancy;
-        var remaining = Enumerable.Range(0, placements.Count).ToHashSet();
-        while (remaining.Count != 0)
-        {
-            var next = remaining
-                .Order()
-                .FirstOrDefault(
-                    index => IsGroundedAgainst(placements[index].Mask, supported),
-                    -1);
-            if (next < 0)
-            {
-                return false;
-            }
-
-            supported |= placements[next].Mask;
-            remaining.Remove(next);
-        }
-
-        return true;
-    }
+        => !SetupOrderFeasibility.CheckSupport(initialBoard, placements.Select(placement => placement.Mask).ToArray()).CanPrune;
 
     internal static bool IsConnectedToAnchor(
         IReadOnlyList<CanonicalPlacement> placements,
@@ -249,18 +229,4 @@ public sealed class ConstructionRelevanceValidator(bool requireMinimality = true
         return false;
     }
 
-    private static bool IsGroundedAgainst(
-        SearchBitboard placement,
-        SearchBitboard occupied)
-    {
-        foreach (var cell in placement.GetOccupiedCells())
-        {
-            if (cell.Y == 0 || occupied.IsOccupied(cell.X, cell.Y - 1))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 }

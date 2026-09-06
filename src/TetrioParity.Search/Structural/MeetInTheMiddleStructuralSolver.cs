@@ -36,6 +36,7 @@ internal sealed class HalfConstructionEnumerator
     private readonly CanonicalPlacementCatalog _catalog;
     private readonly StructuralSearchContext _context;
     private readonly SearchBitboard _requiredToCover;
+    private readonly TSpinGoal _goal;
     private readonly Stack<Frame> _stack = [];
     private readonly HashSet<CompactPlacementSet> _seen = [];
     private readonly Dictionary<CellKind, IReadOnlyList<CanonicalPlacement>> _candidates = [];
@@ -50,6 +51,7 @@ internal sealed class HalfConstructionEnumerator
     {
         _board = board;
         ArgumentNullException.ThrowIfNull(goal);
+        _goal = goal;
         _occurrences = occurrences ?? throw new ArgumentNullException(nameof(occurrences));
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _context = context ?? throw new ArgumentNullException(nameof(context));
@@ -86,6 +88,13 @@ internal sealed class HalfConstructionEnumerator
         }
 
         var frame = _stack.Peek();
+        if (!frame.RotationChecked)
+        {
+            frame.RotationChecked = true;
+            if (StructuralFeasibilityPruning.SurvivingRotations(_goal, _board.Occupancy | frame.Added,
+                StructuralFeasibilityPruning.InitialRotations(_goal), _context).IsZero)
+            { _stack.Pop(); return null; }
+        }
         if (frame.Depth == _occurrences.Length)
         {
             _stack.Pop();
@@ -189,6 +198,7 @@ internal sealed class HalfConstructionEnumerator
         public IReadOnlyList<CanonicalPlacement>? Candidates { get; set; }
 
         public int NextCandidate { get; set; }
+        public bool RotationChecked { get; set; }
     }
 }
 
@@ -285,7 +295,9 @@ public sealed class MeetInTheMiddleStructuralCursor : IMeetInTheMiddleStructural
             .ToArray();
         var leftCount = GetLeftCount(sorted.Length);
         var usableRoot = !request.Board.HasFullRows &&
-            !request.Goal.RequiredEmpty.Intersects(request.Board.Occupancy);
+            !request.Goal.RequiredEmpty.Intersects(request.Board.Occupancy) &&
+            StructuralFeasibilityPruning.HasCapacity(request.Goal.RequiredOccupied, request.Board.Occupancy,
+                StructuralPieceCounts.From(_pieces), _catalog, _context);
         _leftEnumerator = new HalfConstructionEnumerator(
             request.Board,
             request.Goal,
@@ -558,6 +570,9 @@ public sealed class MeetInTheMiddleStructuralCursor : IMeetInTheMiddleStructural
         }
 
         var setupBoard = new SearchBoard(_request.Board.Occupancy | added);
+        if (StructuralFeasibilityPruning.SurvivingRotations(_request.Goal, setupBoard.Occupancy,
+            StructuralFeasibilityPruning.InitialRotations(_request.Goal), _context).IsZero)
+            return;
         if (setupBoard.HasFullRows)
         {
             _context.RecordFullRowPrune();
@@ -578,7 +593,7 @@ public sealed class MeetInTheMiddleStructuralCursor : IMeetInTheMiddleStructural
         var relevance = _relevance.ValidateCore(_request.Board, _request.Goal, placements);
         if (!relevance.IsValid)
         {
-            _context.RecordRelevancePrune();
+            _context.RecordRelevancePrune(relevance.Status);
             return;
         }
 

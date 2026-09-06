@@ -58,7 +58,13 @@ N2は21盤面、7種の準備ミノ×180可否、HOLDの全供給・反復、1 w
 取消とcallback中断を独立Core oracleで比較します。sessionはN1/N2全21盤面の経路集合・rank・
 Top 5を照合し、一括探索の各objectiveと集約器注入も同じ物理scopeを検証します。
 
-Phase 7以降の回転alternative、安全枝切り、production DB、prefix×kernel、multi-queue、
+Phase 7では回転alternativeと[安全枝切り](TSPIN_SEARCH_PRUNING_PROOFS.md)を追加しました。
+Coreの逆回転入口をgoalに保持し、必要空きの単調衝突で全候補が死亡した時だけ除外します。
+未来の支持・先行kick遮蔽物・parkingの追加で成立し得る入口は保留します。
+行寄与signature cache、被覆max-flow、支持/HOLD順subset DPは必要条件であり、
+通過しても表示前のCore reachability・spin・実消去・parity検証を省略しません。
+
+Phase 8以降のproduction DB、prefix×kernel、multi-queue、
 Beam-Stack、未完了frontier rerootは[段階別記録](HOLD7_IMPLEMENTATION_LOG.md)で追跡します。
 現時点のsuffix再利用には旧固定well条件が残り、一部の新N2合法経路が再利用対象から落ちます。
 その場合も新rootで再探索し、未検証の候補を引き継ぎません。この制約はPhase 11の対象です。

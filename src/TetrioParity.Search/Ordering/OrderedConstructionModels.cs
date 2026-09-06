@@ -235,7 +235,10 @@ public sealed record OrderedVerificationDiagnostics(
     long ReachableTerminalTs,
     long EarlyTerminalCandidates,
     long RelevanceChecks,
-    long RelevancePrunes);
+    long RelevancePrunes)
+{
+    public TetrioParity.Search.Models.SafePruningMetrics Pruning { get; init; } = new();
+}
 
 public sealed class OrderedConstructionResult
 {

@@ -76,7 +76,9 @@ internal static class Phase6Tests
             (CellKind.T, PieceFlowHoldAction.None));
         var goal = Goal(plan, terminal, [0]);
         var i = Template(0, CellKind.I, RotationState.Spawn, 0, -2);
-        var j = Template(1, CellKind.J, RotationState.Spawn, 3, -1);
+        // Keep the two masks disjoint: the support DP now rejects their old
+        // x=3 overlap before this test can observe fixed NEXT ordering.
+        var j = Template(1, CellKind.J, RotationState.Spawn, 4, -1);
         var reachability = new ScriptedReachability((_, piece) =>
             piece == CellKind.J ? [Lock(Pose(j))] : []);
 

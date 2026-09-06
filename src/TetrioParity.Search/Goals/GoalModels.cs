@@ -30,7 +30,8 @@ public sealed class TSpinGoalCore
         SearchBitboard requiredOccupied,
         SearchBitboard requiredEmpty,
         SearchBitboard cornerMask,
-        SearchBitboard coreMask)
+        SearchBitboard coreMask,
+        FinalRotationAlternativeSet? finalRotationAlternatives = null)
     {
         TerminalT = terminalT ?? throw new ArgumentNullException(nameof(terminalT));
         ArgumentNullException.ThrowIfNull(targetClearRows);
@@ -46,6 +47,7 @@ public sealed class TSpinGoalCore
         RequiredEmpty = requiredEmpty;
         CornerMask = cornerMask;
         CoreMask = coreMask;
+        FinalRotationAlternatives = finalRotationAlternatives;
     }
 
     public PlacementPoseEvidence TerminalT { get; }
@@ -61,6 +63,9 @@ public sealed class TSpinGoalCore
     public SearchBitboard CornerMask { get; }
 
     public SearchBitboard CoreMask { get; }
+
+    /// <summary>Null is an uncomputed legacy/externally supplied scope, never proof of no alternatives.</summary>
+    public FinalRotationAlternativeSet? FinalRotationAlternatives { get; }
 
     public int FillBottom => _targetClearRows[0];
 

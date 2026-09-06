@@ -44,6 +44,14 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
     private readonly IFixedWellLowerBandValidator _lowerBandValidator;
     private readonly IPieceSpecificLineFillLowerBound _lineFillLowerBound;
     private readonly int _lineFillLowerBoundMaxEntries;
+    private readonly FinalRotationAlternativeCatalog _rotations = new();
+    private long _rotationChecks, _rotationPrunes, _lineQueries, _linePrunes, _lineInconclusive;
+    public long GoalCacheEstimatedBytes => _rotations.EstimatedMemoryBytes +
+        ((_lineFillLowerBound as CachedPieceSpecificLineFillLowerBound)?.EstimatedMemoryBytes ?? 0);
+    public SafePruningMetrics PruningMetrics => new(RotationChecks: _rotationChecks, RotationPrunes: _rotationPrunes,
+        Inconclusive: _lineInconclusive, LineSignatureQueries: _lineQueries,
+        LineSignatureCacheHits: (_lineFillLowerBound as CachedPieceSpecificLineFillLowerBound)?.Hits ?? 0,
+        LineSignaturePrunes: _linePrunes);
 
     public TerminalTGoalGenerator(
         IAutoConstructionEnvelopeBuilder? envelopeBuilder = null,
@@ -60,7 +68,7 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
 
         _envelopeBuilder = envelopeBuilder ?? new AutoConstructionEnvelopeBuilder();
         _lowerBandValidator = lowerBandValidator ?? new FixedWellLowerBandValidator();
-        _lineFillLowerBound = lineFillLowerBound ?? new PieceSpecificLineFillLowerBound();
+        _lineFillLowerBound = lineFillLowerBound ?? new CachedPieceSpecificLineFillLowerBound();
         _lineFillLowerBoundMaxEntries = lineFillLowerBoundMaxEntries;
     }
 
@@ -129,6 +137,7 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
         return GenerateCore(
             board,
             plan,
+            movementRules,
             spinRules,
             setupPieceCount,
             setupPieces,
@@ -140,6 +149,7 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
     private IEnumerable<TSpinGoal?> GenerateCore(
         SearchBoard board,
         PieceFlowPlan plan,
+        MovementRuleProfile movementRules,
         SpinRuleProfile spinRules,
         int setupPieceCount,
         IReadOnlyList<CellKind> setupPieces,
@@ -184,6 +194,11 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
                     {
                         continue;
                     }
+
+                    var rotationAlternatives = _rotations.Get(pose, movementRules);
+                    _rotationChecks++;
+                    if (rotationAlternatives.SurvivingBits(board.Occupancy, rotationAlternatives.AllBits).IsZero)
+                    { _rotationPrunes++; continue; }
 
                     var distinctTRows = pose.Cells
                         .Select(static cell => cell.Y)
@@ -245,6 +260,9 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
                                     terminalMask,
                                     setupPieces,
                                     cancellationToken);
+                                _lineQueries++;
+                                _linePrunes += lineFillBound.Status == PieceSpecificLineFillLowerBoundStatus.ProvenImpossible ? 1 : 0;
+                                _lineInconclusive += lineFillBound.Status == PieceSpecificLineFillLowerBoundStatus.InconclusiveBudget ? 1 : 0;
                                 minLineFillPieces = lineFillBound.Status switch
                                 {
                                     PieceSpecificLineFillLowerBoundStatus.Exact =>
@@ -276,7 +294,8 @@ public sealed class TerminalTGoalGenerator : ITerminalTGoalGenerator
                                 requiredOccupied,
                                 terminalMask,
                                 cornerRequirement,
-                                targetRowsMask | terminalMask | allCorners);
+                                targetRowsMask | terminalMask | allCorners,
+                                rotationAlternatives);
                             yield return new TSpinGoal(
                                 core,
                                 _envelopeBuilder.Build(board, core, setupPieceCount),

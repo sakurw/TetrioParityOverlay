@@ -274,6 +274,12 @@ public sealed record NormalizedRotationWitness
     public int KickOffsetY { get; }
     public bool RequiresRuntimeReverification => true;
 
+    public static NormalizedRotationWitness FromRotationEndEdge(RotationEndEdge edge) => new(
+        edge.From.Rotation, edge.From.OriginX, edge.From.OriginY,
+        edge.To.Rotation, edge.To.OriginX, edge.To.OriginY, edge.Kind,
+        edge.KickEvidence.MovementProfileId, edge.KickEvidence.OverallAttemptIndex,
+        edge.KickEvidence.DirectExcludedIndex, edge.KickEvidence.Offset.X, edge.KickEvidence.Offset.Y);
+
     public RotationEndEdge ToRotationEndEdge() => new(
         new ReachabilityPose(FromRotation, FromOriginX, FromOriginY),
         new ReachabilityPose(ToRotation, ToOriginX, ToOriginY),

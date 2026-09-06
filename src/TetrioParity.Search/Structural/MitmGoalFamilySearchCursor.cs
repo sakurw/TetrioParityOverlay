@@ -84,7 +84,8 @@ internal sealed class MitmGoalFamilySearchCursor : IStructuralSearchCursor
         new(a.LineFillStates + b.LineFillStates, a.ScaffoldStates + b.ScaffoldStates,
             a.TranspositionHits + b.TranspositionHits, a.MemoEntries + b.MemoEntries,
             a.CanonicalPlacements + b.CanonicalPlacements, a.LineFillPartials + b.LineFillPartials,
-            a.StructuralCandidates + b.StructuralCandidates, a.FullRowPrunes + b.FullRowPrunes, a.RelevancePrunes + b.RelevancePrunes);
+            a.StructuralCandidates + b.StructuralCandidates, a.FullRowPrunes + b.FullRowPrunes, a.RelevancePrunes + b.RelevancePrunes)
+        { Pruning = a.Pruning + b.Pruning };
     private static MitmMetrics Add(MitmMetrics a, MitmMetrics? b) => b is null ? a : new(
         a.LeftHalfCount + b.LeftHalfCount, a.RightHalfCount + b.RightHalfCount,
         a.JoinAttempts + b.JoinAttempts, a.AcceptedJoins + b.AcceptedJoins,

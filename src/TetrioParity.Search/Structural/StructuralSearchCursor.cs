@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Numerics;
 using TetrioParity.Core.Domain;
 using TetrioParity.Search.Bitboards;
 using TetrioParity.Search.Goals;
@@ -144,7 +145,7 @@ internal sealed class LineFillSearchCursor
         _useIndexedMrv = useIndexedMrv;
         if (!board.HasFullRows && !goal.RequiredEmpty.Intersects(board.Occupancy))
             _stack.Push(new Frame(goal.Core.LineRequiredMask & ~board.Occupancy,
-                SearchBitboard.Empty, StructuralPieceCounts.From(pieces), []));
+                SearchBitboard.Empty, StructuralPieceCounts.From(pieces), [], StructuralFeasibilityPruning.InitialRotations(goal)));
     }
 
     public bool IsComplete => _stack.Count == 0;
@@ -159,6 +160,9 @@ internal sealed class LineFillSearchCursor
         {
             _context.VisitLineFill();
             frame.Entered = true;
+            frame.RotationBits = StructuralFeasibilityPruning.SurvivingRotations(_goal,
+                _board.Occupancy | frame.Added, frame.RotationBits, _context);
+            if (frame.RotationBits.IsZero) { CompleteFrame(false); return null; }
             if (frame.Required.OccupiedCount == 0)
             {
                 var key = CompactPlacementSet.Create(frame.Selected);
@@ -175,6 +179,8 @@ internal sealed class LineFillSearchCursor
             }
             if (_context.IsMemoized(_dead, frame.Key)) { CompleteFrame(false); return null; }
             if (frame.Remaining.Total == 0) { CompleteFrame(false); return null; }
+            if (!StructuralFeasibilityPruning.HasCapacity(frame.Required, _board.Occupancy | frame.Added,
+                frame.Remaining, _catalog, _context)) { CompleteFrame(false); return null; }
             if (_useIndexedMrv)
             {
                 frame.Choices = IndexedStructuralMrv.LineFill(_board, _catalog, frame.Required, frame.Added,
@@ -196,7 +202,7 @@ internal sealed class LineFillSearchCursor
         if (new SearchBoard(_board.Occupancy | added).HasFullRows)
         { _context.RecordFullRowPrune(); return null; }
         _stack.Push(new Frame(frame.Required & ~choice.Placement.Mask, added,
-            frame.Remaining.Remove(choice.Piece), frame.Selected.Append(choice.Placement).ToArray()));
+            frame.Remaining.Remove(choice.Piece), frame.Selected.Append(choice.Placement).ToArray(), frame.RotationBits));
         return null;
     }
 
@@ -208,15 +214,16 @@ internal sealed class LineFillSearchCursor
         if (found && _stack.TryPeek(out var parent)) parent.Found = true;
     }
 
-    private readonly record struct StateKey(SearchBitboard Required, ulong Counts, SearchBitboard Added);
+    private readonly record struct StateKey(SearchBitboard Required, ulong Counts, SearchBitboard Added, BigInteger RotationBits);
     private sealed class Frame(SearchBitboard required, SearchBitboard added,
-        StructuralPieceCounts remaining, CanonicalPlacement[] selected)
+        StructuralPieceCounts remaining, CanonicalPlacement[] selected, BigInteger rotationBits)
     {
         public SearchBitboard Required { get; } = required;
         public SearchBitboard Added { get; } = added;
         public StructuralPieceCounts Remaining { get; } = remaining;
         public CanonicalPlacement[] Selected { get; } = selected;
-        public StateKey Key { get; } = new(required, remaining.Packed, added);
+        public BigInteger RotationBits { get; set; } = rotationBits;
+        public StateKey Key => new(Required, Remaining.Packed, Added, RotationBits);
         public IReadOnlyList<LineFillExactCoverSolver.LineFillChoice>? Choices { get; set; }
         public int NextChoice { get; set; }
         public bool Entered { get; set; }
@@ -249,7 +256,7 @@ internal sealed class ScaffoldRoofSearchCursor
         {
             var selected = partial.Placements.Select(StructuralPlacementHelpers.ToCanonical).ToArray();
             _stack.Push(new Frame(StructuralPlacementHelpers.Union(selected),
-                StructuralPieceCounts.From(partial.RemainingOccurrences), selected));
+                StructuralPieceCounts.From(partial.RemainingOccurrences), selected, StructuralFeasibilityPruning.InitialRotations(goal)));
         }
     }
 
@@ -266,19 +273,25 @@ internal sealed class ScaffoldRoofSearchCursor
             _context.VisitScaffold();
             frame.Entered = true;
             var currentBoard = new SearchBoard(_board.Occupancy | frame.Added);
+            frame.RotationBits = StructuralFeasibilityPruning.SurvivingRotations(_goal,
+                currentBoard.Occupancy, frame.RotationBits, _context);
+            if (frame.RotationBits.IsZero) { CompleteFrame(); return null; }
             if (frame.Remaining.Total == 0)
             {
                 StructuralConstruction? result = null;
                 if (currentBoard.Occupancy.ContainsAll(_goal.RequiredOccupied))
                 {
-                    if (_relevance.ValidateCore(_board, _goal, frame.Selected).IsValid)
+                    var relevance = _relevance.ValidateCore(_board, _goal, frame.Selected);
+                    if (relevance.IsValid)
                         result = new StructuralConstruction(StructuralPlacementHelpers.AssignOccurrences(frame.Selected, _pieces), currentBoard);
-                    else _context.RecordRelevancePrune();
+                    else _context.RecordRelevancePrune(relevance.Status);
                 }
                 CompleteFrame();
                 return result;
             }
             if (_context.IsMemoized(_completed, frame.Key)) { CompleteFrame(); return null; }
+            if (!StructuralFeasibilityPruning.HasCapacity(_goal.RequiredOccupied, currentBoard.Occupancy,
+                frame.Remaining, _catalog, _context)) { CompleteFrame(); return null; }
             if (_useIndexedMrv)
             {
                 frame.Choices = IndexedStructuralMrv.Roof(_board, _catalog,
@@ -315,7 +328,7 @@ internal sealed class ScaffoldRoofSearchCursor
         var choice = frame.Choices[frame.NextChoice++];
         var selected = frame.Selected.Append(choice).ToArray();
         if (frame.Remaining.Total == 1 && !ConstructionRelevanceValidator.HasStaticSupportOrder(_board, selected)) return null;
-        _stack.Push(new Frame(frame.Added | choice.Mask, frame.Remaining.Remove(choice.Piece), selected));
+        _stack.Push(new Frame(frame.Added | choice.Mask, frame.Remaining.Remove(choice.Piece), selected, frame.RotationBits));
         return null;
     }
 
@@ -327,13 +340,14 @@ internal sealed class ScaffoldRoofSearchCursor
         if (frame.Remaining.Total > 0) _context.TryRemember(_completed, frame.Key);
     }
 
-    private readonly record struct StateKey(ulong Counts, SearchBitboard Added, CompactPlacementSet Placements);
-    private sealed class Frame(SearchBitboard added, StructuralPieceCounts remaining, CanonicalPlacement[] selected)
+    private readonly record struct StateKey(ulong Counts, SearchBitboard Added, CompactPlacementSet Placements, BigInteger RotationBits);
+    private sealed class Frame(SearchBitboard added, StructuralPieceCounts remaining, CanonicalPlacement[] selected, BigInteger rotationBits)
     {
         public SearchBitboard Added { get; } = added;
         public StructuralPieceCounts Remaining { get; } = remaining;
         public CanonicalPlacement[] Selected { get; } = selected;
-        public StateKey Key { get; } = new(remaining.Packed, added, CompactPlacementSet.Create(selected));
+        public BigInteger RotationBits { get; set; } = rotationBits;
+        public StateKey Key => new(Remaining.Packed, Added, CompactPlacementSet.Create(Selected), RotationBits);
         public IReadOnlyList<CanonicalPlacement>? Choices { get; set; }
         public int NextChoice { get; set; }
         public bool Entered { get; set; }
