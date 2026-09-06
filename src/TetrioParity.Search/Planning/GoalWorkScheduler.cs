@@ -47,13 +47,19 @@ public sealed class GoalWorkScheduler
     private readonly Dictionary<SearchBucketKey, BucketState> _states;
     private readonly BucketState[] _orderedStates;
     private readonly BucketState[] _coverageOrder;
+    private readonly bool _multiQueues;
+    private readonly GoalWorkQueueCounters _queueCounters = new();
+    private readonly long[] _clearDeficits = new long[4];
+    private readonly int[] _nextQueue = new int[4];
+    private readonly bool[] _anchorTurn = [false, true, true, true];
     private int _coverageIndex;
     private IReadOnlyDictionary<int, int> _clearClassCounts =
         new ReadOnlyDictionary<int, int>(new Dictionary<int, int>());
 
-    public GoalWorkScheduler(IEnumerable<SearchBucketKey> buckets)
+    public GoalWorkScheduler(IEnumerable<SearchBucketKey> buckets, bool enableMultiQueues = true)
     {
         ArgumentNullException.ThrowIfNull(buckets);
+        _multiQueues = enableMultiQueues;
 
         var keys = buckets.ToArray();
         foreach (var key in keys)
@@ -74,6 +80,17 @@ public sealed class GoalWorkScheduler
             .ToArray();
         _states = _orderedStates.ToDictionary(static state => state.Key);
         _coverageOrder = BuildCoverageOrder(_orderedStates);
+    }
+
+    public IReadOnlyList<GoalWorkQueueMetrics> QueueMetrics => _queueCounters.Snapshot;
+    public long EstimatedMemoryBytes => 2048L + _states.Count * 512L;
+
+    public void UpdateHints(SearchBucketKey key, GoalWorkHints hints)
+    {
+        ArgumentNullException.ThrowIfNull(hints);
+        hints.Validate();
+        if (!_states.TryGetValue(key, out var state)) throw new KeyNotFoundException($"Unknown search bucket: {key}.");
+        state.Hints = hints;
     }
 
     /// <summary>
@@ -107,8 +124,11 @@ public sealed class GoalWorkScheduler
         }
     }
 
-    public bool TryNext(out SearchBucketKey key)
+    public bool TryNext(out SearchBucketKey key) => TryNext(out key, out _);
+
+    public bool TryNext(out SearchBucketKey key, out GoalWorkQueue queue)
     {
+        queue = GoalWorkQueue.AnchorExact;
         while (_coverageIndex < _coverageOrder.Length)
         {
             var state = _coverageOrder[_coverageIndex++];
@@ -118,8 +138,11 @@ public sealed class GoalWorkScheduler
             }
 
             Select(state, out key);
+            _queueCounters.Select(queue);
             return true;
         }
+
+        if (_multiQueues) return TryNextQueue(out key, out queue);
 
         BucketState? selected = null;
         long totalWeight = 0;
@@ -147,7 +170,75 @@ public sealed class GoalWorkScheduler
 
         selected.Deficit = SaturatingSubtract(selected.Deficit, totalWeight);
         Select(selected, out key);
+        _queueCounters.Select(queue);
         return true;
+    }
+
+    private bool TryNextQueue(out SearchBucketKey key, out GoalWorkQueue queue)
+    {
+        // Clear reservations precede heuristic preference: a good hole/parity
+        // estimate never steals the TST/TSD minimum service share.
+        var selectedClear = 0;
+        long total = 0;
+        for (var clear = 3; clear >= 1; clear--)
+        {
+            if (!_orderedStates.Any(state => !state.Completed && state.Key.TargetClearCount == clear)) continue;
+            var weight = (clear == 3 ? 5 : clear == 2 ? 3 : 1) * WeightScale + GetScarcityBonus(clear);
+            _clearDeficits[clear] = SaturatingAdd(_clearDeficits[clear], weight);
+            total = SaturatingAdd(total, weight);
+            if (selectedClear == 0 || _clearDeficits[clear] > _clearDeficits[selectedClear]) selectedClear = clear;
+        }
+        queue = GoalWorkQueue.AnchorExact;
+        if (selectedClear == 0) { key = default; return false; }
+        _clearDeficits[selectedClear] = SaturatingSubtract(_clearDeficits[selectedClear], total);
+        var eligible = _orderedStates.Where(state => !state.Completed && state.Key.TargetClearCount == selectedClear).ToArray();
+        if (!_anchorTurn[selectedClear])
+        {
+            var policies = Enum.GetValues<GoalWorkQueue>().Where(candidate => candidate != GoalWorkQueue.AnchorExact &&
+                (candidate != GoalWorkQueue.TstScarcity || selectedClear == 3) &&
+                (candidate != GoalWorkQueue.TsdScarcity || selectedClear == 2)).ToArray();
+            queue = policies[_nextQueue[selectedClear]++ % policies.Length];
+        }
+        _anchorTurn[selectedClear] = !_anchorTurn[selectedClear];
+        BucketState? chosen = null;
+        if (queue == GoalWorkQueue.AnchorExact)
+        {
+            long anchorTotal = 0;
+            foreach (var state in eligible)
+            {
+                var weight = GetEffectiveWeight(state);
+                state.Deficit = SaturatingAdd(state.Deficit, weight);
+                anchorTotal = SaturatingAdd(anchorTotal, weight);
+                if (chosen is null || state.Deficit > chosen.Deficit) chosen = state;
+            }
+            chosen!.Deficit = SaturatingSubtract(chosen.Deficit, anchorTotal);
+        }
+        else
+        {
+            foreach (var state in eligible)
+            {
+                var compare = chosen is null ? -1 : GoalWorkQueueOrdering.Compare(queue, state.Hints, chosen.Hints,
+                    state.Key.TargetClearCount, chosen.Key.TargetClearCount);
+                if (chosen is null || compare < 0 || compare == 0 && state.Quanta < chosen.Quanta) chosen = state;
+            }
+        }
+        Select(chosen!, out key);
+        _queueCounters.Select(queue);
+        return true;
+    }
+
+    /// <summary>Origin accounting is independent of a quantum that later drains a pending proof.</summary>
+    public void ReportQueueWork(GoalWorkQueue queue, long states = 0, long results = 0,
+        long ordered = 0, long exactVerified = 0, long newPaths = 0, long newFirstMoves = 0) =>
+        _queueCounters.Add(queue, states, results, ordered, exactVerified, newPaths, newFirstMoves);
+
+    public void ReportWork(SearchBucketKey key, GoalWorkQueue queue, long states, long results,
+        long ordered, long exactVerified, int newPaths, int newFirstMoves, bool completed, bool nearComplete = false)
+    {
+        if (results < 0 || ordered < 0 || exactVerified < 0 || !Enum.IsDefined(queue))
+            throw new ArgumentOutOfRangeException(nameof(results));
+        ReportWork(key, states, newPaths, newFirstMoves, completed, nearComplete);
+        ReportQueueWork(queue, states, results, ordered, exactVerified, newPaths, newFirstMoves);
     }
 
     public void ReportWork(
@@ -172,6 +263,7 @@ public sealed class GoalWorkScheduler
         state.NewFirstMoves = SaturatingAdd(state.NewFirstMoves, newFirstMoves);
         state.LastNewPaths = newPaths;
         state.LastNewFirstMoves = newFirstMoves;
+        state.Hints = state.Hints with { FirstMoveNovelty = newFirstMoves };
 
         // Completion is caller-owned evidence and is intentionally sticky.
         // Resource use, an empty quantum, or a large estimated cost never
@@ -375,6 +467,7 @@ public sealed class GoalWorkScheduler
     private sealed class BucketState(SearchBucketKey key)
     {
         public SearchBucketKey Key { get; } = key;
+        public GoalWorkHints Hints { get; set; } = new();
 
         public long Quanta { get; set; }
 

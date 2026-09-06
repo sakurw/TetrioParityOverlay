@@ -29,7 +29,7 @@ CSV全件の追加検証は直前のTFDB作業で268項目成功済みです。
 | 7 | 回転alternative、安全枝切り | 完了：全10実行ファイル成功 |
 | 8 | 有限scopeのproduction Pattern DB | 完了：全10実行ファイル成功 |
 | 9 | ordered prefix × kernel | 完了：全10実行ファイル成功 |
-| 10 | multi-heuristic queue、Beam-Stack | 未着手 |
+| 10 | multi-heuristic queue、Beam-Stack | 完了：全10実行ファイル成功 |
 | 11 | DAG/transposition/frontier reroot | 未着手 |
 | 12 | UI・診断・全テスト・benchmark・最終文書 | 未着手 |
 
@@ -259,4 +259,35 @@ Search 394成功後、既存Tetrioの「2回Hard Dropを1フレームで復元�
 
 `Verify-Hold7Phase.ps1 -Phase phase9-verified`は全10runner成功、Release build警告0・エラー0です。
 Search 394 PASS行、Capture 3、Core 50、Desktop 22、Input 4、ParityTracking 15、
+Realtime 7、Tetrio 12、Tracking 83、Vision 12。相対リンク・fence・差分整形検査も成功しました。
+
+## Phase 10
+
+9 queueを同じexact bucketの選択viewとして追加しました。初回全深さ巡回、clear別5:3:1、
+各clear内のAnchor半数以上を確保し、hintは順序だけに使います。
+欠損hintはunknown、PatternMatchは有効時に同じDB indexを共有します。
+portfolioも独立reservoirを持ち、予約quantum残量・未検証候補のorigin queueをslice越しに保持します。
+SessionMetricsの`GoalQueues`と`PortfolioQueues`にstates/results/ordered/verified/新経路/新初手を分けて記録します。
+旧936行のportfolioは調停573行、identity303行、sampling73行、state55行の独立責務へ整理し、
+単なるpartial class分割にはしていません。新しいproduction fileは全て700行未満です。
+
+`OrderedBeamStackCursor`と`BeamStackCandidateWork`を独立第6generatorへ追加しました。
+深さ4〜7×clear×初手×終端orientation×pivot bandで分け、各layerのwidth外を保持して戻ります。
+共有Core BFS、正確なflow、有限Strict envelope、安全な不足/空き/回転/満行条件だけを使い、
+候補は元rootのOrderedConstructionVerifierと実消去後parityを通します。
+全てprovisionalで、幅4・250,000 work states・16MiB frontierを既定補助上限とし、既定OFFを維持します。
+
+追加16 PASSは9 queueの独立比較、9,000選択の厳密5:3:1、実DB hint、HOLD証明、
+pending flush帰属、1-state/batchの全queue counter一致、資源上限・取消を検査します。
+Beam-Stackは4/5/6/7ミノTSDと7ミノTSTを発見し、独立Core oracleで再生しました。
+5ミノfixtureでは幅1と幅4を最後まで走らせ、全検証済み経路集合が一致します。
+幅落ち後の復帰、BFS途中取消、cache eviction後のlive payload計上も確認しました。
+固定goal付き初回候補までのworkはTSD7 873,667、TST7 1,842,363で、標準上限内の結果ではありません。
+goal列挙を含めた本番速度の比較はPhase 12へ分離します。
+
+初回のBeam追加テスト2件は、後戻りが発生しない4ミノfixture選定と
+cache constructorの`0`（entry数）/`0L`（byte数）取り違えが原因でした。
+後戻りを実際に必要とする5ミノfixture・正しいbyte overloadへ修正し、検査条件は維持しました。
+`Verify-Hold7Phase.ps1 -Phase phase10`は全10runner成功、Release build警告0・エラー0です。
+Search 410 PASS行、Capture 3、Core 50、Desktop 22、Input 4、ParityTracking 15、
 Realtime 7、Tetrio 12、Tracking 83、Vision 12。相対リンク・fence・差分整形検査も成功しました。

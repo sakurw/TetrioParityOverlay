@@ -245,5 +245,24 @@ prefix自身は全合法Core lockの有限DFSであり、高さ・hole・難し�
 prefix＋suffixの全体は元rootの関連性・中間満行・SRS・spin・消去・parityで再検証します。
 auxiliaryの打切りや重複表のevictionは不可能証明やroot依存negative memoになりません。
 
+## Phase 10: queueとbeam境界は不可能証明ではない
+
+9 queueのmissing-fill、回転数、投影hole/parity、初手新規性、pattern一致は優先順にのみ使います。
+値がunknownでも除外せず、AnchorExactの継続を保証します。heuristic reservoirの非採択は
+サンプリング範囲の制限であり、正本exact bucketのnegative memoにはしません。
+
+Beam-Stackは各layerの全子を保持し、width区間を順に戻って再訪します。
+次の有限StrictRelevant goal条件だけで子を除外します。
+
+- 必須空き・終端footprintとの衝突は中間clearなしでは回復しない。
+- 必須占有の未被覆が残りsetup数×4を超えれば、過大近似でも被覆できない。
+- 全回転alternativeの単調条件が死亡した場合。支持の最終判定は最後のsetup後だけ行う。
+- setup後の満行は、中間ライン消去禁止と矛盾する。
+- goal envelope外はこの補助レーンの宣言scope外であり、全合法手順の不可能性は主張しない。
+
+接地・SRSは共有Coreで列挙し、同一ordered親で同種同maskのposeラベルだけを重複排除します。
+異なる順序・初手partitionを同一盤面だけで潰しません。高さ、hole、難しいkick、悪いparityは
+不可能判定に使わず、資源上限や補助scope完了も完全性証明に変換しません。
+
 最後のSRS、最終回転証拠、spin分類、実clear、消去後盤面とパリティは、
 これらの枝切りを通過した後も従来どおり正規verifierで検証する。

@@ -108,7 +108,45 @@ TSTは1,389 prefix state、2 joins、19,342 work states、2 ordered callsです�
 3-prefix、実HOLD、prefix parking、残りNEXT順不一致、unknown/spawn障害、1-step再開、取消も検査します。
 N2用の独立Core oracleは既定の「正確に2手」条件を維持しつつ、明示指定した3/7手の再生にも再利用しました。
 
-Phase 10以降のmulti-queue、Beam-Stack、未完了frontier rerootは
-[段階別記録](HOLD7_IMPLEMENTATION_LOG.md)で追跡します。
+## Phase 10: 複数queueとBeam-Stack
+
+`GoalWorkScheduler`は同じ厳密bucket/frontierを、AnchorExact、TstScarcity、TsdScarcity、
+MissingFill、RotationAlternatives、PostSpinHole、ParityPotential、FirstMoveNovelty、PatternMatchの
+9種の順序で選びます。初回は全到達深さを巡回し、その後もclear別の5:3:1重みと
+各clear内のAnchor半数以上を確保します。TSSが多くてもTSD/TSTや深いbucketを飢餓させません。
+各queueは個別の主比較値を使い、巨大な総合scoreで枝切りしません。
+hole/parityは未完成構造の投影値、回転入口は必要条件、pattern hintは共有済みindexへの実一致です。
+indexや証拠がなければunknownであり、0件や最良値を捏造しません。
+`HeuristicPortfolioWork`にも複数のbounded reservoirを設け、同じgoalの重複選択を避けます。
+こちらはサンプリングなので、Anchorという名称のqueueも完全性の根拠にはなりません。
+
+予約quantumの残量とorigin queueをslice間で保持します。後のsliceで検証された候補も、
+元queueのstates/results/ordered/exact-verified/new-paths/new-first-movesへ帰属させます。
+sessionの`GoalQueues`と`PortfolioQueues`は別snapshotです。表示順位は実証済みparity rankのままです。
+
+`BeamStackCandidateWork`は総使用4〜7ミノの独立した第6generatorです。
+total depth、clear count、実初手、終端orientation、pivotの4行bandでpartitionします。
+各partitionの各深さで、全合法な子を「不足セルの少なさ→残る回転入口の多さ→安定順」で並べ、
+先頭width件の子孫を試します。幅から外れた範囲は同じlayer内に保持し、子孫が尽きたら
+親layerの境界を次のwidth件へ進めます。通常beamのような永久破棄ではありません。
+初手partition間と深さ/clear bucket間はround-robinで、sliceによってfrontierを作り直しません。
+
+実順序の全準備配置は共有Core BFSとpiece-flow遷移を使います。終端goalは既存の有限StrictRelevant
+envelopeに限定し、空き衝突・中間満行・4セル容量超過・回転入口の全滅だけを除外します。
+出力前には元rootから`OrderedConstructionVerifier`を通し、終端回転・spin・関連性除去・実clear・
+発火後盤面とparityを再検証します。この補助レーン自身はparking範囲を拡大しません。
+厳密1/2ミノ・structural parking・prefix parkingの既存レーンは別に維持します。
+
+既定幅4、250,000 work states、推定frontier 16MiBで、`EnableBeamStack`は既定OFFです。
+BFSのscalar状態数と原子操作、cache eviction後も生きる列挙結果を計上します。
+時間が残っていても累積work/memory上限で止まれば`WorkLimit`/`FrontierMemoryLimit`です。
+有限補助scopeの完了は`FiniteAuxiliaryWorkExhausted`で、いずれもprovisionalのままです。
+5候補発見でも止めず、補助レーンの終了を完全探索やCertified Top 5へ昇格させません。
+
+固定の厳密goalを供給したfixtureでは4〜7ミノTSD・7ミノTSTを発見して独立Core再生しました。
+初回TSD7は873,667 work states、TST7は1,842,363 work statesであり、標準250,000上限での
+深い候補発見を示す数値ではありません。goal列挙を含む実運用速度・既定値の比較はPhase 12で報告します。
+
+Phase 11の未完了frontier rerootは[段階別記録](HOLD7_IMPLEMENTATION_LOG.md)で追跡します。
 現時点のsuffix再利用には旧固定well条件が残り、一部の新N2合法経路が再利用対象から落ちます。
 その場合も新rootで再探索し、未検証の候補を引き継ぎません。この制約はPhase 11の対象です。

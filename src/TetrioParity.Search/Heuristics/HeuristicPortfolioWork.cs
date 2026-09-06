@@ -7,11 +7,13 @@ using TetrioParity.Search.Bitboards;
 using TetrioParity.Search.Goals;
 using TetrioParity.Search.Models;
 using TetrioParity.Search.Ordering;
+using TetrioParity.Search.Patterns;
 using TetrioParity.Search.PieceFlow;
 using TetrioParity.Search.Planning;
 using TetrioParity.Search.Ranking;
 using TetrioParity.Search.Reachability;
 using TetrioParity.Search.Structural;
+using static TetrioParity.Search.Heuristics.HeuristicPortfolioIdentity;
 
 namespace TetrioParity.Search.Heuristics;
 
@@ -25,18 +27,22 @@ internal sealed class HeuristicPortfolioWork : IDisposable
     private readonly HeuristicPortfolioOptions _options;
     private readonly SearchReachabilityCache _reachability;
     private readonly PlacementCatalogCache _catalog;
+    private readonly GoalWorkHintBuilder _hints;
+    private readonly GoalWorkQueueCounters _queueCounters = new();
+    private readonly HashSet<FirstMoveKey> _knownFirstMoves = [];
     private readonly TerminalTGoalGenerator _goalGenerator = new();
     private readonly OrderedConstructionVerifier _verifier = new();
     private readonly OrderedParityEvaluator _parity = new();
     private readonly CancellationTokenSource _lifetime = new();
-    private readonly List<Lane> _lanes;
-    private readonly Queue<Frontier> _frontiers = [];
-    private readonly Queue<PendingCandidate> _pending = [];
-    private readonly HashSet<OrderedCandidateKey> _scheduled = [];
+    private readonly List<HeuristicPortfolioLane> _lanes;
+    private readonly Queue<HeuristicPortfolioFrontier> _frontiers = [];
+    private readonly Queue<HeuristicPendingCandidate> _pending = [];
+    private readonly HashSet<HeuristicOrderedCandidateKey> _scheduled = [];
     private readonly HashSet<FirstMoveKey> _firstMoves = [];
     private readonly string _initialStatus;
     private int _nextLane;
     private bool _preferLane = true;
+    private bool _frontierQuantumActive;
     private bool _disposed;
     private long _plansConsidered;
     private long _plansNotSelected;
@@ -64,13 +70,14 @@ internal sealed class HeuristicPortfolioWork : IDisposable
         PieceFlowAnalysis flow,
         HeuristicPortfolioOptions options,
         SearchReachabilityCache sharedReachability,
-        PlacementCatalogCache sharedCatalog)
+        PlacementCatalogCache sharedCatalog, PatternDatabaseIndex? patternIndex = null)
     {
         _request = request ?? throw new ArgumentNullException(nameof(request));
         ArgumentNullException.ThrowIfNull(flow);
         _options = (options ?? throw new ArgumentNullException(nameof(options))).Validate();
         _reachability = sharedReachability ?? throw new ArgumentNullException(nameof(sharedReachability));
         _catalog = sharedCatalog ?? throw new ArgumentNullException(nameof(sharedCatalog));
+        _hints = new(request, patternIndex);
         try
         {
             RootSeed = DeriveRootSeed(request, _options.SeedSalt);
@@ -93,7 +100,9 @@ internal sealed class HeuristicPortfolioWork : IDisposable
     public long StructuralStates => _structuralStates;
     public long StructuralResults => _structuralResults;
     public long OrderedCalls => _orderedCalls;
-    public long EstimatedMemoryBytes => 8192L +
+    public IReadOnlyList<GoalWorkQueueMetrics> QueueMetrics => _queueCounters.Snapshot;
+    public long EstimatedMemoryBytes => _disposed ? 0 : 8192L + _hints.EstimatedMemoryBytes +
+        _goalGenerator.GoalCacheEstimatedBytes + _knownFirstMoves.Count * 160L +
         _lanes.Sum(static lane => lane.EstimatedMemoryBytes) +
         _frontiers.Sum(static frontier => SaturatingAdd(4096, frontier.Cursor.EstimatedMemoryBytes)) +
         _pending.Count * 12_288L + EstimatedScheduledBytes() + _firstMoves.Count * 160L;
@@ -141,13 +150,16 @@ internal sealed class HeuristicPortfolioWork : IDisposable
         var startStates = States;
         var startResults = _structuralResults;
         var startOrdered = _orderedCalls;
+        foreach (var path in pool.Paths) _knownFirstMoves.Add(path.FirstMove);
 
         while (!IsExhausted && Stopwatch.GetElapsedTime(started) < budget.TimeQuantum)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (_pending.Count > 0 &&
-                _orderedCalls - startOrdered < budget.OrderedVerificationQuantum)
+            if (_pending.Count > 0)
             {
+                // Proof feedback is applied before generating more work, even
+                // when the caller split the preceding quantum into tiny slices.
+                if (_orderedCalls - startOrdered >= budget.OrderedVerificationQuantum) break;
                 VerifyNext(pool, evaluatedGameplayPathKeys, pathVerified, cancellationToken);
                 continue;
             }
@@ -156,19 +168,24 @@ internal sealed class HeuristicPortfolioWork : IDisposable
                 break;
 
             var progressed = false;
-            if (_preferLane)
+            if (_frontierQuantumActive)
+                progressed = TryAdvanceFrontier(budget, started, startStates, startResults, cancellationToken);
+            else if (_preferLane)
             {
                 progressed = TryAdvanceLane(cancellationToken);
-                if (!progressed)
+                if (progressed) _preferLane = false;
+                else
                     progressed = TryAdvanceFrontier(budget, started, startStates, startResults, cancellationToken);
             }
             else
             {
                 progressed = TryAdvanceFrontier(budget, started, startStates, startResults, cancellationToken);
                 if (!progressed)
+                {
                     progressed = TryAdvanceLane(cancellationToken);
+                    if (progressed) _preferLane = false;
+                }
             }
-            _preferLane = !_preferLane;
             if (!progressed) break;
         }
 
@@ -183,7 +200,7 @@ internal sealed class HeuristicPortfolioWork : IDisposable
         }
     }
 
-    private List<Lane> CreateLanes(PieceFlowAnalysis flow)
+    private List<HeuristicPortfolioLane> CreateLanes(PieceFlowAnalysis flow)
     {
         var all = flow.Plans
             .Where(plan => plan.TotalPieceCount is >= 2 and <= 7 &&
@@ -204,7 +221,7 @@ internal sealed class HeuristicPortfolioWork : IDisposable
         var depths = byDepth.Keys.Order().ToArray();
         if (depths.Length == 0) return [];
         Rotate(depths, (int)(RootSeed % (uint)depths.Length));
-        var lanes = new List<Lane>();
+        var lanes = new List<HeuristicPortfolioLane>();
         var maximumPlans = byDepth.Values.Max(static plans => plans.Length);
         for (var planIndex = 0; planIndex < maximumPlans; planIndex++)
         foreach (var depth in depths)
@@ -214,7 +231,7 @@ internal sealed class HeuristicPortfolioWork : IDisposable
             var clears = new[] { 3, 2, 1 };
             Rotate(clears, (int)(Mix(RootSeed ^ (uint)depth ^ (uint)planIndex) % 3));
             foreach (var clear in clears)
-                lanes.Add(new Lane(plan, clear, HashPlan(plan)));
+                lanes.Add(new HeuristicPortfolioLane(plan, clear, HashPlan(plan)));
         }
         return lanes;
     }
@@ -241,7 +258,7 @@ internal sealed class HeuristicPortfolioWork : IDisposable
                     _request.StructuralBudget,
                     _catalog,
                     _request.SearchOptions.RequireConstructionRelevance);
-                _frontiers.Enqueue(new Frontier(lane, selected, cursor));
+                _frontiers.Enqueue(new HeuristicPortfolioFrontier(lane, selected, cursor));
                 return true;
             }
 
@@ -258,13 +275,18 @@ internal sealed class HeuristicPortfolioWork : IDisposable
                 _request.SpinRules,
                 lane.ClearCount,
                 _lifetime.Token).GetEnumerator();
-            lane.Window ??= new SamplingWindow(_options.GoalReservoirSize);
+            if (lane.Window is null)
+            {
+                lane.Window = new HeuristicSamplingWindow(_options.GoalReservoirSize, lane.ClearCount, lane.NextQueue);
+                _queueCounters.Select(lane.Window.Queue);
+            }
 
             cancellationToken.ThrowIfCancellationRequested();
             var hasNext = lane.Enumerator.MoveNext();
             _goalSteps++;
             lane.Counters.Advances++;
             lane.Counters.States++;
+            _queueCounters.Add(lane.Window.Queue, states: 1);
             if (!hasNext)
             {
                 CompleteWindow(lane, sourceExhausted: true);
@@ -276,7 +298,7 @@ internal sealed class HeuristicPortfolioWork : IDisposable
             {
                 _goalsConsidered++;
                 lane.Window.GoalsSeen++;
-                if (lane.Window.Consider(CreateSample(lane, goal, lane.RestartIndex)))
+                if (lane.Window.Consider(CreateSample(lane, goal, lane.RestartIndex, cancellationToken)))
                     _reservoirReplacements++;
             }
             if (lane.Window.Steps >= _options.GoalLookaheadSteps)
@@ -286,19 +308,24 @@ internal sealed class HeuristicPortfolioWork : IDisposable
         return false;
     }
 
-    private void CompleteWindow(Lane lane, bool sourceExhausted)
+    private void CompleteWindow(HeuristicPortfolioLane lane, bool sourceExhausted)
     {
         var window = lane.Window ?? throw new InvalidOperationException("Missing sampling window.");
         var restart = lane.RestartIndex++;
         _restartsStarted++;
         _restartWindowsCompleted++;
-        var chosen = window.Ordered()
-            .Take(_options.GoalsPerRestart)
-            .Select(sample => new SelectedGoal(sample.Goal, restart))
-            .ToArray();
+        var chosen = new List<HeuristicSelectedGoal>();
+        var selectedKeys = new HashSet<HeuristicGoalKey>();
+        for (var index = 0; index < _options.GoalsPerRestart; index++)
+        {
+            var queue = lane.TakeQueue();
+            if (window.Best(queue, selectedKeys) is not { } sample) break;
+            selectedKeys.Add(sample.Key);
+            chosen.Add(new(sample.Goal, restart, queue));
+        }
         foreach (var selected in chosen) lane.Ready.Enqueue(selected);
-        _goalsSelected += chosen.Length;
-        _goalsNotSelected += Math.Max(0, window.GoalsSeen - chosen.Length);
+        _goalsSelected += chosen.Count;
+        _goalsNotSelected += Math.Max(0, window.GoalsSeen - chosen.Count);
         lane.Window = null;
 
         if (sourceExhausted)
@@ -333,6 +360,8 @@ internal sealed class HeuristicPortfolioWork : IDisposable
         {
             DropFrontier(frontier);
             _frontiers.Dequeue();
+            _frontierQuantumActive = false;
+            _preferLane = true;
             return true;
         }
         var outerStateAllowance =
@@ -346,8 +375,15 @@ internal sealed class HeuristicPortfolioWork : IDisposable
         if (outerStateAllowance <= 0 || outerResultAllowance <= 0 ||
             timeAllowance <= TimeSpan.Zero)
             return false;
+        if (!_frontierQuantumActive)
+        {
+            frontier.QuantumRemaining = _options.FrontierStateQuantum;
+            _frontierQuantumActive = true;
+            _preferLane = false;
+            _queueCounters.Select(frontier.Selected.Queue);
+        }
         var stateAllowance = Math.Min(
-            _options.FrontierStateQuantum,
+            frontier.QuantumRemaining,
             Math.Min(restartStateAllowance, outerStateAllowance));
         var resultAllowance = Math.Min(
             restartResultAllowance,
@@ -376,19 +412,21 @@ internal sealed class HeuristicPortfolioWork : IDisposable
             _structuralStates = SaturatingAdd(_structuralStates, charged);
             frontier.Lane.Counters.States =
                 SaturatingAdd(frontier.Lane.Counters.States, charged);
+            frontier.QuantumRemaining = Math.Max(0, frontier.QuantumRemaining - charged);
+            _queueCounters.Add(frontier.Selected.Queue, states: charged);
         }
 
-        _frontiers.Dequeue();
         frontier.Results += slice.Constructions.Count;
         _structuralResults += slice.Constructions.Count;
         frontier.Lane.Counters.Results += slice.Constructions.Count;
+        _queueCounters.Add(frontier.Selected.Queue, results: slice.Constructions.Count);
         foreach (var bound in slice.BoundConstructions)
         {
             foreach (var plan in bound.Binding.CompatiblePlans)
             {
                 var goal = bound.Binding.FullGoal(plan);
-                var key = new OrderedCandidateKey(
-                    ExactGoalKey.From(goal),
+                var key = new HeuristicOrderedCandidateKey(
+                    HeuristicGoalKey.From(goal),
                     PlanIdentity(plan),
                     bound.Construction.StableKey);
                 if (!_scheduled.Add(key))
@@ -402,30 +440,43 @@ internal sealed class HeuristicPortfolioWork : IDisposable
                     continue;
                 }
                 frontier.OrderedScheduled++;
-                _pending.Enqueue(new PendingCandidate(
+                _pending.Enqueue(new HeuristicPendingCandidate(
                     frontier.Lane,
                     frontier.Selected.RestartIndex,
                     goal,
-                    bound.Construction));
+                    bound.Construction,
+                    frontier.Selected.Queue));
             }
         }
 
         if (frontier.Cursor.IsComplete)
         {
             _structuralCompleted++;
+            _frontiers.Dequeue();
+            _frontierQuantumActive = false;
+            _preferLane = true;
             return true;
         }
         if (frontier.States >= _options.StructuralStatesPerRestart ||
             frontier.Results >= _options.StructuralResultsPerRestart)
         {
             DropFrontier(frontier);
+            _frontiers.Dequeue();
+            _frontierQuantumActive = false;
+            _preferLane = true;
             return true;
         }
-        _frontiers.Enqueue(frontier);
+        if (frontier.QuantumRemaining == 0)
+        {
+            _frontiers.Dequeue();
+            _frontiers.Enqueue(frontier);
+            _frontierQuantumActive = false;
+            _preferLane = true;
+        }
         return true;
     }
 
-    private void DropFrontier(Frontier frontier)
+    private void DropFrontier(HeuristicPortfolioFrontier frontier)
     {
         _structuralDropped++;
         frontier.Lane.DroppedFrontiers++;
@@ -440,6 +491,7 @@ internal sealed class HeuristicPortfolioWork : IDisposable
         var pending = _pending.Peek();
         _orderedCalls++;
         pending.Lane.Counters.Ordered++;
+        _queueCounters.Add(pending.Queue, ordered: 1);
         var verified = _verifier.VerifyWithOptions(
             _request.InitialBoard,
             pending.Goal,
@@ -460,6 +512,7 @@ internal sealed class HeuristicPortfolioWork : IDisposable
         foreach (var construction in verified.Constructions)
         {
             _exactVerified++;
+            _queueCounters.Add(pending.Queue, exactVerified: 1);
             if (!evaluated.Add(construction.GameplayPathKey))
             {
                 _duplicateGameplay++;
@@ -471,170 +524,28 @@ internal sealed class HeuristicPortfolioWork : IDisposable
                 _request.KnownEventAxisColumn).WithProvenance(provenance);
             pool.Add(path);
             _firstMoves.Add(path.FirstMove);
+            var newFirst = _knownFirstMoves.Add(path.FirstMove) ? 1 : 0;
+            pending.Lane.Counters.NewFirstMoves += newFirst;
+            _queueCounters.Add(pending.Queue, newPaths: 1, newFirstMoves: newFirst);
             _newPaths++;
             pending.Lane.Counters.NewPaths++;
             pathVerified(path);
         }
     }
 
-    private GoalSample CreateSample(Lane lane, TSpinGoal goal, int restartIndex)
+    private HeuristicGoalSample CreateSample(HeuristicPortfolioLane lane, TSpinGoal goal, int restartIndex, CancellationToken token)
     {
-        var key = ExactGoalKey.From(goal);
-        var missing = (goal.RequiredOccupied & ~_request.InitialBoard.Occupancy).OccupiedCount;
-        var compactness = goal.Envelope.Width * goal.Envelope.Height;
+        var key = HeuristicGoalKey.From(goal);
+        var hints = _hints.Create(goal, token) with
+        { FirstMoveNovelty = (int)Math.Min(int.MaxValue, lane.Counters.NewFirstMoves) };
         var ticket = Mix(
             RootSeed ^
             lane.PlanHash ^
             StableGoalHash(key) ^
             unchecked((ulong)(uint)restartIndex * 0x9E3779B97F4A7C15UL));
-        return new GoalSample(goal, key, missing, compactness, ticket);
+        return new HeuristicGoalSample(goal, key, hints, ticket, _goalsConsidered);
     }
 
-    private static ulong DeriveRootSeed(
-        GoalDirectedSearchRequest request,
-        ulong salt)
-    {
-        var hash = new StableHasher();
-        hash.Add("TetrioParity.HeuristicPortfolio.v1");
-        hash.Add(request.InitialBoard.Occupancy);
-        hash.Add(request.PieceFlow.CurrentPiece);
-        hash.Add(request.PieceFlow.NextQueue.Count);
-        foreach (var piece in request.PieceFlow.NextQueue) hash.Add((int)piece);
-        hash.Add((int)request.PieceFlow.HoldKnowledge);
-        hash.Add(request.PieceFlow.HeldPiece);
-        hash.Add(request.PieceFlow.HoldAvailable);
-        hash.Add(request.MovementRules.Id);
-        hash.Add(request.MovementRules.KickProvider.ProfileId);
-        hash.Add(request.MovementRules.Allow180);
-        hash.Add(request.MovementRules.SupportsTetrioSpinRecognition);
-        hash.Add(TetrominoGeometry.SpawnX);
-        hash.Add(TetrominoGeometry.SpawnY);
-        foreach (var piece in StructuralPlacementHelpers.PlayablePieces)
-        foreach (var from in Enum.GetValues<RotationState>())
-        foreach (var to in Enum.GetValues<RotationState>())
-        {
-            if (from == to) continue;
-            hash.Add((int)piece);
-            hash.Add((int)from);
-            hash.Add((int)to);
-            var attempts = request.MovementRules.KickProvider.GetKickAttempts(
-                piece,
-                from,
-                to);
-            if (attempts is null)
-                throw new NotSupportedException("A kick provider returned a null table.");
-            hash.Add(attempts.Count);
-            foreach (var attempt in attempts)
-            {
-                hash.Add(attempt.Offset.X);
-                hash.Add(attempt.Offset.Y);
-                hash.Add(attempt.OverallAttemptIndex);
-                hash.Add(attempt.DirectExcludedIndex);
-            }
-        }
-        hash.Add(request.SpinRules.Id);
-        hash.Add((int)request.SpinRules.RecognitionRule);
-        hash.Add((int)request.SpinRules.MiniPolicy);
-        var upgrades = request.SpinRules.UpgradeRules
-            .Select(static rule => rule is null
-                ? "<null>"
-                : string.Join(
-                    ":",
-                    rule.MovementProfileId,
-                    ((int)rule.Transition.From).ToString(CultureInfo.InvariantCulture),
-                    ((int)rule.Transition.To).ToString(CultureInfo.InvariantCulture),
-                    rule.DirectExcludedKickIndex.ToString(CultureInfo.InvariantCulture),
-                    rule.RequiredOffset.X.ToString(CultureInfo.InvariantCulture),
-                    rule.RequiredOffset.Y.ToString(CultureInfo.InvariantCulture)))
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-        hash.Add(upgrades.Length);
-        foreach (var upgrade in upgrades) hash.Add(upgrade);
-        hash.Add(request.SearchOptions.MaxTotalPieces);
-        hash.Add(request.SearchOptions.ResultLimit);
-        hash.Add(request.SearchOptions.AllowIntermediateLineClears);
-        hash.Add(request.SearchOptions.RequireConstructionRelevance);
-        hash.Add(request.SearchOptions.IncludeTSpinZeroAsTerminal);
-        hash.Add(request.TopKOptions.ResultLimit);
-        hash.Add(request.TopKOptions.AllowParityMaxTieSubsetStop);
-        hash.Add(request.TopKOptions.EnableLayerBoundaryTopKCertification);
-        hash.Add(request.StructuralBudget.MaxVisitedStates);
-        hash.Add(request.StructuralBudget.MaxResults);
-        hash.Add(request.StructuralBudget.MaxMemoEntries);
-        hash.Add(request.StructuralBudget.EnableMemoization);
-        hash.Add(request.KnownEventAxisColumn);
-        hash.Add(request.TimeLimit?.Ticks);
-        hash.Add((int)request.Objective);
-        hash.Add(salt);
-        return hash.Finish();
-    }
-
-    private static ulong HashPlan(PieceFlowPlan plan)
-    {
-        var hash = new StableHasher();
-        hash.Add(plan.TerminalTurnIndex);
-        hash.Add(plan.Turns.Count);
-        foreach (var turn in plan.Turns)
-        {
-            hash.Add(turn.TurnIndex);
-            hash.Add((int)turn.Piece);
-            hash.Add((int)turn.HoldAction);
-        }
-        return hash.Finish();
-    }
-
-    private static string PlanIdentity(PieceFlowPlan plan) =>
-        string.Join(
-            ";",
-            plan.Turns.Select(static turn => string.Join(
-                ":",
-                turn.TurnIndex.ToString(CultureInfo.InvariantCulture),
-                ((int)turn.Piece).ToString(CultureInfo.InvariantCulture),
-                ((int)turn.HoldAction).ToString(CultureInfo.InvariantCulture)))) +
-        "|T=" + plan.TerminalTurnIndex.ToString(CultureInfo.InvariantCulture);
-
-    private static ulong StableGoalHash(ExactGoalKey key)
-    {
-        var hash = new StableHasher();
-        hash.Add((int)key.Terminal.Rotation);
-        hash.Add(key.Terminal.OriginX);
-        hash.Add(key.Terminal.OriginY);
-        hash.Add(key.TargetRows);
-        hash.Add(key.LineRequired);
-        hash.Add(key.RequiredOccupied);
-        hash.Add(key.RequiredEmpty);
-        hash.Add(key.CornerMask);
-        hash.Add(key.CoreMask);
-        hash.Add(key.SetupPieces.Packed);
-        hash.Add(key.Envelope.MinX);
-        hash.Add(key.Envelope.MaxXExclusive);
-        hash.Add(key.Envelope.MinY);
-        hash.Add(key.Envelope.MaxYExclusive);
-        hash.Add(key.MinLineFill);
-        hash.Add(key.LowerAxis);
-        return hash.Finish();
-    }
-
-    private static ulong Mix(ulong value)
-    {
-        value ^= value >> 30;
-        value *= 0xBF58476D1CE4E5B9UL;
-        value ^= value >> 27;
-        value *= 0x94D049BB133111EBUL;
-        return value ^ (value >> 31);
-    }
-
-    private static void Rotate<T>(T[] values, int offset)
-    {
-        if (values.Length < 2 || offset % values.Length == 0) return;
-        offset %= values.Length;
-        Array.Reverse(values, 0, offset);
-        Array.Reverse(values, offset, values.Length - offset);
-        Array.Reverse(values);
-    }
-
-    private static long SaturatingAdd(long left, long right) =>
-        right > 0 && left > long.MaxValue - right ? long.MaxValue : left + right;
 
     private long EstimatedScheduledBytes()
     {
@@ -651,256 +562,12 @@ internal sealed class HeuristicPortfolioWork : IDisposable
         _disposed = true;
         _lifetime.Cancel();
         foreach (var lane in _lanes) lane.Enumerator?.Dispose();
+        _lanes.Clear(); _frontiers.Clear(); _pending.Clear(); _scheduled.Clear();
+        _firstMoves.Clear(); _knownFirstMoves.Clear();
         _lifetime.Dispose();
     }
 
-    private sealed class Lane(
-        PieceFlowPlan plan,
-        int clearCount,
-        ulong planHash)
-    {
-        public PieceFlowPlan Plan { get; } = plan;
-        public int Depth => Plan.TotalPieceCount;
-        public int ClearCount { get; } = clearCount;
-        public ulong PlanHash { get; } = planHash;
-        public IEnumerator<TSpinGoal?>? Enumerator { get; set; }
-        public SamplingWindow? Window { get; set; }
-        public Queue<SelectedGoal> Ready { get; } = [];
-        public LaneCounters Counters { get; } = new();
-        public int RestartIndex { get; set; }
-        public long DroppedFrontiers { get; set; }
-        public bool NoMoreSampling { get; set; }
-        public bool IsFinished { get; set; }
-        public long EstimatedMemoryBytes => 2048L +
-            (Window?.EstimatedMemoryBytes ?? 0) + Ready.Count * 4096L;
-    }
 
-    private sealed class Frontier(
-        Lane lane,
-        SelectedGoal selected,
-        GoalFamilySearchCursor cursor)
-    {
-        public Lane Lane { get; } = lane;
-        public SelectedGoal Selected { get; } = selected;
-        public GoalFamilySearchCursor Cursor { get; } = cursor;
-        public long States { get; set; }
-        public int Results { get; set; }
-        public long OrderedScheduled { get; set; }
-    }
 
-    private sealed class SamplingWindow(int capacity)
-    {
-        private readonly List<GoalSample> _reservoir = new(capacity);
-        private readonly HashSet<ExactGoalKey> _seen = [];
-        public int Steps { get; set; }
-        public long GoalsSeen { get; set; }
-        public long EstimatedMemoryBytes => 1024L + _reservoir.Count * 4096L +
-            _seen.Count * 768L;
 
-        public bool Consider(GoalSample sample)
-        {
-            if (!_seen.Add(sample.Key)) return false;
-            if (_reservoir.Count < capacity)
-            {
-                _reservoir.Add(sample);
-                return false;
-            }
-            var worst = 0;
-            for (var index = 1; index < _reservoir.Count; index++)
-                if (GoalSampleComparer.Instance.Compare(
-                    _reservoir[worst],
-                    _reservoir[index]) < 0)
-                    worst = index;
-            if (GoalSampleComparer.Instance.Compare(sample, _reservoir[worst]) >= 0)
-                return false;
-            _reservoir[worst] = sample;
-            return true;
-        }
-
-        public IEnumerable<GoalSample> Ordered() =>
-            _reservoir.Order(GoalSampleComparer.Instance);
-    }
-
-    private sealed class GoalSampleComparer : IComparer<GoalSample>
-    {
-        public static GoalSampleComparer Instance { get; } = new();
-        public int Compare(GoalSample? left, GoalSample? right)
-        {
-            if (ReferenceEquals(left, right)) return 0;
-            if (left is null) return 1;
-            if (right is null) return -1;
-            var result = left.MissingRequired.CompareTo(right.MissingRequired);
-            if (result != 0) return result;
-            result = left.Compactness.CompareTo(right.Compactness);
-            if (result != 0) return result;
-            result = left.Ticket.CompareTo(right.Ticket);
-            return result != 0 ? result : CompareGoalKeys(left.Key, right.Key);
-        }
-    }
-
-    private static int CompareGoalKeys(ExactGoalKey left, ExactGoalKey right)
-    {
-        var result = ((int)left.Terminal.Rotation).CompareTo((int)right.Terminal.Rotation);
-        if (result != 0) return result;
-        result = left.Terminal.OriginX.CompareTo(right.Terminal.OriginX);
-        if (result != 0) return result;
-        result = left.Terminal.OriginY.CompareTo(right.Terminal.OriginY);
-        if (result != 0) return result;
-        result = left.TargetRows.CompareTo(right.TargetRows);
-        if (result != 0) return result;
-        foreach (var pair in new[]
-        {
-            (left.LineRequired, right.LineRequired),
-            (left.RequiredOccupied, right.RequiredOccupied),
-            (left.RequiredEmpty, right.RequiredEmpty),
-            (left.CornerMask, right.CornerMask),
-            (left.CoreMask, right.CoreMask),
-        })
-        {
-            result = CompareBitboards(pair.Item1, pair.Item2);
-            if (result != 0) return result;
-        }
-        result = left.SetupPieces.Packed.CompareTo(right.SetupPieces.Packed);
-        if (result != 0) return result;
-        result = left.Envelope.MinX.CompareTo(right.Envelope.MinX);
-        if (result != 0) return result;
-        result = left.Envelope.MaxXExclusive.CompareTo(right.Envelope.MaxXExclusive);
-        if (result != 0) return result;
-        result = left.Envelope.MinY.CompareTo(right.Envelope.MinY);
-        if (result != 0) return result;
-        result = left.Envelope.MaxYExclusive.CompareTo(right.Envelope.MaxYExclusive);
-        if (result != 0) return result;
-        result = left.MinLineFill.CompareTo(right.MinLineFill);
-        return result != 0
-            ? result
-            : Nullable.Compare(left.LowerAxis, right.LowerAxis);
-    }
-
-    private static int CompareBitboards(
-        SearchBitboard left,
-        SearchBitboard right)
-    {
-        Span<ulong> leftWords = stackalloc ulong[SearchBitboard.WordCount];
-        Span<ulong> rightWords = stackalloc ulong[SearchBitboard.WordCount];
-        left.CopyWordsTo(leftWords);
-        right.CopyWordsTo(rightWords);
-        for (var index = SearchBitboard.WordCount - 1; index >= 0; index--)
-        {
-            var result = leftWords[index].CompareTo(rightWords[index]);
-            if (result != 0) return result;
-        }
-        return 0;
-    }
-
-    private sealed record GoalSample(
-        TSpinGoal Goal,
-        ExactGoalKey Key,
-        int MissingRequired,
-        int Compactness,
-        ulong Ticket);
-
-    private sealed record SelectedGoal(TSpinGoal Goal, int RestartIndex);
-
-    private sealed record PendingCandidate(
-        Lane Lane,
-        int RestartIndex,
-        TSpinGoal Goal,
-        StructuralConstruction Construction);
-
-    private sealed class LaneCounters
-    {
-        public long Advances;
-        public long States;
-        public long Results;
-        public long Ordered;
-        public long NewPaths;
-    }
-
-    private readonly record struct OrderedCandidateKey(
-        ExactGoalKey Goal,
-        string Plan,
-        string PlacementSet);
-
-    private readonly record struct ExactGoalKey(
-        TerminalPoseKey Terminal,
-        ulong TargetRows,
-        SearchBitboard LineRequired,
-        SearchBitboard RequiredOccupied,
-        SearchBitboard RequiredEmpty,
-        SearchBitboard CornerMask,
-        SearchBitboard CoreMask,
-        PieceMultiset SetupPieces,
-        AutoConstructionEnvelope Envelope,
-        int MinLineFill,
-        int? LowerAxis)
-    {
-        public static ExactGoalKey From(TSpinGoal goal) => new(
-            TerminalPoseKey.From(goal.TerminalT),
-            goal.TargetClearRows.Aggregate(
-                0UL,
-                static (rows, row) => rows | (1UL << row)),
-            goal.Core.LineRequiredMask,
-            goal.RequiredOccupied,
-            goal.RequiredEmpty,
-            goal.CornerMask,
-            goal.CoreMask,
-            PieceMultiset.FromPlan(goal.PieceFlowPlan),
-            goal.Envelope,
-            goal.MinLineFillPieces,
-            goal.LowerBandAxisColumn);
-    }
-
-    private sealed class StableHasher
-    {
-        private const ulong Prime = 1099511628211UL;
-        private ulong _value = 14695981039346656037UL;
-
-        public void Add(bool value) => Add(value ? 1 : 0);
-        public void Add(int value) => Add(unchecked((uint)value));
-        public void Add(int? value)
-        {
-            Add(value.HasValue);
-            if (value.HasValue) Add(value.GetValueOrDefault());
-        }
-        public void Add(long value) => Add(unchecked((ulong)value));
-        public void Add(long? value)
-        {
-            Add(value.HasValue);
-            if (value.HasValue) Add(value.GetValueOrDefault());
-        }
-        public void Add(uint value)
-        {
-            for (var shift = 0; shift < 32; shift += 8)
-                AddByte((byte)(value >> shift));
-        }
-        public void Add(ulong value)
-        {
-            for (var shift = 0; shift < 64; shift += 8)
-                AddByte((byte)(value >> shift));
-        }
-        public void Add(CellKind? value)
-        {
-            Add(value.HasValue);
-            if (value.HasValue) Add((int)value.GetValueOrDefault());
-        }
-        public void Add(string value)
-        {
-            ArgumentNullException.ThrowIfNull(value);
-            var bytes = Encoding.UTF8.GetBytes(value);
-            Add(bytes.Length);
-            foreach (var item in bytes) AddByte(item);
-        }
-        public void Add(SearchBitboard value)
-        {
-            Span<ulong> words = stackalloc ulong[SearchBitboard.WordCount];
-            value.CopyWordsTo(words);
-            foreach (var word in words) Add(word);
-        }
-        public ulong Finish() => Mix(_value);
-        private void AddByte(byte value)
-        {
-            _value ^= value;
-            _value *= Prime;
-        }
-    }
 }

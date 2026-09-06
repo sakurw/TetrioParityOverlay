@@ -228,6 +228,21 @@ by full-root ordered verification and parity evaluation; stored edges or witness
 grant no authority. Depth/clear/prefix buckets and the session's fifth generator
 slot retain cancellable frontiers across slices. Operational limits and finite
 auxiliary exhaustion are always provisional evidence, never an exact certificate.
+`GoalWorkScheduler` uses nine independent queue views over the same exact buckets.
+The initial all-depth pass, clear-class 5:3:1 weighting and at least half anchor
+service per clear class preserve progress independently of hole/parity/novelty hints.
+Pattern hints consume the existing shared index; absent information remains unknown.
+The heuristic portfolio has separate bounded reservoirs and makes no anchor proof.
+Reserved quantum remainders and pending-proof origin queues survive slice boundaries;
+`GoalQueues` and `PortfolioQueues` report separate cumulative execution counters.
+`BeamStackCandidateWork` adds a sixth independent generator for total depth 4..7.
+Its Core-ordered cursor partitions by depth, clear, actual first move, terminal
+orientation and pivot band. Every layer retains sorted width-dropped ranges;
+exhausted child layers pop and advance their parent's next beam boundary.
+Only the finite strict goal envelope is searched, and each offered full construction
+passes the existing root ordered proof and post-clear parity evaluation.
+Beam width changes order, not permanent admission; operational limits still leave
+provisional work. Both beam-stack and prefix/kernel remain opt-in pending benchmarks.
 Cancellation is cooperative, so total search time is not guaranteed to be at most 100 ms.
 The historical 60/100 ms one-shot comparison is recorded in
 [event quality and NEXT search guard](EVENT_QUALITY_AND_NEXT_SEARCH_GUARD.md).

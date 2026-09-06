@@ -43,6 +43,7 @@ public enum CandidateGeneratorKind
     HeuristicPortfolio,
     TwoPieceExact,
     OrderedPrefixKernel,
+    BeamStack,
 }
 
 /// <summary>Parking changes the declared construction scope, not movement or spin rules.</summary>
@@ -62,7 +63,8 @@ public sealed record CandidateProvenance(
     string? PatternId = null)
 {
     public bool IsHeuristic => ConstructionPolicy == ConstructionPolicy.HeuristicTwoParking || GeneratorKind is
-        CandidateGeneratorKind.HeuristicTwoParking or CandidateGeneratorKind.HeuristicPortfolio or CandidateGeneratorKind.OrderedPrefixKernel;
+        CandidateGeneratorKind.HeuristicTwoParking or CandidateGeneratorKind.HeuristicPortfolio or
+        CandidateGeneratorKind.OrderedPrefixKernel or CandidateGeneratorKind.BeamStack;
 
     public static CandidateProvenance GoalDirectedDfs { get; } =
         new(CandidateGeneratorKind.GoalDirectedDfs);

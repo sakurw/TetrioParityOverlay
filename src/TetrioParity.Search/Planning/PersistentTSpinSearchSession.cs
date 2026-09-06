@@ -27,10 +27,12 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
     private PatternCandidateWork? _patterns;
     private TwoPieceExactLayer? _twoPiece;
     private OrderedPrefixKernelSearch? _prefixKernel;
+    private BeamStackCandidateWork? _beamStack;
     private long TotalStates => (_work?.StructuralStates ?? 0) + (_patterns?.States ?? 0) + (_heuristics?.States ?? 0) +
-        (_twoPiece?.States ?? 0) + (_prefixKernel?.States ?? 0);
+        (_twoPiece?.States ?? 0) + (_prefixKernel?.States ?? 0) + (_beamStack?.States ?? 0);
     private long TotalStructuralResults => (_work?.StructuralResults ?? 0) + (_patterns?.MatchedEmbeddings ?? 0) +
-        (_heuristics?.StructuralResults ?? 0) + (_twoPiece?.EmittedCandidates ?? 0) + (_prefixKernel?.StructuralResults ?? 0);
+        (_heuristics?.StructuralResults ?? 0) + (_twoPiece?.EmittedCandidates ?? 0) +
+        (_prefixKernel?.StructuralResults ?? 0) + (_beamStack?.StructuralResults ?? 0);
     private PieceFlowAnalysis? _flow;
     private SameCurrentTSpinSearchResult _sameCurrent = SameCurrentTSpinAnalyzer.Empty();
     private SameCurrentTSpinSearchResult? _immediateEvaluation;
@@ -74,7 +76,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
         _evaluated.Sum(key => 80L + key.Length * 2L) + _recent.Count * 256L +
         VerifiedPlans.EstimatedMemoryBytes + _pendingSuffixes.Count * 65536L + (_patterns?.EstimatedMemoryBytes ?? 0) +
         (_heuristics?.EstimatedMemoryBytes ?? 0) + (_twoPiece?.EstimatedMemoryBytes ?? 0) +
-        (_prefixKernel?.EstimatedMemoryBytes ?? 0) + _generatorSchedule.Count * 256L;
+        (_prefixKernel?.EstimatedMemoryBytes ?? 0) + (_beamStack?.EstimatedMemoryBytes ?? 0) + _generatorSchedule.Count * 256L;
 
     public PersistentSearchSnapshot Advance(SearchSliceBudget budget, CancellationToken cancellationToken = default)
     {
@@ -104,6 +106,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             if (CanContinue && _work?.IsComplete == true && (_twoPiece is null || _twoPiece.IsComplete) &&
                 (_patterns is null || _patterns.IsComplete) &&
                 (_prefixKernel is null || _prefixKernel.IsExhausted) &&
+                (_beamStack is null || _beamStack.IsExhausted) &&
                 _pendingSuffixes.Count == 0) FinishKnownScope();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -188,21 +191,24 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
         }
         else
         {
-            _work = new GoalDirectedDiscoveryWork(Request, _flow, _reachability, VerifiedPlans.Add, _catalogCache,
-                Options.EnableMitm, Options.MaxEstimatedResidentBytes / 4, Options.ConstructionPolicy, Options.ParkingOptions,
-                minimumTotalPieces: 3);
+            PatternDatabaseLoadResult? load = null;
             if (Request.SearchOptions.MaxTotalPieces >= 2) _twoPiece = new TwoPieceExactLayer(Request, _reachability);
             if (Options.EnablePatternDatabase || Options.EnableOrderedPrefixKernel)
             {
-                var load = PatternDatabaseSource.Load(Options.PatternDatabasePath, Math.Max(1, Options.MaxEstimatedResidentBytes / 4));
+                load = PatternDatabaseSource.Load(Options.PatternDatabasePath, Math.Max(1, Options.MaxEstimatedResidentBytes / 4));
                 if (Options.EnablePatternDatabase)
                     _patterns = new PatternCandidateWork(Request, _flow, Options.ConstructionPolicy, load, _reachability);
                 if (Options.EnableOrderedPrefixKernel)
                     _prefixKernel = new(Request, _flow, Options.ConstructionPolicy, load, _reachability,
                         Options.PrefixKernelOptions, ownsIndexMemory: _patterns is null);
             }
+            _work = new GoalDirectedDiscoveryWork(Request, _flow, _reachability, VerifiedPlans.Add, _catalogCache,
+                Options.EnableMitm, Options.MaxEstimatedResidentBytes / 4, Options.ConstructionPolicy, Options.ParkingOptions,
+                minimumTotalPieces: 3, patternIndex: load?.Index);
             if (Options.EnableHeuristicPortfolio)
-                _heuristics = new HeuristicPortfolioWork(Request, _flow, Options.HeuristicOptions ?? new(), _reachability, _catalogCache);
+                _heuristics = new HeuristicPortfolioWork(Request, _flow, Options.HeuristicOptions ?? new(),
+                    _reachability, _catalogCache, patternIndex: load?.Index);
+            if (Options.EnableBeamStack) _beamStack = new(Request, _flow, _reachability, Options.BeamOptions);
         }
     }
 
@@ -279,9 +285,12 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             _work?.Scheduler.BucketMetrics ?? [])
         { Reuse = _reuse, Sharing = _work?.SharingMetrics ?? new(), Solvers = _work?.SolverMetrics ?? new(),
             Generators = (_work?.GeneratorMetrics ?? []).Concat(_patterns?.GeneratorMetrics ?? [])
-                .Concat(_heuristics?.GeneratorMetrics ?? []).Concat(_prefixKernel?.GeneratorMetrics ?? []).ToArray(),
+                .Concat(_heuristics?.GeneratorMetrics ?? []).Concat(_prefixKernel?.GeneratorMetrics ?? [])
+                .Concat(_beamStack?.GeneratorMetrics ?? []).ToArray(),
             Parking = _work?.ParkingMetrics ?? new(0, 0, 0, 0, 0, 0, false), Patterns = _patterns?.Metrics ?? new(),
-            Heuristics = _heuristics?.Metrics, PrefixKernel = _prefixKernel?.Metrics ?? new(), GeneratorSchedule = GeneratorScheduleMetrics,
+            Heuristics = _heuristics?.Metrics, PrefixKernel = _prefixKernel?.Metrics ?? new(),
+            BeamStack = _beamStack?.Metrics ?? new(), GeneratorSchedule = GeneratorScheduleMetrics,
+            GoalQueues = _work?.QueueMetrics ?? [], PortfolioQueues = _heuristics?.QueueMetrics ?? [],
             Candidates = CandidatePool.GetMetrics(), Cursors = _work?.CursorMetrics ?? new(), Immediate = immediate,
             TwoPiece = TwoPieceExactDiagnostics.Create(_twoPiece), Pruning = _work?.PruningMetrics ?? new() };
         return new(result, metrics, changed, CanContinue);
@@ -295,6 +304,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
         _patterns?.Dispose();
         _heuristics?.Dispose();
         _prefixKernel?.Dispose();
+        _beamStack?.Dispose();
         _twoPiece = null;
     }
 }

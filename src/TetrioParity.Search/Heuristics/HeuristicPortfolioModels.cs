@@ -4,7 +4,9 @@ namespace TetrioParity.Search.Heuristics;
 
 /// <summary>
 /// Operational bounds for the optional restart/novelty lane. Exhausting these
-/// bounds never proves that the exact search scope is complete.
+/// bounds never proves that the exact search scope is complete. GoalReservoirSize
+/// bounds each independent queue view; shared goal payload is conservatively
+/// charged per view. No queue preference changes final ParityRank.
 /// </summary>
 public sealed record HeuristicPortfolioOptions(
     int MaxPlansPerDepth = 4,
