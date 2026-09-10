@@ -63,7 +63,8 @@ public sealed class DecisionAnalysisRequest
         long? sourceNextTimestampTicks = null,
         PersistentSearchOptions? persistentSearchOptions = null,
         AuthoritativeSearchLock? authoritativeLock = null,
-        long sourceSessionId = 0)
+        long sourceSessionId = 0,
+        int minimumLineClearCount = 0)
     {
         Board = board ?? throw new ArgumentNullException(nameof(board));
         ArgumentNullException.ThrowIfNull(nextQueue);
@@ -104,6 +105,11 @@ public sealed class DecisionAnalysisRequest
             throw new ArgumentOutOfRangeException(nameof(observationInterpretationCount));
         }
 
+        if (minimumLineClearCount is < 0 or > 4)
+        {
+            throw new ArgumentOutOfRangeException(nameof(minimumLineClearCount));
+        }
+
         if (knownEventAxisColumn is < 0 or >= BoardSnapshot.StandardWidth)
         {
             throw new ArgumentOutOfRangeException(nameof(knownEventAxisColumn));
@@ -125,6 +131,7 @@ public sealed class DecisionAnalysisRequest
         SourceNextTimestampTicks = sourceNextTimestampTicks;
         AuthoritativeLock = authoritativeLock;
         SourceSessionId = sourceSessionId;
+        MinimumLineClearCount = minimumLineClearCount;
         ObservationInterpretationCount = observationInterpretationCount;
         KnownEventAxisColumn = knownEventAxisColumn;
         MovementRules = movementRules ?? MovementRuleProfile.TetrioSrsPlus;
@@ -149,6 +156,8 @@ public sealed class DecisionAnalysisRequest
     public bool HoldAvailable { get; }
 
     public int MaxTotalPieces { get; }
+
+    public int MinimumLineClearCount { get; }
 
     public long SourceBoardRevision { get; }
 

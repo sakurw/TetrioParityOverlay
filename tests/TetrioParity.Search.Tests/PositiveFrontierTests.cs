@@ -19,6 +19,7 @@ internal static class PositiveFrontierTests
         run("unfinished Core prefix reroot resumes known future work and proves a new-root terminal", ResumeUnverifiedPrefix);
         run("positive DAG FIFO zero and one capacity never become negative pruning", EvictionAndNoPruning);
         run("positive frontier refuses foreign flow rules garbage and ambiguous HOLD but accepts exact pose aliases", BoundaryRejections);
+        run("positive frontier records unknown HOLD when HOLD is unavailable", UnknownUnavailableHoldRecords);
         run("session reroot imports positive work before any original terminal proof exists", SessionIntegration);
         run("beam discovery feeds bounded positive DAG receipts and exposes both graph diagnostics", RealBeamRecords);
     }
@@ -172,6 +173,26 @@ internal static class PositiveFrontierTests
         Require(aliasMask == iBoundary.PlacedCells && iDag.TryMatch(iBoundary with { Pose = alias }, iNext,
             ConstructionPolicy.StrictRelevant) is { Kind: SearchRootMatchKind.ExactTransposition },
             "An exact Core occupancy/flow state could not resume through an authoritative pose alias.");
+    }
+
+    private static void UnknownUnavailableHoldRecords()
+    {
+        var fixture = BeamStackTests.Fixture("tsd-seven/d00/s38/strict");
+        var request = BeamStackTests.Request(fixture.Seed, new(
+            fixture.Request.PieceFlow.CurrentPiece,
+            fixture.Request.PieceFlow.NextQueue,
+            HoldKnowledge.Unknown,
+            heldPiece: null,
+            holdAvailable: false));
+        var unknownUnavailable = fixture with { Request = request };
+        var prefix = Capture(unknownUnavailable,
+            unknownUnavailable.Seed.Placements.Take(2).Select(piece => piece.Mask).ToArray());
+        using var dag = new PositiveFrontierDag(request, ConstructionPolicy.StrictRelevant, 8);
+
+        dag.Record(prefix);
+
+        Require(dag.Metrics is { Admissions: 1, RetainedWitnesses: 1, RejectedRecords: 0 },
+            $"Unknown HOLD was rejected even though HOLD was unavailable: {dag.Metrics}.");
     }
 
     private static void SessionIntegration()

@@ -12,11 +12,47 @@ namespace TetrioParity.Desktop.Live;
 internal sealed class LiveBoardObservationCoordinator(LiveAnalysisRuntime _state, LiveAnalysisStateReducer _reducer, LiveRecoveryCoordinator _recovery, LiveDecisionSearchBridge _search, LiveGameEpochCoordinator _epochs, Action _publish, Action<string> _log)
 {
     private (HoldVisualState State, CellKind? Piece, long Session, long Layout)? _loggedHold;
+    private (long SourceTimestampTicks, NextObservation Observation)? _sameFrameNext;
+    private (long SourceTimestampTicks, HoldObservation Observation)? _sameFrameHold;
     internal void ApplyLiveObservation(RealtimeAnalysisUpdate update)
     {
         if (_state.BoardTracker is null || _state.BoardCommitGate is null || _state.ParityAnalyzer is null) return;
-        if (!_epochs.PrepareObservation(update)) return;
-        if (update.Next is { } next && ApplyLiveNextObservation(next))
+        var restartBootstrapPendingBeforeObservation =
+            _state.VisionSessionState?.IsRestartBootstrapPending(_state.LiveVisionSessionId) ?? false;
+        if (update.Next is { } incomingNext)
+            _sameFrameNext = (update.SourceTimestampTicks, incomingNext);
+        if (update.Hold is { } incomingHold && !restartBootstrapPendingBeforeObservation)
+            _sameFrameHold = (update.SourceTimestampTicks, incomingHold);
+        var cachedNextForBoard = update.Board is not null &&
+            _sameFrameNext is { } cachedNext && cachedNext.SourceTimestampTicks == update.SourceTimestampTicks
+                ? cachedNext.Observation
+                : null;
+        var cachedHoldForBoard = update.Board is not null &&
+            _sameFrameHold is { } cachedHold && cachedHold.SourceTimestampTicks == update.SourceTimestampTicks
+                ? cachedHold.Observation
+                : null;
+        if (update.Board is not null)
+        {
+            if (_sameFrameNext?.SourceTimestampTicks == update.SourceTimestampTicks) _sameFrameNext = null;
+            if (_sameFrameHold?.SourceTimestampTicks == update.SourceTimestampTicks) _sameFrameHold = null;
+        }
+        if (!_epochs.PrepareObservation(update, out var startedNewGame)) return;
+        var replaySameFrameBootstrap = startedNewGame ||
+            update.Board?.Evidence == BoardEvidenceKind.InitialConsensus;
+        var next = update.Next ?? (replaySameFrameBootstrap ? cachedNextForBoard : null);
+        var restartBootstrapPending =
+            _state.VisionSessionState?.IsRestartBootstrapPending(_state.LiveVisionSessionId) ?? false;
+        // NEXT/HOLD are published before BOARD for a capture.  When BOARD proves
+        // a fresh GameStart, the pre-BOARD HOLD can still be the previous game's
+        // residual image. Retry has the same risk because ResetForRetry creates a
+        // new vision session before the old HOLD pixels necessarily disappear.
+        // Keep the known-empty seed until restart bootstrap is complete; NEXT is
+        // safe to replay independently.
+        var hold = startedNewGame || restartBootstrapPending
+            ? null
+            : update.Hold ?? (replaySameFrameBootstrap ? cachedHoldForBoard : null);
+
+        if (next is not null && ApplyLiveNextObservation(next))
         {
             if (_state.Status == "新ゲーム初期化中" &&
                 !(_state.VisionSessionState?.IsRestartBootstrapPending(
@@ -30,7 +66,7 @@ internal sealed class LiveBoardObservationCoordinator(LiveAnalysisRuntime _state
             _log($"NEXT    {queue}  confidence={next.Confidence:P1}");
         }
 
-        if (update.Hold is { } hold)
+        if (hold is not null)
         {
             var beforeHold = _state.PieceFlowHistory?.Snapshot;
             if (_state.PieceFlowHistory?.ObserveHold(hold) == true)
@@ -52,7 +88,6 @@ internal sealed class LiveBoardObservationCoordinator(LiveAnalysisRuntime _state
                     $"capture={hold.TimestampTicks}..{hold.CaptureCompletedAtTicks}");
             }
         }
-
         if (update.Board is not { } board)
         {
             return;
@@ -68,6 +103,7 @@ internal sealed class LiveBoardObservationCoordinator(LiveAnalysisRuntime _state
         _state.LiveBoardConfidence = board.Confidence;
         var allowRecovery = !_state.BoardTracker.Snapshot.HasAuthoritativeBoard;
         var commit = _state.BoardCommitGate.Observe(board, allowRecovery);
+        ApplyVisualCurrentObservation(board, commit);
         if (commit.Outcome == BoardCommitOutcome.HistoryLost)
         {
             _recovery.EnterHistoryRecovery(board);
@@ -110,6 +146,33 @@ internal sealed class LiveBoardObservationCoordinator(LiveAnalysisRuntime _state
             $"P{_state.BoardCommitGate.PendingCount}/B{_state.BoardCommitGate.BufferedObservationCount}  " +
             $"latency={update.CaptureToPublishLatency.TotalMilliseconds:F1}ms");
         _publish();
+    }
+
+    private void ApplyVisualCurrentObservation(BoardObservation board, BoardCommitResult commit)
+    {
+        if (board.VisualCurrentPiece is not { } current ||
+            board.Evidence is BoardEvidenceKind.InitialConsensus or BoardEvidenceKind.HistoryLost ||
+            board.PlacementCount != 0 ||
+            board.ParentBoardRevision <= 0 ||
+            board.ParentBoardRevision != board.BoardRevision ||
+            board.BoardRevision != _state.BoardCommitGate?.CommittedVisualRevision ||
+            commit.Outcome is not (BoardCommitOutcome.NoChange or BoardCommitOutcome.AwaitingPostLockPixels) ||
+            board.SessionId != 0 && board.SessionId != _state.LiveVisionSessionId ||
+            _state.PieceFlowHistory is not { } history)
+        {
+            return;
+        }
+
+        var before = history.Snapshot;
+        var session = board.SessionId == 0 ? _state.LiveVisionSessionId : board.SessionId;
+        if (!history.ObserveVisualCurrent(board.TimestampTicks, session, _state.LiveLayoutRevision, current))
+            return;
+        var after = history.Snapshot;
+        if (!LiveAnalysisStateReducer.HasDecisionFlowChanged(before, after)) return;
+
+        _reducer.PublishKnownCurrentHint();
+        _reducer.RefreshPredictionFromFlow();
+        _search.ScheduleDecisionAnalysis();
     }
 
     internal bool ApplyLiveNextObservation(NextObservation observation)
@@ -161,6 +224,8 @@ internal sealed class LiveBoardObservationCoordinator(LiveAnalysisRuntime _state
         if (_state.BoardTracker is null || _state.BoardCommitGate is null) return;
         if (isRetry)
         {
+            _sameFrameHold = null;
+            _loggedHold = null;
             _recovery.ResetLiveAnalysis(signal, retrySessionId);
         }
         else if (inputAccepted)

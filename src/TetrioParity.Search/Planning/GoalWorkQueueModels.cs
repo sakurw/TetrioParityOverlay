@@ -1,5 +1,15 @@
 namespace TetrioParity.Search.Planning;
 
+/// <summary>
+/// Production scheduling policy for resumable goal buckets. Both policies preserve
+/// the same legal search space and completion semantics; only service order changes.
+/// </summary>
+public enum GoalWorkSchedulingMode
+{
+    LegacyMultiQueue,
+    AnytimeMultiHeuristic,
+}
+
 /// <summary>Independent ordering policies. None is a legality or coverage proof.</summary>
 public enum GoalWorkQueue
 {

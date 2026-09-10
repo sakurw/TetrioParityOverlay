@@ -87,6 +87,9 @@ public sealed record BoardObservation(
             ? Array.Empty<BoardPlacementCandidate>()
             : Array.AsReadOnly(value.ToArray());
     }
+
+    /// <summary>Exact active-piece evidence captured with this visual board frame.</summary>
+    public CellKind? VisualCurrentPiece { get; init; }
 }
 
 public sealed record NextObservation(

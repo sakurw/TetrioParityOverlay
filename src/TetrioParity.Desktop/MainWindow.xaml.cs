@@ -19,6 +19,7 @@ using TetrioParity.Engine.Realtime;
 using TetrioParity.Input.Windows;
 using TetrioParity.Search.Bitboards;
 using TetrioParity.Search.Models;
+using TetrioParity.Search.Ordering;
 using TetrioParity.Search.Planning;
 using TetrioParity.Tetrio.Vision;
 using TetrioParity.Tracking;
@@ -66,10 +67,11 @@ public partial class MainWindow : Window
     private DecisionAnalysisTelemetry? _pendingDecisionPublication;
     private bool _decisionDispatchScheduled;
     private int _maxTotalPieces = 7;
+    private int _minimumLineClearCount = 0;
     private SearchExecutionProfile _searchExecutionProfile =
-        SearchExecutionProfile.LivePreview;
+        SearchExecutionProfile.ReviewUnlimited;
     private ConstructionPolicy _searchConstructionPolicy =
-        ConstructionPolicy.StrictRelevant;
+        ConstructionPolicy.ExactOneParking;
     private bool _enableSearchMitm;
     private bool _enablePatternDatabase;
     private string? _patternDatabasePath;
@@ -85,7 +87,7 @@ public partial class MainWindow : Window
                 Interlocked.Read(ref _liveRuntime.LiveVisionSessionId), Interlocked.Read(ref _liveRuntime.LiveResetAtTicks),
                 !_viewClosed && _liveRuntime.BoardTracker is not null && _liveRuntime.BoardCommitGate is not null && _liveRuntime.ParityAnalyzer is not null),
             action => { if (!_viewClosed && !Dispatcher.HasShutdownStarted) _ = Dispatcher.BeginInvoke(DispatcherPriority.Normal, action); },
-            _liveRuntime, () => new(_maxTotalPieces, BuildDecisionSearchOptions()),
+            _liveRuntime, () => new(_maxTotalPieces, BuildDecisionSearchOptions(), _minimumLineClearCount),
             async action =>
             {
                 if (_viewClosed || Dispatcher.HasShutdownStarted) action();
@@ -106,12 +108,14 @@ public partial class MainWindow : Window
         PaintPieceCombo.SelectedItem = CellKind.Garbage;
         MaxTotalPiecesCombo.ItemsSource = Enumerable.Range(1, 7);
         MaxTotalPiecesCombo.SelectedItem = _maxTotalPieces;
+        MinLineClearCombo.ItemsSource = Enumerable.Range(0, 4);
+        MinLineClearCombo.SelectedItem = _minimumLineClearCount;
         SearchProfileCombo.ItemsSource =
             Enum.GetValues<SearchExecutionProfile>();
         ConstructionPolicyCombo.ItemsSource =
             Enum.GetValues<ConstructionPolicy>();
         ApplySearchProfile(
-            SearchExecutionProfile.LivePreview,
+            SearchExecutionProfile.ReviewUnlimited,
             restartSearch: false);
 
         SeedBindings();
@@ -238,18 +242,21 @@ public partial class MainWindow : Window
             _liveRuntime.Snapshot?.CommittedTerrainTransition?.CanonicalFrame?.AxisColumn ??
             _liveRuntime.Snapshot?.AxisColumn ??
             -1;
-        var selectedMove = _liveRuntime.Snapshot?.CurrentDecisionAnalysis is { } decision
-            ? DecisionAnalysisPresentation.Create(decision).SelectedFirstMove
-            : null;
-        var selectedCells = selectedMove is { } move
-            ? TetrominoGeometry.GetAbsoluteCells(
-                    move.Piece,
-                    move.Rotation,
-                    move.OriginX,
-                    move.OriginY)
-                .Select(static point => (point.X, point.Y))
-                .ToHashSet()
-            : [];
+        var selectedMoves = _liveRuntime.Snapshot?.CurrentDecisionAnalysis is { } decision
+            ? DecisionAnalysisPresentation.Create(decision).SelectedFirstMoves
+            : Array.Empty<FirstMoveKey>();
+        var selectedCells = new Dictionary<(int X, int Y), CellKind>();
+        foreach (var move in selectedMoves)
+        {
+            foreach (var point in TetrominoGeometry.GetAbsoluteCells(
+                         move.Piece,
+                         move.Rotation,
+                         move.OriginX,
+                         move.OriginY))
+            {
+                selectedCells.TryAdd((point.X, point.Y), move.Piece);
+            }
+        }
 
         foreach (var child in BoardGrid.Children)
         {
@@ -260,8 +267,9 @@ public partial class MainWindow : Window
 
             var kind = _liveRuntime.Board[coordinate.X, coordinate.Y];
             var isAxis = coordinate.X == axisColumn;
-            var isSuggested = kind == CellKind.Empty &&
-                              selectedCells.Contains((coordinate.X, coordinate.Y));
+            var hasSuggested = selectedCells.TryGetValue(
+                (coordinate.X, coordinate.Y), out var suggestedPiece);
+            var isSuggested = kind == CellKind.Empty && hasSuggested;
             var baseColor = PieceColors[kind];
 
             if (kind == CellKind.Empty)
@@ -273,14 +281,14 @@ public partial class MainWindow : Window
                         : Color.FromRgb(14, 17, 25));
             }
 
-            if (isSuggested && selectedMove is { } suggestion)
+            if (isSuggested)
             {
-                baseColor = Mix(baseColor, PieceColors[suggestion.Piece], 0.58);
+                baseColor = Mix(baseColor, PieceColors[suggestedPiece], 0.58);
             }
 
             cell.Background = new SolidColorBrush(baseColor);
             cell.BorderBrush = new SolidColorBrush(isSuggested
-                ? Lighten(PieceColors[selectedMove!.Value.Piece], 0.25)
+                ? Lighten(PieceColors[suggestedPiece], 0.25)
                 : isAxis
                 ? Color.FromRgb(64, 179, 148)
                 : kind == CellKind.Empty
@@ -805,6 +813,16 @@ public partial class MainWindow : Window
             _liveController.Search.ScheduleDecisionAnalysis();
             RenderAll();
         }
+    }
+
+    private void MinLineClearCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        if (MinLineClearCombo.SelectedItem is not int selected || selected == _minimumLineClearCount)
+            return;
+        _minimumLineClearCount = selected;
+        RestartDecisionSearchForSettings();
     }
 
     private void SearchProfileCombo_SelectionChanged(

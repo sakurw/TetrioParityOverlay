@@ -100,6 +100,10 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
         IReadOnlyCollection<RankedTerminalPath> CurrentPaths() => pool is null ? paths.Values : pool.Paths;
         void AddPath(RankedTerminalPath path)
         {
+            if (path.Rank.LineClearCount < request.SearchOptions.MinimumLineClearCount)
+            {
+                return;
+            }
             if (pool is null) paths.TryAdd(path.GameplayPathKey, path);
             else pool.Add(path);
         }
@@ -389,7 +393,7 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
         }
 
         var fifth = aggregation.RankedFirstMoves[resultLimit - 1].Rank;
-        return ParityRankComparer.Instance.Compare(fifth, frontierUpperBound) < 0;
+        return LineClearFirstParityRankComparer.Instance.Compare(fifth, frontierUpperBound) < 0;
     }
 
     private static bool CanCertifyBest(
@@ -407,7 +411,7 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
             return false;
         }
 
-        return ParityRankComparer.Instance.Compare(
+        return LineClearFirstParityRankComparer.Instance.Compare(
             best,
             frontierUpperBound) < 0;
     }

@@ -9,7 +9,7 @@ using TetrioParity.Engine.Ports;
 namespace TetrioParity.Capture.Windows;
 
 /// <summary>
-/// Captures the visible client area of a selected window into top-down BGRA32 frames.
+/// Captures the client area of a selected window into top-down BGRA32 frames.
 /// The producer runs independently at the requested rate; a capacity-one channel drops
 /// stale frames so recognition always receives the newest available image.
 /// </summary>
@@ -166,7 +166,7 @@ public sealed class GdiWindowFrameSource : IFrameSource
                             exception);
                     }
 
-                    // BitBlt can transiently return false while the desktop compositor
+                    // PrintWindow can transiently return false while the target/compositor
                     // changes state without setting a meaningful Win32 error. Drop only
                     // that frame, recreate every cached GDI handle, and retry at the next
                     // normal capture interval.
@@ -263,31 +263,19 @@ public sealed class GdiWindowFrameSource : IFrameSource
                 throw new InvalidOperationException("The capture window has no drawable client area.");
             }
 
-            var origin = new NativeMethods.NativePoint();
-            if (!NativeMethods.ClientToScreen(window, ref origin))
-            {
-                throw new Win32Exception(
-                    Marshal.GetLastWin32Error(),
-                    "BitBlt failed while copying the target window.");
-            }
-
             EnsureSize(client.Width, client.Height);
-            // The causal timestamp is taken before BitBlt. An input arriving while
+            // The causal timestamp is taken before PrintWindow. An input arriving while
             // pixels are being copied cannot be proven visible in this frame and
             // is therefore deferred to the next capture.
             var captureStartedAtTicks = Stopwatch.GetTimestamp();
-            if (!NativeMethods.BitBlt(
+            if (!NativeMethods.PrintWindow(
+                    window,
                     _memoryDc,
-                    0,
-                    0,
-                    _width,
-                    _height,
-                    _desktopDc,
-                    origin.X,
-                    origin.Y,
-                    NativeMethods.Srccopy | NativeMethods.Captureblt))
+                    NativeMethods.PwClientOnly | NativeMethods.PwRenderFullContent))
             {
-                throw new Win32Exception();
+                throw new Win32Exception(
+                    Marshal.GetLastWin32Error(),
+                    "PrintWindow failed while copying the target client area.");
             }
 
             // Capture completion is retained for diagnostics and end-to-end latency.

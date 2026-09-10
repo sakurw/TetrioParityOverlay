@@ -27,6 +27,7 @@ internal static class Program
                 Background = new SolidColorBrush(Color.FromRgb(24, 210, 142)),
             },
         };
+        Window? occluder = null;
 
         try
         {
@@ -39,6 +40,24 @@ internal static class Program
             var listed = WindowCatalog.FindVisible("Parity Capture Smoke Fixture");
             Assert(listed.Any(candidate => candidate.Handle == handle), "Window catalog did not find the fixture.");
             var target = listed.Single(candidate => candidate.Handle == handle);
+
+            occluder = new Window
+            {
+                Title = "Parity Capture Occluder",
+                Width = window.ActualWidth + 120,
+                Height = window.ActualHeight + 120,
+                Left = window.Left - 60,
+                Top = window.Top - 60,
+                Topmost = true,
+                ShowInTaskbar = false,
+                WindowStyle = WindowStyle.None,
+                ResizeMode = ResizeMode.NoResize,
+                Background = new SolidColorBrush(Color.FromRgb(230, 30, 45)),
+            };
+            occluder.Show();
+            occluder.Activate();
+            occluder.UpdateLayout();
+            PumpDispatcher(TimeSpan.FromMilliseconds(200));
 
             var observer = new RecordingCaptureObserver();
             using var captured = CaptureOneAsync(handle, observer).GetAwaiter().GetResult();
@@ -53,6 +72,7 @@ internal static class Program
 
             var pixels = captured.Bgra32.Span;
             var greenDominant = 0;
+            var redDominant = 0;
             for (var offset = 0; offset < pixels.Length; offset += 4 * 97)
             {
                 var blue = pixels[offset];
@@ -62,10 +82,21 @@ internal static class Program
                 {
                     greenDominant++;
                 }
+
+                if (red > green + 40 && red > blue + 40)
+                {
+                    redDominant++;
+                }
             }
 
             Assert(greenDominant > 10, "Captured pixels do not contain the rendered fixture color.");
-            Console.WriteLine($"PASS capture={captured.Width}x{captured.Height} stride={captured.Stride} greenSamples={greenDominant}");
+            Assert(redDominant < 10, "Capture contains pixels from the window covering the target.");
+            occluder.Close();
+            occluder = null;
+            PumpDispatcher(TimeSpan.FromMilliseconds(100));
+            Console.WriteLine(
+                $"PASS capture={captured.Width}x{captured.Height} stride={captured.Stride} " +
+                $"greenSamples={greenDominant} occluderRedSamples={redDominant}");
             WindowCaptureAffinityTests.Run(window, handle, target);
             return 0;
         }
@@ -76,6 +107,7 @@ internal static class Program
         }
         finally
         {
+            occluder?.Close();
             window.Close();
         }
     }

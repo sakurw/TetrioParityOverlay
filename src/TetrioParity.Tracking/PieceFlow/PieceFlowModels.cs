@@ -40,7 +40,7 @@ namespace TetrioParity.Tracking
 
 namespace TetrioParity.Tracking.PieceFlow
 {
-    internal enum PieceFlowEntryKind { Hold, Next, Lock, InitialVisualState, Input }
+    internal enum PieceFlowEntryKind { Hold, Next, VisualCurrent, Lock, InitialVisualState, Input }
     internal enum HoldSlotState { Unknown, Empty, Occupied }
 
     internal sealed record Entry(long Timestamp, long Sequence, PieceFlowEntryKind Kind)
@@ -49,6 +49,7 @@ namespace TetrioParity.Tracking.PieceFlow
         internal NextObservation? Next { get; init; }
         internal HoldObservation? Hold { get; init; }
         internal PieceFlowLockObservation? Lock { get; init; }
+        internal CellKind? VisualCurrentPiece { get; init; }
         internal long CaptureCompletedAtTicks => Next?.CaptureCompletedAtTicks ?? Hold?.CaptureCompletedAtTicks ?? Timestamp;
     }
 

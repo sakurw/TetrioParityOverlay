@@ -263,6 +263,14 @@ internal static class Phase8Tests
         var previousSnapshot = GetPrivateField<AnalysisSnapshot?>(window, "_snapshot");
         var profileCombo = RequireElement<ComboBox>(window, "SearchProfileCombo");
         var previousProfile = (SearchExecutionProfile)profileCombo.SelectedItem;
+        var startupOptions = (PersistentSearchOptions)typeof(MainWindow)
+            .GetMethod("BuildDecisionSearchOptions", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(window, null)!;
+        Assert(previousProfile == SearchExecutionProfile.ReviewUnlimited &&
+            startupOptions.Profile == SearchExecutionProfile.ReviewUnlimited &&
+            startupOptions.ConstructionPolicy == ConstructionPolicy.ExactOneParking &&
+            startupOptions.HasUnlimitedCumulativeWork,
+            "MainWindow did not start with the maximum exact/certifiable search defaults.");
         var overlay = new OverlayWindow();
         try
         {
@@ -298,7 +306,12 @@ internal static class Phase8Tests
                 status.Contains("探索継続中",StringComparison.Ordinal), "Active rerooted candidates lost their continuation/provisional status.");
             Assert(Text(window,"DecisionMoveText") == "Oを2列・上向き" && Text(window,"DecisionTotalPiecesText") == "残り2ミノ後" &&
                 Text(window,"DecisionTotalPiecesHeadingText") == "残り使用ミノ数", "Reroot did not show the new current move and remaining pieces.");
-            Assert(RequireElement<ItemsControl>(window,"DecisionCandidatesItems").Items.Count == 5, "Main Guide lost Top 5 while search continues.");
+            var clearRanking = RequireElement<ItemsControl>(window,"DecisionCandidatesItems");
+            Assert(clearRanking.Items.Count == 5, "Main Guide lost CLEAR Top 5 while search continues.");
+            var decisionTabs = RequireElement<TabControl>(window,"DecisionTabs");
+            Assert(decisionTabs.Items.OfType<TabItem>().Count(tab => tab.Header?.ToString() == "CLEAR TOP 5") == 1 &&
+                window.FindName("DecisionLineClearFirstCandidatesItems") is null,
+                "Main Guide retained a duplicate ranking instead of the sole CLEAR Top 5.");
             var detail = Text(window,"DecisionDetailText");
             foreach (var token in new[] { "coverage: HighQualitySet", "verification: FullyVerified", "generator=HeuristicPortfolio",
                 "policy=HeuristicTwoParking", "restart=2", "pattern=fixture-pattern", "slices=9", "cpu=—", "resident estimate=",
@@ -312,6 +325,9 @@ internal static class Phase8Tests
             Assert(OverlayText(overlay,"OverlayTopCandidates").Contains("+2",StringComparison.Ordinal) &&
                 RequireOverlayElement<TextBlock>(overlay,"OverlayTopCandidates").Inlines.OfType<Run>().Count() == 3,
                 "Compact overlay did not show exactly Top 3 and remaining +2.");
+            Assert(OverlayText(overlay,"OverlayTopCandidates").Contains("TSD",StringComparison.Ordinal) &&
+                overlay.FindName("OverlayLineClearFirstText") is null,
+                "Overlay retained a duplicate ranking instead of the sole CLEAR Top 3.");
             Assert(OverlayText(overlay,"OverlaySearchBudget").Contains("ReviewDeep 17ms",StringComparison.Ordinal) &&
                 OverlayText(overlay,"OverlaySearchBudget").Contains("211",StringComparison.Ordinal), "Overlay showed duplicated default budgets instead of actual settings.");
             Assert(OverlayText(overlay,"OverlaySearchState").Contains("未証明",StringComparison.Ordinal) &&

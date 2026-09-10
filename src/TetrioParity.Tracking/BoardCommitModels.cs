@@ -69,6 +69,9 @@ public sealed record BoardCommitResult(
 
     public long VisualTimestampTicks { get; init; }
 
+    /// <summary>Exact active-piece evidence committed from the same visual frame.</summary>
+    public CellKind? VisualCurrentPiece { get; init; }
+
     public int PlacementCount { get; init; }
 
     public int GarbageRowsAdded { get; init; }

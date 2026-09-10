@@ -12,6 +12,7 @@ internal static partial class PersistentSearchTests
     {
         run("candidate pool caps at 64 paths and five distinct displayed moves", PoolBounds);
         run("clear reserves preserve rare doubles and triples without changing winners", PoolReservations);
+        run("CLEAR winner survives a full pool and reports improvement despite lower terrain quality", PoolClearWinner);
         run("heuristic and exact provenance deduplicate the physical gameplay path", PoolProvenanceDedup);
         run("discovery does not stop on one best or five balanced moves", DiscoveryContinues);
         run("certified top five does not stop at one certified best", CertifiedFiveContinues);
@@ -45,6 +46,21 @@ internal static partial class PersistentSearchTests
         var expected = new FirstMoveAggregator().Aggregate(all).TakeTop(5);
         True(expected.Select(item => item.Key).SequenceEqual(pool.TopCandidates.Select(item => item.Key)));
         True(expected.Select(item => item.Rank).SequenceEqual(pool.TopCandidates.Select(item => item.Rank)));
+    }
+
+    private static void PoolClearWinner()
+    {
+        var pool = new CandidatePool(new CandidatePoolOptions(
+            InternalCapacity: 5, PerClearClassCapacity: 1, PerFirstMoveTerminalCapacity: 1));
+        for (var first = 0; first < 5; first++)
+            pool.Add(Phase7Tests.CreateRankedPath(2, first, 0, TerrainQuality.Balanced, lineClearCount: 1));
+        var triple = Phase7Tests.CreateRankedPath(2, 0, 1, TerrainQuality.OneSideDisturbed, lineClearCount: 3);
+        var change = pool.Add(triple);
+        True(change.Retained && change.BestImproved && !change.NewFirstMove);
+        Equal(5, pool.Count);
+        Equal(triple.GameplayPathKey, pool.TopCandidates[0].BestPath.GameplayPathKey);
+        True(pool.Paths.All(path => path.FirstMove != triple.FirstMove || path.GameplayPathKey == triple.GameplayPathKey));
+        True(pool.EvictedPaths > 0);
     }
 
     private static void PoolProvenanceDedup()

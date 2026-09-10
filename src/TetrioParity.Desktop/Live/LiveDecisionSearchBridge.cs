@@ -12,7 +12,7 @@ namespace TetrioParity.Desktop.Live;
 
 public sealed record LiveDecisionContext(PersistentSearchOptions Options, int MaxTotalPieces,
     long BoardRevision, int SpinCandidateCount, int? AxisColumn, long LastNextAtTicks,
-    AuthoritativeSearchLock? LastLockBoundary, long SessionId);
+    AuthoritativeSearchLock? LastLockBoundary, long SessionId, int MinimumLineClearCount = 0);
 
 /// <summary>Builds search requests and exact lock evidence from application facts, never controls.</summary>
 public sealed class LiveDecisionSearchBridge
@@ -35,13 +35,13 @@ public sealed class LiveDecisionSearchBridge
 
         var tracker = _state.BoardTracker.Snapshot;
         var flow = _state.PieceFlowHistory?.Snapshot;
-        if (flow is not null && (flow.UnresolvedHoldTransactions.Count > 0 || !flow.HoldAvailabilityKnown ||
-            flow.HoldUnknown || flow.Current is null || flow.AwaitingNext ||
+        if (flow is not null && (flow.UnresolvedHoldTransactions.Count > 0 ||
+            flow.Current is null || flow.AwaitingNext ||
             flow.EpochPhase is GameEpochPhase.OutsideGame or GameEpochPhase.Recovering))
         {
             var reason = flow.UnresolvedHoldTransactions.Count > 0 ? "HOLD確認待ち / 入力意図を画像・ロックと照合中" :
-                flow.Current is null ? "CURRENT確認待ち" : flow.HoldUnknown || !flow.HoldAvailabilityKnown ?
-                    "HOLD確認待ち" : flow.AwaitingNext ? "配置後のNEXT・確定ロック待ち" : "新epochの初期画像待ち";
+                flow.Current is null ? "CURRENT確認待ち" : flow.AwaitingNext ?
+                    "配置後のNEXT・確定ロック待ち" : "新epochの初期画像待ち";
             InvalidateDecisionAnalysis(reason, flow.TimestampTicks, preserveForReroot: !_state.HistoryReseedPending);
             return;
         }
@@ -72,7 +72,8 @@ public sealed class LiveDecisionSearchBridge
         LiveDecisionSearchBridge.CreateRequest(committedBoard, tracker, _state.PieceFlowHistory?.Snapshot,
             new(_settings().Options, _settings().MaxTotalPieces, _state.BoardCommitGate?.CommittedVisualRevision ?? 0,
                 _state.Snapshot?.CurrentSpinRecognition?.Candidates.Count ?? 0, _state.Snapshot?.AxisColumn,
-                _state.LastAcceptedNextForDecisionTicks, _state.LastDecisionLockBoundary, _state.LiveVisionSessionId));
+                _state.LastAcceptedNextForDecisionTicks, _state.LastDecisionLockBoundary, _state.LiveVisionSessionId,
+                _settings().MinimumLineClearCount));
 
     internal void InvalidateDecisionAnalysis(string reason, long timestampTicks, bool preserveForReroot = false)
     {
@@ -94,8 +95,7 @@ public sealed class LiveDecisionSearchBridge
     public static DecisionAnalysisRequest CreateRequest(BoardSnapshot committedBoard, BoardTrackerSnapshot tracker, CausalPieceFlowSnapshot? flow, LiveDecisionContext context)
     {
         var executionOptions = context.Options;
-        var knownFlow = flow is not null && !flow.HoldUnknown && flow.HoldAvailabilityKnown &&
-            flow.UnresolvedHoldTransactions.Count == 0 && !flow.AwaitingNext &&
+        var knownFlow = flow is not null && flow.UnresolvedHoldTransactions.Count == 0 && !flow.AwaitingNext &&
             flow.EpochPhase == GameEpochPhase.Playing;
         var held = flow?.Held;
         var holdUnknown = flow?.HoldUnknown ?? true;
@@ -127,7 +127,8 @@ public sealed class LiveDecisionSearchBridge
             sourceNextTimestampTicks: context.LastNextAtTicks,
             persistentSearchOptions: executionOptions,
             authoritativeLock: context.LastLockBoundary,
-            sourceSessionId: context.SessionId);
+            sourceSessionId: context.SessionId,
+            minimumLineClearCount: context.MinimumLineClearCount);
     }
 
     public static AuthoritativeSearchLock? CreateLockBoundary(BoardCommitResult commit, CausalPieceFlowSnapshot? flow = null)

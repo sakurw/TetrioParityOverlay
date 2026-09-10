@@ -76,13 +76,18 @@ internal sealed class LiveAnalysisStateReducer(LiveAnalysisRuntime _state, LiveD
         var history = _state.PieceFlowHistory;
         if (history is not null)
         {
-            if (commit.Outcome == BoardCommitOutcome.InitialSeed &&
-                history.Snapshot.EpochPhase != GameEpochPhase.OutsideGame &&
-                // A Retry key can seed the predicted empty board at the epoch
-                // boundary; that synthetic seed is not an initial visual frame.
-                commit.VisualTimestampTicks > _state.LastGameEpochBoundaryAtTicks)
-                history.ConfirmInitialVisualState(commit.VisualTimestampTicks, _state.LiveVisionSessionId, _state.LiveLayoutRevision);
-            else if (commit.PlacementCount > 0 && commit.GarbageRowsAdded == 0)
+            if (history.Snapshot.EpochPhase == GameEpochPhase.AwaitingInitialVisualState &&
+                history.Snapshot.Freshness.InitialVisualAtTicks == long.MinValue &&
+                commit.Outcome == BoardCommitOutcome.InitialSeed)
+            {
+                var initialCurrent = history.Snapshot.Current is null
+                    ? commit.VisualCurrentPiece
+                    : null;
+                history.ConfirmInitialVisualState(commit.VisualTimestampTicks, _state.LiveVisionSessionId,
+                    _state.LiveLayoutRevision, initialCurrent);
+            }
+            else if (commit.Outcome != BoardCommitOutcome.InitialSeed &&
+                     commit.PlacementCount > 0 && commit.GarbageRowsAdded == 0)
             {
                 var kinds = commit.PlacementTransitions.Select(transition => transition.Piece).Distinct().ToArray();
                 var locked = commit.PlacementCount == 1 ?
@@ -99,7 +104,13 @@ internal sealed class LiveAnalysisStateReducer(LiveAnalysisRuntime _state, LiveD
         // Fresh NEXT/input evidence acquired while waiting must not be erased
         // again by a latched reset request when the board finally commits.
         var currentFlow = _state.BoardTracker.Snapshot;
+        var flowAlreadyReestablished = _state.PieceFlowHistory?.Snapshot is { } canonicalFlow &&
+            (canonicalFlow.Current is not null ||
+             canonicalFlow.LastAuthoritativeLockAtTicks != long.MinValue ||
+             canonicalFlow.Next.Count > 0) &&
+            canonicalFlow.UnresolvedHoldTransactions.Count == 0;
         var resetPieceFlow = isHistoryReseed && _state.HistoryReseedResetsPieceFlow &&
+            !flowAlreadyReestablished &&
             !(currentFlow.CurrentPieceIsDeterministic &&
               currentFlow.HasMatchingNextLineage(_state.LiveNextQueue));
         _state.HistoryReseedPending = false;
@@ -121,8 +132,6 @@ internal sealed class LiveAnalysisStateReducer(LiveAnalysisRuntime _state, LiveD
                 "history-resync",
                 SessionId: _state.LiveVisionSessionId));
         }
-
-        RefreshPredictionFromFlow();
         var parityEvaluation = _state.ParityAnalyzer.Evaluate(commit.Board);
         var placementAnalysis = _state.CommittedTerrainTransitionAnalyzer.AnalyzeDetailed(
             commit,

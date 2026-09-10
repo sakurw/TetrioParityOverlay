@@ -1,6 +1,7 @@
 using TetrioParity.Core.Domain;
 using TetrioParity.Engine.Models;
 using TetrioParity.Tracking;
+using TetrioParity.Tracking.PieceFlow;
 
 internal static class CausalPieceFlowHistoryTests
 {
@@ -10,6 +11,11 @@ internal static class CausalPieceFlowHistoryTests
         RecoveryDoesNotEraseKnownHold();
         HighRateAndBoundedHistory();
         InitialUnknownsAreNotInvented();
+        InitialVisualCurrentIsCanonical();
+        FreshVisualCurrentConstrainsCausalAlternatives();
+        EqualTimeVisualCurrentPrecedesInput();
+        ForeignVisualCurrentIsRejected();
+        VisualCurrentDoesNotResolveHoldIntentByItself();
         Console.WriteLine("PASS causal NEXT/HOLD journal: reordered inputs, skipped frames, bounded history");
     }
 
@@ -124,6 +130,80 @@ internal static class CausalPieceFlowHistoryTests
             "Known outgoing CURRENT did not establish HOLD contents.");
         Assert(!history.ObserveNext(new([CellKind.O, CellKind.T], 1, 7, "wrong", 1, 99)),
             "Different session contaminated the journal.");
+    }
+
+    private static void InitialVisualCurrentIsCanonical()
+    {
+        var history = new CausalPieceFlowHistory();
+        history.BeginEpoch(GameEpochReason.GameStart, 0, 1, 1);
+        Assert(history.ConfirmInitialVisualState(10, 1, 1, CellKind.T),
+            "Initial visual CURRENT was rejected.");
+        var snapshot = history.Snapshot;
+        Assert(snapshot.Current == CellKind.T && snapshot.EpochPhase == GameEpochPhase.Playing &&
+            snapshot.Next.Count == 0 && snapshot.HoldUnknown && !snapshot.HoldAvailabilityKnown,
+            "Initial visual CURRENT did not become canonical without inventing NEXT/HOLD facts.");
+        Assert(history.ConfirmInitialVisualState(11, 1, 1, CellKind.I) &&
+            history.Snapshot.Current == CellKind.T,
+            "A later initial-state callback replaced the canonical initial CURRENT.");
+    }
+
+    private static void FreshVisualCurrentConstrainsCausalAlternatives()
+    {
+        var history = SeedVisualFlow();
+        history.ObserveInput(Down(GameAction.HardDrop, 3));
+        Assert(history.Snapshot.Current is null && history.Snapshot.AwaitingNext,
+            "HardDrop intent alone proved the next CURRENT.");
+
+        Assert(history.ObserveVisualCurrent(4, 1, 1, CellKind.I),
+            "Fresh exact visual CURRENT was rejected.");
+        Assert(history.Snapshot.Current == CellKind.I && history.Snapshot.AwaitingNext &&
+            history.Snapshot.LastLockAtTicks == long.MinValue,
+            "Visual CURRENT did not constrain the branch or incorrectly proved the lock.");
+    }
+
+    private static void EqualTimeVisualCurrentPrecedesInput()
+    {
+        var history = SeedVisualFlow();
+        history.ObserveInput(Down(GameAction.HardDrop, 3));
+        Assert(history.ObserveVisualCurrent(3, 1, 1, CellKind.T),
+            "Equal-time visual CURRENT was rejected.");
+        Assert(history.Snapshot.Current is null && history.Snapshot.AwaitingNext,
+            "An equal-time capture was treated as post-input evidence.");
+    }
+
+    private static void ForeignVisualCurrentIsRejected()
+    {
+        var history = SeedVisualFlow();
+        Assert(!history.ObserveVisualCurrent(3, 2, 1, CellKind.I) &&
+            !history.ObserveVisualCurrent(3, 1, 2, CellKind.I) &&
+            history.Snapshot.Current == CellKind.T,
+            "Foreign session/layout visual CURRENT contaminated canonical flow.");
+    }
+
+    private static void VisualCurrentDoesNotResolveHoldIntentByItself()
+    {
+        var history = SeedVisualFlow();
+        history.ObserveInput(Down(GameAction.Hold, 3));
+        Assert(history.Snapshot.UnresolvedHoldTransactions.Count == 1,
+            "HOLD intent fixture did not become pending.");
+        Assert(history.ObserveVisualCurrent(4, 1, 1, CellKind.I),
+            "Post-HOLD visual CURRENT was rejected.");
+        Assert(history.Snapshot.Current == CellKind.I &&
+            history.Snapshot.UnresolvedHoldTransactions.Count == 1 &&
+            history.Snapshot.UnresolvedHoldTransactions[0].Status == HoldTransactionStatus.StillPending &&
+            history.Snapshot.UnresolvedHoldTransactions[0].Evidence == HoldTransactionEvidence.None,
+            "CURRENT pixels alone resolved a HOLD transaction.");
+    }
+
+    private static CausalPieceFlowHistory SeedVisualFlow()
+    {
+        var history = new CausalPieceFlowHistory();
+        history.BeginEpoch(GameEpochReason.GameStart, 0, 1, 1, knownEmptyHold: true);
+        history.ConfirmInitialVisualState(1, 1, 1, CellKind.T);
+        history.ObserveNext(new([CellKind.I, CellKind.O, CellKind.J, CellKind.L, CellKind.S],
+            1, 2, "visual-current", SessionId: 1, LayoutRevision: 1));
+        Assert(history.Snapshot.Current == CellKind.T, "Visual CURRENT fixture did not establish T.");
+        return history;
     }
 
     private static InputSignal Down(GameAction action, long time) => new(action, KeyTransition.Down, time, time);

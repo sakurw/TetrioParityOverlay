@@ -48,7 +48,8 @@ internal sealed class PositiveFrontierDag : IDisposable
         if (_capacity == 0) return;
         // A one-lock prefix would save no future work after the real first lock.
         if (frontier.Placements.Count < 2) return;
-        if (frontier.Context != _receiptContext || _request.PieceFlow.CurrentPiece is null || _request.PieceFlow.HoldKnowledge == HoldKnowledge.Unknown ||
+        if (frontier.Context != _receiptContext || _request.PieceFlow.CurrentPiece is null ||
+            (_request.PieceFlow.HoldAvailable && _request.PieceFlow.HoldKnowledge == HoldKnowledge.Unknown) ||
             !TryValidateTrace(_request, frontier.Goal, frontier.Placements, out var board, out var flow) ||
             board != frontier.Board || flow != frontier.Flow || frontier.SurvivingRotations.Sign <= 0)
         { _rejects++; return; }

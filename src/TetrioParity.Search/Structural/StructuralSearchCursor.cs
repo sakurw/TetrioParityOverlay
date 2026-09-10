@@ -125,7 +125,14 @@ public sealed class ExactStructuralSearchCursor : IStructuralSearchCursor
     }
 }
 
-internal sealed class LineFillSearchCursor
+internal interface ILineFillSearchCursor
+{
+    bool IsComplete { get; }
+    long EstimatedMemoryBytes { get; }
+    PartialConstruction? Step();
+}
+
+internal sealed class LineFillSearchCursor : ILineFillSearchCursor
 {
     private readonly bool _useIndexedMrv;
     private readonly SearchBoard _board;

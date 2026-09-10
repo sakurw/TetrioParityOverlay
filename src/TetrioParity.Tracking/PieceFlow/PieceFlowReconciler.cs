@@ -1,3 +1,5 @@
+using TetrioParity.Core.Domain;
+using TetrioParity.Core.Gameplay;
 using TetrioParity.Engine.Models;
 
 namespace TetrioParity.Tracking.PieceFlow;
@@ -30,7 +32,7 @@ public sealed class PieceFlowReconciler
         var keys = _buffer.State.Keys;
         var seed = PieceFlowHypothesisReducer.Initial(knownEmptyHold);
         var preserve = policy == PieceFlowEpochPolicy.PreserveConfirmedFacts &&
-            reason is not (GameEpochReason.Retry or GameEpochReason.LayoutOrPlayerChanged or GameEpochReason.OutsideGame) &&
+            reason is not (GameEpochReason.GameStart or GameEpochReason.Retry or GameEpochReason.LayoutOrPlayerChanged or GameEpochReason.OutsideGame) &&
             sessionId == _sessionId && layoutRevision == _layoutRevision;
         if (preserve)
             seed = seed with { ObservedNext = previous.Next.Count > 0 ? previous.Next.ToArray() : null,
@@ -110,11 +112,26 @@ public sealed class PieceFlowReconciler
         return true;
     }
 
-    public bool ConfirmInitialVisualState(long timestampTicks, long sessionId = 0, long layoutRevision = 0)
+    public bool ObserveVisualCurrent(long timestampTicks, long sessionId, long layoutRevision,
+        CellKind visualCurrentPiece)
+    {
+        if (!AcceptTime(timestampTicks) || !AcceptIdentity(sessionId, layoutRevision, strict: true) ||
+            !TetrominoGeometry.IsTetromino(visualCurrentPiece)) return false;
+        if (Duplicate(_buffer.Entries.Any(item => item.Kind == PieceFlowEntryKind.VisualCurrent &&
+            item.Timestamp == timestampTicks && item.VisualCurrentPiece == visualCurrentPiece))) return false;
+        _buffer.Insert(new(timestampTicks, ++_sequence, PieceFlowEntryKind.VisualCurrent)
+            { VisualCurrentPiece = visualCurrentPiece });
+        return true;
+    }
+
+    public bool ConfirmInitialVisualState(long timestampTicks, long sessionId = 0, long layoutRevision = 0,
+        CellKind? visualCurrentPiece = null)
     {
         if (!AcceptTime(timestampTicks) || !AcceptIdentity(sessionId, layoutRevision)) return false;
+        if (visualCurrentPiece is { } currentPiece && !TetrominoGeometry.IsTetromino(currentPiece)) return false;
         if (Duplicate(_buffer.Entries.Any(item => item.Kind == PieceFlowEntryKind.InitialVisualState && item.Timestamp == timestampTicks))) return false;
-        _buffer.Insert(new(timestampTicks, ++_sequence, PieceFlowEntryKind.InitialVisualState));
+        _buffer.Insert(new(timestampTicks, ++_sequence, PieceFlowEntryKind.InitialVisualState)
+            { VisualCurrentPiece = visualCurrentPiece });
         return true;
     }
 

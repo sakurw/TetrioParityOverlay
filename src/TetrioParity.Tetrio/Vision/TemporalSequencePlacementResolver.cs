@@ -203,6 +203,12 @@ internal static class TemporalSequencePlacementResolver
 
                 foreach (var outcome in outcomes)
                 {
+                    if (outcome.ClearedRows.Length == 0 &&
+                        !IsBoardSubsetOfRaw(outcome.Cells, rawScreen))
+                    {
+                        continue;
+                    }
+
                     var latestClear = outcome.ClearedRows.Length > 0
                         ? outcome.ClearedRows
                         : state.LatestClearedRows;

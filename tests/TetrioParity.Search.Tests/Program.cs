@@ -54,6 +54,8 @@ HeuristicSessionTests.Register(Run);
 FinalAcceptanceTests.Register(Run);
 PersistentExpandedExactTests.Register(Run);
 ExactShallowIntegrationTests.Register(Run);
+SearchResearchTests.Register(Run);
+DynamicDepthExpansionTests.Register(Run);
 
 if (failures.Count > 0)
 {

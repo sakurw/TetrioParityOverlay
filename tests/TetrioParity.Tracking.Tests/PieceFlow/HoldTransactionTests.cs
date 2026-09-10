@@ -10,7 +10,7 @@ internal static class HoldTransactionTests
     internal static void RunAll()
     {
         var tests = new Action[] { EmptyHold, OccupiedHold, BeforeGameIgnored, CountdownIgnored,
-            InitialHoldAccepted, FirstImageAfterHold, SameKindSwap, AutoRepeat, MultipleDown,
+            InitialHoldAccepted, InitialHoldAcrossCaptureOverlapRecoversCurrent, FirstImageAfterHold, SameKindSwap, AutoRepeat, MultipleDown,
             SecondHoldBeforeLock, LateHoldCallback, HoldBeforeNextCallback, StaleFrame,
             ForeignFrame, RetryBoundary, LayoutBoundary, CaptureTieAndOverlap,
             NaturalLockAndLateAuthority, CollapseIsConservative, ExplicitRecoveryPolicy, InitialAvailabilityNeedsEvidence };
@@ -84,6 +84,20 @@ internal static class HoldTransactionTests
             value.Snapshot.HoldAvailabilityKnown && !value.Snapshot.HoldAvailable &&
             value.Snapshot.RecentHoldTransactions.Single().Status == HoldTransactionStatus.Accepted,
             "IRS evidence not accepted.");
+    }
+    private static void InitialHoldAcrossCaptureOverlapRecoversCurrent()
+    {
+        var value = new CausalPieceFlowHistory(); value.BeginEpoch(GameEpochReason.GameStart, 0, 1, 1, true);
+        value.ObserveNext(Next("ILJSO", 5) with { CaptureCompletedAtTicks = 15 });
+        Press(value, 10);
+        Require(value.Snapshot.Current is null,
+            "Overlapping pre-HOLD NEXT capture unexpectedly remained authoritative for CURRENT.");
+        value.ObserveHold(Hold(CellKind.T, 20));
+        value.ObserveNext(Next("LJSOZ", 20));
+        value.ConfirmInitialVisualState(21, 1, 1);
+        Require(value.Snapshot.Held == CellKind.T && value.Snapshot.Current == CellKind.I &&
+            value.Snapshot.RecentHoldTransactions.Single().Status == HoldTransactionStatus.Accepted,
+            "Post-HOLD NEXT failed to restore CURRENT from the proven pre-HOLD queue lineage.");
     }
     private static void FirstImageAfterHold()
     {

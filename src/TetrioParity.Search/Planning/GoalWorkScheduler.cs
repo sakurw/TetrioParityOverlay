@@ -48,18 +48,32 @@ public sealed class GoalWorkScheduler
     private readonly BucketState[] _orderedStates;
     private readonly BucketState[] _coverageOrder;
     private readonly bool _multiQueues;
+    private readonly GoalWorkSchedulingMode _schedulingMode;
+    private readonly SearchResearchOptions? _research;
+    private int _activeDepth = 7, _researchClear;
     private readonly GoalWorkQueueCounters _queueCounters = new();
     private readonly long[] _clearDeficits = new long[4];
     private readonly int[] _nextQueue = new int[4];
     private readonly bool[] _anchorTurn = [false, true, true, true];
     private int _coverageIndex;
+    private long _researchSelections;
+    private int _researchHeuristicIndex;
     private IReadOnlyDictionary<int, int> _clearClassCounts =
         new ReadOnlyDictionary<int, int>(new Dictionary<int, int>());
 
-    public GoalWorkScheduler(IEnumerable<SearchBucketKey> buckets, bool enableMultiQueues = true)
+    public GoalWorkScheduler(IEnumerable<SearchBucketKey> buckets, bool enableMultiQueues = true,
+        SearchResearchOptions? research = null, int initialActiveDepth = 7,
+        GoalWorkSchedulingMode schedulingMode = GoalWorkSchedulingMode.LegacyMultiQueue)
     {
         ArgumentNullException.ThrowIfNull(buckets);
+        if (initialActiveDepth is < 1 or > 7) throw new ArgumentOutOfRangeException(nameof(initialActiveDepth));
+        if (!Enum.IsDefined(schedulingMode)) throw new ArgumentOutOfRangeException(nameof(schedulingMode));
         _multiQueues = enableMultiQueues;
+        _schedulingMode = schedulingMode;
+        _research = research?.Validate() is { } settings
+            ? settings with { Schedule = settings.Schedule?.ToArray() } : null;
+        _activeDepth = _research?.Method == SearchResearchMethod.IncrementalDepthReuse
+            ? _research.InitialDepth : initialActiveDepth;
 
         var keys = buckets.ToArray();
         foreach (var key in keys)
@@ -81,6 +95,50 @@ public sealed class GoalWorkScheduler
         _states = _orderedStates.ToDictionary(static state => state.Key);
         _coverageOrder = BuildCoverageOrder(_orderedStates);
     }
+
+    public int ResearchDepthActivations { get; private set; }
+    public int ActiveDepth => _activeDepth;
+    public bool HasEligibleWork => _orderedStates.Any(Eligible);
+
+    public bool ActivateDepth(int depth)
+    {
+        if (depth is < 1 or > 7) throw new ArgumentOutOfRangeException(nameof(depth));
+        if (depth <= _activeDepth) return false;
+        _activeDepth = depth;
+        _coverageIndex = 0;
+        return true;
+    }
+
+    /// <summary>
+    /// Opens existing suspended lanes without recreating their cursors, pool or caches.
+    /// This is incremental scope scheduling inspired by LPA*, not its g/rhs algorithm.
+    /// The request/proof scope always remains the final scope, including inactive lanes.
+    /// </summary>
+    public void SetResearchElapsed(TimeSpan elapsed)
+    {
+        if (_research?.Method == SearchResearchMethod.IncrementalDepthReuse && _activeDepth < 7 &&
+            (elapsed.TotalMilliseconds >= _research.ActivateAfterMilliseconds ||
+             !_orderedStates.Any(s => !s.Completed && s.Key.TotalPieceCount <= _activeDepth)))
+        {
+            if (ActivateDepth(7)) ResearchDepthActivations++;
+        }
+        if (_research?.Method != SearchResearchMethod.PortfolioSchedule) return;
+        var remaining = elapsed.TotalMilliseconds;
+        var selected = 0;
+        foreach (var segment in _research.Schedule!)
+        {
+            if (remaining < segment.Milliseconds) { selected = segment.ClearCount; break; }
+            remaining -= segment.Milliseconds;
+        }
+        if (!_orderedStates.Any(s => !s.Completed && s.Key.TargetClearCount == selected)) selected = 0;
+        if (selected == _researchClear) return;
+        _researchClear = selected;
+        _coverageIndex = 0;
+    }
+
+    private bool Eligible(BucketState state) => !state.Completed &&
+        state.Key.TotalPieceCount <= _activeDepth &&
+        (_researchClear == 0 || state.Key.TargetClearCount == _researchClear);
 
     public IReadOnlyList<GoalWorkQueueMetrics> QueueMetrics => _queueCounters.Snapshot;
     public long EstimatedMemoryBytes => 2048L + _states.Count * 512L;
@@ -132,7 +190,7 @@ public sealed class GoalWorkScheduler
         while (_coverageIndex < _coverageOrder.Length)
         {
             var state = _coverageOrder[_coverageIndex++];
-            if (state.Completed || state.Quanta != 0)
+            if (!Eligible(state) || state.Quanta != 0)
             {
                 continue;
             }
@@ -142,13 +200,23 @@ public sealed class GoalWorkScheduler
             return true;
         }
 
+        if (_research?.Method is SearchResearchMethod.RectangleSearch or
+            SearchResearchMethod.ExplicitEstimation or
+            SearchResearchMethod.MemoryBoundedBestFirstBeam or
+            SearchResearchMethod.AnytimeMultiHeuristic or
+            SearchResearchMethod.CompleteAnytimeBeam)
+            return TryResearchNext(out key, out queue);
+
+        if (_schedulingMode == GoalWorkSchedulingMode.AnytimeMultiHeuristic)
+            return TryAnytimeMultiHeuristic(eligible: _orderedStates.Where(Eligible).ToArray(), out key, out queue);
+
         if (_multiQueues) return TryNextQueue(out key, out queue);
 
         BucketState? selected = null;
         long totalWeight = 0;
         foreach (var state in _orderedStates)
         {
-            if (state.Completed)
+            if (!Eligible(state))
             {
                 continue;
             }
@@ -174,6 +242,188 @@ public sealed class GoalWorkScheduler
         return true;
     }
 
+    /// <summary>
+    /// Ordering-only adaptations of anytime-search ideas. They share the exact
+    /// resumable buckets and never mark work complete, discard a bucket, or
+    /// change legality. The names describe the scheduling idea being tested;
+    /// formal guarantees from the source algorithms do not transfer to CLEAR.
+    /// </summary>
+    private bool TryResearchNext(out SearchBucketKey key, out GoalWorkQueue queue)
+    {
+        var eligible = _orderedStates.Where(Eligible).ToArray();
+        if (eligible.Length == 0) { key = default; queue = GoalWorkQueue.AnchorExact; return false; }
+
+        return _research!.Method switch
+        {
+            SearchResearchMethod.RectangleSearch => TryRectangleSearch(eligible, out key, out queue),
+            SearchResearchMethod.ExplicitEstimation => TryExplicitEstimation(eligible, out key, out queue),
+            SearchResearchMethod.MemoryBoundedBestFirstBeam => TryMemoryBoundedBestFirst(eligible, out key, out queue),
+            SearchResearchMethod.AnytimeMultiHeuristic => TryAnytimeMultiHeuristic(eligible, out key, out queue),
+            SearchResearchMethod.CompleteAnytimeBeam => TryCompleteAnytimeBeam(eligible, out key, out queue),
+            _ => throw new InvalidOperationException($"Unsupported research scheduler: {_research.Method}."),
+        };
+    }
+
+    private bool TryRectangleSearch(BucketState[] eligible, out SearchBucketKey key, out GoalWorkQueue queue)
+    {
+        // A rectangle is a depth cap x service-width cap. Both axes grow in
+        // steps, so deferred deeper/wider work is revisited instead of dropped.
+        var stage = (int)Math.Min(12, _researchSelections / 32);
+        var depthCap = Math.Min(_activeDepth, 4 + stage / 2);
+        var widthCap = 1L << Math.Min(6, stage / 2);
+        var inside = eligible.Where(state => state.Key.TotalPieceCount <= depthCap && state.Quanta <= widthCap).ToArray();
+        if (inside.Length == 0) inside = eligible;
+        var chosen = inside.OrderBy(state => state.Quanta)
+            .ThenByDescending(state => state.Key.TargetClearCount)
+            .ThenByDescending(state => state.Key.TotalPieceCount)
+            .ThenBy(state => state.Key.SetupPieceMultiset)
+            .First();
+        return SelectResearch(chosen, GoalWorkQueue.AnchorExact, out key, out queue);
+    }
+
+    private bool TryExplicitEstimation(BucketState[] eligible, out SearchBucketKey key, out GoalWorkQueue queue)
+    {
+        // Periodic least-served anchor prevents a noisy yield estimate from
+        // starving exact work. Between anchors, estimate expected CLEAR gain
+        // separately from observed effort and maximize gain / effort.
+        BucketState chosen;
+        if (_researchSelections % 12 == 11)
+            chosen = LeastServed(eligible);
+        else
+            chosen = eligible.OrderByDescending(ExplicitEstimationScore)
+                .ThenBy(state => state.Quanta)
+                .ThenByDescending(state => state.Key.TargetClearCount)
+                .ThenByDescending(state => state.Key.TotalPieceCount)
+                .First();
+        return SelectResearch(chosen, GoalWorkQueue.AnchorExact, out key, out queue);
+    }
+
+    private static double ExplicitEstimationScore(BucketState state)
+    {
+        var observedGain = state.LastNewFirstMoves * 12.0 + state.LastNewPaths * 3.0;
+        var qualityPrior = state.Key.TargetClearCount * 1.5 + state.Key.TotalPieceCount * 0.08;
+        var averageEffort = state.States / (double)Math.Max(1L, state.Reports);
+        return (qualityPrior + observedGain + 0.25) / (64.0 + averageEffort);
+    }
+
+    private bool TryMemoryBoundedBestFirst(BucketState[] eligible, out SearchBucketKey key, out GoalWorkQueue queue)
+    {
+        // The exact frontier does not expose node bytes per bucket, so retained
+        // structural states are the deterministic memory-pressure proxy. Service
+        // is balanced across depth layers, with a periodic least-served anchor.
+        BucketState chosen;
+        if (_researchSelections % 16 == 15)
+        {
+            chosen = LeastServed(eligible);
+        }
+        else
+        {
+            var depth = eligible.GroupBy(state => state.Key.TotalPieceCount)
+                .OrderBy(group => group.Sum(state => state.States + state.Quanta * InitialStateQuantum) /
+                                  (double)Math.Max(1, group.Count()))
+                .ThenByDescending(group => group.Key)
+                .First().Key;
+            chosen = eligible.Where(state => state.Key.TotalPieceCount == depth)
+                .OrderBy(state => state.States + state.Quanta * InitialStateQuantum)
+                .ThenByDescending(state => state.Key.TargetClearCount)
+                .ThenBy(state => state.Quanta)
+                .First();
+        }
+        return SelectResearch(chosen, GoalWorkQueue.AnchorExact, out key, out queue);
+    }
+
+    private bool TryAnytimeMultiHeuristic(BucketState[] eligible, out SearchBucketKey key, out GoalWorkQueue queue)
+    {
+        if (eligible.Length == 0)
+        {
+            key = default;
+            queue = GoalWorkQueue.AnchorExact;
+            return false;
+        }
+
+        // One shared exact state set is serviced by an anchor plus independent
+        // heuristic queues. The anchor receives every fourth post-coverage turn.
+        if (_researchSelections % 4 == 3)
+        {
+            var anchor = SelectWeightedAnchor(eligible);
+            return SelectResearch(anchor, GoalWorkQueue.AnchorExact, out key, out queue);
+        }
+
+        var policies = Enum.GetValues<GoalWorkQueue>().Where(candidate => candidate != GoalWorkQueue.AnchorExact).ToArray();
+        for (var attempt = 0; attempt < policies.Length; attempt++)
+        {
+            var policy = policies[_researchHeuristicIndex++ % policies.Length];
+            var candidates = eligible.Where(state =>
+                policy != GoalWorkQueue.TstScarcity || state.Key.TargetClearCount == 3)
+                .Where(state => policy != GoalWorkQueue.TsdScarcity || state.Key.TargetClearCount == 2)
+                .ToArray();
+            if (candidates.Length == 0) continue;
+            var chosen = candidates[0];
+            foreach (var state in candidates.Skip(1))
+            {
+                var compare = GoalWorkQueueOrdering.Compare(policy, state.Hints, chosen.Hints,
+                    state.Key.TargetClearCount, chosen.Key.TargetClearCount);
+                if (compare < 0 || compare == 0 && state.Quanta < chosen.Quanta) chosen = state;
+            }
+            return SelectResearch(chosen, policy, out key, out queue);
+        }
+
+        return SelectResearch(LeastServed(eligible), GoalWorkQueue.AnchorExact, out key, out queue);
+    }
+
+    private bool TryCompleteAnytimeBeam(BucketState[] eligible, out SearchBucketKey key, out GoalWorkQueue queue)
+    {
+        // CABS-style complete widening: every live bucket is serviced to widths
+        // 2,4,8,... before the next width. Work outside the current width remains
+        // resumable and is never discarded.
+        var minimum = eligible.Min(state => state.Quanta);
+        long width = 2;
+        while (width <= minimum && width < 1024) width <<= 1;
+        var band = eligible.Where(state => state.Quanta < width).ToArray();
+        if (band.Length == 0) band = eligible;
+        var chosen = band.OrderBy(state => state.Quanta)
+            .ThenByDescending(state => state.Key.TargetClearCount)
+            .ThenByDescending(state => state.Key.TotalPieceCount)
+            .First();
+        return SelectResearch(chosen, GoalWorkQueue.AnchorExact, out key, out queue);
+    }
+
+    private BucketState SelectWeightedAnchor(BucketState[] eligible)
+    {
+        if (eligible.Length == 0)
+        {
+            throw new InvalidOperationException("Cannot select an AMHA anchor without eligible buckets.");
+        }
+
+        BucketState? chosen = null;
+        long total = 0;
+        foreach (var state in eligible)
+        {
+            var weight = GetEffectiveWeight(state);
+            state.Deficit = SaturatingAdd(state.Deficit, weight);
+            total = SaturatingAdd(total, weight);
+            if (chosen is null || state.Deficit > chosen.Deficit) chosen = state;
+        }
+        chosen!.Deficit = SaturatingSubtract(chosen.Deficit, total);
+        return chosen;
+    }
+
+    private static BucketState LeastServed(BucketState[] eligible) => eligible
+        .OrderBy(state => state.Quanta)
+        .ThenByDescending(state => state.Key.TargetClearCount)
+        .ThenByDescending(state => state.Key.TotalPieceCount)
+        .First();
+
+    private bool SelectResearch(BucketState state, GoalWorkQueue selectedQueue,
+        out SearchBucketKey key, out GoalWorkQueue queue)
+    {
+        queue = selectedQueue;
+        _researchSelections++;
+        Select(state, out key);
+        _queueCounters.Select(queue);
+        return true;
+    }
+
     private bool TryNextQueue(out SearchBucketKey key, out GoalWorkQueue queue)
     {
         // Clear reservations precede heuristic preference: a good hole/parity
@@ -182,7 +432,7 @@ public sealed class GoalWorkScheduler
         long total = 0;
         for (var clear = 3; clear >= 1; clear--)
         {
-            if (!_orderedStates.Any(state => !state.Completed && state.Key.TargetClearCount == clear)) continue;
+            if (!_orderedStates.Any(state => Eligible(state) && state.Key.TargetClearCount == clear)) continue;
             var weight = (clear == 3 ? 5 : clear == 2 ? 3 : 1) * WeightScale + GetScarcityBonus(clear);
             _clearDeficits[clear] = SaturatingAdd(_clearDeficits[clear], weight);
             total = SaturatingAdd(total, weight);
@@ -191,7 +441,7 @@ public sealed class GoalWorkScheduler
         queue = GoalWorkQueue.AnchorExact;
         if (selectedClear == 0) { key = default; return false; }
         _clearDeficits[selectedClear] = SaturatingSubtract(_clearDeficits[selectedClear], total);
-        var eligible = _orderedStates.Where(state => !state.Completed && state.Key.TargetClearCount == selectedClear).ToArray();
+        var eligible = _orderedStates.Where(state => Eligible(state) && state.Key.TargetClearCount == selectedClear).ToArray();
         if (!_anchorTurn[selectedClear])
         {
             var policies = Enum.GetValues<GoalWorkQueue>().Where(candidate => candidate != GoalWorkQueue.AnchorExact &&
@@ -287,6 +537,18 @@ public sealed class GoalWorkScheduler
         if (state.NearComplete)
         {
             return NearCompleteStateQuantum;
+        }
+
+        if (_research?.Method == SearchResearchMethod.CompleteAnytimeBeam)
+        {
+            var width = InitialStateQuantum;
+            var reports = Math.Max(1L, state.Reports);
+            while (reports >= 2 && width < NearCompleteStateQuantum)
+            {
+                reports >>= 1;
+                width <<= 1;
+            }
+            return Math.Min(width, NearCompleteStateQuantum);
         }
 
         return state.LastNewPaths > 0 || state.LastNewFirstMoves > 0

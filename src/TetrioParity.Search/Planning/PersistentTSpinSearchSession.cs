@@ -32,6 +32,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
     private IReadOnlyList<PositiveFrontierSeed> _pendingFrontiers = [];
     private long TotalStates => (_work?.StructuralStates ?? 0) + (_patterns?.States ?? 0) + (_heuristics?.States ?? 0) +
         (_twoPiece?.States ?? 0) + (_prefixKernel?.States ?? 0) + (_beamStack?.States ?? 0);
+    private long TotalExplorationWork => SaturatingAdd(TotalStates, TotalOrderedVerifications);
     private long TotalStructuralResults => (_work?.StructuralResults ?? 0) + (_patterns?.MatchedEmbeddings ?? 0) +
         (_heuristics?.StructuralResults ?? 0) + (_twoPiece?.EmittedCandidates ?? 0) +
         (_prefixKernel?.StructuralResults ?? 0) + (_beamStack?.StructuralResults ?? 0);
@@ -48,6 +49,10 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
     private long _sliceCount, _allocated, _peakMemory;
     private TimeSpan _activeElapsed, _budgetCpu;
     private bool _cpuAvailable = true;
+    private DynamicDepthExpansionOptions? _depthExpansion;
+    private ClearRankStagnationTracker? _depthStagnation;
+    private int _depthExpansionActivations;
+    private long _depthActivatedAtWork;
 
     public PersistentTSpinSearchSession(GoalDirectedSearchRequest request, PersistentSearchOptions? options = null)
         : this(request, options ?? PersistentSearchOptions.ForProfile(SearchExecutionProfile.LivePreview), null) { }
@@ -92,6 +97,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
         var startCpu = ThreadCpuClock.Read();
         var startAllocation = GC.GetAllocatedBytesForCurrentThread();
         var startStates = TotalStates;
+        var startExplorationWork = TotalExplorationWork;
         var startResults = TotalStructuralResults;
         var startOrdered = TotalOrderedVerifications;
         var startPaths = _evaluated.Count;
@@ -105,6 +111,8 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             cancellationToken.ThrowIfCancellationRequested();
             CheckCeilings();
             if (CanContinue && !_initialized) Initialize(cancellationToken);
+            _work?.SetResearchElapsed(_activeElapsed);
+            TryActivateDepthWhenCurrentScopeExhausted();
             CheckCeilings();
             if (CanContinue) AdvanceReusedSuffixes(budget, started, startOrdered, cancellationToken);
             if (CanContinue) AdvanceDiscoveryGenerators(budget, started, startStates, startResults, startOrdered, cancellationToken);
@@ -134,6 +142,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             _sliceCount++;
             _peakMemory = Math.Max(_peakMemory, EstimatedResidentBytes);
             var best = CandidatePool.Paths.FirstOrDefault()?.Rank;
+            ObserveDepthStagnation(Math.Max(0, TotalExplorationWork - startExplorationWork));
             _recent.Enqueue(new SearchSliceMetrics(_sliceCount, elapsed, cpu,
                 TotalStates - startStates,
                 (int)Math.Min(int.MaxValue, TotalStructuralResults - startResults),
@@ -141,7 +150,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
                 _evaluated.Count - startPaths,
                 Math.Max(0, CandidatePool.Aggregate().DistinctFirstMoveCount - startFirst),
                 best is { } next && (previousBest is not { } previous ||
-                    ParityRankComparer.Instance.Compare(next, previous) < 0) ? 1 : 0,
+                    LineClearFirstParityRankComparer.Instance.Compare(next, previous) < 0) ? 1 : 0,
                 allocated, EstimatedResidentBytes, _reachability.Hits - hits,
                 _reachability.Misses - misses, _reachability.Evictions - evictions));
             while (_recent.Count > 64) _recent.Dequeue();
@@ -209,7 +218,11 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             }
             _work = new GoalDirectedDiscoveryWork(Request, _flow, _reachability, VerifiedPlans.Add, _catalogCache,
                 Options.EnableMitm, Options.MaxEstimatedResidentBytes / 4, Options.ConstructionPolicy, Options.ParkingOptions,
-                minimumTotalPieces: 3, patternIndex: load?.Index);
+                minimumTotalPieces: 3, patternIndex: load?.Index, research: Options.Research,
+                initialActiveDepth: InitialDiscoveryDepth(), schedulingMode: Options.SchedulingMode,
+                enableLearningDiagnostics: Options.EnableLearningDiagnostics,
+                learningPruning: Options.LearningPruning);
+            InitializeDepthExpansion();
             if (Options.EnableHeuristicPortfolio)
                 _heuristics = new HeuristicPortfolioWork(Request, _flow, Options.HeuristicOptions ?? new(),
                     _reachability, _catalogCache, patternIndex: load?.Index);
@@ -224,6 +237,61 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             }
         }
     }
+
+    private int InitialDiscoveryDepth()
+    {
+        var settings = EffectiveDepthExpansion();
+        return settings?.InitialDepth ?? 7;
+    }
+
+    private DynamicDepthExpansionOptions? EffectiveDepthExpansion()
+    {
+        var settings = Options.Research is null ? Options.DynamicDepthExpansion : null;
+        return settings is not null && Request.SearchOptions.MaxTotalPieces >= settings.FinalDepth
+            ? settings
+            : null;
+    }
+
+    private void InitializeDepthExpansion()
+    {
+        _depthExpansion = EffectiveDepthExpansion();
+        if (_depthExpansion is null) return;
+        _depthStagnation = new ClearRankStagnationTracker(_depthExpansion.StagnantWorkThreshold);
+        _depthStagnation.Initialize(CurrentSemanticTopRanks());
+    }
+
+    private void ObserveDepthStagnation(long workDelta)
+    {
+        if (_depthExpansion is null || _depthStagnation is null || _work is null ||
+            _work.ActiveDepth >= _depthExpansion.FinalDepth) return;
+        if (_depthStagnation.Observe(CurrentSemanticTopRanks(), workDelta)) ActivateFinalDepth();
+    }
+
+    private void TryActivateDepthWhenCurrentScopeExhausted()
+    {
+        if (_depthExpansion is null || _work is null || _work.ActiveDepth >= _depthExpansion.FinalDepth ||
+            _work.HasEligibleWork) return;
+        ActivateFinalDepth();
+    }
+
+    private void ActivateFinalDepth()
+    {
+        if (_depthExpansion is null || _work?.ActivateDepth(_depthExpansion.FinalDepth) != true) return;
+        _depthExpansionActivations++;
+        _depthActivatedAtWork = TotalExplorationWork;
+    }
+
+    private ParityRank[] CurrentSemanticTopRanks() => CandidatePool.Aggregate().TakeTop(5)
+        .Select(candidate => candidate.Rank).ToArray();
+
+    private DynamicDepthExpansionMetrics ProjectDepthExpansionMetrics() => _depthExpansion is null
+        ? new()
+        : new(true, _depthExpansion.InitialDepth, _work?.ActiveDepth ?? _depthExpansion.InitialDepth,
+            _depthExpansion.FinalDepth, _depthExpansion.StagnantWorkThreshold,
+            _depthStagnation?.WorkSinceImprovement ?? 0, _depthExpansionActivations, _depthActivatedAtWork);
+
+    private static long SaturatingAdd(long left, long right) =>
+        right > 0 && left > long.MaxValue - right ? long.MaxValue : left + right;
 
     private void FinishKnownScope()
     {
@@ -306,7 +374,9 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             GoalQueues = _work?.QueueMetrics ?? [], PortfolioQueues = _heuristics?.QueueMetrics ?? [],
             VerifiedDag = VerifiedPlans.Metrics, PositiveDag = _positiveFrontiers.Metrics,
             Candidates = CandidatePool.GetMetrics(), Cursors = _work?.CursorMetrics ?? new(), Immediate = immediate,
-            TwoPiece = TwoPieceExactDiagnostics.Create(_twoPiece), Pruning = _work?.PruningMetrics ?? new() };
+            TwoPiece = TwoPieceExactDiagnostics.Create(_twoPiece), Pruning = _work?.PruningMetrics ?? new(),
+            Research = _work?.ResearchMetrics ?? new(), DepthExpansion = ProjectDepthExpansionMetrics(),
+            LearningSamples = _work?.LearningSamples ?? [], LearningPruning = _work?.LearningPruningMetrics ?? new() };
         return new(result, metrics, changed, CanContinue);
     }
 

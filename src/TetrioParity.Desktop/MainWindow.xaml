@@ -426,7 +426,15 @@
                             <TextBlock Text="NEXT" FontSize="10" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,7,0" />
                             <primitives:UniformGrid x:Name="NextQueuePanel" Grid.Column="1" Rows="1" />
                         </Grid>
-                        <TextBlock x:Name="PieceFlowStatusText" Margin="0,5,0,0" Text="CURRENT / HOLD は操作・NEXT履歴から確定します。" FontSize="10" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="70" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="T-Spin最低消去ライン" FontSize="11" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" ToolTip="探索対象にするT-Spinの最低ライン消去数です。0〜3で指定します。" />
+                            <ComboBox x:Name="MinLineClearCombo" Grid.Column="1" Height="24" Width="70" HorizontalAlignment="Right" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="MinLineClearCombo_SelectionChanged" />
+                        </Grid>
+                        <TextBlock x:Name="PieceFlowStatusText" Margin="0,3,0,0" Text="CURRENT / HOLD は操作・NEXT履歴から確定します。" FontSize="9" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
                 <TabControl x:Name="DecisionTabs" Grid.Row="2" Style="{StaticResource RailTabs}">
@@ -464,12 +472,12 @@
                             </Border>
                         </ScrollViewer>
                     </TabItem>
-                    <TabItem Header="TOP 5">
+                    <TabItem Header="CLEAR TOP 5">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <Border x:Name="DecisionRankingPanel" Margin="0" Background="{StaticResource PanelBrush}" BorderBrush="#4D416F" BorderThickness="1" CornerRadius="14" Padding="12">
                                 <StackPanel>
                                     <Grid>
-                                        <TextBlock Text="評価順ランキング" FontSize="15" FontWeight="SemiBold" />
+                                        <TextBlock Text="CLEAR評価ランキング" FontSize="15" FontWeight="SemiBold" />
                                         <TextBlock HorizontalAlignment="Right" Text="TOP 5" FontSize="11" FontWeight="Bold" Foreground="{StaticResource PurpleBrush}" />
                                     </Grid>
                                     <TextBlock x:Name="DecisionCountsText" Margin="0,7,0,0" Text="OBS — / SAME — / FIRST — / PATH — / GOAL —" FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" />

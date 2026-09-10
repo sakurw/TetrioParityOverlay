@@ -9,7 +9,8 @@ public sealed record TSpinSearchOptions(
     int ResultLimit = 5,
     bool AllowIntermediateLineClears = false,
     bool RequireConstructionRelevance = true,
-    bool IncludeTSpinZeroAsTerminal = false)
+    bool IncludeTSpinZeroAsTerminal = false,
+    int MinimumLineClearCount = 0)
 {
     public const int MinimumTotalPieces = 1;
     public const int MaximumTotalPieces = 7;
@@ -40,6 +41,11 @@ public sealed record TSpinSearchOptions(
             throw new ArgumentException(
                 "Intermediate line clears are outside this search model.",
                 nameof(AllowIntermediateLineClears));
+        }
+
+        if (MinimumLineClearCount is < 0 or > 4)
+        {
+            throw new ArgumentOutOfRangeException(nameof(MinimumLineClearCount));
         }
 
         return this;

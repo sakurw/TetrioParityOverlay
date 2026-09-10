@@ -219,17 +219,22 @@ public sealed class TetrioHoldRecognizer : IHoldRecognizer
                 return new HoldFrameEvidence(HoldVisualState.Piece, ToCellKind(result.Kind),
                     result.Confidence, new OklabColor(pieceL / chromatic, pieceA / chromatic,
                         pieceB / chromatic), fraction, centerX, centerY);
-            return null;
         }
 
+        // Colour evidence can be plentiful yet miss the skin model because of dimming,
+        // neutral tint, animation, or a partially achromatic preview. Geometry remains
+        // independently useful. A piece silhouette is already constrained to the
+        // current session/layout and a valid HOLD ROI, then requires a unique template
+        // and temporal stability before publication. Do not couple that evidence to
+        // NEXT[0]: immediately after HOLD, NEXT can animate or be temporarily colourless.
         SilhouetteClassificationCount++;
         var silhouette = HoldSilhouetteClassifier.Classify(frame, hold, layout.CellSize, cancellationToken);
         LastSilhouetteEvidence = silhouette;
         if (silhouette.HasForeground)
         {
-            if (silhouette.Piece is not { } piece || !TryVisibleNext(frame, layout, cancellationToken, out var confidence)) return null;
+            if (silhouette.Piece is not { } piece) return null;
             SilhouettePieceCount++;
-            return new HoldFrameEvidence(HoldVisualState.Piece, piece, Math.Min(silhouette.Confidence, confidence),
+            return new HoldFrameEvidence(HoldVisualState.Piece, piece, silhouette.Confidence,
                 new OklabColor(silhouette.Luminance, 0, 0), silhouette.Fraction, silhouette.CenterX, silhouette.CenterY);
         }
 
@@ -308,14 +313,41 @@ public sealed class TetrioHoldRecognizer : IHoldRecognizer
         var hold = context.Layout?.HoldSlot;
         if (_sessionId == context.SessionId && _layoutRevision == context.Revision &&
             _samplingRevision == context.SamplingGeometryRevision && _holdSlot == hold) return;
+
+        var sameLayoutIdentity = _sessionId == context.SessionId &&
+            _layoutRevision == context.Revision;
+        var compatibleSamplingRefresh = sameLayoutIdentity &&
+            _holdSlot is { } previousHold && hold is { } currentHold &&
+            context.Layout is { } layout &&
+            HoldGeometryIsClose(previousHold, currentHold, layout.CellSize);
         _sessionId = context.SessionId;
         _layoutRevision = context.Revision;
         _samplingRevision = context.SamplingGeometryRevision;
         _holdSlot = hold;
+
+        if (compatibleSamplingRefresh)
+        {
+            // NEXT periodically refines the same playfield by a pixel or two.
+            // That advances board sampling geometry but does not change HOLD
+            // identity. Evidence is expressed as normalized HOLD coordinates,
+            // so keep its temporal chain across only these bounded refinements.
+            return;
+        }
+
         _accepted = null;
         _lastPublishedAtTicks = long.MinValue;
         ClearChallenger();
         // The capture clock is monotonic across sessions; keep its high-water mark.
+    }
+
+    private static bool HoldGeometryIsClose(PixelRect left, PixelRect right, float cellSize)
+    {
+        if (!float.IsFinite(cellSize) || cellSize <= 0) return false;
+        var tolerance = MathF.Max(1.5f, cellSize * 0.15f);
+        return Math.Abs(left.X - right.X) <= tolerance &&
+            Math.Abs(left.Y - right.Y) <= tolerance &&
+            Math.Abs(left.Right - right.Right) <= tolerance &&
+            Math.Abs(left.Bottom - right.Bottom) <= tolerance;
     }
 
     private bool IsStillCurrent(VisionLayoutState expected, long timestamp)

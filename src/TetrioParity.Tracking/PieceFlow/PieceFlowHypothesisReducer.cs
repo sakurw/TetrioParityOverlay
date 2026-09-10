@@ -12,8 +12,10 @@ internal static class PieceFlowHypothesisReducer
             PieceFlowEntryKind.Input => PieceFlowInputReducer.Apply(state, entry),
             PieceFlowEntryKind.Next => PieceFlowNextReducer.Apply(state, entry),
             PieceFlowEntryKind.Hold => PieceFlowHoldReducer.Apply(state, entry.Hold!),
+            PieceFlowEntryKind.VisualCurrent => PieceFlowVisualCurrentReducer.Apply(state, entry),
             PieceFlowEntryKind.Lock => PieceFlowLockReducer.Apply(state, entry),
-            PieceFlowEntryKind.InitialVisualState => PieceFlowHoldReducer.ConfirmInitial(state, entry.Timestamp),
+            PieceFlowEntryKind.InitialVisualState => PieceFlowHoldReducer.ConfirmInitial(
+                state, entry.Timestamp, entry.VisualCurrentPiece),
             _ => state,
         };
         return Normalize(PieceFlowTransactionResolution.Resolve(Normalize(changed), entry.Timestamp));

@@ -365,7 +365,8 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
             pieceFlow,
             input.MovementRules,
             input.SpinRules,
-            new TSpinSearchOptions(MaxTotalPieces: input.MaxTotalPieces),
+            new TSpinSearchOptions(MaxTotalPieces: input.MaxTotalPieces,
+                MinimumLineClearCount: input.MinimumLineClearCount),
             structuralBudget: input.StructuralBudget,
             knownEventAxisColumn: input.KnownEventAxisColumn,
             timeLimit: input.TimeLimit);

@@ -1,3 +1,4 @@
+using TetrioParity.Core.Domain;
 using TetrioParity.Engine.Models;
 
 namespace TetrioParity.Tracking.PieceFlow;
@@ -64,45 +65,48 @@ internal static class PieceFlowHoldReducer
             InformationLost = state.InformationLost || unexplainedChange };
     }
 
-    internal static ReplayState ConfirmInitial(ReplayState state, long timestamp)
+    internal static ReplayState ConfirmInitial(ReplayState state, long timestamp, CellKind? visualCurrentPiece)
     {
         if (state.Phase == GameEpochPhase.OutsideGame) return state;
         if (state.InitialVisualAt != long.MinValue) return state;
-        if (state.NextAt == long.MinValue) return state;
+        if (state.NextAt == long.MinValue && visualCurrentPiece is null) return state;
         var supported = new List<Hypothesis>();
         foreach (var item in state.Hypotheses)
         {
+            var initial = visualCurrentPiece is { } currentPiece
+                ? item with { Current = currentPiece }
+                : item;
             var valid = true;
-            var choices = item.HoldChoices.Select(choice =>
+            var choices = initial.HoldChoices.Select(choice =>
             {
                 var transaction = state.Transactions.FirstOrDefault(value => value.IntentId == choice.IntentId);
                 if (transaction is not { IsPreSpawn: true } || choice.Closed ||
                     state.LastHold is not { } hold ||
                     !PieceFlowEventOrdering.IsAfterInput(hold.TimestampTicks, choice.InputAt)) return choice;
-                if (!Matches(item, hold)) valid = false;
+                if (!Matches(initial, hold)) valid = false;
                 return choice with { Closed = true, Evidence = choice.Evidence | HoldTransactionEvidence.InitialVisualState,
                     ProvenAt = timestamp };
             }).ToArray();
             if (!valid) continue;
             var holdWasUsed = choices.Any(choice => choice.Kind != HoldTransitionKind.Ignored) ||
-                item.TurnHoldAction is ConfirmedHoldAction.StoreCurrentAndTakeNext or ConfirmedHoldAction.SwapKnownPiece;
-            var knownTurn = item.Current is not null && !item.HoldUnknown && item.Queue.Length > 0;
+                initial.TurnHoldAction is ConfirmedHoldAction.StoreCurrentAndTakeNext or ConfirmedHoldAction.SwapKnownPiece;
+            var knownTurn = initial.Current is not null && !initial.HoldUnknown && initial.Queue.Length > 0;
             // A first stable board may be a mid-game connection. Only fresh
             // empty HOLD at a new-game boundary can establish initial use;
             // an occupied image says nothing about use in this turn.
             var freshInitialEmpty = state.EpochReason is GameEpochReason.GameStart or GameEpochReason.Retry &&
                 state.LastHold is { State: HoldVisualState.Empty } initialHold &&
                 initialHold.TimestampTicks > state.EpochStartedAt && state.NextAt > state.EpochStartedAt;
-            var availabilityKnown = item.HoldAvailabilityKnown || holdWasUsed || freshInitialEmpty;
-            supported.Add(item with
+            var availabilityKnown = initial.HoldAvailabilityKnown || holdWasUsed || freshInitialEmpty;
+            supported.Add(initial with
             {
                 HoldChoices = choices,
-                Advances = item.Advances.Where(token => !token.IsLock || !token.Confirmed || !token.QueueAcknowledged).ToArray(),
+                Advances = initial.Advances.Where(token => !token.IsLock || !token.Confirmed || !token.QueueAcknowledged).ToArray(),
                 HoldAvailable = availabilityKnown && !holdWasUsed &&
-                    (item.HoldAvailabilityKnown ? item.HoldAvailable : freshInitialEmpty),
+                    (initial.HoldAvailabilityKnown ? initial.HoldAvailable : freshInitialEmpty),
                 HoldAvailabilityKnown = availabilityKnown,
                 TurnStartKnown = knownTurn,
-                TurnHoldAction = holdWasUsed ? item.TurnHoldAction : knownTurn ? ConfirmedHoldAction.None : null,
+                TurnHoldAction = holdWasUsed ? initial.TurnHoldAction : knownTurn ? ConfirmedHoldAction.None : null,
             });
         }
         if (supported.Count == 0) return state with { InformationLost = true, Phase = GameEpochPhase.Recovering };

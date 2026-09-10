@@ -36,6 +36,9 @@ internal static class HoldRecognizerTests
         ProfileIsolation(profile, colors);
         BrightAndDimPieces(profile, colors);
         AchromaticPiecesAndEmptyTransitions(profile, colors);
+        AchromaticRobustness(profile, colors);
+        SilhouettePieceSurvivesNextTransition(profile, colors);
+        SilhouettePieceSurvivesEquivalentLayoutRefresh(profile, colors);
         EmptyNeedsPositiveEvidence(profile, colors);
         RejectUiAndAnimation(profile, colors);
         GeometryAndNeighborIsolation(profile, colors);
@@ -97,12 +100,103 @@ internal static class HoldRecognizerTests
         Fill(invalid.Pixels, new PixelRect(invalid.Hold.X + 40, top, 20, 20), Background);
         Assert(invalid.Observe(1) is null && invalid.Observe(2) is null,
             "A three-cell silhouette was scaled into a tetromino.");
-        invalid.FillHold(Background);
-        DrawPiece(invalid.Pixels, invalid.Hold, TetrominoKind.L, Bgra32.FromRgba(75, 75, 75));
-        Fill(invalid.Pixels, invalid.Layout.NextSlots[0], Background);
-        Assert(invalid.Observe(10) is null && invalid.Observe(11) is null,
-            "An achromatic cached panel without current NEXT evidence was accepted.");
         Console.WriteLine("PASS HOLD achromatic seven-shape matching, never-used empty/occupied transitions, uncertain and partial shape rejection");
+    }
+
+    private static void AchromaticRobustness(MinoColorProfile profile,
+        IReadOnlyDictionary<TetrominoKind, Bgra32> colors)
+    {
+        foreach (var kind in TetrominoKindExtensions.All)
+        {
+            var fixture = new Fixture(profile, colors);
+            DrawHoldEdgeBevel(fixture.Pixels, fixture.Hold);
+            DrawPieceWithGlow(fixture.Pixels, fixture.Hold, kind,
+                Bgra32.FromRgba(58, 58, 58), Bgra32.FromRgba(33, 33, 33),
+                offsetX: 3, cell: 18);
+            Assert(fixture.Observe(1) is null && fixture.Observe(2)?.Piece == ToCellKind(kind),
+                $"Bevel/glow grey {kind} was not recognized: {fixture.Recognizer.LastSilhouetteEvidence}.");
+        }
+
+        foreach (var kind in TetrominoKindExtensions.All)
+        {
+            var fixture = new Fixture(profile, colors);
+            DrawPiece(fixture.Pixels, fixture.Hold, kind, Bgra32.FromRgba(32, 32, 32),
+                offsetX: -3, cell: 18);
+            Assert(fixture.Observe(1) is null && fixture.Observe(2)?.Piece == ToCellKind(kind),
+                $"Weak used-HOLD grey {kind} was lost: {fixture.Recognizer.LastSilhouetteEvidence}.");
+        }
+
+        var colourMiss = new Fixture(profile, colors);
+        DrawPiece(colourMiss.Pixels, colourMiss.Hold, TetrominoKind.T,
+            Bgra32.FromRgba(80, 80, 104));
+        Assert(colourMiss.Observe(1) is null && colourMiss.Observe(2)?.Piece == CellKind.T,
+            $"A colour-model miss did not fall back to HOLD geometry: colour={colourMiss.Recognizer.LastColorClassification}; " +
+            $"silhouette={colourMiss.Recognizer.LastSilhouetteEvidence}.");
+        Assert(colourMiss.Recognizer.LastColorClassification.SamplesConsidered > 0 &&
+            !colourMiss.Recognizer.LastColorClassification.IsAccepted &&
+            colourMiss.Recognizer.SilhouetteClassificationCount == 2,
+            "The chromatic colour-miss fixture did not exercise the silhouette fallback path.");
+
+        var detached = new Fixture(profile, colors);
+        DrawPiece(detached.Pixels, detached.Hold, TetrominoKind.T, Bgra32.FromRgba(75, 75, 75));
+        Fill(detached.Pixels, new PixelRect(detached.Hold.X + 80, detached.Hold.Y + 4, 17, 17),
+            Bgra32.FromRgba(75, 75, 75));
+        Assert(detached.Observe(1) is null && detached.Observe(2) is null,
+            "A valid tetromino plus a detached UI component was accepted as HOLD.");
+        Console.WriteLine("PASS HOLD robust grayscale: bevel/glow, weak contrast, translation/scale and detached-component rejection");
+    }
+
+    private static void SilhouettePieceSurvivesNextTransition(MinoColorProfile profile,
+        IReadOnlyDictionary<TetrominoKind, Bgra32> colors)
+    {
+        foreach (var kind in TetrominoKindExtensions.All)
+        {
+            var fixture = new Fixture(profile, colors);
+            DrawPiece(fixture.Pixels, fixture.Hold, kind, Bgra32.FromRgba(75, 75, 75));
+            // HOLD is already a valid unique silhouette, while NEXT[0] is in the
+            // transient blank/dim phase commonly produced by the HOLD animation.
+            Fill(fixture.Pixels, fixture.Layout.NextSlots[0], Background);
+            Assert(fixture.Observe(1) is null && fixture.Observe(2)?.Piece == ToCellKind(kind),
+                $"Post-HOLD silhouette {kind} was gated by transient NEXT[0]: {fixture.Recognizer.LastSilhouetteEvidence}.");
+            Assert(fixture.Recognizer.SilhouettePieceCount == 2 &&
+                fixture.Recognizer.EmptyLayoutValidationCount == 0,
+                $"Post-HOLD {kind} did not publish through the independent silhouette path.");
+        }
+
+        var uncertain = new Fixture(profile, colors);
+        DrawPiece(uncertain.Pixels, uncertain.Hold, TetrominoKind.T, Bgra32.FromRgba(24, 24, 24));
+        Fill(uncertain.Pixels, uncertain.Layout.NextSlots[0], Background);
+        Assert(uncertain.Observe(1) is null && uncertain.Observe(2) is null &&
+            uncertain.Recognizer.PublishedObservationCount == 0,
+            "An uncertain occupied HOLD became a guessed piece or Empty while NEXT was transient.");
+        Console.WriteLine("PASS HOLD silhouette remains usable during transient NEXT[0], while uncertain/empty evidence stays fail-closed");
+    }
+
+    private static void SilhouettePieceSurvivesEquivalentLayoutRefresh(MinoColorProfile profile,
+        IReadOnlyDictionary<TetrominoKind, Bgra32> colors)
+    {
+        var fixture = new Fixture(profile, colors);
+        DrawPiece(fixture.Pixels, fixture.Hold, TetrominoKind.T, Bgra32.FromRgba(75, 75, 75));
+        Fill(fixture.Pixels, fixture.Layout.NextSlots[0], Background);
+        var before = fixture.State.GetLayoutState();
+        Assert(fixture.Observe(1) is null,
+            "A single post-HOLD silhouette bypassed temporal stability before layout refresh.");
+
+        // NEXT periodically refines an equivalent board by a pixel. That advances
+        // sampling geometry, but keeps the same player/layout identity. HOLD uses
+        // normalized ROI geometry, so this benign refresh must not erase frame 1
+        // and prevent a stable silhouette from ever reaching frame 2.
+        fixture.State.SetLayout(CreateLayout(boardLeft: 421));
+        var after = fixture.State.GetLayoutState();
+        Assert(after.Revision == before.Revision &&
+            after.SamplingGeometryRevision > before.SamplingGeometryRevision,
+            "Equivalent-layout fixture did not advance sampling geometry without changing identity.");
+        var observation = fixture.Observe(2);
+        Assert(observation?.State == HoldVisualState.Piece && observation.Piece == CellKind.T,
+            $"Equivalent one-pixel layout refresh discarded post-HOLD silhouette stability: {fixture.Recognizer.LastSilhouetteEvidence}.");
+        Assert(fixture.Recognizer.SilhouettePieceCount == 2,
+            "Equivalent layout refresh did not keep both silhouette frames in the same HOLD evidence chain.");
+        Console.WriteLine("PASS HOLD silhouette stability survives equivalent one-pixel layout refresh");
     }
 
     private static void ProfileIsolation(MinoColorProfile profile,
@@ -409,6 +503,29 @@ internal static class HoldRecognizerTests
         var top = slot.Y + (slot.Height - (shape.Max(point => point.Y) + 1) * cell) / 2;
         foreach (var point in shape)
             Fill(pixels, new PixelRect(left + point.X * cell + 1, top + point.Y * cell + 1, cell - 2, cell - 2), color);
+    }
+
+    private static void DrawPieceWithGlow(byte[] pixels, PixelRect slot, TetrominoKind kind,
+        Bgra32 core, Bgra32 glow, int offsetX = 0, int cell = 20)
+    {
+        var shape = Shapes[kind];
+        var left = slot.X + (slot.Width - (shape.Max(point => point.X) + 1) * cell) / 2 + offsetX;
+        var top = slot.Y + (slot.Height - (shape.Max(point => point.Y) + 1) * cell) / 2;
+        foreach (var point in shape)
+        {
+            var x = left + point.X * cell;
+            var y = top + point.Y * cell;
+            Fill(pixels, new PixelRect(x, y, cell, cell), glow);
+            Fill(pixels, new PixelRect(x + 2, y + 2, cell - 4, cell - 4), core);
+        }
+    }
+
+    private static void DrawHoldEdgeBevel(byte[] pixels, PixelRect slot)
+    {
+        Fill(pixels, new PixelRect(slot.X, slot.Y, slot.Width, 2), Bgra32.FromRgba(35, 35, 35));
+        Fill(pixels, new PixelRect(slot.X, slot.Bottom - 2, slot.Width, 2), Bgra32.FromRgba(12, 12, 12));
+        Fill(pixels, new PixelRect(slot.X, slot.Y, 2, slot.Height), Bgra32.FromRgba(29, 29, 29));
+        Fill(pixels, new PixelRect(slot.Right - 2, slot.Y, 2, slot.Height), Bgra32.FromRgba(14, 14, 14));
     }
 
     private static void Fill(byte[] pixels, PixelRect rect, Bgra32 color)

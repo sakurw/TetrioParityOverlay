@@ -64,10 +64,10 @@ internal static class WindowCaptureAffinityTests
             using var captured = CaptureOneAsync(targetHandle).GetAwaiter().GetResult();
             var pixel = ReadPixel(captured, sampleX, sampleY);
             Assert(
-                pixel.R > 180 && pixel.B > 80 && pixel.G < 40,
-                $"Expected capturable magenta HUD over the green fixture, got {pixel}.");
+                pixel.G > pixel.R + 40 && pixel.G > pixel.B + 40,
+                $"Target-window capture was polluted by the capturable HUD; got {pixel}.");
             Console.WriteLine(
-                $"PASS capture-affinity WDA_NONE sample={sampleX},{sampleY} visible={pixel}");
+                $"PASS capture-affinity WDA_NONE sample={sampleX},{sampleY} targetIsolated={pixel}");
         }
         finally
         {

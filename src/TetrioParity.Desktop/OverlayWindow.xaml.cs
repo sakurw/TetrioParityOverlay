@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -297,37 +298,42 @@ public partial class OverlayWindow : Window, IOverlaySink
         OverlayRankingSummary.Text = presentation.HasRecommendation
             ? $"{presentation.QualityText} · {CompactCompleteness(presentation.CompletenessText)}"
             : presentation.CompletenessText;
-
-        OverlayTopCandidates.Inlines.Clear();
-        if (presentation.Candidates.Count == 0)
-        {
-            OverlayTopCandidates.Text = presentation.MoveText;
-        }
-        else
-        {
-            foreach (var candidate in presentation.Candidates.Take(3))
-            {
-                if (candidate.Rank > 1) OverlayTopCandidates.Inlines.Add(new LineBreak());
-                var hiddenSuffix =
-                    candidate.Rank == Math.Min(3, presentation.Candidates.Count) &&
-                    presentation.Candidates.Count > 3
-                        ? $"  +{presentation.Candidates.Count - 3}"
-                        : string.Empty;
-                OverlayTopCandidates.Inlines.Add(new Run(
-                    $"{candidate.Rank}. {candidate.FirstMove} · {candidate.Terminal} · " +
-                    $"{candidate.Holes} · {candidate.Quality} · {candidate.TotalPieces}{hiddenSuffix}")
-                {
-                    FontSize = candidate.Rank == 1 ? 26 : 18,
-                    FontWeight = candidate.Rank == 1 ? FontWeights.Bold : FontWeights.Normal,
-                });
-            }
-        }
+        RenderCandidateRanking(OverlayTopCandidates, presentation.Candidates, presentation.MoveText);
         OverlayTopCandidates.ToolTip = presentation.HasRecommendation
             ? $"{string.Join(
                 Environment.NewLine,
                 presentation.Candidates.Take(3).Select(candidate => candidate.DetailSummary))}" +
               $"{Environment.NewLine}{Environment.NewLine}{presentation.DetailText}"
             : $"{presentation.MoveText} · {presentation.CompletenessText}";
+    }
+
+    private static void RenderCandidateRanking(
+        TextBlock target,
+        IReadOnlyList<DecisionCandidatePresentation> candidates,
+        string emptyText)
+    {
+        target.Inlines.Clear();
+        if (candidates.Count == 0)
+        {
+            target.Text = emptyText;
+            return;
+        }
+
+        foreach (var candidate in candidates.Take(3))
+        {
+            if (candidate.Rank > 1) target.Inlines.Add(new LineBreak());
+            var hiddenSuffix =
+                candidate.Rank == Math.Min(3, candidates.Count) && candidates.Count > 3
+                    ? $"  +{candidates.Count - 3}"
+                    : string.Empty;
+            target.Inlines.Add(new Run(
+                $"{candidate.Rank}. {candidate.FirstMove} · {candidate.Terminal} · " +
+                $"{candidate.Holes} · {candidate.Quality} · {candidate.TotalPieces}{hiddenSuffix}")
+            {
+                FontSize = candidate.Rank == 1 ? 26 : 15,
+                FontWeight = candidate.Rank == 1 ? FontWeights.Bold : FontWeights.Normal,
+            });
+        }
     }
 
     private void ResetLegacyLayout()

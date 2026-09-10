@@ -23,10 +23,80 @@ internal static class Phase12PresentationTests
     internal static void Run(MainWindow window)
     {
         AdvancedMetricsRemainDetailOnly(window);
+        GhostSelectionUsesOnlyClearTopOne();
         ConditionalTerminalDoesNotCertifyCoverage();
         ExactLanesSurviveMissingLayerMetrics();
         HoldDiagnosticsAreBoundedAndReadOnly(window);
-        Console.WriteLine("PASS phase12 presentation: exact/auxiliary/coverage separation, bounded HOLD diagnostics, stable Top 5");
+        Console.WriteLine("PASS phase12 presentation: exact/auxiliary/coverage separation, bounded HOLD diagnostics, Top1 ghost selection, stable Top 5");
+    }
+
+    private static void GhostSelectionUsesOnlyClearTopOne()
+    {
+        var telemetry = Phase8Tests.CreateRecommendation(
+            SearchCompleteness.TimeLimitReached,
+            5,
+            SearchCoverageStatus.HighQualitySet);
+        var result = telemetry.Result!;
+        var firstMoves = result.AllFirstMoves.ToList();
+        var template = firstMoves[0].BestPath;
+        var construction = template.Construction;
+        var tiedSteps = construction.Steps.ToArray();
+        tiedSteps[0] = tiedSteps[0] with
+        {
+            Pose = TetrominoGeometry.CreatePose(CellKind.O, RotationState.Spawn, 7, 0),
+        };
+        var tiedConstruction = new VerifiedOrderedConstruction(
+            construction.TerminalKind,
+            construction.PlannedGoal,
+            tiedSteps,
+            construction.BeforeTerminalBoard,
+            construction.Routes,
+            construction.Simulation,
+            construction.EquivalentPathCount);
+        var tiedPath = new RankedTerminalPath(tiedConstruction, template.Parity, template.InputCost, template.Provenance);
+        firstMoves.Add(new RankedFirstMove(tiedConstruction.FirstMove, tiedPath, 1, 1));
+
+        var worseSteps = construction.Steps.ToArray();
+        worseSteps[0] = worseSteps[0] with
+        {
+            Pose = TetrominoGeometry.CreatePose(CellKind.O, RotationState.Spawn, 8, 0),
+        };
+        var worseConstruction = new VerifiedOrderedConstruction(
+            construction.TerminalKind,
+            construction.PlannedGoal,
+            worseSteps,
+            construction.BeforeTerminalBoard,
+            construction.Routes,
+            construction.Simulation,
+            construction.EquivalentPathCount);
+        var worseParity = new PostSpinParityAssessment(
+            template.Parity.Transition,
+            template.Parity.FrameResolution,
+            template.Parity.DirectParity,
+            TerrainQuality.OneSideDisturbed,
+            template.Parity.Certainty,
+            "worse fixture");
+        var worsePath = new RankedTerminalPath(worseConstruction, worseParity, template.InputCost, template.Provenance);
+        firstMoves.Add(new RankedFirstMove(worseConstruction.FirstMove, worsePath, 1, 1));
+
+        var expanded = new GoalDirectedTSpinSearchResult(
+            result.Completeness,
+            new FirstMoveAggregationResult(firstMoves),
+            result.LayerMetrics,
+            result.MaxTotalPieces,
+            result.CurrentTerrain,
+            result.SameCurrentSearch,
+            result.PieceFlowAnalysis,
+            result.Diagnostic,
+            result.FrontierUpperBound,
+            result.CoverageStatus,
+            result.Objective);
+        var projected = Create(telemetry with { Result = expanded });
+        var selected = Property<IEnumerable>(projected, "SelectedFirstMoves").Cast<FirstMoveKey>().ToArray();
+        var expected = new[] { expanded.TopCandidates[0].Key };
+        Require(selected.SequenceEqual(expected) && !selected.Contains(tiedConstruction.FirstMove) &&
+            !selected.Contains(worseConstruction.FirstMove) && expanded.TopCandidates.Count == 5,
+            "Ghost selection included a semantic tie or failed to use only the CLEAR Top1 move.");
     }
 
     private static SearchSessionMetrics Metrics()

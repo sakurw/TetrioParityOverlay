@@ -52,6 +52,7 @@ internal sealed class DecisionAnalysisPresentation
         string detailText,
         IReadOnlyList<DecisionCandidatePresentation> candidates,
         FirstMoveKey? selectedFirstMove,
+        IReadOnlyList<FirstMoveKey> selectedFirstMoves,
         ParityAnalysis? selectedPostParity,
         bool hasRecommendation,
         bool isRerooted)
@@ -65,6 +66,7 @@ internal sealed class DecisionAnalysisPresentation
         DetailText = detailText;
         Candidates = candidates;
         SelectedFirstMove = selectedFirstMove;
+        SelectedFirstMoves = selectedFirstMoves;
         SelectedPostParity = selectedPostParity;
         HasRecommendation = hasRecommendation;
         IsRerooted = isRerooted;
@@ -87,6 +89,8 @@ internal sealed class DecisionAnalysisPresentation
     public IReadOnlyList<DecisionCandidatePresentation> Candidates { get; }
 
     public FirstMoveKey? SelectedFirstMove { get; }
+
+    public IReadOnlyList<FirstMoveKey> SelectedFirstMoves { get; }
 
     public ParityAnalysis? SelectedPostParity { get; }
 
@@ -147,6 +151,7 @@ internal sealed class DecisionAnalysisPresentation
                 BuildEmptyDetail(telemetry, result, completeness),
                 Array.Empty<DecisionCandidatePresentation>(),
                 null,
+                Array.Empty<FirstMoveKey>(),
                 null,
                 false,
                 rerooted);
@@ -154,6 +159,7 @@ internal sealed class DecisionAnalysisPresentation
 
         var best = candidates[0];
         var bestPath = best.Source.BestPath;
+        var selectedFirstMoves = new[] { best.Source.Key };
         return new DecisionAnalysisPresentation(
             best.FirstMove,
             $"{best.Terminal}を評価",
@@ -164,6 +170,7 @@ internal sealed class DecisionAnalysisPresentation
             BuildDetail(telemetry, result, best.Source, completeness),
             new ReadOnlyCollection<DecisionCandidatePresentation>(candidates),
             best.Source.Key,
+            new ReadOnlyCollection<FirstMoveKey>(selectedFirstMoves),
             bestPath.Parity.DirectParity,
             true,
             rerooted);
@@ -319,6 +326,7 @@ internal sealed class DecisionAnalysisPresentation
             $"stop reason={completeness}\nsource timestamp={telemetry.SourceTimestampTicks}",
             Array.Empty<DecisionCandidatePresentation>(),
             null,
+            Array.Empty<FirstMoveKey>(),
             null,
             false,
             rerooted);

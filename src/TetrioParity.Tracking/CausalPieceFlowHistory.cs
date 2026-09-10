@@ -1,3 +1,4 @@
+using TetrioParity.Core.Domain;
 using TetrioParity.Engine.Models;
 using TetrioParity.Tracking.PieceFlow;
 
@@ -15,10 +16,14 @@ public sealed class CausalPieceFlowHistory
     public bool ObserveNext(NextObservation observation) => _reconciler.ObserveNext(observation);
     public bool ObserveHold(HoldObservation observation) => _reconciler.ObserveHold(observation);
     public bool ObserveLock(PieceFlowLockObservation observation) => _reconciler.ObserveLock(observation);
+    public bool ObserveVisualCurrent(long timestampTicks, long sessionId, long layoutRevision,
+        CellKind visualCurrentPiece) =>
+        _reconciler.ObserveVisualCurrent(timestampTicks, sessionId, layoutRevision, visualCurrentPiece);
     public long BeginEpoch(GameEpochReason reason, long timestampTicks, long sessionId = 0,
         long layoutRevision = 0, bool knownEmptyHold = false,
         PieceFlowEpochPolicy policy = PieceFlowEpochPolicy.ResetAll) =>
         _reconciler.BeginEpoch(reason, timestampTicks, sessionId, layoutRevision, knownEmptyHold, policy);
-    public bool ConfirmInitialVisualState(long timestampTicks, long sessionId = 0, long layoutRevision = 0) =>
-        _reconciler.ConfirmInitialVisualState(timestampTicks, sessionId, layoutRevision);
+    public bool ConfirmInitialVisualState(long timestampTicks, long sessionId = 0, long layoutRevision = 0,
+        CellKind? visualCurrentPiece = null) =>
+        _reconciler.ConfirmInitialVisualState(timestampTicks, sessionId, layoutRevision, visualCurrentPiece);
 }

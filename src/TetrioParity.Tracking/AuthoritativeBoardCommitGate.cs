@@ -419,6 +419,7 @@ public sealed class AuthoritativeBoardCommitGate
             ParentBoardRevision = observation.ParentBoardRevision,
             BoardRevision = observation.BoardRevision,
             VisualTimestampTicks = observation.TimestampTicks,
+            VisualCurrentPiece = observation.VisualCurrentPiece,
             PlacementCount = observation.PlacementCount,
             GarbageRowsAdded = observation.GarbageRowsAdded,
         };

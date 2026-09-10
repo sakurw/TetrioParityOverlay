@@ -344,6 +344,9 @@ public sealed class TetrioBoardRecognizer : IBoardRecognizer, IFrameCaptureObser
             tracked.GarbageRowsAdded)
         {
             PlacementCandidates = ToBoardPlacementCandidates(tracked),
+            VisualCurrentPiece = tracked.CurrentPieceKind is { } currentPieceKind
+                ? ToCellKind(currentPieceKind)
+                : null,
         };
         return ValueTask.FromResult<BoardObservation?>(observation);
     }

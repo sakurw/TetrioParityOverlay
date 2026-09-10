@@ -73,8 +73,9 @@ public sealed record PostSpinParityAssessment(
 }
 
 /// <summary>
-/// The complete parity-semantic rank. Presentation metadata and continuation
-/// counts are intentionally absent.
+/// The fields of the sole CLEAR rank: certainty, holes, clears, terrain quality,
+/// Full/Mini, then piece count. Presentation metadata and continuation counts
+/// are intentionally absent.
 /// </summary>
 public readonly record struct ParityRank(
     bool IsQualityConfirmed,
@@ -82,12 +83,14 @@ public readonly record struct ParityRank(
     int TotalPieceCount,
     int LineClearCount = 0,
     bool IsMini = false,
-    int PostSpinHoleCount = 0)
+    int PostSpinHoleCount = 0,
+    int TerrainRoughness = 0)
 {
-    public static ParityRank From(PostSpinParityAssessment assessment, int totalPieceCount, int lineClearCount = 0, bool isMini = false, int postSpinHoleCount = 0)
+    public static ParityRank From(PostSpinParityAssessment assessment, int totalPieceCount, int lineClearCount = 0, bool isMini = false, int postSpinHoleCount = 0, int terrainRoughness = 0)
     {
         ArgumentNullException.ThrowIfNull(assessment);
         if (postSpinHoleCount < 0) throw new ArgumentOutOfRangeException(nameof(postSpinHoleCount));
+        if (terrainRoughness < 0) throw new ArgumentOutOfRangeException(nameof(terrainRoughness));
         if (lineClearCount is < 0 or > 3)
             throw new ArgumentOutOfRangeException(nameof(lineClearCount));
         if (totalPieceCount is < 1 or > 7)
@@ -101,7 +104,8 @@ public readonly record struct ParityRank(
             totalPieceCount,
             lineClearCount,
             isMini,
-            postSpinHoleCount);
+            postSpinHoleCount,
+            terrainRoughness);
     }
 }
 
@@ -126,6 +130,8 @@ public sealed class RankedTerminalPath
         Rank = ParityRank.From(parity, construction.ActualTotalPieceCount, construction.ActualClearCount,
             construction.BestClassification == TetrioParity.Core.Gameplay.TSpinClassification.Mini,
             PostSpinHoleCounter.Count(construction.Simulation.AfterBoard
+                ?? throw new ArgumentException("A ranked terminal must have a simulated after-board.", nameof(construction))),
+            CalculateTerrainRoughness(construction.Simulation.AfterBoard
                 ?? throw new ArgumentException("A ranked terminal must have a simulated after-board.", nameof(construction))));
         HoldUseCount = construction.Steps.Count(static step => step.UsesHold);
         PathMultiplicity = SaturatingMultiply(
@@ -176,6 +182,26 @@ public sealed class RankedTerminalPath
         return left > long.MaxValue / right
             ? long.MaxValue
             : left * right;
+    }
+
+    private static int CalculateTerrainRoughness(TetrioParity.Core.Domain.BoardSnapshot board)
+    {
+        var roughness = 0;
+        for (var x = 0; x < board.Width; x++)
+        {
+            var height = board.GetSurfaceHeight(x);
+            if (x > 0)
+            {
+                roughness += Math.Abs(height - board.GetSurfaceHeight(x - 1));
+            }
+
+            if (x + 1 < board.Width)
+            {
+                roughness += Math.Abs(height - board.GetSurfaceHeight(x + 1));
+            }
+        }
+
+        return roughness;
     }
 }
 

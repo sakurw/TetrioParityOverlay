@@ -42,7 +42,7 @@ internal sealed class LiveAnalysisRuntime
     internal string Description = "";
 }
 
-internal sealed record LiveSearchConfiguration(int MaxTotalPieces, PersistentSearchOptions Options);
+internal sealed record LiveSearchConfiguration(int MaxTotalPieces, PersistentSearchOptions Options, int MinimumLineClearCount = 0);
 
 internal sealed record LiveViewState(BoardSnapshot Board, AnalysisSnapshot? Analysis, CausalPieceFlowSnapshot? PieceFlow,
     string BoardPipeline, string InputPipeline, string NextConfidence, string Status, string Description)

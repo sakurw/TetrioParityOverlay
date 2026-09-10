@@ -7,6 +7,7 @@ using TetrioParity.Search.Models;
 using TetrioParity.Search.Ordering;
 using TetrioParity.Search.Patterns;
 using TetrioParity.Search.PieceFlow;
+using TetrioParity.Search.Ranking;
 
 namespace TetrioParity.Search.Planning;
 
@@ -20,6 +21,53 @@ public enum CumulativeSearchLimitPolicy
 {
     EnforceCpuStateAndOrdered,
     UnlimitedCpuStateAndOrdered,
+}
+
+/// <summary>
+/// Keeps the final request scope intact while delaying deeper scheduler lanes until
+/// the semantic CLEAR Top-5 has stopped improving for a deterministic amount of work.
+/// Work is structural states plus ordered-verification calls.
+/// </summary>
+public sealed record DynamicDepthExpansionOptions(
+    int InitialDepth = 6,
+    int FinalDepth = 7,
+    long StagnantWorkThreshold = 24_000)
+{
+    public DynamicDepthExpansionOptions Validate()
+    {
+        if (InitialDepth is < 1 or > 7 || FinalDepth is < 1 or > 7 ||
+            InitialDepth >= FinalDepth || StagnantWorkThreshold <= 0)
+            throw new ArgumentOutOfRangeException(nameof(InitialDepth));
+        return this;
+    }
+}
+
+/// <summary>
+/// Benchmark-only learned goal-pruning model. Production profiles leave this null.
+/// Coefficients operate on the same pre-structural-search features emitted by
+/// GoalLearningSample; BestRank is never available to this decision.
+/// </summary>
+public sealed record GoalLearningPruningOptions(
+    double[] Mean,
+    double[] Scale,
+    double[] Weights,
+    double Threshold,
+    string Policy = "experimental")
+{
+    public const int FeatureCount = 18;
+
+    public GoalLearningPruningOptions Validate()
+    {
+        ArgumentNullException.ThrowIfNull(Mean);
+        ArgumentNullException.ThrowIfNull(Scale);
+        ArgumentNullException.ThrowIfNull(Weights);
+        if (Mean.Length != FeatureCount || Scale.Length != FeatureCount || Weights.Length != FeatureCount + 1 ||
+            Mean.Any(value => !double.IsFinite(value)) || Scale.Any(value => !double.IsFinite(value) || value <= 0) ||
+            Weights.Any(value => !double.IsFinite(value)) || !double.IsFinite(Threshold) ||
+            string.IsNullOrWhiteSpace(Policy))
+            throw new ArgumentOutOfRangeException(nameof(Mean));
+        return this;
+    }
 }
 
 /// <summary>Slice limits and session lifetime limits are deliberately independent.</summary>
@@ -52,6 +100,12 @@ public sealed record PersistentSearchOptions(
     public CumulativeSearchLimitPolicy CumulativeLimitPolicy { get; init; } =
         CumulativeSearchLimitPolicy.EnforceCpuStateAndOrdered;
 
+    public GoalWorkSchedulingMode SchedulingMode { get; init; } = GoalWorkSchedulingMode.LegacyMultiQueue;
+    public SearchResearchOptions? Research { get; init; }
+    public DynamicDepthExpansionOptions? DynamicDepthExpansion { get; init; }
+    public bool EnableLearningDiagnostics { get; init; }
+    public GoalLearningPruningOptions? LearningPruning { get; init; }
+
     public bool HasUnlimitedCumulativeWork =>
         CumulativeLimitPolicy == CumulativeSearchLimitPolicy.UnlimitedCpuStateAndOrdered;
 
@@ -72,6 +126,8 @@ public sealed record PersistentSearchOptions(
         {
             ConstructionPolicy = ConstructionPolicy.ExactOneParking,
             CumulativeLimitPolicy = CumulativeSearchLimitPolicy.UnlimitedCpuStateAndOrdered,
+            SchedulingMode = GoalWorkSchedulingMode.AnytimeMultiHeuristic,
+            DynamicDepthExpansion = new(),
         },
         _ => throw new ArgumentOutOfRangeException(nameof(profile)),
     };
@@ -89,10 +145,13 @@ public sealed record PersistentSearchOptions(
         HeuristicOptions?.Validate();
         PrefixKernelOptions?.Validate();
         BeamOptions?.Validate();
+        Research?.Validate();
+        DynamicDepthExpansion?.Validate();
+        LearningPruning?.Validate();
         if (PositiveFrontierCapacity is < 0 or > 65_536) throw new ArgumentOutOfRangeException(nameof(PositiveFrontierCapacity));
         if (PatternDatabasePath is not null && string.IsNullOrWhiteSpace(PatternDatabasePath))
             throw new ArgumentException("A pattern database path must be nonempty when supplied.", nameof(PatternDatabasePath));
-        if (!Enum.IsDefined(Profile) || !Enum.IsDefined(ConstructionPolicy) ||
+        if (!Enum.IsDefined(Profile) || !Enum.IsDefined(ConstructionPolicy) || !Enum.IsDefined(SchedulingMode) ||
             !Enum.IsDefined(CumulativeLimitPolicy) ||
             CumulativeCpuLimit <= TimeSpan.Zero || CumulativeStateLimit <= 0 ||
             CumulativeOrderedLimit <= 0 || MaxEstimatedResidentBytes <= 0 || ReachabilityCacheBytes < 0 ||
@@ -175,7 +234,35 @@ public sealed record SearchSessionMetrics(long SliceCount, TimeSpan ActiveElapse
     public ImmediateTSpinDiagnostics Immediate { get; init; } = ImmediateTSpinDiagnostics.NotStarted;
     public TwoPieceExactDiagnostics? TwoPiece { get; init; }
     public SafePruningMetrics Pruning { get; init; } = new();
+    public SearchResearchMetrics Research { get; init; } = new();
+    public DynamicDepthExpansionMetrics DepthExpansion { get; init; } = new();
+    public IReadOnlyList<GoalLearningSample> LearningSamples { get; init; } = [];
+    public GoalLearningPruningMetrics LearningPruning { get; init; } = new();
 }
+
+/// <summary>
+/// Benchmark-only observation for evaluating learned goal ordering/pruning.
+/// Every feature is available before structural search. BestRank is populated
+/// only from later verified outcomes and must be used as a label, never a feature.
+/// </summary>
+public sealed record GoalLearningSample(
+    SearchBucketKey Bucket,
+    GoalWorkHints Hints,
+    int TerminalRotation,
+    int TerminalX,
+    int TerminalY,
+    int EnvelopeWidth,
+    int EnvelopeHeight,
+    int MinLineFillPieces,
+    int? LowerBandAxisColumn,
+    ParityRank? BestRank);
+
+public sealed record GoalLearningPruningMetrics(bool Enabled = false, string Policy = "",
+    long ConsideredGoals = 0, long PrunedGoals = 0);
+
+public sealed record DynamicDepthExpansionMetrics(bool Enabled = false, int InitialDepth = 7,
+    int ActiveDepth = 7, int FinalDepth = 7, long StagnantWorkThreshold = 0,
+    long WorkSinceSemanticImprovement = 0, int Activations = 0, long ActivatedAtWork = 0);
 
 /// <summary>Counts retained exact paths, not a coverage proof. Source counts may overlap.</summary>
 public sealed record CandidateRetentionMetrics(int RetainedPaths = 0, int InternalCapacity = 64,

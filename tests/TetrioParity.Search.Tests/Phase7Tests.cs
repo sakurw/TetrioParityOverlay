@@ -18,7 +18,8 @@ internal static class Phase7Tests
     public static void Register(Action<string, Action> run)
     {
         run("quality uses the asymmetric even and odd acceptance sets", QualityAcceptanceSets);
-        run("line clears outrank piece count without overriding certainty or quality", ClearCountRank);
+        run("CLEAR rank compares clears before terrain quality and piece count", ClearCountRank);
+        run("sole CLEAR ranking selects the best terminal for each first move", ClearOnlyRank);
         run("Full outranks Mini at equal clear count before piece count", MiniClearRank);
         run("post-spin holes follow SFinder one-row shadow semantics", SfinderHoleCount);
         run("holes precede quality and clears but never certainty", HoleRankAndCertification);
@@ -102,7 +103,7 @@ internal static class Phase7Tests
         var spinOrder = new[] { new ParityRank(true, TerrainQuality.Balanced, 7, 3),
             new ParityRank(true, TerrainQuality.Balanced, 5, 2), new ParityRank(true, TerrainQuality.Balanced, 3, 1),
             new ParityRank(true, TerrainQuality.Balanced, 1, 1, IsMini: true) };
-        SequenceEqual(spinOrder, spinOrder.Reverse().OrderBy(rank => rank, ParityRankComparer.Instance));
+        SequenceEqual(spinOrder, spinOrder.Reverse().OrderBy(rank => rank, LineClearFirstParityRankComparer.Instance));
     }
 
     private static void MiniClearRank()
@@ -110,10 +111,48 @@ internal static class Phase7Tests
         var miniSingle = new ParityRank(true, TerrainQuality.Balanced, 1, 1, IsMini: true);
         var fullSingle = new ParityRank(true, TerrainQuality.Balanced, 3, 1);
         var miniDouble = new ParityRank(true, TerrainQuality.Balanced, 2, 2, IsMini: true);
-        True(ParityRankComparer.Instance.Compare(fullSingle, miniSingle) < 0);
-        True(ParityRankComparer.Instance.Compare(miniDouble, fullSingle) < 0);
-        True(ParityRankComparer.Instance.Compare(miniSingle,
+        True(LineClearFirstParityRankComparer.Instance.Compare(fullSingle, miniSingle) < 0);
+        True(LineClearFirstParityRankComparer.Instance.Compare(miniDouble, fullSingle) < 0);
+        True(LineClearFirstParityRankComparer.Instance.Compare(miniSingle,
             new ParityRank(false, TerrainQuality.Unknown, 1, 3)) < 0);
+    }
+
+    private static void ClearOnlyRank()
+    {
+        var balancedSingle = CreateRankedPath(
+            1, 0, 0, TerrainQuality.Balanced, lineClearCount: 1);
+        var disturbedTriple = CreateRankedPath(
+            1, 1, 0, TerrainQuality.OneSideDisturbed, lineClearCount: 3);
+
+        var ranked = new FirstMoveAggregator().Aggregate([balancedSingle, disturbedTriple]);
+        Equal(disturbedTriple.FirstMove, ranked.RankedFirstMoves[0].Key);
+        True(LineClearFirstParityRankComparer.Instance.Compare(disturbedTriple.Rank, balancedSingle.Rank) < 0);
+
+        // Selecting one representative per move must use CLEAR before quality too.
+        var sameFirstSingle = CreateRankedPath(
+            2, 4, 0, TerrainQuality.Balanced, lineClearCount: 1);
+        var sameFirstClear = CreateRankedPath(
+            2, 4, 1, TerrainQuality.OneSideDisturbed, lineClearCount: 3);
+        var competitor = CreateRankedPath(
+            2, 5, 0, TerrainQuality.Balanced, lineClearCount: 2);
+        var explorer = new RecordingLayerExplorer(layer => CompletedLayer(layer,
+            layer == 2 ? [sameFirstSingle, sameFirstClear, competitor] : []));
+        var result = CreateSearch(CreateCompleteFlow(2), explorer).Search(CreateRequest(
+            maxTotalPieces: 2,
+            allowParityMaxTieSubsetStop: false,
+            enableLayerBoundaryTopKCertification: false));
+
+        Equal(sameFirstSingle.FirstMove, result.TopCandidates[0].Key);
+        Same(sameFirstClear, result.TopCandidates[0].BestPath);
+        Same(sameFirstClear, result.AllFirstMoves[0].BestPath);
+
+        // A balanced shallow single cannot certify away a later disturbed triple.
+        var deeperTriple = CreateRankedPath(2, 1, 0, TerrainQuality.OneSideDisturbed, lineClearCount: 3);
+        var deeperExplorer = new RecordingLayerExplorer(layer => CompletedLayer(layer,
+            layer == 1 ? [balancedSingle] : [deeperTriple]));
+        var deeperResult = CreateSearch(CreateCompleteFlow(2), deeperExplorer).Search(CreateRequest(maxTotalPieces: 2));
+        SequenceEqual(new[] { 1, 2 }, deeperExplorer.VisitedLayers);
+        Same(deeperTriple, deeperResult.TopCandidates[0].BestPath);
     }
 
     private static void ClearCountRank()
@@ -125,7 +164,7 @@ internal static class Phase7Tests
         var worseTriple = CreateRankedPath(1, 4, 0, TerrainQuality.OneSideDisturbed, lineClearCount: 3);
         var unknownTriple = CreateRankedPath(1, 5, 0, TerrainQuality.Unknown, lineClearCount: 3);
         var ranked = new FirstMoveAggregator().Aggregate([single, unknownTriple, doubleSlow, worseTriple, triple, doubleFast]);
-        SequenceEqual(new[] { triple, doubleFast, doubleSlow, single, worseTriple, unknownTriple },
+        SequenceEqual(new[] { triple, worseTriple, doubleFast, doubleSlow, single, unknownTriple },
             ranked.RankedFirstMoves.Select(item => item.BestPath));
 
         var explorer = new RecordingLayerExplorer(layer => layer == 1
@@ -305,7 +344,7 @@ internal static class Phase7Tests
             usesHold: false,
             inputCost: 99);
 
-        Equal(0, ParityRankComparer.Instance.Compare(manyPaths.Rank, fewPaths.Rank));
+        Equal(0, LineClearFirstParityRankComparer.Instance.Compare(manyPaths.Rank, fewPaths.Rank));
         True(TerminalPathPresentationComparer.Instance.Compare(fewPaths, manyPaths) < 0);
         True(manyPaths.PathMultiplicity > fewPaths.PathMultiplicity);
         Equal(null, manyPaths.InputCost);
@@ -322,7 +361,7 @@ internal static class Phase7Tests
             Equal(RotationState.Reverse, ranked[0].Key.Rotation);
             Equal(RotationState.Spawn, ranked[3].Key.Rotation);
             True(ranked.Skip(1).Take(2).All(item => item.Key.Rotation is RotationState.Left or RotationState.Right));
-            True(ranked.All(item => ParityRankComparer.Instance.Compare(item.Rank, ranked[0].Rank) == 0));
+            True(ranked.All(item => LineClearFirstParityRankComparer.Instance.Compare(item.Rank, ranked[0].Rank) == 0));
         }
 
         var worseDown = CreateRankedPath(1, 2, 0, TerrainQuality.OneSideDisturbed);
@@ -579,10 +618,12 @@ internal static class Phase7Tests
             False(result.TopCandidates[0].Key.UsesHoldBeforePlacement);
         }
         var complete = new GoalDirectedTSpinSearch().Search(new GoalDirectedSearchRequest(board,
-            new PieceFlowInput(CellKind.T, [], holdAvailable: false), MovementRuleProfile.TetrioSrsPlus,
+            new PieceFlowInput(CellKind.T, [], HoldKnowledge.Unknown, heldPiece: null, holdAvailable: false), MovementRuleProfile.TetrioSrsPlus,
             SpinRuleProfile.TetrioAllMiniPlus, new TSpinSearchOptions(MaxTotalPieces: 1),
             structuralBudget: new SearchBudget(MaxVisitedStates: 1, MaxResults: 1, MaxMemoEntries: 1)));
         Equal(SearchCompleteness.CompleteAutoScope, complete.Completeness);
+        Equal(PieceFlowAnalysisStatus.Complete, complete.PieceFlowAnalysis!.Status);
+        False(complete.PieceFlowAnalysis.IncompleteReasons.Contains(PieceFlowCompleteness.UnknownHold));
         Equal(0L, complete.LayerMetrics[0].LineFillStates + complete.LayerMetrics[0].RoofStates);
     }
 

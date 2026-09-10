@@ -281,7 +281,7 @@ public sealed class GoalDirectedTSpinSearchResult
 
     public IReadOnlyList<RankedFirstMove> AllFirstMoves => _allFirstMoves;
 
-    /// <summary>At most five deterministically ordered, distinct first moves.</summary>
+    /// <summary>At most five distinct first moves under the sole CLEAR ranking.</summary>
     public IReadOnlyList<RankedFirstMove> TopCandidates => _topCandidates;
 
     public IReadOnlyList<SearchLayerMetrics> LayerMetrics => _layerMetrics;

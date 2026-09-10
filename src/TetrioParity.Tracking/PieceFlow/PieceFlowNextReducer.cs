@@ -1,3 +1,4 @@
+using TetrioParity.Core.Domain;
 using static TetrioParity.Tracking.PieceFlow.PieceFlowHypothesisReducer;
 
 namespace TetrioParity.Tracking.PieceFlow;
@@ -11,16 +12,13 @@ internal static class PieceFlowNextReducer
         var incoming = observation.Pieces.ToArray();
         if (state.ObservedNext is null)
         {
-            // A first post-HOLD queue is not its pre-HOLD queue. In particular,
-            // its head cannot identify the already spawned CURRENT.
+            // The post-HOLD queue head is a future piece, never CURRENT. A
+            // pending empty-HOLD transition may still carry the causally known
+            // pre-HOLD queue head in its advance token, however. Restore that
+            // promoted piece only when this queue proves the stored transition.
             return state with
             {
-                Hypotheses = state.Hypotheses.Select(item => item with
-                {
-                    Queue = incoming,
-                    Advances = item.Advances.Select(token => !token.IsLock && token.PromotedPiece is null
-                        ? token with { QueueAcknowledged = true } : token).ToArray(),
-                }).ToArray(),
+                Hypotheses = state.Hypotheses.Select(item => ReconcileFirstQueue(item, incoming, entry.Timestamp)).ToArray(),
                 ObservedNext = incoming, NextAt = entry.Timestamp,
                 NextCompletedAt = observation.CaptureCompletedAtTicks,
             };
@@ -40,7 +38,12 @@ internal static class PieceFlowNextReducer
             }
             if (item.Queue.Length > 0 && StartsWith(incoming, item.Queue))
             {
-                var confirmed = ConfirmQueueAdvances(item, entry.Timestamp) with { Queue = incoming };
+                var promoted = ProvenStoredPromotion(item);
+                var confirmed = ConfirmQueueAdvances(item, entry.Timestamp) with
+                {
+                    Current = promoted ?? item.Current,
+                    Queue = incoming,
+                };
                 provesLock |= item.Advances.Any(token => token.IsLock && !token.Confirmed);
                 supported.Add(confirmed);
             }
@@ -82,5 +85,35 @@ internal static class PieceFlowNextReducer
         // queue establishes whether an expected transition already occurred.
         return state.LastHold is { } hold && hold.TimestampTicks >= entry.Timestamp
             ? PieceFlowHoldReducer.Apply(changed, hold) : changed;
+    }
+
+    private static Hypothesis ReconcileFirstQueue(Hypothesis item, CellKind[] incoming, long timestamp)
+    {
+        var promoted = item.Queue.Length > 0 && StartsWith(incoming, item.Queue)
+            ? ProvenStoredPromotion(item)
+            : null;
+        if (promoted is not null)
+        {
+            return ConfirmQueueAdvances(item, timestamp) with
+            {
+                Current = promoted,
+                Queue = incoming,
+            };
+        }
+
+        return item with
+        {
+            Queue = incoming,
+            Advances = item.Advances.Select(token => !token.IsLock && token.PromotedPiece is null
+                ? token with { QueueAcknowledged = true } : token).ToArray(),
+        };
+    }
+
+    private static CellKind? ProvenStoredPromotion(Hypothesis item)
+    {
+        if (item.TurnHoldAction != ConfirmedHoldAction.StoreCurrentAndTakeNext) return null;
+        var token = item.Advances.LastOrDefault(candidate =>
+            !candidate.IsLock && !candidate.QueueAcknowledged && candidate.PromotedPiece is not null);
+        return token?.PromotedPiece;
     }
 }

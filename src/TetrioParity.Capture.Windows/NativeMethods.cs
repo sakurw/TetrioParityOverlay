@@ -6,8 +6,8 @@ namespace TetrioParity.Capture.Windows;
 internal static class NativeMethods
 {
     internal const uint DibRgbColors = 0;
-    internal const uint Srccopy = 0x00CC0020;
-    internal const uint Captureblt = 0x40000000;
+    internal const uint PwClientOnly = 0x00000001;
+    internal const uint PwRenderFullContent = 0x00000002;
     internal const int BiRgb = 0;
 
     internal delegate bool EnumWindowsProc(nint window, nint parameter);
@@ -50,6 +50,10 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     internal static extern int ReleaseDC(nint window, nint deviceContext);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool PrintWindow(nint window, nint destination, uint flags);
+
     [DllImport("gdi32.dll")]
     internal static extern nint CreateCompatibleDC(nint deviceContext);
 
@@ -72,19 +76,6 @@ internal static class NativeMethods
     [DllImport("gdi32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool DeleteDC(nint deviceContext);
-
-    [DllImport("gdi32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool BitBlt(
-        nint destination,
-        int destinationX,
-        int destinationY,
-        int width,
-        int height,
-        nint source,
-        int sourceX,
-        int sourceY,
-        uint rasterOperation);
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct NativePoint

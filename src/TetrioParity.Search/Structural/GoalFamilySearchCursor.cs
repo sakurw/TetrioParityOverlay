@@ -18,7 +18,7 @@ public sealed class GoalFamilySearchCursor : IStructuralSearchCursor
     private readonly PieceOccurrence[] _pieces;
     private readonly StructuralSearchContext _context;
     private readonly CanonicalPlacementCatalog _catalog;
-    private readonly LineFillSearchCursor _lineFill;
+    private readonly ILineFillSearchCursor _lineFill;
     private readonly ConstructionRelevanceValidator _relevance;
     private readonly HashSet<(int Alternative, CompactPlacementSet Placements)> _published = [];
     private readonly Queue<BoundStructuralConstruction> _outbox = [];
@@ -31,7 +31,8 @@ public sealed class GoalFamilySearchCursor : IStructuralSearchCursor
         : this(board, bindings, budget ?? new(), null, requireConstructionRelevance) { }
 
     internal GoalFamilySearchCursor(SearchBoard board, IReadOnlyList<GoalPlanBinding> bindings,
-        SearchBudget budget, PlacementCatalogCache? catalogCache, bool requireConstructionRelevance = true)
+        SearchBudget budget, PlacementCatalogCache? catalogCache, bool requireConstructionRelevance = true,
+        SearchResearchMethod researchMethod = SearchResearchMethod.None, SearchResearchCounters? researchCounters = null)
     {
         if (bindings.Count == 0 || bindings.Any(binding => binding.CompatiblePlans.Count == 0))
             throw new ArgumentException("A goal family requires nonempty plan bindings.", nameof(bindings));
@@ -49,7 +50,10 @@ public sealed class GoalFamilySearchCursor : IStructuralSearchCursor
             .Select((turn, index) => new PieceOccurrence(index, turn.Piece)).ToArray();
         _context = new(budget with { MaxVisitedStates = long.MaxValue, MaxResults = int.MaxValue }, CancellationToken.None);
         _catalog = new(board, _goals[0].Envelope, _goals[0].RequiredEmpty, _context, catalogCache);
-        _lineFill = new(board, _goals[0], _pieces, _catalog, _context, useIndexedMrv: true);
+        _lineFill = researchMethod is SearchResearchMethod.Bfws or SearchResearchMethod.AlternationNovelty
+            ? new NoveltyLineFillCursor(board, _goals[0], _pieces, _catalog, _context,
+                researchMethod == SearchResearchMethod.AlternationNovelty, researchCounters ?? new())
+            : new LineFillSearchCursor(board, _goals[0], _pieces, _catalog, _context, useIndexedMrv: true);
     }
 
     private bool WorkComplete => _lineFill.IsComplete && _partial is null && _roof is null;

@@ -113,7 +113,11 @@ internal sealed class LiveRecoveryCoordinator(LiveAnalysisRuntime _state, LiveAn
         _state.LiveResetAtTicks = timestamp;
         _state.LiveLayoutRevision = layoutRevision;
         _state.LastGameEpochBoundaryAtTicks = timestamp;
-        _state.PieceFlowHistory.BeginEpoch(reason, timestamp, _state.LiveVisionSessionId, layoutRevision);
+        // A fresh game always starts with an empty HOLD slot.  Keeping this as
+        // an explicit known-empty fact prevents the previous game's HOLD from
+        // leaking across the epoch and lets CURRENT/NEXT bootstrap immediately.
+        _state.PieceFlowHistory.BeginEpoch(reason, timestamp, _state.LiveVisionSessionId, layoutRevision,
+            knownEmptyHold: reason == GameEpochReason.GameStart);
         _state.BoardTracker = new DeterministicBoardTracker();
         _state.BoardCommitGate = new AuthoritativeBoardCommitGate();
         _state.LastCommittedBoardAtTicks = long.MinValue;
@@ -251,7 +255,8 @@ internal sealed class LiveRecoveryCoordinator(LiveAnalysisRuntime _state, LiveAn
         _state.LiveLayoutRevision = _state.VisionSessionState?.GetLayout() is null ? 0 :
             _state.VisionSessionState.GetSceneContinuity().LayoutRevision;
         _state.PieceFlowHistory?.BeginEpoch(GameEpochReason.Retry, signal.TimestampTicks,
-            _state.LiveVisionSessionId, _state.LiveLayoutRevision);
+            _state.LiveVisionSessionId, _state.LiveLayoutRevision,
+            knownEmptyHold: true);
         _state.LastGameEpochBoundaryAtTicks = signal.TimestampTicks;
         _reducer.PublishKnownCurrentHint();
         _state.LastCommittedBoardAtTicks = signal.TimestampTicks;

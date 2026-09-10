@@ -67,37 +67,36 @@ public sealed class FirstMoveAggregator : IFirstMoveAggregator
     }
 }
 
-/// <summary>Certainty, fewer post-spin holes, quality, clears, Full over Mini, then fewer pieces.</summary>
-public sealed class ParityRankComparer : IComparer<ParityRank>
+/// <summary>Certainty, fewer post-spin holes, clears, quality, Full over Mini, then fewer pieces.</summary>
+public sealed class LineClearFirstParityRankComparer : IComparer<ParityRank>
 {
-    public static ParityRankComparer Instance { get; } = new();
+    public static LineClearFirstParityRankComparer Instance { get; } = new();
 
     public int Compare(ParityRank left, ParityRank right)
     {
         var confirmed = right.IsQualityConfirmed.CompareTo(left.IsQualityConfirmed);
-        if (confirmed != 0)
-        {
-            return confirmed;
-        }
+        if (confirmed != 0) return confirmed;
 
         var holes = left.PostSpinHoleCount.CompareTo(right.PostSpinHoleCount);
         if (holes != 0) return holes;
-        var quality = right.Quality.CompareTo(left.Quality);
-        if (quality != 0)
-        {
-            return quality;
-        }
+
+        var roughness = left.TerrainRoughness.CompareTo(right.TerrainRoughness);
+        if (roughness != 0) return roughness;
 
         var clears = right.LineClearCount.CompareTo(left.LineClearCount);
         if (clears != 0) return clears;
+
+        var quality = right.Quality.CompareTo(left.Quality);
+        if (quality != 0) return quality;
+
         var mini = left.IsMini.CompareTo(right.IsMini);
         return mini != 0 ? mini : left.TotalPieceCount.CompareTo(right.TotalPieceCount);
     }
 }
 
 /// <summary>
-/// Adds display-only tie-breaks after the complete parity rank. None of these
-/// fields can establish a parity optimality certificate.
+/// Adds display-only tie-breaks after the sole CLEAR rank. None of these
+/// fields can establish an optimality certificate.
 /// </summary>
 public sealed class TerminalPathPresentationComparer : IComparer<RankedTerminalPath>
 {
@@ -120,7 +119,7 @@ public sealed class TerminalPathPresentationComparer : IComparer<RankedTerminalP
             return -1;
         }
 
-        var rank = ParityRankComparer.Instance.Compare(left.Rank, right.Rank);
+        var rank = LineClearFirstParityRankComparer.Instance.Compare(left.Rank, right.Rank);
         if (rank != 0)
         {
             return rank;

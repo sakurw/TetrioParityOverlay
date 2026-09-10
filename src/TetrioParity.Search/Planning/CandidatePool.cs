@@ -142,7 +142,7 @@ public sealed class CandidatePool
             Version++;
         }
         var improved = survived && (previousBest is null ||
-            ParityRankComparer.Instance.Compare(_paths[0].Rank, previousBest.Rank) < 0);
+            LineClearFirstParityRankComparer.Instance.Compare(_paths[0].Rank, previousBest.Rank) < 0);
         return new(true, newFirstMove, improved, survived, evicted.Length);
     }
 }
