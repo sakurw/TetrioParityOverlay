@@ -77,6 +77,11 @@ if (args.Contains("--pattern-database", StringComparer.Ordinal))
     PatternDatabaseBenchmark.Run(BenchmarkOptions.Parse(args.Where(arg => arg != "--pattern-database").ToArray()));
     return;
 }
+if (args.Contains("--continuation", StringComparer.Ordinal))
+{
+    ContinuationBenchmark.Run(BenchmarkOptions.Parse(args.Where(arg => arg != "--continuation").ToArray()));
+    return;
+}
 var options = BenchmarkOptions.Parse(args);
 var corpus = BenchmarkCorpus.Create();
 

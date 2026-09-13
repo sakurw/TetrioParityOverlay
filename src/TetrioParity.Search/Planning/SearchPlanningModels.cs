@@ -284,6 +284,13 @@ public sealed class GoalDirectedTSpinSearchResult
     /// <summary>At most five distinct first moves under the sole CLEAR ranking.</summary>
     public IReadOnlyList<RankedFirstMove> TopCandidates => _topCandidates;
 
+    /// <summary>
+    /// Retained verified terminal paths that produced this publication. This is
+    /// observation-only evidence for post-search evaluators; mutating ranking or
+    /// certification still belongs to the primary search.
+    /// </summary>
+    public IReadOnlyCollection<RankedTerminalPath> VerifiedTerminalPaths { get; init; } = [];
+
     public IReadOnlyList<SearchLayerMetrics> LayerMetrics => _layerMetrics;
 
     public int MaxTotalPieces { get; }

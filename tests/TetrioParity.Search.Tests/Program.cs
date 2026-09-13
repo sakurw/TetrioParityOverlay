@@ -56,6 +56,7 @@ PersistentExpandedExactTests.Register(Run);
 ExactShallowIntegrationTests.Register(Run);
 SearchResearchTests.Register(Run);
 DynamicDepthExpansionTests.Register(Run);
+ContinuationPatternTests.Register(Run);
 
 if (failures.Count > 0)
 {

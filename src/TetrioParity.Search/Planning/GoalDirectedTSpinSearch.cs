@@ -378,6 +378,7 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                 Immediate = ImmediateTSpinDiagnosticProjection.Create(immediateEvaluation, immediateSourceActions,
                     CurrentPaths(), aggregation.TakeTop(5), immediateComplete),
                 TwoPiece = TwoPieceExactDiagnostics.Create(twoPiece),
+                VerifiedTerminalPaths = CurrentPaths(),
             };
         }
     }
