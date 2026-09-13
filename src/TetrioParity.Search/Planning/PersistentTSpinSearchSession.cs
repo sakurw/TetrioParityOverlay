@@ -78,6 +78,8 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
     public VerifiedPlanTrie VerifiedPlans { get; }
     internal PositiveFrontierDag PositiveFrontiers => _positiveFrontiers;
     public CandidatePool CandidatePool { get; } = new();
+    private bool MeetsMinimumLineClearCount(RankedTerminalPath path) =>
+        path.Rank.LineClearCount >= Request.SearchOptions.MinimumLineClearCount;
     public bool CanContinue => !_disposed && _terminalCoverage is null;
     public long EstimatedResidentBytes => 8192 + (_work?.EstimatedMemoryBytes ?? 0) +
         (_work is null ? _catalogCache.EstimatedRetainedBytes : 0) +
@@ -185,6 +187,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             if (Request.PieceFlow.CurrentPiece == CellKind.T) _sameCurrent = immediate;
             foreach (var path in ImmediateTSpinLayer.Rank(Request, immediate, actions, token))
             {
+                if (!MeetsMinimumLineClearCount(path)) continue;
                 CandidatePool.Add(path);
                 _evaluated.Add(path.GameplayPathKey);
                 VerifiedPlans.Add(path);

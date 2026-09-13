@@ -87,7 +87,9 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
             ConstructionPolicy.HeuristicTwoParking => 2, _ => 0 };
         _buckets = flow.Plans.Where(plan => plan.TotalPieceCount >= minimumTotalPieces)
             .GroupBy(plan => plan.TotalPieceCount)
-            .SelectMany(group => new[] { 3, 2, 1 }.SelectMany(clear =>
+            .SelectMany(group => new[] { 3, 2, 1 }
+                .Where(clear => clear >= request.SearchOptions.MinimumLineClearCount)
+                .SelectMany(clear =>
                 Enumerable.Range(0, Math.Min(maxParking, group.Key - 1) + 1).Select(parking => new Bucket(
                     new SearchBucketKey(group.Key, clear, GeneratorKind: ParkingGenerator(parking),
                         ConstructionPolicy: ParkingPolicy(parking)), group.ToArray(), parking))))
@@ -500,6 +502,7 @@ public sealed class GoalDirectedDiscoveryWork : IDisposable
     private void Accept(VerifiedOrderedConstruction terminal, CandidateProvenance provenance, TSpinGoal goal, Bucket bucket,
         CandidatePool pool, ISet<string> evaluated, List<RankedTerminalPath> newPaths, GoalWorkQueue queue)
     {
+        if (terminal.ActualClearCount < _request.SearchOptions.MinimumLineClearCount) return;
         if (!evaluated.Add(terminal.GameplayPathKey))
         { pool.AddProvenance(terminal.GameplayPathKey, provenance); return; }
         var path = _parity.Evaluate(terminal, _request.KnownEventAxisColumn).WithProvenance(provenance);

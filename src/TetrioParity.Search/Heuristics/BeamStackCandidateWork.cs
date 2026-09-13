@@ -48,7 +48,9 @@ internal sealed class BeamStackCandidateWork : IDisposable
         _recordPrefix = recordPrefix;
         _source = goalSource ?? ((plan, clear) => _goals.GenerateProgressively(request.InitialBoard, plan,
             request.MovementRules, request.SpinRules, clear));
-        var imported = (positiveSeeds ?? []).GroupBy(seed => seed.GoalKey).Select(group =>
+        var imported = (positiveSeeds ?? [])
+            .Where(seed => seed.Goal.TargetClearRows.Count >= request.SearchOptions.MinimumLineClearCount)
+            .GroupBy(seed => seed.GoalKey).Select(group =>
         {
             var goal = group.First().Goal;
             var cursor = new OrderedBeamStackCursor(request, goal, cache, _options.Width, _recordPrefix, group.ToArray());
@@ -62,7 +64,9 @@ internal sealed class BeamStackCandidateWork : IDisposable
         _importedPrefixLocks = imported.Sum(bucket => bucket.Cursor!.ImportedPrefixLocks);
         _buckets = imported.Concat(flow.Plans.Where(plan => plan.TotalPieceCount is >= 4 and <= 7)
             .GroupBy(plan => plan.TotalPieceCount).OrderBy(group => group.Key)
-            .SelectMany(group => new[] { 3, 2, 1 }.Select(clear => new Bucket(group.Key, clear, new(group))))).ToArray();
+            .SelectMany(group => new[] { 3, 2, 1 }
+                .Where(clear => clear >= request.SearchOptions.MinimumLineClearCount)
+                .Select(clear => new Bucket(group.Key, clear, new(group))))).ToArray();
         if (request.PieceFlow.CurrentPiece is null) _stop = "UnknownCurrent";
     }
 
@@ -130,6 +134,13 @@ internal sealed class BeamStackCandidateWork : IDisposable
         if (bucket.Verified.TryPeek(out var proof))
         {
             var provenance = new CandidateProvenance(CandidateGeneratorKind.BeamStack);
+            if (proof.ActualClearCount < _request.SearchOptions.MinimumLineClearCount)
+            {
+                bucket.Verified.Dequeue();
+                _states++; _verified++;
+                bucket.VerifiedCount++;
+                return;
+            }
             var path = evaluated.Contains(proof.GameplayPathKey) ? null :
                 _parity.Evaluate(proof, _request.KnownEventAxisColumn).WithProvenance(provenance);
             bucket.Verified.Dequeue();

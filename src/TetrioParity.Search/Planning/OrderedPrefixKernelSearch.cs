@@ -53,7 +53,9 @@ internal sealed class OrderedPrefixKernelSearch : IDisposable
         _ownsIndexMemory = ownsIndexMemory;
         _buckets = flow.Plans.Where(plan => plan.TotalPieceCount >= 3)
             .GroupBy(plan => plan.TotalPieceCount).OrderBy(group => group.Key)
-            .SelectMany(group => new[] { 3, 2 }.SelectMany(clear =>
+            .SelectMany(group => new[] { 3, 2 }
+                .Where(clear => clear >= request.SearchOptions.MinimumLineClearCount)
+                .SelectMany(clear =>
                 Enumerable.Range(2, Math.Min(_options.MaximumPrefixDepth, group.Key - 1) - 1)
                     .Select(prefix => new Bucket(group.Key, clear, prefix, new Queue<PieceFlowPlan>(group.Where(plan =>
                         plan.TerminalPrerequisite == PieceFlowTerminalPrerequisite.None || prefix < plan.TotalPieceCount - 1))))))
@@ -137,6 +139,12 @@ internal sealed class OrderedPrefixKernelSearch : IDisposable
             _states++;
             var provenance = new CandidateProvenance(CandidateGeneratorKind.OrderedPrefixKernel,
                 job.VerifiedPolicy, PatternId: job.VerifiedPatternId);
+            if (proof.ActualClearCount < _request.SearchOptions.MinimumLineClearCount)
+            {
+                job.Verified.Dequeue();
+                _verified++;
+                return;
+            }
             var path = evaluated.Contains(proof.GameplayPathKey) ? null :
                 _parity.Evaluate(proof, _request.KnownEventAxisColumn).WithProvenance(provenance);
             job.Verified.Dequeue();

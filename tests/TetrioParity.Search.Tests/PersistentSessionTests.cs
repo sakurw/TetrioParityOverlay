@@ -17,6 +17,8 @@ internal static class PersistentSessionTests
         run("review unlimited ignores cumulative work quotas but retains slices and memory protection", ReviewUnlimited);
         run("persistent cancellation cannot publish an exhaustive result", Cancellation);
         run("persistent context uses full board flow policy and rule semantics", FullContextKey);
+        run("persistent minimum T-spin line count filters TSS TSD TST and disables impossible four-line scope", MinimumLineClearCount);
+        run("persistent minimum T-spin line count changes context and removes lower-clear scheduler buckets", MinimumLineClearScheduling);
         run("persistent metrics retain bounded history and coalesce unchanged display", MetricsAndPublication);
         run("persistent unknown pieces remain unknown", UnknownFlow);
         run("persistent immediate held-T proof survives unknown CURRENT", UnknownCurrentHeldT);
@@ -189,6 +191,68 @@ internal static class PersistentSessionTests
         Require(original.Rules != SearchRuleKey.Create(movement, request.SpinRules), "180 semantics were ignored.");
         var spin = new SpinRuleProfile(request.SpinRules.Id, request.SpinRules.RecognitionRule, MiniPolicy.AlwaysFull);
         Require(original.Rules != SearchRuleKey.Create(request.MovementRules, spin), "Spin semantics were ignored.");
+    }
+
+    private static void MinimumLineClearCount()
+    {
+        var cases = new[]
+        {
+            (Id: "current-t-immediate", Maximum: 1, Minimum: 0, ExpectedClear: 1),
+            (Id: "one-parking", Maximum: 2, Minimum: 2, ExpectedClear: 2),
+            (Id: "rare-tst", Maximum: 2, Minimum: 3, ExpectedClear: 3),
+        };
+        foreach (var item in cases)
+        {
+            var request = ScenarioRequest(item.Id, item.Maximum, item.Minimum);
+            using var session = new PersistentTSpinSearchSession(request, LargeOptions());
+            var snapshot = Exhaust(session,
+                new SearchSliceBudget(TimeSpan.FromSeconds(30), long.MaxValue, int.MaxValue, long.MaxValue));
+            Require(session.CandidatePool.Paths.Count > 0,
+                $"Minimum={item.Minimum} lost the expected {item.ExpectedClear}-line fixture {item.Id}.");
+            Require(session.CandidatePool.Paths.All(path => path.Rank.LineClearCount >= item.Minimum),
+                $"Minimum={item.Minimum} published a below-threshold candidate for {item.Id}.");
+            Require(session.CandidatePool.Paths.Any(path => path.Rank.LineClearCount == item.ExpectedClear),
+                $"Minimum={item.Minimum} did not retain the expected clear class {item.ExpectedClear} for {item.Id}.");
+            Require(snapshot.Result.TopCandidates.All(move => move.Rank.LineClearCount >= item.Minimum),
+                $"Minimum={item.Minimum} exposed a below-threshold first move for {item.Id}.");
+            Require(session.VerifiedPlans.Root.TerminalSuffixes.All(suffix =>
+                    suffix.Path.Rank.LineClearCount >= item.Minimum),
+                $"Minimum={item.Minimum} admitted a below-threshold path to the verified DAG for {item.Id}.");
+        }
+
+        var impossible = ScenarioRequest("rare-tst", maximum: 2, minimum: 4);
+        using var disabled = new PersistentTSpinSearchSession(impossible, LargeOptions());
+        var disabledSnapshot = Exhaust(disabled,
+            new SearchSliceBudget(TimeSpan.FromSeconds(30), long.MaxValue, int.MaxValue, long.MaxValue));
+        Require(disabled.CandidatePool.Count == 0 && disabled.VerifiedPlans.PathCount == 0 &&
+                disabledSnapshot.Result.TopCandidates.Count == 0,
+            "Minimum=4 published a T-spin even though T-spins clear at most three lines.");
+    }
+
+    private static void MinimumLineClearScheduling()
+    {
+        var baseline = ScenarioRequest("rare-tst", maximum: 3, minimum: 0);
+        var filtered = ScenarioRequest("rare-tst", maximum: 3, minimum: 3);
+        Require(SearchSessionKey.Create(baseline) != SearchSessionKey.Create(filtered),
+            "Minimum line-clear scope was omitted from SearchSessionKey.");
+
+        using var session = new PersistentTSpinSearchSession(filtered, LargeOptions());
+        var snapshot = session.Advance(new SearchSliceBudget(TimeSpan.FromMilliseconds(100), 64, 8, 8));
+        Require(snapshot.Metrics.Buckets.Count > 0,
+            "Minimum=3 fixture did not initialize structural scheduler buckets.");
+        Require(snapshot.Metrics.Buckets.All(bucket => bucket.Key.TargetClearCount >= 3),
+            "Minimum=3 still scheduled TSS/TSD structural buckets.");
+        Require(snapshot.Metrics.Generators.All(generator => generator.TargetClearCount >= 3),
+            "Minimum=3 diagnostics reported generator work for TSS/TSD buckets.");
+    }
+
+    private static GoalDirectedSearchRequest ScenarioRequest(string id, int maximum, int minimum)
+    {
+        var scenario = AnytimeBenchmarkCorpus.Create().Single(item => item.Id == id);
+        return new GoalDirectedSearchRequest(scenario.Board, scenario.Flow, AnytimeBenchmarkCorpus.Movement(scenario),
+            SpinRuleProfile.TetrioAllMiniPlus,
+            new TSpinSearchOptions(MaxTotalPieces: maximum, MinimumLineClearCount: minimum),
+            structuralBudget: new SearchBudget(MaxVisitedStates: 2_000_000, MaxResults: 50_000));
     }
 
     private static void MetricsAndPublication()

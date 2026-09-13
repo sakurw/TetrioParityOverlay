@@ -108,6 +108,7 @@ public sealed partial class PersistentTSpinSearchSession
                 reused = true;
                 var path = new OrderedParityEvaluator().Evaluate(construction, Request.KnownEventAxisColumn)
                     .WithProvenance(suffix.Path.Provenance);
+                if (!MeetsMinimumLineClearCount(path)) continue;
                 if (_evaluated.Add(path.GameplayPathKey))
                 {
                     CandidatePool.Add(path);

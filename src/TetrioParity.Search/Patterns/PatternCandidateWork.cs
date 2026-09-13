@@ -90,6 +90,7 @@ internal sealed class PatternCandidateWork : IDisposable
                 foreach (var construction in result.Constructions)
                 {
                     _verified++;
+                    if (construction.ActualClearCount < _request.SearchOptions.MinimumLineClearCount) continue;
                     if (!evaluated.Add(construction.GameplayPathKey))
                     { pool.AddProvenance(construction.GameplayPathKey, provenance); continue; }
                     var path = _parity.Evaluate(construction, _request.KnownEventAxisColumn).WithProvenance(provenance);
@@ -132,6 +133,7 @@ internal sealed class PatternCandidateWork : IDisposable
         catch (NotSupportedException) { yield break; }
         var candidates = flow.Plans.GroupBy(PieceMultiset.FromPlan).SelectMany(group =>
             index.Find(group.Key, rules, policy).Select(variant => (Variant: variant, Plans: (IReadOnlyList<PieceFlowPlan>)group.ToArray())))
+            .Where(item => item.Variant.Template.ClearCount >= _request.SearchOptions.MinimumLineClearCount)
             .OrderByDescending(item => item.Variant.Template.ClearCount)
             .ThenBy(item => item.Variant.SetupPieces.Count)
             .ThenBy(item => item.Variant.Template.PatternId, StringComparer.Ordinal);

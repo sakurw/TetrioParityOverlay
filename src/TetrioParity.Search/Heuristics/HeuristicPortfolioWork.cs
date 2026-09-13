@@ -228,8 +228,11 @@ internal sealed class HeuristicPortfolioWork : IDisposable
         {
             if (planIndex >= byDepth[depth].Length) continue;
             var plan = byDepth[depth][planIndex];
-            var clears = new[] { 3, 2, 1 };
-            Rotate(clears, (int)(Mix(RootSeed ^ (uint)depth ^ (uint)planIndex) % 3));
+            var clears = new[] { 3, 2, 1 }
+                .Where(clear => clear >= _request.SearchOptions.MinimumLineClearCount)
+                .ToArray();
+            if (clears.Length == 0) continue;
+            Rotate(clears, (int)(Mix(RootSeed ^ (uint)depth ^ (uint)planIndex) % (uint)clears.Length));
             foreach (var clear in clears)
                 lanes.Add(new HeuristicPortfolioLane(plan, clear, HashPlan(plan)));
         }
@@ -513,6 +516,7 @@ internal sealed class HeuristicPortfolioWork : IDisposable
         {
             _exactVerified++;
             _queueCounters.Add(pending.Queue, exactVerified: 1);
+            if (construction.ActualClearCount < _request.SearchOptions.MinimumLineClearCount) continue;
             if (!evaluated.Add(construction.GameplayPathKey))
             {
                 _duplicateGameplay++;

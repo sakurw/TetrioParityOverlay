@@ -64,6 +64,7 @@ public sealed partial class PersistentTSpinSearchSession
                     case 2: _heuristics!.Advance(quantum, CandidatePool, _evaluated, VerifiedPlans.Add, token); break;
                     case 3: _twoPiece!.Advance(quantum, path =>
                     {
+                        if (!MeetsMinimumLineClearCount(path)) return;
                         CandidatePool.Add(path);
                         if (_evaluated.Add(path.GameplayPathKey)) VerifiedPlans.Add(path);
                     }, token); break;
