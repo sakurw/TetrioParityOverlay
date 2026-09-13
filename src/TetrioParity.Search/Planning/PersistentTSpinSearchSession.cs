@@ -53,12 +53,19 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
     private ClearRankStagnationTracker? _depthStagnation;
     private int _depthExpansionActivations;
     private long _depthActivatedAtWork;
+    private readonly ContinuationPatternCache? _continuationCache;
+    private readonly TSpinContinuationRanker? _continuationRanker;
 
-    public PersistentTSpinSearchSession(GoalDirectedSearchRequest request, PersistentSearchOptions? options = null)
-        : this(request, options ?? PersistentSearchOptions.ForProfile(SearchExecutionProfile.LivePreview), null) { }
+    public PersistentTSpinSearchSession(
+        GoalDirectedSearchRequest request,
+        PersistentSearchOptions? options = null,
+        ContinuationPatternCache? continuationCache = null)
+        : this(request, options ?? PersistentSearchOptions.ForProfile(SearchExecutionProfile.LivePreview),
+            null, null, continuationCache) { }
 
     internal PersistentTSpinSearchSession(GoalDirectedSearchRequest request, PersistentSearchOptions options,
-        SearchReachabilityCache? sharedReachability, PlacementCatalogCache? sharedCatalog = null)
+        SearchReachabilityCache? sharedReachability, PlacementCatalogCache? sharedCatalog = null,
+        ContinuationPatternCache? continuationCache = null)
     {
         Request = request ?? throw new ArgumentNullException(nameof(request));
         Options = options.Validate();
@@ -68,6 +75,8 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
         _reachability = sharedReachability ?? new SearchReachabilityCache(Options.ReachabilityCacheBytes);
         _catalogCache = sharedCatalog ?? new PlacementCatalogCache(Options.ReachabilityCacheBytes);
         _terrain = new DirectTerrainEvaluator().Evaluate(request.InitialBoard.ToBoardSnapshot());
+        _continuationCache = continuationCache;
+        _continuationRanker = continuationCache is null ? null : new TSpinContinuationRanker();
         VerifiedPlans = new VerifiedPlanTrie(request, Options.ConstructionPolicy);
         _positiveFrontiers = new(request, Options.ConstructionPolicy, Options.PositiveFrontierCapacity);
     }
@@ -94,7 +103,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         budget.Validate();
-        if (!CanContinue) return Snapshot();
+        if (!CanContinue) return Snapshot(cancellationToken);
         var started = Stopwatch.GetTimestamp();
         var startCpu = ThreadCpuClock.Read();
         var startAllocation = GC.GetAllocatedBytesForCurrentThread();
@@ -159,7 +168,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             _peakMemory = Math.Max(_peakMemory, EstimatedResidentBytes);
             CheckCeilings();
         }
-        return Snapshot();
+        return Snapshot(cancellationToken);
     }
 
     private void Initialize(CancellationToken token)
@@ -338,7 +347,7 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
         _diagnostic = diagnostic;
     }
 
-    private PersistentSearchSnapshot Snapshot()
+    private PersistentSearchSnapshot Snapshot(CancellationToken cancellationToken = default)
     {
         var aggregation = CandidatePool.Aggregate();
         var top = aggregation.TakeTop(5);
@@ -351,13 +360,22 @@ public sealed partial class PersistentTSpinSearchSession : IPersistentTSpinSearc
             .Concat(_work?.LayerMetrics ?? []).ToArray();
         var immediate = ImmediateTSpinDiagnosticProjection.Create(_immediateEvaluation, _immediateActions,
             CandidatePool.Paths, top, _immediateMetrics?.Completed == true);
+        var continuation = _continuationRanker is null || CandidatePool.Paths.Count == 0 ||
+                           cancellationToken.IsCancellationRequested
+            ? null
+            : _continuationRanker.Rank(Request, CandidatePool.Paths, _continuationCache, cancellationToken);
         var result = new GoalDirectedTSpinSearchResult(_completeness, aggregation, layers,
             Request.SearchOptions.MaxTotalPieces, _terrain, _sameCurrent, _flow,
             _diagnostic ?? "Exact discovery continues from retained cursors; no best/Top-5 proof is claimed.",
             coverageStatus: coverage, objective: Request.Objective)
-            { Immediate = immediate, TwoPiece = TwoPieceExactDiagnostics.Create(_twoPiece) };
+            {
+                Immediate = immediate,
+                TwoPiece = TwoPieceExactDiagnostics.Create(_twoPiece),
+                VerifiedTerminalPaths = CandidatePool.Paths,
+                ContinuationRanking = continuation,
+            };
         // Progress-only counters do not trigger UI repaint. Coverage, visible routes/rank and depth state do.
-        var signature = $"{coverage}|" + string.Join(';', top.Select(candidate =>
+        var signature = $"{coverage}|" + string.Join(';', result.RecommendationCandidates.Select(candidate =>
             $"{candidate.BestPath.GameplayPathKey}:{candidate.Rank}")) + "|" +
             string.Join(';', layers.Select(layer => $"{layer.TotalPieceCount}:{layer.Completed}"));
         var changed = !string.Equals(signature, _publishedSignature, StringComparison.Ordinal);

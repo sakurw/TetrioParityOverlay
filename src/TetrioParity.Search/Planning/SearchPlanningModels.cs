@@ -231,6 +231,8 @@ public sealed class GoalDirectedTSpinSearchResult
     private readonly IReadOnlyList<RankedFirstMove> _allFirstMoves;
     private readonly IReadOnlyList<RankedFirstMove> _topCandidates;
     private readonly IReadOnlyList<SearchLayerMetrics> _layerMetrics;
+    private Evaluation.TSpinContinuationRankingResult? _continuationRanking;
+    private IReadOnlyList<RankedFirstMove>? _recommendationCandidates;
 
     public GoalDirectedTSpinSearchResult(
         SearchCompleteness completeness,
@@ -283,6 +285,67 @@ public sealed class GoalDirectedTSpinSearchResult
 
     /// <summary>At most five distinct first moves under the sole CLEAR ranking.</summary>
     public IReadOnlyList<RankedFirstMove> TopCandidates => _topCandidates;
+
+    /// <summary>
+    /// User-facing recommendation order. When depth-1 continuation evidence is
+    /// attached, any first move with a verified follow-up T-spin precedes moves
+    /// without one. TopCandidates remains the unchanged CLEAR-ranked evidence.
+    /// </summary>
+    public IReadOnlyList<RankedFirstMove> RecommendationCandidates =>
+        _recommendationCandidates ?? _topCandidates;
+
+    /// <summary>
+    /// Exact post-search depth-1 evidence. This is deliberately independent of
+    /// ParityRank and cannot alter root search completeness or certification.
+    /// </summary>
+    public Evaluation.TSpinContinuationRankingResult? ContinuationRanking
+    {
+        get => _continuationRanking;
+        init
+        {
+            _continuationRanking = value;
+            _recommendationCandidates = value is null
+                ? null
+                : new ReadOnlyCollection<RankedFirstMove>(value.RankedFirstMoves
+                    .Take(TSpinSearchOptions.RequiredResultLimit)
+                    .Select(static item => new RankedFirstMove(
+                        item.Key,
+                        item.BestPath,
+                        item.TotalPathCount,
+                        item.TerminalCandidateCount))
+                    .ToArray());
+        }
+    }
+
+    /// <summary>
+    /// Returns the same root-search evidence with independently computed
+    /// continuation ranking attached. Canonical CLEAR ordering, coverage,
+    /// certification, diagnostics, and retained terminal evidence are copied
+    /// unchanged.
+    /// </summary>
+    public GoalDirectedTSpinSearchResult WithContinuationRanking(
+        Evaluation.TSpinContinuationRankingResult continuationRanking)
+    {
+        ArgumentNullException.ThrowIfNull(continuationRanking);
+        return new GoalDirectedTSpinSearchResult(
+            Completeness,
+            new FirstMoveAggregationResult(_allFirstMoves),
+            _layerMetrics,
+            MaxTotalPieces,
+            CurrentTerrain,
+            SameCurrentSearch,
+            PieceFlowAnalysis,
+            Diagnostic,
+            FrontierUpperBound,
+            CoverageStatus,
+            Objective)
+        {
+            Immediate = Immediate,
+            TwoPiece = TwoPiece,
+            VerifiedTerminalPaths = VerifiedTerminalPaths,
+            ContinuationRanking = continuationRanking,
+        };
+    }
 
     /// <summary>
     /// Retained verified terminal paths that produced this publication. This is

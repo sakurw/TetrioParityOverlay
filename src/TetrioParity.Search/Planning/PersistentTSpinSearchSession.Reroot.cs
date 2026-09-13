@@ -40,7 +40,8 @@ public sealed partial class PersistentTSpinSearchSession
         var previousReuse = ProjectReuseMetrics();
         var successor = new PersistentTSpinSearchSession(nextRequest, options,
             options.ReachabilityCacheBytes == _reachability.CapacityBytes ? _reachability : null,
-            options.ReachabilityCacheBytes == _catalogCache.CapacityBytes ? _catalogCache : null);
+            options.ReachabilityCacheBytes == _catalogCache.CapacityBytes ? _catalogCache : null,
+            _continuationCache);
         successor._reuse = previousReuse with
         {
             ExactRerootAttempts = previousReuse.ExactRerootAttempts + 1,

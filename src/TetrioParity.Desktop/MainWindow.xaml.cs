@@ -771,9 +771,9 @@ public partial class MainWindow : Window
                     $"plans={two.CompletedPlans}/{two.Plans} complete={two.IsComplete} setup={two.SetupLocks} " +
                     $"intermediate-clear={two.IntermediateClearPrunes} rotation={two.RotationEnded} " +
                     $"spin={two.SpinValid} clear={two.ClearValid} parity={two.ParityEvaluated} emitted={two.EmittedCandidates}");
-            for (var index = 0; index < result.TopCandidates.Count; index++)
+            for (var index = 0; index < result.RecommendationCandidates.Count; index++)
             {
-                var path = result.TopCandidates[index].BestPath;
+                var path = result.RecommendationCandidates[index].BestPath;
                 DiagnosticLog.Info($"DECISION candidate context={telemetry.ContextId} rank={index + 1} " +
                     $"clear={path.Rank.LineClearCount} mini={path.Rank.IsMini} pieces={path.Rank.TotalPieceCount} " +
                     $"quality={path.Rank.Quality} certainty={path.Parity.Certainty} hole={path.Rank.PostSpinHoleCount} " +

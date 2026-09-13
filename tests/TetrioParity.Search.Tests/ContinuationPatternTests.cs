@@ -17,6 +17,9 @@ internal static class ContinuationPatternTests
         run("continuation projector replays exact CURRENT NEXT HOLD state after terminal lock", Projector);
         run("continuation ranking always prefers a verified follow-up T-spin", Ranking);
         run("continuation evaluator cache is exactly equal on repeated semantic state", EvaluatorCache);
+        run("production continuation order preserves canonical CLEAR ranking", ProductionOrdering);
+        run("production search reuses continuation cache without changing root evidence", ProductionSearchCache);
+        run("persistent production session reuses continuation cache across publications", PersistentProductionCache);
     }
 
     private static SearchBoard Ready => AnytimeBenchmarkCorpus.Create().Single(item => item.Id == "one-parking").Board;
@@ -140,6 +143,103 @@ internal static class ContinuationPatternTests
         Require(uncached == first && first == second, "Cached continuation changed semantic result.");
         Require(cache.Misses == 1 && cache.Hits == 1 && cache.Stores == 1 && cache.Entries == 1,
             $"Unexpected cache accounting: hits={cache.Hits}, misses={cache.Misses}, stores={cache.Stores}, entries={cache.Entries}.");
+    }
+
+    private static void ProductionOrdering()
+    {
+        var clearBest = Phase7Tests.CreateRankedPath(1, 0, 0, TerrainQuality.Balanced, lineClearCount: 3);
+        var continuationBest = Phase7Tests.CreateRankedPath(
+            1, 1, 0, TerrainQuality.OneSideDisturbed, lineClearCount: 1);
+        var canonical = new FirstMoveAggregator().Aggregate([clearBest, continuationBest]);
+        var noContinuation = new TSpinContinuationEvaluation(false, int.MaxValue, 0, null,
+            SearchCompleteness.CompleteAutoScope, SearchCoverageStatus.CompleteInScope, false);
+        var continuation = new TSpinContinuationEvaluation(true, 2, 1,
+            new ParityRank(true, TerrainQuality.Balanced, 2, 2),
+            SearchCompleteness.CompleteAutoScope, SearchCoverageStatus.CompleteInScope, true);
+        var ranking = TSpinContinuationRanker.Rank([
+            new TSpinContinuationPathScore(clearBest, noContinuation),
+            new TSpinContinuationPathScore(continuationBest, continuation),
+        ]);
+        var template = new GoalDirectedTSpinSearch().Search(Request(
+            new PieceFlowInput(CellKind.T, [CellKind.I, CellKind.O], holdAvailable: false)));
+        var result = new GoalDirectedTSpinSearchResult(
+            template.Completeness,
+            canonical,
+            [],
+            1,
+            template.CurrentTerrain,
+            template.SameCurrentSearch,
+            template.PieceFlowAnalysis,
+            coverageStatus: template.CoverageStatus)
+        {
+            VerifiedTerminalPaths = [clearBest, continuationBest],
+            ContinuationRanking = ranking,
+        };
+
+        Require(result.TopCandidates[0].Key == clearBest.FirstMove,
+            "Continuation evidence mutated canonical CLEAR order.");
+        Require(result.RecommendationCandidates[0].Key == continuationBest.FirstMove,
+            "Verified continuation did not become production recommendation rank 1.");
+        Require(result.TopCandidates.Select(static item => item.Key)
+                .SequenceEqual(canonical.TakeTop(TSpinSearchOptions.RequiredResultLimit).Select(static item => item.Key)),
+            "Canonical TopCandidates changed after attaching continuation ranking.");
+    }
+
+    private static void ProductionSearchCache()
+    {
+        var request = Request(new PieceFlowInput(
+            CellKind.T, [CellKind.I, CellKind.O, CellKind.L], holdAvailable: false));
+        var baseline = new GoalDirectedTSpinSearch().Search(request);
+        var cache = new ContinuationPatternCache();
+        var production = new GoalDirectedTSpinSearch(continuationCache: cache);
+
+        var first = production.Search(request);
+        var hitsAfterFirst = cache.Hits;
+        var missesAfterFirst = cache.Misses;
+        var storesAfterFirst = cache.Stores;
+        var second = production.Search(request);
+
+        Require(first.ContinuationRanking is not null && second.ContinuationRanking is not null,
+            "Production search did not attach depth-1 continuation evidence.");
+        Require(missesAfterFirst > 0 && storesAfterFirst > 0,
+            "Cold production search did not populate ContinuationPatternCache.");
+        Require(cache.Hits > hitsAfterFirst && cache.Misses == missesAfterFirst && cache.Stores == storesAfterFirst,
+            "Repeated production search did not reuse cached continuation results.");
+        Require(first.TopCandidates.Select(static item => (item.Key, item.Rank))
+                .SequenceEqual(baseline.TopCandidates.Select(static item => (item.Key, item.Rank))) &&
+            first.Completeness == baseline.Completeness && first.CoverageStatus == baseline.CoverageStatus,
+            "Continuation integration changed canonical root search evidence.");
+        Require(second.RecommendationCandidates.Select(static item => item.Key)
+                .SequenceEqual(first.RecommendationCandidates.Select(static item => item.Key)),
+            "Warm-cache production recommendation changed semantics.");
+    }
+
+    private static void PersistentProductionCache()
+    {
+        var request = Request(new PieceFlowInput(
+            CellKind.T, [CellKind.I, CellKind.O, CellKind.L], holdAvailable: false));
+        var cache = new ContinuationPatternCache();
+        using var session = new PersistentTSpinSearchSession(request, continuationCache: cache);
+        var budget = new SearchSliceBudget(TimeSpan.FromSeconds(2), 100_000, 10_000, 10_000);
+
+        var first = session.Advance(budget);
+        var missesAfterFirst = cache.Misses;
+        var storesAfterFirst = cache.Stores;
+        var hitsAfterFirst = cache.Hits;
+        var second = session.Advance(budget);
+
+        Require(first.Result.ContinuationRanking is not null && second.Result.ContinuationRanking is not null,
+            "Persistent production publication omitted continuation ranking.");
+        Require(missesAfterFirst > 0 && storesAfterFirst > 0,
+            "Persistent production publication did not populate ContinuationPatternCache.");
+        Require(cache.Hits > hitsAfterFirst && cache.Misses == missesAfterFirst && cache.Stores == storesAfterFirst,
+            "Persistent publication did not reuse completed continuation evaluations.");
+        Require(first.Result.TopCandidates.Select(static item => (item.Key, item.Rank))
+                .SequenceEqual(second.Result.TopCandidates.Select(static item => (item.Key, item.Rank))),
+            "Continuation publication changed canonical persistent TopCandidates.");
+        Require(first.Result.RecommendationCandidates.Select(static item => item.Key)
+                .SequenceEqual(second.Result.RecommendationCandidates.Select(static item => item.Key)),
+            "Persistent warm-cache publication changed recommendation semantics.");
     }
 
     private static void Require(bool condition, string message)

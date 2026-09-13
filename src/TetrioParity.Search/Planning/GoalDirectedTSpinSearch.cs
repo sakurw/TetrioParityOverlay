@@ -33,13 +33,16 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
     private readonly SameCurrentTSpinAnalyzer? _cacheAwareSameCurrentAnalyzer;
     private readonly bool _useScheduledDiscovery;
     private readonly bool _useExactTwoPiece;
+    private readonly ContinuationPatternCache? _continuationCache;
+    private readonly TSpinContinuationRanker? _continuationRanker;
 
     public GoalDirectedTSpinSearch(
         IPieceFlowAnalyzer? pieceFlowAnalyzer = null,
         IGoalDirectedSearchLayerExplorer? layerExplorer = null,
         IFirstMoveAggregator? aggregator = null,
         IDirectTerrainEvaluator? currentTerrainEvaluator = null,
-        ISameCurrentTSpinAnalyzer? sameCurrentAnalyzer = null)
+        ISameCurrentTSpinAnalyzer? sameCurrentAnalyzer = null,
+        ContinuationPatternCache? continuationCache = null)
     {
         _useScheduledDiscovery = pieceFlowAnalyzer is null && layerExplorer is null &&
             aggregator is null && currentTerrainEvaluator is null && sameCurrentAnalyzer is null;
@@ -52,6 +55,8 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
         _currentTerrainEvaluator = currentTerrainEvaluator ?? new DirectTerrainEvaluator();
         _sameCurrentAnalyzer =
             sameCurrentAnalyzer ?? new SameCurrentTSpinAnalyzer();
+        _continuationCache = continuationCache;
+        _continuationRanker = continuationCache is null ? null : new TSpinContinuationRanker();
 
         if (_layerExplorer is GoalDirectedSearchLayerExplorer
             {
@@ -87,6 +92,8 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                 reachability: sharedDefaultReachabilityProbe));
         _layerExplorer = _cacheAwareLayerExplorer;
         _sameCurrentAnalyzer = _cacheAwareSameCurrentAnalyzer;
+        _continuationCache = null;
+        _continuationRanker = null;
     }
 
     public GoalDirectedTSpinSearchResult Search(
@@ -362,7 +369,12 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
             string diagnostic,
             FirstMoveAggregationResult? aggregation = null)
         {
-            aggregation ??= _aggregator.Aggregate(CurrentPaths());
+            var currentPaths = CurrentPaths();
+            aggregation ??= _aggregator.Aggregate(currentPaths);
+            var continuation = _continuationRanker is null || currentPaths.Count == 0 ||
+                               cancellationToken.IsCancellationRequested
+                ? null
+                : _continuationRanker.Rank(request, currentPaths, _continuationCache, cancellationToken);
             return new(
                 completeness,
                 aggregation,
@@ -376,9 +388,10 @@ public sealed class GoalDirectedTSpinSearch : IGoalDirectedTSpinSearch
                 objective: request.Objective)
             {
                 Immediate = ImmediateTSpinDiagnosticProjection.Create(immediateEvaluation, immediateSourceActions,
-                    CurrentPaths(), aggregation.TakeTop(5), immediateComplete),
+                    currentPaths, aggregation.TakeTop(5), immediateComplete),
                 TwoPiece = TwoPieceExactDiagnostics.Create(twoPiece),
-                VerifiedTerminalPaths = CurrentPaths(),
+                VerifiedTerminalPaths = currentPaths,
+                ContinuationRanking = continuation,
             };
         }
     }

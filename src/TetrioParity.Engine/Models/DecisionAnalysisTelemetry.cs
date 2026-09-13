@@ -226,7 +226,7 @@ public sealed record DecisionAnalysisTelemetry(
 
     public bool HasRecommendation =>
         State is DecisionAnalysisState.Searching or DecisionAnalysisState.Completed &&
-        Result?.TopCandidates.Count > 0;
+        Result?.RecommendationCandidates.Count > 0;
 
     public static DecisionAnalysisTelemetry Searching(
         long contextId,

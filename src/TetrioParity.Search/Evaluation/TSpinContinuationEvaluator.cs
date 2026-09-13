@@ -145,7 +145,11 @@ public sealed class TSpinContinuationEvaluator
             new TopKSearchOptions(),
             parentRequest.StructuralBudget,
             knownEventAxisColumn: null,
-            parentRequest.TimeLimit,
+            // Continuation memoization must be deterministic. The parent wall-clock
+            // slice is a scheduling concern and can stop the same semantic request
+            // at different points, so depth-1 is bounded only by the structural
+            // search budget that is already part of ContinuationPatternKey.
+            timeLimit: null,
             SearchObjective.CertifiedBest);
     }
 
@@ -215,7 +219,16 @@ public sealed class TSpinContinuationRankingResult
 /// so if any retained candidate can T-spin again, rank 1 also can. The original
 /// CLEAR rank remains untouched and is used as the fallback axis.
 /// </summary>
-public sealed class TSpinContinuationRanker
+public interface ITSpinContinuationRanker
+{
+    TSpinContinuationRankingResult Rank(
+        GoalDirectedSearchRequest request,
+        IEnumerable<RankedTerminalPath> paths,
+        ContinuationPatternCache? cache = null,
+        CancellationToken cancellationToken = default);
+}
+
+public sealed class TSpinContinuationRanker : ITSpinContinuationRanker
 {
     private readonly TSpinContinuationEvaluator _evaluator;
 

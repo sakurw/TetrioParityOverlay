@@ -3,9 +3,11 @@ using System.Threading.Channels;
 using TetrioParity.Core.Domain;
 using TetrioParity.Engine.Models;
 using TetrioParity.Search.Bitboards;
+using TetrioParity.Search.Evaluation;
 using TetrioParity.Search.Models;
 using TetrioParity.Search.PieceFlow;
 using TetrioParity.Search.Planning;
+using TetrioParity.Search.Ranking;
 using TetrioParity.Search.Structural;
 
 namespace TetrioParity.Engine.Realtime;
@@ -19,15 +21,22 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
     private readonly IGoalDirectedTSpinSearch _search;
     private readonly Func<GoalDirectedSearchRequest, PersistentSearchOptions, IPersistentTSpinSearchSession>? _sessionFactory;
     private readonly bool _usesDefaultPersistentSessions;
+    private readonly ContinuationPatternCache _continuationCache;
+    private readonly ITSpinContinuationRanker? _continuationRanker;
     private readonly TimeProvider _clock;
     private RetainedSession? _retainedSession; // Owned exclusively by the worker.
     private readonly Channel<WorkItem> _work;
+    private readonly Channel<ContinuationWorkItem>? _continuationWork;
     private readonly CancellationTokenSource _lifetimeCancellation = new();
     private readonly object _activeGate = new();
+    private readonly object _continuationGate = new();
     private readonly object _stateGate = new();
     private readonly object _submissionGate = new();
     private readonly Task _worker;
+    private readonly Task _continuationWorker;
     private CancellationTokenSource? _activeSearchCancellation;
+    private CancellationTokenSource? _activeContinuationCancellation;
+    private ContinuationPublicationKey? _latestContinuationKey;
     private DecisionFingerprint? _latestFingerprint;
     private DecisionAnalysisTelemetry? _latestTelemetry;
     private long _latestContextId;
@@ -39,13 +48,18 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
 
     public LatestDecisionAnalysisCoordinator(IGoalDirectedTSpinSearch? search = null,
         Func<GoalDirectedSearchRequest, PersistentSearchOptions, IPersistentTSpinSearchSession>? sessionFactory = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        ITSpinContinuationRanker? continuationRanker = null,
+        ContinuationPatternCache? continuationCache = null)
     {
+        _continuationCache = continuationCache ?? new ContinuationPatternCache(capacity: 16_384);
+        _continuationRanker = continuationRanker ??
+            (search is null && sessionFactory is null ? new TSpinContinuationRanker() : null);
         _search = search ?? new GoalDirectedTSpinSearch();
         _usesDefaultPersistentSessions = search is null && sessionFactory is null;
         _clock = clock ?? TimeProvider.System;
         _sessionFactory = sessionFactory ?? (search is null
-            ? static (request, options) => new PersistentTSpinSearchSession(request, options) : null);
+            ? (request, options) => new PersistentTSpinSearchSession(request, options) : null);
         _work = Channel.CreateBounded<WorkItem>(new BoundedChannelOptions(1)
         {
             FullMode = BoundedChannelFullMode.DropOldest,
@@ -53,6 +67,21 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
             SingleWriter = false,
             AllowSynchronousContinuations = false,
         });
+        if (_continuationRanker is not null)
+        {
+            _continuationWork = Channel.CreateBounded<ContinuationWorkItem>(new BoundedChannelOptions(1)
+            {
+                FullMode = BoundedChannelFullMode.DropOldest,
+                SingleReader = true,
+                SingleWriter = false,
+                AllowSynchronousContinuations = false,
+            });
+            _continuationWorker = Task.Run(ProcessContinuationsAsync);
+        }
+        else
+        {
+            _continuationWorker = Task.CompletedTask;
+        }
         _worker = Task.Run(ProcessAsync);
     }
 
@@ -128,6 +157,7 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
             }
 
             CancelActiveSearch();
+            CancelActiveContinuation(resetScheduledKey: true);
             var pendingSince = _pendingRerootSince == long.MinValue ? (long?)null : _pendingRerootSince;
             _pendingRerootSince = long.MinValue;
             if (!_work.Writer.TryWrite(new WorkItem(contextId, request, searchBoard, PendingRerootSince: pendingSince)))
@@ -177,6 +207,7 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
         }
 
         CancelActiveSearch();
+        CancelActiveContinuation(resetScheduledKey: true);
         if (preserveForReroot && _pendingRerootSince == long.MinValue) _pendingRerootSince = _clock.GetTimestamp();
         if (!preserveForReroot) _pendingRerootSince = long.MinValue;
         if (!_work.Writer.TryWrite(new WorkItem(contextId, null, default, preserveForReroot,
@@ -249,7 +280,7 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
                                     snapshot.Result, snapshot.Result.Diagnostic, Stopwatch.GetElapsedTime(started),
                                     snapshot.Metrics, session.Options)
                                 { RerootStatus = snapshot.Metrics.Reuse.Status };
-                                StorePublication(update, snapshot.PublicationChanged || !snapshot.CanContinue);
+                                StorePublication(update, snapshot.PublicationChanged || !snapshot.CanContinue, request);
                                 if (!snapshot.CanContinue) break;
                                 var sliceElapsed = snapshot.Metrics.RecentSlices.LastOrDefault()?.Elapsed ?? options.Slice.TimeQuantum;
                                 await Task.Delay(options.YieldAfter(sliceElapsed), searchCancellation.Token).ConfigureAwait(false);
@@ -304,7 +335,11 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
                     }
                 }
 
-                if (publication is not null) StorePublication(publication, notify: true);
+                if (publication is not null)
+                {
+                    var request = BuildSearchRequest(item.Request, item.SearchBoard);
+                    StorePublication(publication, notify: true, request);
+                }
             }
         }
         catch (OperationCanceledException) when (_lifetimeCancellation.IsCancellationRequested)
@@ -372,15 +407,142 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
             timeLimit: input.TimeLimit);
     }
 
-    private void StorePublication(DecisionAnalysisTelemetry publication, bool notify)
+    private void StorePublication(
+        DecisionAnalysisTelemetry publication,
+        bool notify,
+        GoalDirectedSearchRequest? continuationRequest = null)
     {
         lock (_stateGate)
         {
             if (publication.ContextId != LatestContextId || Volatile.Read(ref _disposeSignaled) != 0) return;
-            if (_latestTelemetry is { } latest) publication = MergeObservationMetadata(publication, latest);
+            if (_latestTelemetry is { } latest)
+            {
+                publication = MergeObservationMetadata(publication, latest);
+                if (publication.Result is { ContinuationRanking: null } result &&
+                    latest.Result is { ContinuationRanking: { } ranking } previous &&
+                    ContinuationPublicationKey.Create(publication.ContextId, result) ==
+                    ContinuationPublicationKey.Create(latest.ContextId, previous))
+                {
+                    publication = publication with { Result = result.WithContinuationRanking(ranking) };
+                }
+            }
             _latestTelemetry = publication;
         }
         if (notify) Publish(publication);
+        if (continuationRequest is not null) ScheduleContinuation(continuationRequest, publication);
+    }
+
+    private void ScheduleContinuation(GoalDirectedSearchRequest request, DecisionAnalysisTelemetry publication)
+    {
+        if (_continuationRanker is null || _continuationWork is null ||
+            publication.Result is not { ContinuationRanking: null } result ||
+            result.VerifiedTerminalPaths.Count == 0 || publication.ContextId != LatestContextId ||
+            Volatile.Read(ref _disposeSignaled) != 0)
+        {
+            return;
+        }
+
+        var paths = result.VerifiedTerminalPaths
+            .OrderBy(static path => path.GameplayPathKey, StringComparer.Ordinal)
+            .ToArray();
+        var key = ContinuationPublicationKey.Create(publication.ContextId, paths);
+        CancellationTokenSource? cancellation;
+        lock (_continuationGate)
+        {
+            if (_latestContinuationKey == key) return;
+            _latestContinuationKey = key;
+            cancellation = _activeContinuationCancellation;
+        }
+
+        try { cancellation?.Cancel(); }
+        catch (ObjectDisposedException) { }
+
+        if (!_continuationWork.Writer.TryWrite(new ContinuationWorkItem(key, request, paths)))
+        {
+            lock (_continuationGate)
+            {
+                if (_latestContinuationKey == key) _latestContinuationKey = null;
+            }
+        }
+    }
+
+    private async Task ProcessContinuationsAsync()
+    {
+        if (_continuationWork is null || _continuationRanker is null) return;
+        try
+        {
+            await foreach (var item in _continuationWork.Reader.ReadAllAsync(
+                               _lifetimeCancellation.Token).ConfigureAwait(false))
+            {
+                if (item.Key.ContextId != LatestContextId) continue;
+                using var continuationCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+                    _lifetimeCancellation.Token);
+                var supersededBeforeStart = false;
+                lock (_continuationGate)
+                {
+                    _activeContinuationCancellation = continuationCancellation;
+                    supersededBeforeStart = _latestContinuationKey != item.Key;
+                }
+
+                var completed = false;
+                try
+                {
+                    if (supersededBeforeStart)
+                        continuationCancellation.Cancel();
+                    continuationCancellation.Token.ThrowIfCancellationRequested();
+                    var ranking = _continuationRanker.Rank(
+                        item.Request,
+                        item.Paths,
+                        _continuationCache,
+                        continuationCancellation.Token);
+                    continuationCancellation.Token.ThrowIfCancellationRequested();
+                    completed = PublishContinuation(item.Key, ranking);
+                }
+                catch (OperationCanceledException) when (continuationCancellation.IsCancellationRequested)
+                {
+                }
+                catch
+                {
+                    // Continuation evidence is an independent recommendation axis;
+                    // a failure must never terminate or downgrade the root worker.
+                }
+                finally
+                {
+                    lock (_continuationGate)
+                    {
+                        if (ReferenceEquals(_activeContinuationCancellation, continuationCancellation))
+                            _activeContinuationCancellation = null;
+                        if (!completed && _latestContinuationKey == item.Key)
+                            _latestContinuationKey = null;
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException) when (_lifetimeCancellation.IsCancellationRequested)
+        {
+        }
+    }
+
+    private bool PublishContinuation(
+        ContinuationPublicationKey key,
+        TSpinContinuationRankingResult ranking)
+    {
+        DecisionAnalysisTelemetry publication;
+        lock (_stateGate)
+        {
+            if (key.ContextId != LatestContextId || Volatile.Read(ref _disposeSignaled) != 0 ||
+                _latestTelemetry is not { Result: { } result } latest ||
+                ContinuationPublicationKey.Create(latest.ContextId, result) != key)
+            {
+                return false;
+            }
+
+            publication = latest with { Result = result.WithContinuationRanking(ranking) };
+            _latestTelemetry = publication;
+        }
+
+        Publish(publication);
+        return true;
     }
 
     private static DecisionAnalysisTelemetry RefreshObservationMetadata(
@@ -449,6 +611,19 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
         }
     }
 
+    private void CancelActiveContinuation(bool resetScheduledKey = false)
+    {
+        CancellationTokenSource? cancellation;
+        lock (_continuationGate)
+        {
+            cancellation = _activeContinuationCancellation;
+            if (resetScheduledKey) _latestContinuationKey = null;
+        }
+
+        try { cancellation?.Cancel(); }
+        catch (ObjectDisposedException) { }
+    }
+
     private void ThrowIfDisposed()
     {
         if (Volatile.Read(ref _disposeSignaled) != 0)
@@ -466,14 +641,16 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
             {
                 Interlocked.Increment(ref _latestContextId);
                 _work.Writer.TryComplete();
+                _continuationWork?.Writer.TryComplete();
                 _lifetimeCancellation.Cancel();
                 CancelActiveSearch();
+                CancelActiveContinuation(resetScheduledKey: true);
             }
         }
 
         try
         {
-            await _worker.ConfigureAwait(false);
+            await Task.WhenAll(_worker, _continuationWorker).ConfigureAwait(false);
         }
         finally
         {
@@ -512,6 +689,25 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
         SearchBoard SearchBoard,
         bool PreserveForReroot = false,
         long? PendingRerootSince = null);
+
+    private readonly record struct ContinuationPublicationKey(long ContextId, string PathSignature)
+    {
+        public static ContinuationPublicationKey Create(long contextId, GoalDirectedTSpinSearchResult result) =>
+            Create(contextId, result.VerifiedTerminalPaths);
+
+        public static ContinuationPublicationKey Create(
+            long contextId,
+            IEnumerable<RankedTerminalPath> paths) =>
+            new(contextId, string.Concat(paths
+                .Select(static path => path.GameplayPathKey)
+                .OrderBy(static key => key, StringComparer.Ordinal)
+                .Select(static key => $"{key.Length}:{key}")));
+    }
+
+    private sealed record ContinuationWorkItem(
+        ContinuationPublicationKey Key,
+        GoalDirectedSearchRequest Request,
+        IReadOnlyCollection<RankedTerminalPath> Paths);
 
     private sealed record RetainedSession(PersistentTSpinSearchSession Session, DecisionAnalysisRequest Input,
         long? PendingSince);

@@ -132,7 +132,7 @@ internal sealed class DecisionAnalysisPresentation
             baseCompleteness,
             rerooted);
         var counts = FormatCounts(telemetry, result);
-        var candidates = result.TopCandidates
+        var candidates = result.RecommendationCandidates
             .Select((candidate, index) => CreateCandidate(
                 candidate,
                 index + 1,

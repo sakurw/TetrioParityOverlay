@@ -4,9 +4,11 @@ using TetrioParity.Core.Gameplay;
 using TetrioParity.Engine.Models;
 using TetrioParity.Engine.Realtime;
 using TetrioParity.Search.Bitboards;
+using TetrioParity.Search.Evaluation;
 using TetrioParity.Search.Models;
 using TetrioParity.Search.PieceFlow;
 using TetrioParity.Search.Planning;
+using TetrioParity.Search.Ranking;
 using TetrioParity.Search.Structural;
 
 namespace TetrioParity.Realtime.Tests;
@@ -23,7 +25,99 @@ internal static partial class Program
         await AssertReviewUnlimitedKeepsItsCancellableSliceAsync();
         await AssertPersistentNewContextCancellationAsync();
         await AssertPersistentNextCancellationAsync();
+        await AssertContinuationDoesNotBlockRootPublicationAsync();
+        await AssertStaleContinuationCannotPublishAsync();
         Console.WriteLine("PASS persistent latest-only decision coordinator");
+    }
+
+    private static async Task AssertContinuationDoesNotBlockRootPublicationAsync()
+    {
+        var candidate = CreatePersistentCandidateResult();
+        var ranker = new BlockingContinuationRanker();
+        var rootPublication = NewCompletion<DecisionAnalysisTelemetry>();
+        var continuationPublication = NewCompletion<DecisionAnalysisTelemetry>();
+        await using var coordinator = new LatestDecisionAnalysisCoordinator(
+            sessionFactory: (request, options) => new TerminalPersistentSession(
+                options,
+                PersistentSnapshot(candidate, 1, publicationChanged: true, canContinue: false)),
+            continuationRanker: ranker,
+            continuationCache: new ContinuationPatternCache());
+        coordinator.Updated += (_, update) =>
+        {
+            if (update.Result?.ContinuationRanking is null)
+                rootPublication.TrySetResult(update);
+            else
+                continuationPublication.TrySetResult(update);
+        };
+
+        var pending = coordinator.Submit(CreateDecisionRequest(
+            new BoardSnapshot(), maxTotalPieces: 1, sourceBoardRevision: 801));
+        var root = await rootPublication.Task.WaitAsync(PersistentCoordinatorTestTimeout);
+        Assert(root.ContextId == pending.ContextId && root.Result is not null &&
+               root.Result.ContinuationRanking is null,
+            "Root recommendation was not published before continuation evidence completed.");
+        Assert(ranker.Started.Wait(PersistentCoordinatorTestTimeout),
+            "Continuation worker did not start after root publication.");
+        Assert(!continuationPublication.Task.IsCompleted,
+            "Continuation publication escaped while the evaluator was deliberately blocked.");
+
+        ranker.Release.Set();
+        var enriched = await continuationPublication.Task.WaitAsync(PersistentCoordinatorTestTimeout);
+        Assert(enriched.ContextId == pending.ContextId && enriched.Result?.ContinuationRanking is not null,
+            "Completed continuation evidence was not attached to the current root publication.");
+        Assert(ranker.Calls == 1,
+            "One root path set triggered duplicate continuation ranking work.");
+    }
+
+    private static async Task AssertStaleContinuationCannotPublishAsync()
+    {
+        var candidate = CreatePersistentCandidateResult();
+        var ranker = new BlockingContinuationRanker();
+        var publications = new ConcurrentQueue<DecisionAnalysisTelemetry>();
+        var firstRoot = NewCompletion<DecisionAnalysisTelemetry>();
+        var latestRoot = NewCompletion<DecisionAnalysisTelemetry>();
+        var factoryCalls = 0;
+        await using var coordinator = new LatestDecisionAnalysisCoordinator(
+            sessionFactory: (request, options) =>
+            {
+                var call = Interlocked.Increment(ref factoryCalls);
+                var result = call == 1
+                    ? candidate
+                    : EmptyDecisionResult(request.SearchOptions.MaxTotalPieces);
+                return new TerminalPersistentSession(options,
+                    PersistentSnapshot(result, 1, publicationChanged: true, canContinue: false));
+            },
+            continuationRanker: ranker,
+            continuationCache: new ContinuationPatternCache());
+        coordinator.Updated += (_, update) =>
+        {
+            publications.Enqueue(update);
+            if (update.SourceBoardRevision == 811 && update.Result?.ContinuationRanking is null)
+                firstRoot.TrySetResult(update);
+            if (update.SourceBoardRevision == 812)
+                latestRoot.TrySetResult(update);
+        };
+
+        var first = coordinator.Submit(CreateDecisionRequest(
+            new BoardSnapshot(), maxTotalPieces: 1, sourceBoardRevision: 811));
+        await firstRoot.Task.WaitAsync(PersistentCoordinatorTestTimeout);
+        Assert(ranker.Started.Wait(PersistentCoordinatorTestTimeout),
+            "Stale-continuation fixture did not enter its blocked ranker.");
+
+        var latest = coordinator.Submit(CreateDecisionRequest(
+            new BoardSnapshot().WithCell(0, 0, CellKind.Garbage),
+            maxTotalPieces: 1,
+            sourceBoardRevision: 812));
+        Assert(latest.ContextId > first.ContextId,
+            "Changed board did not establish a new continuation publication barrier.");
+        Assert(ranker.CancellationObserved.Wait(PersistentCoordinatorTestTimeout),
+            "New context did not cancel the active continuation evaluation.");
+        var publishedLatest = await latestRoot.Task.WaitAsync(PersistentCoordinatorTestTimeout);
+        Assert(publishedLatest.ContextId == latest.ContextId,
+            "Replacement root publication did not belong to the latest context.");
+        Assert(publications.All(update =>
+                update.ContextId != first.ContextId || update.Result?.ContinuationRanking is null),
+            "Continuation evidence from a stale context was published after cancellation.");
     }
 
     private static async Task AssertPersistentSlicesAndSameContextAsync()
@@ -475,6 +569,51 @@ internal static partial class Program
         {
             Interlocked.Exchange(ref _canContinue, 0);
             Disposed.Set();
+        }
+    }
+
+    private sealed class BlockingContinuationRanker : ITSpinContinuationRanker
+    {
+        private int _calls;
+
+        public int Calls => Volatile.Read(ref _calls);
+        public ManualResetEventSlim Started { get; } = new();
+        public ManualResetEventSlim Release { get; } = new();
+        public ManualResetEventSlim CancellationObserved { get; } = new();
+
+        public TSpinContinuationRankingResult Rank(
+            GoalDirectedSearchRequest request,
+            IEnumerable<RankedTerminalPath> paths,
+            ContinuationPatternCache? cache = null,
+            CancellationToken cancellationToken = default)
+        {
+            _ = request;
+            _ = cache;
+            Interlocked.Increment(ref _calls);
+            Started.Set();
+            var wait = WaitHandle.WaitAny(
+                [Release.WaitHandle, cancellationToken.WaitHandle],
+                PersistentCoordinatorTestTimeout);
+            if (wait == 1)
+            {
+                CancellationObserved.Set();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            if (wait == WaitHandle.WaitTimeout)
+                throw new TimeoutException("Continuation fixture was neither released nor cancelled.");
+
+            var scored = paths.Select(path => new TSpinContinuationPathScore(
+                path,
+                new TSpinContinuationEvaluation(
+                    true,
+                    1,
+                    1,
+                    path.Rank,
+                    SearchCompleteness.CompleteAutoScope,
+                    SearchCoverageStatus.CompleteInScope,
+                    true)));
+            return TSpinContinuationRanker.Rank(scored);
         }
     }
 }
