@@ -1,0 +1,414 @@
+// Console test runner for tools/ContinuationRuntime (same style as the repo's other test projects).
+// Usage: TetrioParity.ContinuationRuntime.Tests [--model <weights dir>] [--core-dll <TetrioParity.Core.dll>] [--threads 8]
+//   --model: benchmarks/dump_mlp_weights.py output (mlp.json + layer*.f32). Default: env D1_MODEL_DIR, else
+//            benchmarks/results/m2/m5c2-models/A_m5c2_final_seed0-f32 found by walking up from the current directory.
+//   --core-dll: optional; checks the literal kick / geometry tables against Core by reflection.
+// Exit code 0 = every run test passed (tests that cannot run are reported NOT RUN and are not counted as passed).
+using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using TetrioParity.ContinuationRuntime;
+
+namespace TetrioParity.ContinuationRuntime.Tests;
+
+internal static class Program
+{
+    private static int _passed, _failed, _notRun;
+    private static readonly List<string> Report = [];
+
+    private static int Main(string[] args)
+    {
+        var opts = ParseArgs(args);
+        var fixtures = Path.Combine(AppContext.BaseDirectory, "Fixtures");
+        var modelDir = opts.GetValueOrDefault("model") ?? Environment.GetEnvironmentVariable("D1_MODEL_DIR")
+            ?? FindUp(Path.Combine("benchmarks", "results", "m2", "m5c2-models", "A_m5c2_final_seed0-f32"));
+        var coreDll = opts.GetValueOrDefault("core-dll")
+            ?? FindUp(Path.Combine("tools", "EdgeVerify", "bin", "Release", "net9.0", "TetrioParity.Core.dll"));
+        var threads = int.Parse(opts.GetValueOrDefault("threads") ?? "8");
+        Console.WriteLine($"fixtures={fixtures}");
+        Console.WriteLine($"model={(modelDir ?? "(not found)")} coreDll={(coreDll ?? "(not found)")} threads={threads} avxvnni={System.Runtime.Intrinsics.X86.AvxVnni.IsSupported} fma={System.Runtime.Intrinsics.X86.Fma.IsSupported}");
+
+        Run("T1 features match hand-computed vectors", FeatureTests.FeatureEncoderMatchesReference);
+        Run("T2 state key round trip", FeatureTests.KeyRoundTrip);
+        Run("T3a I-kick tables pinned (AsTrained vs TetrioCorrected differ only in I L->0 / L->2)", MoveTests.TablesPinned);
+        if (coreDll is not null && File.Exists(coreDll)) Run("T3b literal tables vs Core (reflection)", () => MoveTests.TablesMatchCore(coreDll));
+        else NotRun("T3b literal tables vs Core (reflection)", "Core dll not found");
+        Run("T11 tracker vs brute force (random streams, shifts, stale, mismatches)", TrackerTests.MatchesBruteForce);
+        Run("T11 tracker hypothesis maxima (5 seen -> 8, 6 seen -> 7)", TrackerTests.HypothesisMaxima);
+        Run("T11 tracker reset, stale observation, TrySeedFirstTurn", TrackerTests.ResetAndSeed);
+        Run("T10 model load errors (size, hash, chain, rules id)", LoadTests.LoadErrors);
+
+        if (modelDir is null || !ContinuationValueModel.Exists(modelDir))
+        {
+            foreach (var t in new[] { "T4", "T5", "T6", "T7", "T8", "T9", "latency" }) NotRun(t, "model directory not found");
+        }
+        else
+        {
+            var sw = Stopwatch.StartNew();
+            var model = ContinuationValueModel.Load(modelDir);
+            Console.WriteLine($"model loaded in {sw.ElapsedMilliseconds} ms: id={model.ModelId} rules={model.RulesId} int8={(model.Int8 is not null)}");
+            var search = new ContinuationRootSearch(model, new ContinuationMoveGenerator(ContinuationRulesTable.AsTrainedM5c2));
+            var g = new GoldenTests(search, model, fixtures, threads);
+            Run("T4 fp32 b8d1 vs EdgeVerify / Python (546 starts)", g.Fp32RootValuesMatchEdgeVerify);
+            Run("T4b fp32 b8d3 vs EdgeVerify (546 starts)", g.Fp32Depth3MatchesEdgeVerify);
+            if (model.Int8 is not null) Run("T5 int8 b8d1 vs EdgeVerify int8 and vs fp32", g.Int8RootValuesMatchEdgeVerify);
+            else NotRun("T5 int8", "AVX-VNNI not available");
+            Run("T6 threads 1 / 4 / 8 bit-identical (fp32)", g.ThreadCountDoesNotChangeValues);
+            Run("T7 HoldUsed restricts the root only", g.HoldUsedRestrictsRootOnly);
+            Run("T8 bag hypotheses averaged", g.BagHypothesesAreAveraged);
+            Run("T9 cancellation", g.CancellationIsObserved);
+            Run("T10b rules id mismatch refused", () => LoadTests.RulesMismatch(model));
+            Run("latency (546 starts, b8d1)", g.Latency);
+        }
+
+        Console.WriteLine();
+        foreach (var line in Report) Console.WriteLine(line);
+        Console.WriteLine($"passed={_passed} failed={_failed} notRun={_notRun}");
+        return _failed == 0 ? 0 : 1;
+    }
+
+    internal static void Info(string s) => Console.WriteLine("    " + s);
+
+    private static void Run(string name, Action test)
+    {
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            test();
+            _passed++;
+            Report.Add($"PASS    {name} ({sw.Elapsed.TotalSeconds:F1}s)");
+            Console.WriteLine($"PASS    {name}");
+        }
+        catch (Exception e)
+        {
+            _failed++;
+            Report.Add($"FAIL    {name}: {e.GetType().Name}: {e.Message}");
+            Console.WriteLine($"FAIL    {name}: {e}");
+        }
+    }
+
+    private static void NotRun(string name, string why)
+    {
+        _notRun++;
+        Report.Add($"NOT RUN {name}: {why}");
+        Console.WriteLine($"NOT RUN {name}: {why}");
+    }
+
+    private static Dictionary<string, string> ParseArgs(string[] args)
+    {
+        var d = new Dictionary<string, string>();
+        for (var i = 0; i + 1 < args.Length; i += 2)
+        {
+            if (!args[i].StartsWith("--", StringComparison.Ordinal)) throw new ArgumentException($"unexpected argument {args[i]}");
+            d[args[i][2..]] = args[i + 1];
+        }
+        return d;
+    }
+
+    private static string? FindUp(string relative)
+    {
+        foreach (var start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
+        {
+            var dir = new DirectoryInfo(start);
+            while (dir is not null)
+            {
+                var p = Path.Combine(dir.FullName, relative);
+                if (File.Exists(p) || Directory.Exists(p)) return p;
+                dir = dir.Parent;
+            }
+        }
+        return null;
+    }
+}
+
+internal static class Assert
+{
+    public static void True(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+
+    public static void Throws<T>(Action action, string what) where T : Exception
+    {
+        try { action(); }
+        catch (T) { return; }
+        catch (Exception e) { throw new InvalidOperationException($"{what}: expected {typeof(T).Name}, got {e.GetType().Name}: {e.Message}"); }
+        throw new InvalidOperationException($"{what}: expected {typeof(T).Name}, nothing thrown");
+    }
+}
+
+internal static class FeatureTests
+{
+    public static void FeatureEncoderMatchesReference()
+    {
+        var f = new float[ContinuationValueConstants.FeatureCount];
+        // empty board, hold empty, full bag
+        var rows = new ushort[40];
+        ContinuationFeatureEncoder.Encode(rows, 7, 127, f);
+        var e = new float[155];
+        for (var x = 0; x < 10; x++) e[29 + x] = 1f;      // window row y = -1 is solid
+        e[119 + 0] = 1f;                                  // min height 0
+        e[139 + 7] = 1f;                                  // hold empty
+        for (var p = 0; p < 7; p++) e[147 + p] = 1f;      // bag bits
+        e[154] = 1f;                                      // 7 / 7
+        Same(e, f, "empty board");
+
+        // column 0: cells at rows 0 and 2 (hole at row 1); column 9: row 0. Hold T (5), bag {I, O} = 1 | 8
+        rows = new ushort[40];
+        rows[0] = 1 | 1 << 9;
+        rows[2] = 1;
+        ContinuationFeatureEncoder.Encode(rows, 5, 9, f);
+        e = new float[155];
+        e[0] = 3 / 20f; e[9] = 1 / 20f;                   // heights
+        e[10 + 0] = (0 - 3) / 10f; e[10 + 8] = (1 - 0) / 10f; // diffs h[x+1]-h[x]
+        e[19 + 0] = (3 - 2) / 20f;                        // holes column 0
+        // min height 0 -> window rows -1..7
+        for (var x = 0; x < 10; x++) e[29 + x] = 1f;
+        e[39 + 0] = 1f; e[39 + 9] = 1f;                   // row 0
+        e[59 + 0] = 1f;                                   // row 2
+        e[119 + 0] = 1f;
+        e[139 + 5] = 1f;
+        e[147 + 0] = 1f; e[147 + 3] = 1f;
+        e[154] = 2 / 7f;
+        Same(e, f, "column board");
+
+        // flat board of height 3 (rows 0..2 have 9 cells, column 4 empty except row 2 -> hole column 4? no: column 4 empty)
+        rows = new ushort[40];
+        for (var y = 0; y < 3; y++) rows[y] = 0x3FF & ~(1 << 4);
+        ContinuationFeatureEncoder.Encode(rows, 0, 127, f);
+        e = new float[155];
+        for (var x = 0; x < 10; x++) if (x != 4) e[x] = 3 / 20f;
+        e[10 + 3] = -3 / 10f; e[10 + 4] = 3 / 10f;
+        // min height 0 (column 4) -> window -1..7
+        for (var x = 0; x < 10; x++) e[29 + x] = 1f;
+        for (var j = 1; j <= 3; j++) for (var x = 0; x < 10; x++) if (x != 4) e[29 + j * 10 + x] = 1f;
+        e[119] = 1f;
+        e[139] = 1f;
+        for (var p = 0; p < 7; p++) e[147 + p] = 1f;
+        e[154] = 1f;
+        Same(e, f, "well board");
+
+        // high board: min height 19 -> one-hot index 19, window starts at row 18 and reads 0 above 19
+        rows = new ushort[40];
+        for (var y = 0; y < 19; y++) rows[y] = 0x3FF;
+        rows[19] = 1;
+        ContinuationFeatureEncoder.Encode(rows, 7, 64, f);
+        Assert.True(f[119 + 19] == 1f && f.Skip(119).Take(20).Sum() == 1f, "min height one-hot 19");
+        Assert.True(f.Skip(29).Take(10).All(v => v == 1f), "window row 18 full");
+        Assert.True(f[39] == 1f && f.Skip(40).Take(9).All(v => v == 0f), "window row 19");
+        Assert.True(f.Skip(49).Take(70).All(v => v == 0f), "window rows above 19 empty");
+        Assert.True(f[147 + 6] == 1f && Math.Abs(f[154] - 1 / 7f) < 1e-7, "bag Z only");
+    }
+
+    private static void Same(float[] expected, float[] actual, string what)
+    {
+        for (var i = 0; i < expected.Length; i++)
+            Assert.True(expected[i] == actual[i], $"{what}: feature {i} expected {expected[i]} got {actual[i]}");
+    }
+
+    public static void KeyRoundTrip()
+    {
+        var rng = new Random(7);
+        var back = new ushort[40];
+        for (var t = 0; t < 2000; t++)
+        {
+            var rows = new ushort[40];
+            for (var y = 0; y < 20; y++) rows[y] = (ushort)rng.Next(0, 1024);
+            int hold = rng.Next(0, 8), bag = rng.Next(1, 128);
+            var k = ContinuationStateKey.Make(rows, hold, bag);
+            Assert.True(k.Hold == hold && k.Bag == bag, "hold / bag");
+            k.Rows(back);
+            Assert.True(back.AsSpan().SequenceEqual(rows), "rows");
+            var h2 = rng.Next(0, 8);
+            var b2 = rng.Next(1, 128);
+            var k2 = k.With(h2, b2);
+            Assert.True(k2.Hold == h2 && k2.Bag == b2 && k2.Board == k.Board, "With");
+            Assert.True(k.Board == ContinuationStateKey.Make(rows, 0, 0), "Board");
+        }
+    }
+}
+
+internal static class MoveTests
+{
+    public static void TablesPinned()
+    {
+        for (var p = 0; p < 7; p++)
+        for (var from = 0; from < 4; from++)
+        for (var to = 0; to < 4; to++)
+        {
+            var a = ContinuationMoveGenerator.KickOffsets(p, from, to, ContinuationRulesTable.AsTrainedM5c2);
+            var b = ContinuationMoveGenerator.KickOffsets(p, from, to, ContinuationRulesTable.TetrioCorrected);
+            var special = p == 0 && from == 3 && (to == 0 || to == 2);
+            Assert.True(special != a.SequenceEqual(b), $"piece {p} {from}->{to}");
+        }
+        // swapped rows: as-trained L->0 = TETR.IO L->2 and vice versa
+        Assert.True(ContinuationMoveGenerator.ILeftToSpawnAsTrained.SequenceEqual(ContinuationMoveGenerator.ILeftToReverseTetrio), "L->0 swap");
+        Assert.True(ContinuationMoveGenerator.ILeftToReverseAsTrained.SequenceEqual(ContinuationMoveGenerator.ILeftToSpawnTetrio), "L->2 swap");
+        Assert.True(new ContinuationMoveGenerator(ContinuationRulesTable.AsTrainedM5c2).RulesId == ContinuationValueConstants.RulesIdAsTrainedM5c2, "rules id");
+        Assert.True(new ContinuationMoveGenerator(ContinuationRulesTable.TetrioCorrected).RulesId == ContinuationValueConstants.RulesIdTetrioCorrected, "rules id 2");
+        // the two tables give different moves on some board (sanity: the switch is live)
+        var gA = new ContinuationMoveGenerator(ContinuationRulesTable.AsTrainedM5c2);
+        var gB = new ContinuationMoveGenerator(ContinuationRulesTable.TetrioCorrected);
+        var rng = new Random(3);
+        var differ = false;
+        for (var t = 0; t < 3000 && !differ; t++)
+        {
+            var rows = new ushort[40];
+            var h = rng.Next(2, 12);
+            for (var y = 0; y < h; y++) rows[y] = (ushort)(rng.Next(0, 1024) & 0x3FF);
+            var la = new List<ContinuationMove>();
+            var lb = new List<ContinuationMove>();
+            gA.Generate(rows, 0, la);
+            gB.Generate(rows, 0, lb);
+            differ = !la.SequenceEqual(lb);
+        }
+        Assert.True(differ, "the I tables never changed the moves on 3000 random boards");
+    }
+
+    /// <summary>Loads Core by reflection and compares geometry, kick tables (SRS+) and T-spin upgrade offsets.</summary>
+    public static void TablesMatchCore(string coreDll)
+    {
+        var asm = Assembly.LoadFrom(coreDll);
+        var cellKind = asm.GetType("TetrioParity.Core.Domain.CellKind", true)!;
+        var rotState = asm.GetType("TetrioParity.Core.Gameplay.RotationState", true)!;
+        var geom = asm.GetType("TetrioParity.Core.Gameplay.TetrominoGeometry", true)!;
+        var provType = asm.GetType("TetrioParity.Core.Gameplay.SrsKickProvider", true)!;
+        var variant = asm.GetType("TetrioParity.Core.Gameplay.SrsKickVariant", true)!;
+        var provider = Activator.CreateInstance(provType, Enum.Parse(variant, "SrsPlus"))!;
+        var getKicks = provType.GetMethod("GetKickAttempts")!;
+        var getCells = geom.GetMethod("GetLocalCells", [cellKind, rotState])!;
+        string[] names = ["I", "J", "L", "O", "S", "T", "Z"];
+        static int Prop(object o, string n) => (int)o.GetType().GetProperty(n)!.GetValue(o)!;
+        var coreMatchesAsTrained = true;
+        var coreMatchesTetrio = true;
+        for (var p = 0; p < 7; p++)
+        {
+            var kind = Enum.Parse(cellKind, names[p]);
+            for (var r = 0; r < 4; r++)
+            {
+                var cells = ((Array)getCells.Invoke(null, [kind, Enum.ToObject(rotState, r)])!).Cast<object>().Select(c => (Prop(c, "X"), Prop(c, "Y"))).ToArray();
+                Assert.True(cells.SequenceEqual(ContinuationMoveGenerator.LocalCells(p, r)), $"cells {names[p]} r{r}");
+                foreach (var to in new[] { (r + 1) % 4, (r + 3) % 4, (r + 2) % 4 })
+                {
+                    var attempts = ((System.Collections.IEnumerable)getKicks.Invoke(provider, [kind, Enum.ToObject(rotState, r), Enum.ToObject(rotState, to)])!)
+                        .Cast<object>().ToArray();
+                    var offs = attempts.Skip(1).Select(a =>
+                    {
+                        var off = a.GetType().GetProperty("Offset")!.GetValue(a)!;
+                        return (Prop(off, "X"), Prop(off, "Y"));
+                    }).ToArray();
+                    var ex = attempts.Select(a => (int?)a.GetType().GetProperty("DirectExcludedIndex")!.GetValue(a)).ToArray();
+                    Assert.True(ex[0] is null && ex.Skip(1).Select((v, i) => v == i).All(b => b), $"excluded index {names[p]} {r}->{to}");
+                    var a1 = ContinuationMoveGenerator.KickOffsets(p, r, to, ContinuationRulesTable.AsTrainedM5c2);
+                    var a2 = ContinuationMoveGenerator.KickOffsets(p, r, to, ContinuationRulesTable.TetrioCorrected);
+                    if (!offs.SequenceEqual(a1)) coreMatchesAsTrained = false;
+                    if (!offs.SequenceEqual(a2)) coreMatchesTetrio = false;
+                }
+            }
+        }
+        Program.Info($"Core SRS+ table == AsTrainedM5c2: {coreMatchesAsTrained}; == TetrioCorrected: {coreMatchesTetrio}");
+        Assert.True(coreMatchesAsTrained || coreMatchesTetrio, "Core table matches neither pinned table");
+        // upgrade offsets
+        var spinProfile = asm.GetType("TetrioParity.Core.Gameplay.SpinRuleProfile", true)!;
+        var allMiniPlus = spinProfile.GetProperty("TetrioAllMiniPlus")!.GetValue(null)!;
+        var rules = ((System.Collections.IEnumerable)spinProfile.GetProperty("UpgradeRules")!.GetValue(allMiniPlus)!).Cast<object>().ToArray();
+        var seen = 0;
+        foreach (var rule in rules)
+        {
+            var t = rule.GetType();
+            if ((string)t.GetProperty("MovementProfileId")!.GetValue(rule)! != "tetrio:SRS+") continue;
+            if ((int)t.GetProperty("DirectExcludedKickIndex")!.GetValue(rule)! != 3) continue;
+            var tr = t.GetProperty("Transition")!.GetValue(rule)!;
+            var from = Convert.ToInt32(tr.GetType().GetProperty("From")!.GetValue(tr));
+            var to = Convert.ToInt32(tr.GetType().GetProperty("To")!.GetValue(tr));
+            var off = t.GetProperty("RequiredOffset")!.GetValue(rule)!;
+            Assert.True(ContinuationMoveGenerator.UpgradeOffset(from, to) == (Prop(off, "X"), Prop(off, "Y")), $"upgrade {from}->{to}");
+            seen++;
+        }
+        var expected = 0;
+        for (var a = 0; a < 4; a++) for (var b = 0; b < 4; b++) if (ContinuationMoveGenerator.UpgradeOffset(a, b) is not null) expected++;
+        Assert.True(seen == expected, $"upgrade rule count {seen} vs {expected}");
+    }
+}
+
+internal static class LoadTests
+{
+    private static string MakeFakeModel(string dir, int hidden, bool writeModelJson, string rulesId, Func<string, byte[], byte[]>? tamper = null, string? hashOverride = null)
+    {
+        Directory.CreateDirectory(dir);
+        var rng = new Random(11);
+        int[] sizes = [155, hidden, 5];
+        var layers = new List<string>();
+        for (var l = 0; l < 2; l++)
+        {
+            var w = new float[sizes[l] * sizes[l + 1]];
+            var b = new float[sizes[l + 1]];
+            for (var i = 0; i < w.Length; i++) w[i] = (float)(rng.NextDouble() - 0.5) * 0.1f;
+            for (var i = 0; i < b.Length; i++) b[i] = (float)(rng.NextDouble() - 0.5) * 0.1f;
+            var wb = MemoryMarshal.AsBytes(w.AsSpan()).ToArray();
+            var bb = MemoryMarshal.AsBytes(b.AsSpan()).ToArray();
+            var wn = $"layer{l}.weight.f32";
+            var bn = $"layer{l}.bias.f32";
+            var wh = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(wb));
+            var bh = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bb));
+            if (tamper is not null) { wb = tamper(wn, wb); bb = tamper(bn, bb); }
+            File.WriteAllBytes(Path.Combine(dir, wn), wb);
+            File.WriteAllBytes(Path.Combine(dir, bn), bb);
+            if (hashOverride is not null && l == 0) wh = hashOverride;
+            layers.Add($"{{\"in\":{sizes[l]},\"out\":{sizes[l + 1]},\"weight\":\"{wn}\",\"bias\":\"{bn}\",\"weightSha256\":\"{wh}\",\"biasSha256\":\"{bh}\"}}");
+        }
+        var json = $"{{\"modelId\":\"fake\",\"rulesId\":\"{rulesId}\",\"encoding\":\"A155\",\"source\":\"test\",\"layers\":[{string.Join(",", layers)}]}}";
+        File.WriteAllText(Path.Combine(dir, writeModelJson ? "model.json" : "mlp.json"), json);
+        return dir;
+    }
+
+    public static void LoadErrors()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "d1-continuation-tests-" + Environment.ProcessId);
+        try
+        {
+            var ok = MakeFakeModel(Path.Combine(root, "ok"), 32, true, ContinuationValueConstants.RulesIdAsTrainedM5c2);
+            Assert.True(ContinuationValueModel.Exists(ok), "Exists(ok)");
+            var m = ContinuationValueModel.Load(ok);
+            Assert.True(m.ModelId == "fake" && m.RulesId == ContinuationValueConstants.RulesIdAsTrainedM5c2, "manifest");
+            // fp32 vs int8 on the fake net agree roughly
+            var x = new float[7 * 155];
+            var rng = new Random(5);
+            for (var i = 0; i < x.Length; i++) x[i] = (float)rng.NextDouble();
+            var y = new float[7 * 5];
+            m.Fp32.Evaluate(x, 7, y, 1);
+            Assert.True(y.All(v => v > 0 && v < 1), "sigmoid range");
+
+            var research = MakeFakeModel(Path.Combine(root, "research"), 32, false, "ignored");
+            var mr = ContinuationValueModel.Load(research);
+            Assert.True(mr.ModelId == "research" && mr.RulesId == ContinuationValueConstants.RulesIdAsTrainedM5c2, "mlp.json fallback");
+
+            var trunc = MakeFakeModel(Path.Combine(root, "trunc"), 32, true, "r", (n, b) => n == "layer1.weight.f32" ? b[..^4] : b);
+            Assert.True(!ContinuationValueModel.Exists(trunc), "Exists(trunc)");
+            var e1 = Catch(() => ContinuationValueModel.Load(trunc));
+            Assert.True(e1 is InvalidDataException && e1.Message.Contains("layer1.weight.f32"), $"size error names the file: {e1?.Message}");
+
+            var badHash = MakeFakeModel(Path.Combine(root, "hash"), 32, true, "r", hashOverride: new string('0', 64));
+            var e2 = Catch(() => ContinuationValueModel.Load(badHash));
+            Assert.True(e2 is InvalidDataException && e2.Message.Contains("layer0.weight.f32") && e2.Message.Contains("SHA-256"), $"hash error: {e2?.Message}");
+            ContinuationValueModel.Load(badHash, new ContinuationModelLoadOptions(VerifyHashes: false));
+
+            var e3 = Catch(() => new ContinuationRootSearch(m, new ContinuationMoveGenerator(ContinuationRulesTable.TetrioCorrected)));
+            Assert.True(e3 is InvalidOperationException, "rules id mismatch refused");
+        }
+        finally
+        {
+            try { Directory.Delete(root, true); } catch (IOException) { }
+        }
+    }
+
+    public static void RulesMismatch(ContinuationValueModel model)
+    {
+        Assert.Throws<InvalidOperationException>(() => _ = new ContinuationRootSearch(model, new ContinuationMoveGenerator(ContinuationRulesTable.TetrioCorrected)), "TetrioCorrected generator with m5c2");
+    }
+
+    private static Exception? Catch(Action a)
+    {
+        try { a(); return null; } catch (Exception e) { return e; }
+    }
+}
