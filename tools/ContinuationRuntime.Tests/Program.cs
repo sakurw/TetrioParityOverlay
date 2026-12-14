@@ -51,6 +51,8 @@ internal static class Program
             var g = new GoldenTests(search, model, fixtures, threads);
             Run("T4 fp32 b8d1 vs EdgeVerify / Python (546 starts)", g.Fp32RootValuesMatchEdgeVerify);
             Run("T4b fp32 b8d3 vs EdgeVerify (546 starts)", g.Fp32Depth3MatchesEdgeVerify);
+            Run("T4c fp32 b8d1 corrected (dead end = 0, default) vs Python rootfix (546 starts)", () => g.Fp32CorrectedMatchesPython(1));
+            Run("T4d fp32 b8d3 corrected (dead end = 0, default) vs Python rootfix (546 starts)", () => g.Fp32CorrectedMatchesPython(3));
             if (model.Int8 is not null) Run("T5 int8 b8d1 vs EdgeVerify int8 and vs fp32", g.Int8RootValuesMatchEdgeVerify);
             else NotRun("T5 int8", "AVX-VNNI not available");
             Run("T6 threads 1 / 4 / 8 bit-identical (fp32)", g.ThreadCountDoesNotChangeValues);

@@ -60,14 +60,20 @@ internal sealed class GoldenTests
 
     private static double Disp(double a) => Math.Floor(a * 100 + 0.5) / 100;
 
-    private float[] RunAll(ContinuationNetPrecision precision, int depth, int threads, List<double>? latencyMs = null)
+    /// <summary>The EdgeVerify / Python fixtures cs-*.f32 and py-fp32-b8d{1,3}.f64 use the old definition.</summary>
+    private const ContinuationRootValueDefinition Old = ContinuationRootValueDefinition.DeepestLiveLevel;
+    private const ContinuationRootValueDefinition Fixed = ContinuationRootValueDefinition.DeadEndIsZero;
+
+    private float[] RunAll(ContinuationNetPrecision precision, int depth, int threads, List<double>? latencyMs = null,
+        ContinuationRootValueDefinition definition = Old, long[]? deadEndTargets = null)
     {
-        var opt = new ContinuationSearchOptions(Beam: 8, Depth: depth, Threads: threads, Precision: precision);
+        var opt = new ContinuationSearchOptions(Beam: 8, Depth: depth, Threads: threads, Precision: precision, ValueDefinition: definition);
         var vals = new float[_starts.Count * MAXN];
         for (var i = 0; i < _starts.Count; i++)
         {
             var sw = Stopwatch.StartNew();
             var res = _search.Evaluate(ToRequest(_starts[i]), opt, CancellationToken.None);
+            if (deadEndTargets is not null) deadEndTargets[i] = res.BeamDeadEndTargets;
             latencyMs?.Add(sw.Elapsed.TotalMilliseconds);
             Assert.True(res.PrecisionUsed == precision, $"precision used {res.PrecisionUsed}");
             Assert.True(res.DepthUsed == depth, "depth used");
@@ -125,6 +131,51 @@ internal sealed class GoldenTests
         var (d, m, _) = Compare(v, cs.Select(x => (double)x).ToArray());
         Program.Info($"fp32 b8d3 vs EdgeVerify: max|diff|={d:E2} 2-dec mismatches={m} bit-identical={v.AsSpan().SequenceEqual(cs)}");
         Assert.True(d <= 1e-6 && m == 0, "b8d3");
+    }
+
+    /// <summary>
+    /// Corrected root value (DeadEndIsZero, the default) vs Python. Fixtures py-fp32-b8d{1,3}-rootfix.f64 = float64 [546, 5]:
+    /// e1_root_value_vs_mc.root_value() on the CPU in fp32 (no autocast, same path as e1_csharp_root_check.py export,
+    /// whose old values it reproduces bit for bit), then the e1_rootfix.py rule: 0 where lvl &lt; d and no hit.
+    /// Python dead-end roots: b8d1 10 on 2 starts (243, 302; both real); b8d3 25 on 5 starts (243, 287, 292, 302, 395).
+    /// </summary>
+    public void Fp32CorrectedMatchesPython(int depth)
+    {
+        var (expRoots, expStarts) = depth switch { 1 => (10, new[] { 243, 302 }), 3 => (25, new[] { 243, 287, 292, 302, 395 }), _ => throw new ArgumentException("depth") };
+        var dead = new long[_starts.Count];
+        var v = RunAll(ContinuationNetPrecision.Fp32, depth, _threads, definition: Fixed, deadEndTargets: dead);
+        var old = depth == 1 && _fp32B8d1 is not null ? _fp32B8d1 : RunAll(ContinuationNetPrecision.Fp32, depth, _threads, definition: Old);
+        var py = ReadF64($"py-fp32-b8d{depth}-rootfix.f64");
+        var pyOld = ReadF64($"py-fp32-b8d{depth}.f64");
+        var (d, m, _) = Compare(v, py);
+        // default options use the corrected definition
+        var def = _search.Evaluate(ToRequest(_starts[expStarts[0]]), new ContinuationSearchOptions(Depth: depth, Threads: _threads, Precision: ContinuationNetPrecision.Fp32), CancellationToken.None);
+        Assert.True(def.Mean.ToArray().AsSpan().SequenceEqual(v.AsSpan(expStarts[0] * MAXN, MAXN)), "default definition is DeadEndIsZero");
+        int changed = 0, otherDiff = 0, pyChanged = 0, setMismatch = 0;
+        var changedStarts = new SortedSet<int>();
+        var groups = new int[3];
+        for (var j = 0; j < v.Length; j++)
+        {
+            var c = v[j] != old[j];
+            var pc = py[j] != pyOld[j];
+            if (c) { changed++; if (changedStarts.Add(j / MAXN)) groups[_starts[j / MAXN].Group]++; if (v[j] != 0f) otherDiff++; }
+            if (pc) pyChanged++;
+            if (c != pc) setMismatch++;
+        }
+        var deadTotal = dead.Sum();
+        var deadStarts = Enumerable.Range(0, dead.Length).Where(i => dead[i] > 0).ToArray();
+        Program.Info($"fp32 b8d{depth} corrected vs Python rootfix: max|diff|={d:E2} 2-dec mismatches={m}/{v.Length}");
+        Program.Info($"b8d{depth} corrected vs old: changed values={changed} on {changedStarts.Count} starts [{string.Join(", ", changedStarts)}] (real/pool_high/pool_easy {string.Join("/", groups)}); Python changed={pyChanged}; set mismatches={setMismatch}; beam dead-end targets (counter)={deadTotal}");
+        Assert.True(d <= 1e-6, $"max diff vs Python rootfix {d}");
+        Assert.True(m == 0, $"2-decimal mismatches vs Python rootfix {m}");
+        Assert.True(otherDiff == 0, "a changed value is not 0");
+        Assert.True(setMismatch == 0, "changed set differs from Python");
+        Assert.True(changed == expRoots && changedStarts.SequenceEqual(expStarts), $"changed {changed} on [{string.Join(",", changedStarts)}]");
+        Assert.True(deadTotal == expRoots && deadStarts.SequenceEqual(expStarts), $"dead-end counter {deadTotal}");
+        // old definition on the same run: counter identical, values untouched
+        var deadOld = new long[_starts.Count];
+        var vOld = RunAll(ContinuationNetPrecision.Fp32, depth, _threads, definition: Old, deadEndTargets: deadOld);
+        Assert.True(vOld.AsSpan().SequenceEqual(old) && deadOld.SequenceEqual(dead), "old definition rerun");
     }
 
     public void Int8RootValuesMatchEdgeVerify()
@@ -258,7 +309,7 @@ internal sealed class GoldenTests
     {
         using var cts = new CancellationTokenSource();
         cts.Cancel();
-        var opt = new ContinuationSearchOptions(Threads: _threads, Precision: ContinuationNetPrecision.Fp32);
+        var opt = new ContinuationSearchOptions(Threads: _threads, Precision: ContinuationNetPrecision.Fp32, ValueDefinition: Old);
         Assert.Throws<OperationCanceledException>(() => _search.Evaluate(ToRequest(_starts[3]), opt, cts.Token), "cancelled token");
         var after = _search.Evaluate(ToRequest(_starts[3]), opt, CancellationToken.None);
         var cs = ReadF32("cs-fp32-b8d1.f32");
@@ -269,29 +320,42 @@ internal sealed class GoldenTests
     {
         // warm-up
         for (var i = 0; i < 10; i++) _search.Evaluate(ToRequest(_starts[i]), new ContinuationSearchOptions(Threads: _threads, Precision: ContinuationNetPrecision.Fp32), CancellationToken.None);
-        var configs = new List<(ContinuationNetPrecision, int)> { (ContinuationNetPrecision.Fp32, 8), (ContinuationNetPrecision.Fp32, 4) };
-        if (_model.Int8 is not null) { configs.Add((ContinuationNetPrecision.Int8, 8)); configs.Add((ContinuationNetPrecision.Int8, 4)); }
-        foreach (var (prec, t) in configs)
+        // definition order alternates (Fixed, Old, Fixed, Old) at 8 threads so drift in background load affects both
+        var configs = new List<(ContinuationNetPrecision, int, ContinuationRootValueDefinition)>
+        {
+            (ContinuationNetPrecision.Fp32, 8, Fixed), (ContinuationNetPrecision.Fp32, 8, Old),
+            (ContinuationNetPrecision.Fp32, 8, Fixed), (ContinuationNetPrecision.Fp32, 8, Old),
+            (ContinuationNetPrecision.Fp32, 4, Fixed),
+        };
+        if (_model.Int8 is not null)
+        {
+            configs.Add((ContinuationNetPrecision.Int8, 8, Fixed)); configs.Add((ContinuationNetPrecision.Int8, 8, Old));
+            configs.Add((ContinuationNetPrecision.Int8, 4, Fixed));
+        }
+        foreach (var (prec, t, def) in configs)
         {
             if (t > _threads) continue;
             var lat = new List<double>();
-            RunAll(prec, 1, t, lat);
+            RunAll(prec, 1, t, lat, def);
             lat.Sort();
             double Q(double q) => lat[Math.Min(lat.Count - 1, (int)Math.Floor(q * (lat.Count - 1) + 0.5))];
-            Program.Info($"latency {prec} threads={t}: median {Q(0.5):F1} / p95 {Q(0.95):F1} / p99 {Q(0.99):F1} / max {lat[^1]:F1} ms (n={lat.Count})");
+            Program.Info($"latency {prec} threads={t} {def}: median {Q(0.5):F1} / p95 {Q(0.95):F1} / p99 {Q(0.99):F1} / max {lat[^1]:F1} ms / mean {lat.Average():F2} (n={lat.Count})");
         }
         // 8 hypotheses (Auto -> int8 when available)
-        var lat8 = new List<double>();
-        var autoOpt = new ContinuationSearchOptions(Threads: Math.Min(8, _threads));
-        foreach (var s in _starts)
+        foreach (var def in new[] { Fixed, Old })
         {
-            var nx = s.Window.Skip(1).ToArray();
-            var hyps = Enumerable.Range(1, 127).Where(h => ContinuationRootRequest.IsConsistent(h, nx)).Take(8).ToArray();
-            var sw = Stopwatch.StartNew();
-            _search.Evaluate(ToRequest(s) with { RemainingBagHypotheses = hyps }, autoOpt, CancellationToken.None);
-            lat8.Add(sw.Elapsed.TotalMilliseconds);
+            var lat8 = new List<double>();
+            var autoOpt = new ContinuationSearchOptions(Threads: Math.Min(8, _threads), ValueDefinition: def);
+            foreach (var s in _starts)
+            {
+                var nx = s.Window.Skip(1).ToArray();
+                var hyps = Enumerable.Range(1, 127).Where(h => ContinuationRootRequest.IsConsistent(h, nx)).Take(8).ToArray();
+                var sw = Stopwatch.StartNew();
+                _search.Evaluate(ToRequest(s) with { RemainingBagHypotheses = hyps }, autoOpt, CancellationToken.None);
+                lat8.Add(sw.Elapsed.TotalMilliseconds);
+            }
+            lat8.Sort();
+            Program.Info($"latency Auto with 8 bag hypotheses threads={autoOpt.Threads} {def}: median {lat8[lat8.Count / 2]:F1} / p95 {lat8[(int)(0.95 * (lat8.Count - 1) + 0.5)]:F1} / max {lat8[^1]:F1} ms");
         }
-        lat8.Sort();
-        Program.Info($"latency Auto with 8 bag hypotheses threads={autoOpt.Threads}: median {lat8[lat8.Count / 2]:F1} / p95 {lat8[(int)(0.95 * (lat8.Count - 1) + 0.5)]:F1} / max {lat8[^1]:F1} ms");
     }
 }

@@ -129,13 +129,32 @@ public sealed record ContinuationRootRequest(
     }
 }
 
+/// <summary>How the root value treats a beam dead end (every kept line dies on a known piece before the last level).</summary>
+public enum ContinuationRootValueDefinition
+{
+    /// <summary>
+    /// Default (benchmarks/e1_rootfix.py "fixed", docs/REVIEW_E1_RUNTIME_20261215.md HIGH 1): backed-up value over the
+    /// kept beam tree; a kept line with no child at a level k &lt; depth scores 0. Equivalent: the deepest-live-level value
+    /// when the search reached the last level or hit the target, else 0.
+    /// </summary>
+    DeadEndIsZero = 0,
+
+    /// <summary>
+    /// Old E1 definition (e1_root_value_vs_mc.root_value, EdgeVerify m5c-e1root): max score at the deepest level that
+    /// still has a live kept line, even when every kept line then dies. Kept for the EdgeVerify golden fixtures.
+    /// </summary>
+    DeepestLiveLevel = 1,
+}
+
 public sealed record ContinuationSearchOptions(
     int Beam = 8,
     int Depth = 1,
     int Threads = 4,
     ContinuationNetPrecision Precision = ContinuationNetPrecision.Auto,
-    int MaxBagHypotheses = 8);
+    int MaxBagHypotheses = 8,
+    ContinuationRootValueDefinition ValueDefinition = ContinuationRootValueDefinition.DeadEndIsZero);
 
+/// <summary>BeamDeadEndTargets: (hypothesis, n) pairs that were beam dead ends (see ContinuationSearchCounters).</summary>
 public sealed record ContinuationRootResult(
     ContinuationProbabilities Mean,
     ContinuationProbabilities Min,
@@ -150,7 +169,8 @@ public sealed record ContinuationRootResult(
     long Children,
     TimeSpan Elapsed,
     string ModelId,
-    string RulesId);
+    string RulesId,
+    long BeamDeadEndTargets = 0);
 
 /// <summary>Seam for the coordinator tests (fake evaluator).</summary>
 public interface IContinuationRootEvaluator
@@ -168,6 +188,12 @@ public sealed class ContinuationSearchCounters
     public long Children;
     /// <summary>True when level 0 produced no child (for the last evaluated hypothesis).</summary>
     public bool RootDeadEnd;
+    /// <summary>
+    /// Targets n (summed over hypotheses and calls) where the root had a child but every kept line died before the last
+    /// level without hitting the target (beam dead end). DeadEndIsZero sets these to 0; DeepestLiveLevel keeps the
+    /// shallower value.
+    /// </summary>
+    public long BeamDeadEndTargets;
 }
 
 /// <summary>
@@ -227,7 +253,7 @@ public sealed class ContinuationRootSearch : IContinuationRootEvaluator
         foreach (var h in hyps)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var v = EvaluateSingleBag(net, request, h, depth, options.Beam, threads, moveCache, counters, cancellationToken);
+            var v = EvaluateSingleBag(net, request, h, depth, options.Beam, threads, moveCache, counters, cancellationToken, options.ValueDefinition);
             deadEnd = counters.RootDeadEnd;
             for (var n = 0; n < MAXN; n++)
             {
@@ -241,7 +267,7 @@ public sealed class ContinuationRootSearch : IContinuationRootEvaluator
         return new ContinuationRootResult(
             ContinuationProbabilities.FromSpan(meanF), ContinuationProbabilities.FromSpan(min), ContinuationProbabilities.FromSpan(max),
             hyps.Count, depth, options.Beam, net.Precision, deadEnd,
-            counters.NetEvaluations, counters.MoveCalls, counters.Children, sw.Elapsed, ModelId, RulesId);
+            counters.NetEvaluations, counters.MoveCalls, counters.Children, sw.Elapsed, ModelId, RulesId, counters.BeamDeadEndTargets);
     }
 
     /// <summary>
@@ -255,6 +281,8 @@ public sealed class ContinuationRootSearch : IContinuationRootEvaluator
     /// Root value for n = max score at the deepest level that has a child (no child at level 0 = 0); a level with a
     /// crem &lt;= 0 child ends the search for that n. Beam: stable sort by score descending, drop a child equal to the
     /// previous one in that order (same score, rows, hold, crem), keep the first Beam.
+    /// definition = DeadEndIsZero (default): when the deepest level with a child is &lt; depth and no child hit the
+    /// target (every kept line died on a known piece), the root value is 0 instead (e1_rootfix.py "fixed").
     /// Net values are cached by exact (rows, hold, bag) inside one call.
     /// </summary>
     internal float[] EvaluateSingleBag(
@@ -266,7 +294,8 @@ public sealed class ContinuationRootSearch : IContinuationRootEvaluator
         int threads,
         Dictionary<(ContinuationStateKey Board, int Piece), ContinuationMove[]> moveCache,
         ContinuationSearchCounters counters,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ContinuationRootValueDefinition definition = ContinuationRootValueDefinition.DeadEndIsZero)
     {
         var win = new int[depth + 1];
         win[0] = request.Current;
@@ -286,6 +315,8 @@ public sealed class ContinuationRootSearch : IContinuationRootEvaluator
         var netVals = new List<float>();
         var val = new float[MAXN];
         var done = new bool[MAXN];
+        var lvl = new int[MAXN];
+        Array.Fill(lvl, -1);
         var front = new List<Node>[MAXN];
         var root = ContinuationStateKey.Make(request.Rows, 0, 0);
         for (var n = 0; n < MAXN; n++) front[n] = [new Node(root, request.Hold, n + 1)];
@@ -369,6 +400,7 @@ public sealed class ContinuationRootSearch : IContinuationRootEvaluator
                     if (score[i] > best) best = score[i];
                 }
                 val[n] = best;
+                lvl[n] = k;
                 if (hit) done[n] = true;
                 if (k == depth || done[n]) { front[n] = []; continue; }
                 var idx = new int[c.Count];
@@ -387,6 +419,13 @@ public sealed class ContinuationRootSearch : IContinuationRootEvaluator
                 }
                 front[n] = next;
             }
+        }
+        // beam dead end: the root had a child, but every kept line died before level depth without hitting the target
+        for (var n = 0; n < MAXN; n++)
+        {
+            if (done[n] || lvl[n] < 0 || lvl[n] >= depth) continue;
+            counters.BeamDeadEndTargets++;
+            if (definition == ContinuationRootValueDefinition.DeadEndIsZero) val[n] = 0f;
         }
         return val;
     }
