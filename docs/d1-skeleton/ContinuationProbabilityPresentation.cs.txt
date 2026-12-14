@@ -1,0 +1,40 @@
+// D1 skeleton (docs/D1_INTEGRATION_SPEC_20261215.md). NOT compiled, NOT part of any project.
+// Target: src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
+// Pure strings and flags (no WPF types), testable from TetrioParity.Desktop.Tests like DecisionAnalysisPresentation.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using TetrioParity.Engine.Models;
+
+namespace TetrioParity.Desktop;
+
+internal sealed record ContinuationProbabilityPresentation(
+    IReadOnlyList<string> Values,
+    string Heading,
+    string StatusText,
+    string ToolTip,
+    bool IsDimmed,
+    bool BagAmbiguous,
+    bool LowBiasMark)
+{
+    public const string Placeholder = "—";
+    public const string HeadingText = "T-spin 継続確率（ツールの読み）";
+
+    /// <summary>Research rounding (M5cRuntime Disp): floor(x * 100 + 0.5) / 100, two decimals, invariant culture.</summary>
+    public static string FormatValue(float probability)
+    {
+        var rounded = Math.Floor(probability * 100.0 + 0.5) / 100.0;
+        return rounded.ToString("0.00", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// null / Unavailable: five placeholders + the reason. Computing: five placeholders, dimmed (the previous position's
+    /// values are never shown). Completed: P_1..P_5; BagAmbiguous when BagHypotheses > 1 ("袋?" in StatusText);
+    /// LowBiasMark when BoardHeight >= 10; dead end: "0.00" x 5.
+    /// </summary>
+    public static ContinuationProbabilityPresentation Create(ContinuationProbabilityTelemetry? telemetry)
+    {
+        // TODO(D1 step 7)
+        throw new NotImplementedException();
+    }
+}

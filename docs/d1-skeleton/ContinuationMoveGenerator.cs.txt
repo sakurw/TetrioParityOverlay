@@ -1,0 +1,57 @@
+// D1 skeleton (docs/D1_INTEGRATION_SPEC_20261215.md). NOT compiled, NOT part of any project.
+// Target: src/TetrioParity.Search/ContinuationValue/ContinuationMoveGenerator.cs
+// Port sources: tools/EdgeVerify/FastReach.cs (Moves), tools/EdgeVerify/FullBoard.cs (FullBoardMoves, FbKey),
+// tools/EdgeVerify/Pilot.cs (Move record, Ceiling).
+using System;
+using System.Collections.Generic;
+
+namespace TetrioParity.Search.ContinuationValue;
+
+/// <summary>Which SRS+ I-kick table the generator uses. The net is tied to the table it was trained with.</summary>
+public enum ContinuationRulesTable
+{
+    /// <summary>Core's SrsPlusI as of 2026-12-15 (L->0 and L->2 rows swapped vs TETR.IO). m5c2-seed0 was trained with it.</summary>
+    AsTrainedM5c2,
+    /// <summary>TETR.IO rows (docs/RULES_CHECK_20261214.md). For nets trained after D0.</summary>
+    TetrioCorrected,
+}
+
+/// <summary>One child board of a placement. After has hold = 0 and bag = 0 in the key.</summary>
+public readonly record struct ContinuationMove(ContinuationStateKey After, bool IsTSpin);
+
+/// <summary>
+/// Research-rule moves of one piece on a full board:
+/// spawn (3, 20), SRS+ with 180 rotation, first legal kick wins, all-mini+;
+/// non-T: placements that clear a line are dropped; T: only T-spins (mini or full) that clear >= 1 line, cleared
+/// rows removed; any placed cell at row index >= 20 is a dead end and is dropped.
+/// Order = FastReach BFS queue order, then FullBoardMoves de-duplication by (after rows, kind, maxY) keeping the first.
+/// The order and the remaining duplicates are part of the contract: the beam tie-break of the root search depends on them.
+/// Thread-safe (scratch buffers are thread-static).
+/// </summary>
+public sealed class ContinuationMoveGenerator
+{
+    public ContinuationMoveGenerator(ContinuationRulesTable table)
+    {
+        Table = table;
+        // TODO(D1 step 3): build Cells / Kicks / Upgrade from Core (TetrominoGeometry.GetLocalCells,
+        // SrsKickProvider(SrsKickVariant.SrsPlus).GetKickAttempts, SpinRuleProfile.TetrioAllMiniPlus.UpgradeRules) as
+        // FastReach's static constructor does. Build the I rows L->0 / L->2 for BOTH tables from literals and check
+        // which one Core currently has, so that a later Core fix (D0) cannot silently change AsTrainedM5c2.
+        throw new NotImplementedException();
+    }
+
+    public ContinuationRulesTable Table { get; }
+
+    /// <summary>Compared with the model's RulesId before the first evaluation.</summary>
+    public string RulesId => Table == ContinuationRulesTable.AsTrainedM5c2
+        ? "srsplus-allminiplus-ikick-core20261215"
+        : "srsplus-allminiplus-ikick-tetrio";
+
+    /// <summary>rows: 40 rows, row y bit x, y = 0 bottom. piece 0..6. Appends to destination (not cleared).</summary>
+    public void Generate(ushort[] rows, int piece, List<ContinuationMove> destination)
+    {
+        // TODO(D1 step 3): FastReach.Moves as a non-iterator loop + the FullBoardMoves filter (MaxY >= Ceiling dropped,
+        // FbKey de-duplication). Do NOT port Placements / PoseCells / ThreadTable / EDGEVERIFY_IKICK_FIX.
+        throw new NotImplementedException();
+    }
+}

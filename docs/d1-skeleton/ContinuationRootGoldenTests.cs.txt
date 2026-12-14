@@ -1,0 +1,61 @@
+// D1 skeleton (docs/D1_INTEGRATION_SPEC_20261215.md). NOT compiled, NOT part of any project.
+// Target: tests/TetrioParity.Search.Tests/ContinuationRootGoldenTests.cs (the test projects are console runners,
+// so these are plain static methods called from Program.cs; adapt to the local Require / Run helpers).
+// Fixtures (copy from benchmarks/results/m2/e1cs, which is git-ignored) -> tests/TetrioParity.Search.Tests/Fixtures/d1/:
+//   e1-states.bin        27,304 bytes  sha256 1920425f8a379841...   int32 S = 546, then 50-byte records
+//   cs-fp32-b8d1.f32     10,920 bytes  sha256 eb3c1c5b934859f9...   float32 [546, 5]
+//   cs-int8-b8d1.f32     10,920 bytes  sha256 472799deab543f87...   float32 [546, 5]
+//   py-fp32-b8d1.f64     21,840 bytes  sha256 3e48c163fb5e940e...   float64 [546, 5]
+using System;
+using System.Collections.Generic;
+using TetrioParity.Search.ContinuationValue;
+
+namespace TetrioParity.Search.Tests;
+
+internal static class ContinuationRootGoldenTests
+{
+    internal sealed record E1Start(ushort[] Rows, int Hold, int Bag0, int[] Window, int Group);
+
+    /// <summary>int32 S, then per start: ushort rows[20], sbyte hold, short bag0, sbyte win[6], byte group.</summary>
+    internal static List<E1Start> ReadStarts(string path)
+    {
+        // TODO(D1 step 8): rows padded to 40.
+        throw new NotImplementedException();
+    }
+
+    /// <summary>D1_MODEL_DIR, else assets/models/m5c2-seed0, else benchmarks/results/m2/m5c2-models/A_m5c2_final_seed0-f32. Null = not found.</summary>
+    internal static string? FindModelDirectory()
+    {
+        // TODO(D1 step 8)
+        throw new NotImplementedException();
+    }
+
+    internal static ContinuationRootRequest ToRequest(E1Start start) => new(
+        start.Rows,
+        Current: start.Window[0],
+        Hold: start.Hold,
+        HoldUsed: false,
+        Next: start.Window.AsSpan(1).ToArray(),
+        RemainingBagHypotheses: [ContinuationRootRequest.RemainingBagFromE1Bag0(start.Bag0, start.Window[0])]);
+
+    /// <summary>T1: features of fixed states equal hand-computed vectors (empty board, one column, hold / bag bits).</summary>
+    internal static void FeatureEncoderMatchesReference() => throw new NotImplementedException();
+
+    /// <summary>T4: fp32 b8d1 on all 546 starts: max |diff| vs cs-fp32-b8d1.f32 <= 1e-6, vs py-fp32-b8d1.f64 <= 2e-6, 2-decimal display equal on every value.</summary>
+    internal static void Fp32RootValuesMatchEdgeVerify() => throw new NotImplementedException();
+
+    /// <summary>T5: int8 b8d1: max |diff| vs cs-int8-b8d1.f32 <= 1e-6; vs fp32 max |diff| <= 0.017 and display agreement >= 0.95 of values. Reported as NOT RUN without AVX-VNNI.</summary>
+    internal static void Int8RootValuesMatchEdgeVerify() => throw new NotImplementedException();
+
+    /// <summary>T6: threads 1, 4, 8 give bit-identical fp32 values.</summary>
+    internal static void ThreadCountDoesNotChangeValues() => throw new NotImplementedException();
+
+    /// <summary>T7: HoldUsed removes exactly the hold children at the root (hand-built boards; value <= the HoldUsed = false value).</summary>
+    internal static void HoldUsedRestrictsRootOnly() => throw new NotImplementedException();
+
+    /// <summary>T8: several bag hypotheses: Mean = arithmetic mean of the single-hypothesis results, Min <= Mean <= Max.</summary>
+    internal static void BagHypothesesAreAveraged() => throw new NotImplementedException();
+
+    /// <summary>T9: a cancelled token throws OperationCanceledException and leaves the search usable.</summary>
+    internal static void CancellationIsObserved() => throw new NotImplementedException();
+}

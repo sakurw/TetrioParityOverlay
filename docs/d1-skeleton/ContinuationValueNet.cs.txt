@@ -1,0 +1,163 @@
+// D1 skeleton (docs/D1_INTEGRATION_SPEC_20261215.md). NOT compiled, NOT part of any project.
+// Target: src/TetrioParity.Search/ContinuationValue/ContinuationValueNet.cs
+// Port sources: tools/EdgeVerify/M5cRuntime.cs (Features, Mlp), tools/EdgeVerify/M5cFast.cs (INet, MlpQ).
+using System;
+using System.Collections.Generic;
+
+namespace TetrioParity.Search.ContinuationValue;
+
+/// <summary>Shared constants of the M5c value net and its search (M5cRuntime: MAXN, HOLD_EMPTY, NF).</summary>
+public static class ContinuationValueConstants
+{
+    /// <summary>Outputs P_1..P_5.</summary>
+    public const int MaxN = 5;
+    /// <summary>Piece indices 0..6 = I J L O S T Z (FastReach.Pieces order, = (int)CellKind - 2).</summary>
+    public const int PieceCount = 7;
+    public const int TIndex = 5;
+    /// <summary>Hold slot value for "empty".</summary>
+    public const int HoldEmpty = 7;
+    /// <summary>All seven pieces still in the bag (a new bag starts with the next draw).</summary>
+    public const int FullBag = 127;
+    /// <summary>Encoding "A" width: 10 + 9 + 10 + 90 + 20 + 8 + 7 + 1.</summary>
+    public const int FeatureCount = 155;
+    /// <summary>Rows 0..19 are playable; any cell at row index >= 20 is a dead end.</summary>
+    public const int Ceiling = 20;
+    /// <summary>Row array length used by the move generator (rows 20..39 are spawn space).</summary>
+    public const int RowCount = 40;
+}
+
+public enum ContinuationNetPrecision
+{
+    /// <summary>fp32 when the bag remainder is unique, int8 when several bag hypotheses are averaged.</summary>
+    Auto,
+    Fp32,
+    /// <summary>Falls back to fp32 when AVX-VNNI is not available.</summary>
+    Int8,
+}
+
+/// <summary>Batched value net. One instance is NOT thread-safe (it owns scratch buffers): one caller at a time.</summary>
+public interface IContinuationValueNet
+{
+    ContinuationNetPrecision Precision { get; }
+
+    /// <summary>x: rows x FeatureCount (row-major); y: rows x MaxN sigmoid outputs. threads = max degree of parallelism.</summary>
+    void Evaluate(float[] x, int rows, float[] y, int threads);
+}
+
+/// <summary>Encoding "A" (m5c_fullboard_fvi.feat_a + hold_bag). Port of M5cRuntime.Features, unchanged.</summary>
+public static class ContinuationFeatureEncoder
+{
+    /// <summary>rows: row y bit x (y = 0 bottom), only rows 0..19 are read. hold 0..7, bag 1..127.</summary>
+    public static void Encode(ReadOnlySpan<ushort> rows, int hold, int bag, Span<float> destination)
+    {
+        // TODO(D1 step 1): copy M5cRuntime.Features line by line (column heights, height differences, holes,
+        // 9 x 10 window from the lowest column - 1, one-hot of min height, one-hot of hold, bag bits, bag count / 7).
+        throw new NotImplementedException();
+    }
+}
+
+/// <summary>model.json next to the weights (see spec section 6).</summary>
+public sealed record ContinuationModelManifest(
+    string ModelId,
+    string RulesId,
+    string Encoding,
+    string Source,
+    IReadOnlyList<ContinuationModelLayer> Layers);
+
+public sealed record ContinuationModelLayer(int In, int Out, string Weight, string Bias, string? WeightSha256, string? BiasSha256);
+
+public sealed record ContinuationModelLoadOptions(bool VerifyHashes = true, bool BuildInt8 = true);
+
+/// <summary>Loaded weights: the fp32 net and, when AVX-VNNI is available, the int8 net built from it.</summary>
+public sealed class ContinuationValueModel
+{
+    private ContinuationValueModel(ContinuationModelManifest manifest, IContinuationValueNet fp32, IContinuationValueNet? int8)
+    {
+        Manifest = manifest;
+        Fp32 = fp32;
+        Int8 = int8;
+    }
+
+    public ContinuationModelManifest Manifest { get; }
+    public string ModelId => Manifest.ModelId;
+    public string RulesId => Manifest.RulesId;
+    public IContinuationValueNet Fp32 { get; }
+    public IContinuationValueNet? Int8 { get; }
+
+    /// <summary>True when the directory has model.json (or mlp.json) and every layer file with the expected size.</summary>
+    public static bool Exists(string directory)
+    {
+        // TODO(D1 step 1)
+        throw new NotImplementedException();
+    }
+
+    /// <summary>
+    /// Reads model.json (falls back to the research mlp.json, ModelId = directory name), checks sizes
+    /// (in * out * 4 / out * 4 bytes), the layer chain (155 -> ... -> 5) and, optionally, SHA-256.
+    /// Throws InvalidDataException with the file name on any mismatch.
+    /// </summary>
+    public static ContinuationValueModel Load(string directory, ContinuationModelLoadOptions? options = null)
+    {
+        // TODO(D1 step 1): M5cRuntime.Mlp.Load + new Int8ValueNet(fp32) when Int8ValueNet.IsSupported.
+        throw new NotImplementedException();
+    }
+
+    /// <summary>Auto: fp32 for one bag hypothesis, int8 (if built) for several.</summary>
+    public IContinuationValueNet Select(ContinuationNetPrecision requested, int bagHypotheses)
+    {
+        // TODO(D1 step 1)
+        throw new NotImplementedException();
+    }
+}
+
+/// <summary>fp32 MLP, AVX2/FMA micro-kernel 6 rows x 16 outputs. Port of M5cRuntime.Mlp (drop the M5C_KB switch).</summary>
+internal sealed class Fp32ValueNet : IContinuationValueNet
+{
+    // Packed[l][(ob * fin + i) * 16 + j] = W[ob * 16 + j, i]; bias padded to a multiple of 16.
+    internal int[] In = [], Out = [], OutPad = [];
+    internal float[][] Packed = [], Bias = [];
+
+    public ContinuationNetPrecision Precision => ContinuationNetPrecision.Fp32;
+
+    internal static Fp32ValueNet FromLayers(IReadOnlyList<(int In, int Out, float[] Weight, float[] Bias)> layers)
+    {
+        // TODO(D1 step 1): packing loop of Mlp.Load; layer 0 input must be FeatureCount, last output MaxN.
+        throw new NotImplementedException();
+    }
+
+    public void Evaluate(float[] x, int rows, float[] y, int threads)
+    {
+        // TODO(D1 step 1): Mlp.Evaluate (rows padded to a multiple of 6, Parallel.For over (row chunk 240, 8 output blocks)).
+        throw new NotImplementedException();
+    }
+
+    /// <summary>One layer on rows [r0, r1), output blocks [ob0, ob1). Used by Int8ValueNet for the first and last layer.</summary>
+    internal void Kernel(int layer, float[] src, int srcStride, float[] dst, int dstStride, int r0, int r1, int ob0, int ob1, bool relu)
+    {
+        // TODO(D1 step 1): Mlp.Kernel without the k-block branch (KB = fin).
+        throw new NotImplementedException();
+    }
+}
+
+/// <summary>
+/// int8 net: hidden 1024 x 1024 layers with AVX-VNNI (u8 activations scaled per row, s8 weights scaled per output),
+/// first and last layer in fp32. Port of M5cFast.MlpQ (drop the M5C_QLAYERS switch: all hidden layers are int8).
+/// </summary>
+internal sealed class Int8ValueNet : IContinuationValueNet
+{
+    internal Int8ValueNet(Fp32ValueNet source)
+    {
+        // TODO(D1 step 2): MlpQ constructor (per-output max-abs / 127 scale, weights regrouped 4 inputs per int).
+        throw new NotImplementedException();
+    }
+
+    public static bool IsSupported => System.Runtime.Intrinsics.X86.AvxVnni.IsSupported;
+
+    public ContinuationNetPrecision Precision => ContinuationNetPrecision.Int8;
+
+    public void Evaluate(float[] x, int rows, float[] y, int threads)
+    {
+        // TODO(D1 step 2): MlpQ.Evaluate (QuantRow, KernelQ, St).
+        throw new NotImplementedException();
+    }
+}

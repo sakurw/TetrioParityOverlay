@@ -1,0 +1,122 @@
+// D1 skeleton (docs/D1_INTEGRATION_SPEC_20261215.md). NOT compiled, NOT part of any project.
+// Target: src/TetrioParity.Engine/Realtime/ContinuationProbabilityCoordinator.cs
+// Same latest-only structure as LatestDecisionAnalysisCoordinator (bounded channel of 1 with DropOldest, one worker,
+// context id, cancel on submit / invalidate / NEXT change), without sessions, reroot or the continuation worker.
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Channels;
+using System.Threading.Tasks;
+using TetrioParity.Core.Domain;
+using TetrioParity.Engine.Models;
+using TetrioParity.Search.ContinuationValue;
+
+namespace TetrioParity.Engine.Realtime;
+
+public sealed class ContinuationProbabilityCoordinator : IAsyncDisposable
+{
+    private readonly IContinuationRootEvaluator _evaluator;
+    private readonly ContinuationSearchOptions _options;
+    private readonly TimeProvider _clock;
+    private readonly Channel<WorkItem> _work;
+    private readonly CancellationTokenSource _lifetimeCancellation = new();
+    private readonly object _submissionGate = new();
+    private readonly object _stateGate = new();
+    private readonly object _activeGate = new();
+    private readonly Task _worker;
+    private CancellationTokenSource? _activeCancellation;
+    private ContinuationProbabilityTelemetry? _latestTelemetry;
+    private Fingerprint? _latestFingerprint;
+    private CellKind[]? _observedNext;
+    private long _lastNextObservedAtTicks = long.MinValue;
+    private long _lastNextChangedAtTicks = long.MinValue;
+    private long _latestContextId;
+    private int _disposeSignaled;
+
+    /// <summary>The evaluator is used by the worker thread only. It must already be loaded (model load is the caller's job).</summary>
+    public ContinuationProbabilityCoordinator(IContinuationRootEvaluator evaluator, ContinuationSearchOptions? options = null, TimeProvider? clock = null)
+    {
+        _evaluator = evaluator ?? throw new ArgumentNullException(nameof(evaluator));
+        _options = options ?? new ContinuationSearchOptions();
+        _clock = clock ?? TimeProvider.System;
+        _work = Channel.CreateBounded<WorkItem>(new BoundedChannelOptions(1)
+        {
+            FullMode = BoundedChannelFullMode.DropOldest,
+            SingleReader = true,
+            SingleWriter = false,
+            AllowSynchronousContinuations = false,
+        });
+        // TODO(D1 step 6): dedicated thread (TaskCreationOptions.LongRunning), ThreadPriority.BelowNormal for the whole loop.
+        _worker = Task.Run(ProcessAsync);
+    }
+
+    /// <summary>Raised on the worker thread, never for a stale context. Subscribers marshal to the UI thread themselves.</summary>
+    public event EventHandler<ContinuationProbabilityTelemetry>? Updated;
+
+    public long LatestContextId => Interlocked.Read(ref _latestContextId);
+
+    /// <summary>
+    /// Same contract as LatestDecisionAnalysisCoordinator.ObserveNext: a fresh, confident (>= 0.70), changed NEXT
+    /// cancels the running evaluation and makes the latest telemetry Unavailable("NEXT変化 / 確定待ち").
+    /// Called from the recognition thread. Returns true when work was invalidated.
+    /// </summary>
+    public bool ObserveNext(NextObservation observation)
+    {
+        // TODO(D1 step 6)
+        throw new NotImplementedException();
+    }
+
+    /// <summary>
+    /// Latest-only submit. Same fingerprint (board, current, held, hold-used, next, bag hypotheses) as the running or
+    /// completed context: returns the existing telemetry, nothing restarts. A request older than the last NEXT change:
+    /// Unavailable("新しいNEXTの反映待ち") without cancelling newer work. Otherwise: new context id, cancel the
+    /// running evaluation, enqueue, return Computing.
+    /// </summary>
+    public ContinuationProbabilityTelemetry Submit(ContinuationProbabilityRequest request)
+    {
+        // TODO(D1 step 6)
+        throw new NotImplementedException();
+    }
+
+    /// <summary>New context id, cancel the running evaluation, return Unavailable(reason) (the caller stores it in the snapshot).</summary>
+    public ContinuationProbabilityTelemetry Invalidate(long sourceBoardRevision, long sourceTimestampTicks, string reason)
+    {
+        // TODO(D1 step 6)
+        throw new NotImplementedException();
+    }
+
+    private async Task ProcessAsync()
+    {
+        // TODO(D1 step 6):
+        // await foreach item: skip when item.ContextId != LatestContextId or item.Request is null; link a
+        // CancellationTokenSource to the lifetime token and store it under _activeGate;
+        // ContinuationRootRequest.TryCreate (false -> Unavailable(reason)); _evaluator.Evaluate(..., token);
+        // OperationCanceledException -> continue; any other exception -> Unavailable("継続確率の計算に失敗");
+        // publish only when ContextId is still the latest.
+        await Task.CompletedTask.ConfigureAwait(false);
+        throw new NotImplementedException();
+    }
+
+    private void Publish(ContinuationProbabilityTelemetry publication)
+    {
+        // TODO(D1 step 6): as LatestDecisionAnalysisCoordinator.Publish (ContextId check, per-subscriber try / catch).
+        throw new NotImplementedException();
+    }
+
+    private void CancelActive()
+    {
+        // TODO(D1 step 6)
+        throw new NotImplementedException();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        // TODO(D1 step 6): signal once, bump the context id, complete the channel, cancel, await the worker.
+        await Task.CompletedTask.ConfigureAwait(false);
+        throw new NotImplementedException();
+    }
+
+    private readonly record struct Fingerprint(ulong BoardHash, CellKind Current, CellKind? Held, bool HoldUsed, string Next, string Bags);
+
+    private sealed record WorkItem(long ContextId, ContinuationProbabilityRequest? Request);
+}

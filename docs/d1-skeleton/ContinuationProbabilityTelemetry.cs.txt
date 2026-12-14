@@ -1,0 +1,76 @@
+// D1 skeleton (docs/D1_INTEGRATION_SPEC_20261215.md). NOT compiled, NOT part of any project.
+// Target: src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
+// Shaped after DecisionAnalysisTelemetry (ContextId / SourceBoardRevision / Unavailable(reason)).
+using System;
+using System.Collections.Generic;
+using TetrioParity.Core.Domain;
+using TetrioParity.Search.ContinuationValue;
+
+namespace TetrioParity.Engine.Models;
+
+public enum ContinuationProbabilityState
+{
+    /// <summary>Inputs are not confirmed (Reason is set) or the model is missing.</summary>
+    Unavailable,
+    Computing,
+    Completed,
+}
+
+/// <summary>Application facts of one decision point. Built by LiveDecisionSearchBridge from committed facts only.</summary>
+public sealed record ContinuationProbabilityRequest(
+    BoardSnapshot Board,
+    CellKind Current,
+    CellKind? Held,
+    bool HoldUsed,
+    IReadOnlyList<CellKind> Next,
+    IReadOnlyList<int> RemainingBagHypotheses,
+    long SourceBoardRevision,
+    long SourceTimestampTicks,
+    long SourceNextTimestampTicks,
+    long SourceSessionId);
+
+public sealed record ContinuationProbabilityTelemetry(
+    long ContextId,
+    long SourceBoardRevision,
+    long SourceTimestampTicks,
+    ContinuationProbabilityState State,
+    string? Reason)
+{
+    /// <summary>Mean over the bag hypotheses. Null unless State == Completed.</summary>
+    public ContinuationProbabilities? P { get; init; }
+    public ContinuationProbabilities? PMin { get; init; }
+    public ContinuationProbabilities? PMax { get; init; }
+    /// <summary>1 = bag remainder known.</summary>
+    public int BagHypotheses { get; init; }
+    public bool HoldUsed { get; init; }
+    /// <summary>Highest occupied row + 1 of the root board (0..20); selects the error band and the "low" mark.</summary>
+    public int BoardHeight { get; init; }
+    public bool IsDeadEnd { get; init; }
+    public int DepthUsed { get; init; }
+    public int Beam { get; init; }
+    public ContinuationNetPrecision PrecisionUsed { get; init; }
+    public TimeSpan Elapsed { get; init; }
+    public long NetEvaluations { get; init; }
+    public string? ModelId { get; init; }
+    public string? RulesId { get; init; }
+
+    public static ContinuationProbabilityTelemetry Unavailable(long contextId, long sourceBoardRevision, long sourceTimestampTicks, string reason) =>
+        new(contextId, sourceBoardRevision, sourceTimestampTicks, ContinuationProbabilityState.Unavailable, reason);
+
+    public static ContinuationProbabilityTelemetry Computing(long contextId, ContinuationProbabilityRequest request) =>
+        new(contextId, request.SourceBoardRevision, request.SourceTimestampTicks, ContinuationProbabilityState.Computing, null)
+        {
+            BagHypotheses = request.RemainingBagHypotheses.Count,
+            HoldUsed = request.HoldUsed,
+        };
+
+    public static ContinuationProbabilityTelemetry Completed(long contextId, ContinuationProbabilityRequest request, int boardHeight, ContinuationRootResult result) =>
+        new(contextId, request.SourceBoardRevision, request.SourceTimestampTicks, ContinuationProbabilityState.Completed, null)
+        {
+            P = result.Mean, PMin = result.Min, PMax = result.Max,
+            BagHypotheses = result.BagHypotheses, HoldUsed = request.HoldUsed, BoardHeight = boardHeight,
+            IsDeadEnd = result.IsDeadEnd, DepthUsed = result.DepthUsed, Beam = result.Beam,
+            PrecisionUsed = result.PrecisionUsed, Elapsed = result.Elapsed, NetEvaluations = result.NetEvaluations,
+            ModelId = result.ModelId, RulesId = result.RulesId,
+        };
+}

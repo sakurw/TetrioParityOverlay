@@ -1,0 +1,202 @@
+// D1 skeleton (docs/D1_INTEGRATION_SPEC_20261215.md). NOT compiled, NOT part of any project.
+// Target: src/TetrioParity.Search/ContinuationValue/ContinuationRootSearch.cs
+// Port sources: tools/EdgeVerify/M5cE1Root.cs (E1Query, E1Node, E1Stats), M5cRuntime.cs (Key), M5cFast.cs (EvalKeys).
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using TetrioParity.Core.Domain;
+using TetrioParity.Search.Bitboards;
+
+namespace TetrioParity.Search.ContinuationValue;
+
+/// <summary>Rows 0..19 (10 bits each) + hold + bag in 4 ulongs. Port of M5cRuntime.Key, unchanged bit layout.</summary>
+public readonly record struct ContinuationStateKey(ulong A, ulong B, ulong C, ulong D)
+{
+    public int Hold => (int)(D >> 20 & 15);
+    public int Bag => (int)(D >> 24 & 127);
+    public ContinuationStateKey Board => this with { D = D & 0xFFFFF };
+    public ContinuationStateKey With(int hold, int bag) =>
+        this with { D = (D & 0xFFFFF) | (ulong)(uint)hold << 20 | (ulong)(uint)bag << 24 };
+
+    public static ContinuationStateKey Make(ReadOnlySpan<ushort> rows, int hold, int bag)
+    {
+        // TODO(D1 step 4): M5cRuntime.Key.Make
+        throw new NotImplementedException();
+    }
+
+    /// <summary>Writes rows 0..19 and clears the rest of the span.</summary>
+    public void Rows(Span<ushort> rows)
+    {
+        // TODO(D1 step 4): M5cRuntime.Key.Rows
+        throw new NotImplementedException();
+    }
+}
+
+public readonly record struct ContinuationProbabilities(float P1, float P2, float P3, float P4, float P5)
+{
+    /// <summary>n = 1..5.</summary>
+    public float this[int n] => n switch
+    {
+        1 => P1, 2 => P2, 3 => P3, 4 => P4, 5 => P5,
+        _ => throw new ArgumentOutOfRangeException(nameof(n)),
+    };
+
+    public static ContinuationProbabilities FromSpan(ReadOnlySpan<float> values) =>
+        new(values[0], values[1], values[2], values[3], values[4]);
+}
+
+/// <summary>
+/// One root in model terms. All pieces are indices 0..6 = I J L O S T Z; Hold is 0..6 or 7 (empty).
+/// Rows: 40 rows, row y bit x, y = 0 bottom (the committed board, without the falling piece).
+/// RemainingBagHypotheses: every possible set (bit p = piece p not yet dealt, 1..127) of the current 7-bag at the point
+/// just before Next[0] is dealt, i.e. after every piece that has already been Current or Hold. 127 = Next[0] opens a
+/// new bag. One entry = the bag is known. Each hypothesis must contain Next[0] and stay consistent along Next.
+/// HoldUsed: hold was already pressed for this piece; the root may only place Current (no hold child at the root).
+/// </summary>
+public sealed record ContinuationRootRequest(
+    ushort[] Rows,
+    int Current,
+    int Hold,
+    bool HoldUsed,
+    IReadOnlyList<int> Next,
+    IReadOnlyList<int> RemainingBagHypotheses)
+{
+    /// <summary>E1 file convention -> this API: bag0 includes the current piece.</summary>
+    public static int RemainingBagFromE1Bag0(int bag0, int current)
+    {
+        if ((bag0 >> current & 1) == 0) throw new ArgumentException("current piece not in bag0");
+        var rest = bag0 & ~(1 << current);
+        return rest == 0 ? ContinuationValueConstants.FullBag : rest;
+    }
+
+    public static int PieceIndex(CellKind kind) => kind switch
+    {
+        CellKind.I => 0, CellKind.J => 1, CellKind.L => 2, CellKind.O => 3,
+        CellKind.S => 4, CellKind.T => 5, CellKind.Z => 6,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+
+    /// <summary>
+    /// Application facts -> model root. Returns false with a reason (Japanese, shown in the overlay) when the root
+    /// cannot be evaluated: unplayable piece kinds, empty hypothesis list, a hypothesis inconsistent with Next.
+    /// A board with a cell at row >= 20 is NOT rejected here: the search returns the dead-end result (all zero).
+    /// </summary>
+    public static bool TryCreate(
+        SearchBoard board,
+        CellKind current,
+        CellKind? held,
+        bool holdUsed,
+        IReadOnlyList<CellKind> next,
+        IReadOnlyList<int> remainingBagHypotheses,
+        out ContinuationRootRequest? request,
+        out string? reason)
+    {
+        // TODO(D1 step 4): rows[y] = board.GetRowMask(y) for y = 0..39; Next truncated to 5.
+        throw new NotImplementedException();
+    }
+}
+
+public sealed record ContinuationSearchOptions(
+    int Beam = 8,
+    int Depth = 1,
+    int Threads = 4,
+    ContinuationNetPrecision Precision = ContinuationNetPrecision.Auto,
+    int MaxBagHypotheses = 8);
+
+public sealed record ContinuationRootResult(
+    ContinuationProbabilities Mean,
+    ContinuationProbabilities Min,
+    ContinuationProbabilities Max,
+    int BagHypotheses,
+    int DepthUsed,
+    int Beam,
+    ContinuationNetPrecision PrecisionUsed,
+    bool IsDeadEnd,
+    long NetEvaluations,
+    long MoveCalls,
+    long Children,
+    TimeSpan Elapsed,
+    string ModelId,
+    string RulesId);
+
+/// <summary>Seam for the coordinator tests (fake evaluator).</summary>
+public interface IContinuationRootEvaluator
+{
+    string ModelId { get; }
+    string RulesId { get; }
+    ContinuationRootResult Evaluate(ContinuationRootRequest request, ContinuationSearchOptions options, CancellationToken cancellationToken);
+}
+
+/// <summary>E1Stats without the timers (the caller measures elapsed time).</summary>
+public sealed class ContinuationSearchCounters
+{
+    public long NetEvaluations;
+    public long MoveCalls;
+    public long Children;
+}
+
+/// <summary>
+/// E1 root value b{Beam}d{Depth} (benchmarks/e1_root_value_vs_mc.py root_value, C# m5c-e1root E1Query).
+/// One instance = one caller at a time (the nets own scratch buffers).
+/// </summary>
+public sealed class ContinuationRootSearch : IContinuationRootEvaluator
+{
+    private readonly ContinuationValueModel _model;
+    private readonly ContinuationMoveGenerator _moves;
+
+    public ContinuationRootSearch(ContinuationValueModel model, ContinuationMoveGenerator moves)
+    {
+        _model = model ?? throw new ArgumentNullException(nameof(model));
+        _moves = moves ?? throw new ArgumentNullException(nameof(moves));
+        // TODO(D1 step 4): throw InvalidOperationException when model.RulesId != moves.RulesId.
+    }
+
+    public string ModelId => _model.ModelId;
+    public string RulesId => _moves.RulesId;
+
+    /// <summary>
+    /// Depth used = min(options.Depth, request.Next.Count). Runs EvaluateSingleBag for every hypothesis (at most
+    /// options.MaxBagHypotheses, else ArgumentException), sharing the move cache, and returns mean / min / max.
+    /// Cancellation is observed between levels and between hypotheses (OperationCanceledException).
+    /// </summary>
+    public ContinuationRootResult Evaluate(ContinuationRootRequest request, ContinuationSearchOptions options, CancellationToken cancellationToken)
+    {
+        // TODO(D1 step 4)
+        throw new NotImplementedException();
+    }
+
+    /// <summary>
+    /// Port of E1Query for one bag hypothesis. win[0] = request.Current, win[k] = request.Next[k - 1];
+    /// after[0] = remainingBag, after[k] = after[k - 1] minus win[k], refilled to 127 when empty.
+    /// Level k children of a frontier node (board, hold, rem), piece p = win[k], in this order:
+    ///   1. every move of p (hold unchanged);
+    ///   2. if hold is empty: (same board, hold = p);  else if hold != p: every move of the held piece (hold = p).
+    ///   With request.HoldUsed, level 0 has ONLY group 1 (not in E1Query; see spec 3.3).
+    /// crem = rem - (T-spin ? 1 : 0); score = 1 if crem <= 0 else net P_crem(child rows, child hold, after[k]).
+    /// Root value for n = max score at the deepest level that has a child (no child at level 0 = 0); a level with a
+    /// crem <= 0 child ends the search for that n. Beam: stable sort by score descending, drop a child equal to the
+    /// previous one in that order (same score, rows, hold, crem), keep the first Beam.
+    /// Net values are cached by exact (rows, hold, bag) inside one call.
+    /// </summary>
+    internal float[] EvaluateSingleBag(
+        IContinuationValueNet net,
+        ContinuationRootRequest request,
+        int remainingBag,
+        int depth,
+        int beam,
+        int threads,
+        Dictionary<(ContinuationStateKey Board, int Piece), ContinuationMove[]> moveCache,
+        ContinuationSearchCounters counters,
+        CancellationToken cancellationToken)
+    {
+        // TODO(D1 step 4): E1Query. Keep the five searches (n = 1..5) in lockstep so move generation and net batches are shared.
+        throw new NotImplementedException();
+    }
+
+    /// <summary>Features + net for a list of keys. Port of M5cFast.EvalKeys.</summary>
+    internal static void EvaluateKeys(IContinuationValueNet net, IReadOnlyList<ContinuationStateKey> keys, float[] output, int threads)
+    {
+        // TODO(D1 step 4)
+        throw new NotImplementedException();
+    }
+}

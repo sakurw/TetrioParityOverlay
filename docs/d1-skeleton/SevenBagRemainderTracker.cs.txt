@@ -1,0 +1,77 @@
+// D1 skeleton (docs/D1_INTEGRATION_SPEC_20261215.md). NOT compiled, NOT part of any project.
+// Target: src/TetrioParity.Tracking/PieceFlow/SevenBagRemainderTracker.cs
+// New code. Same hypothesis idea as TetrioParity.Vision.Temporal.SevenBagSequenceConstraint (which is not wired
+// into the product pipeline today), but keyed to the accepted NEXT stream and exposing the remainder.
+using System;
+using System.Collections.Generic;
+using TetrioParity.Core.Domain;
+
+namespace TetrioParity.Tracking.PieceFlow;
+
+/// <summary>
+/// Queue: the NEXT strip the hypotheses are aligned to. RemainingBeforeNext: for every hypothesis, the set of pieces
+/// (bit 0..6 = I J L O S T Z) of the current bag not yet dealt just before Queue[0]; 127 = Queue[0] opens a new bag.
+/// Sorted ascending, no duplicates. Empty = no information yet.
+/// </summary>
+public sealed record SevenBagRemainderSnapshot(
+    IReadOnlyList<CellKind> Queue,
+    IReadOnlyList<int> RemainingBeforeNext,
+    long TimestampTicks,
+    long ResetCount)
+{
+    public int HypothesisCount => RemainingBeforeNext.Count;
+    public bool IsUnique => RemainingBeforeNext.Count == 1;
+}
+
+/// <summary>
+/// Tracks the 7-bag position from the accepted NEXT observations. Not thread-safe: call it from the thread that
+/// applies NEXT observations to CausalPieceFlowHistory.
+/// State: bool[128] possibleUsedAtTail (used mask 0..126 after the last piece of the queue), the last queue.
+/// </summary>
+public sealed class SevenBagRemainderTracker
+{
+    public SevenBagRemainderSnapshot Snapshot
+    {
+        get
+        {
+            // TODO(D1 step 5): walk every tail hypothesis backwards over the queue
+            // (used == 0 ? 127 & ~bit : used & ~bit) to get the used mask before Queue[0]; remaining = 127 & ~used.
+            throw new NotImplementedException();
+        }
+    }
+
+    /// <summary>
+    /// Call next to every CausalPieceFlowHistory.BeginEpoch. Every reason resets to "unknown position" (all 127 proper
+    /// subsets) and forgets the queue; the reason is kept for TrySeedFirstTurn.
+    /// </summary>
+    public void BeginEpoch(GameEpochReason reason, long timestampTicks)
+    {
+        // TODO(D1 step 5)
+        throw new NotImplementedException();
+    }
+
+    /// <summary>
+    /// Call after CausalPieceFlowHistory.ObserveNext returned true. Ignores observations older than the last one.
+    /// First queue: observe every piece. Later: smallest shift s in 0..queue.Count - 1 with
+    /// incoming[0 .. count - s) == previous[s ..): observe the last s pieces of incoming. No such shift, or a piece
+    /// that no hypothesis allows: reset to unknown, observe the whole incoming queue, ResetCount++.
+    /// Returns true when the snapshot changed.
+    /// </summary>
+    public bool ObserveNext(IReadOnlyList<CellKind> queue, long timestampTicks)
+    {
+        // TODO(D1 step 5)
+        throw new NotImplementedException();
+    }
+
+    /// <summary>
+    /// Optional (spec 4.3, needs the countdown check first): on the first turn of a GameStart / Retry epoch (no lock
+    /// yet, hold known empty, current known, queue up to date) the only dealt piece is the current one, so
+    /// "used before Queue[0]" = {current}. Keeps only the hypotheses that agree; returns false (and changes nothing)
+    /// when none agrees.
+    /// </summary>
+    public bool TrySeedFirstTurn(CellKind current)
+    {
+        // TODO(D1 step 5, optional)
+        throw new NotImplementedException();
+    }
+}
