@@ -101,6 +101,12 @@ if (args[0] == "fastreach-diff")
     FastReachDiff.Run(args[1], int.Parse(args[2]), int.Parse(args[3]), args.Length > 4 ? int.Parse(args[4]) : 20261214, args.Length > 5 ? int.Parse(args[5]) : 0);
     return;
 }
+if (args[0] is "ikick-boards" or "ikick-pilot")
+{
+    if (args[0] == "ikick-boards") Pilot.IKickBoards(args[1], int.Parse(args[2]), int.Parse(args[3]), int.Parse(args[4]), args[5]);
+    else Pilot.IKickPilot(args[1], int.Parse(args[2]), args[3]);
+    return;
+}
 if (args[0] == "fullboard-verify")
 {
     Pilot.FullBoardVerify(args[1], int.Parse(args[2]), int.Parse(args[3]));
@@ -153,6 +159,14 @@ if (args[0] == "pilot-dp")
     Pilot.SolveAndValidate(args[1], args[2], args[3], int.Parse(args[4]), int.Parse(args[5]), int.Parse(args[6]), int.Parse(args[7]));
     return;
 }
+if (args[0] == "next-info")
+{
+    // next-info <trans.bin> <maxBump> <kMax> <maxN> <startsJson> <out.json> <threads> <memGB> [store auto|f32|u16] [mcGames] [refLayersDir|-] [heights] [qcheckK] [lookaheadJson|-] [kMin]
+    Pilot.NextInfo(args[1], int.Parse(args[2]), int.Parse(args[3]), int.Parse(args[4]), args[5], args[6], int.Parse(args[7]), double.Parse(args[8], System.Globalization.CultureInfo.InvariantCulture),
+        args.Length > 9 ? args[9] : "auto", args.Length > 10 ? int.Parse(args[10]) : 64, args.Length > 11 ? args[11] : "-",
+        args.Length > 12 ? int.Parse(args[12]) : 20, args.Length > 13 ? int.Parse(args[13]) : 1, args.Length > 14 && args[14] != "-" ? args[14] : null, args.Length > 15 ? int.Parse(args[15]) : 0);
+    return;
+}
 if (args[0] == "pilot-mc-la")
 {
     PilotMcLookaheadCommand.Run(args);
@@ -190,6 +204,16 @@ if (args[0] == "k1-proto")
 if (args[0] == "enumstates")
 {
     StateEnumeration.Run(int.Parse(args[1]), int.Parse(args[2]), int.Parse(args[3]));
+    return;
+}
+if (args[0] == "m5c-qcheck")
+{
+    M5cRuntime.QCheck(args[1], args[2], int.Parse(args[3]), args.Length > 4 ? args[4] : null);
+    return;
+}
+if (args[0] == "m5c-bench")
+{
+    M5cRuntime.Bench(args);
     return;
 }
 if (args[0] is "m5c-eval" or "m5c-search")

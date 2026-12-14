@@ -32,7 +32,7 @@ using System.Runtime.Intrinsics.X86;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-static class M5cRuntime
+static partial class M5cRuntime
 {
     const int MAXN = 5, HOLD_EMPTY = 7, NF = 10 + 9 + 10 + 90 + 20 + 8 + 7 + 1; // 155 = m5c feat_a width
     const int QUEUE = 5;
@@ -337,14 +337,15 @@ static class M5cRuntime
         }
     }
 
-    static void EvalLevel(Mlp net, Level lv, int threads, ParallelOptions po, List<Key>? dump)
+    static void EvalLevel(INet net, Level lv, int threads, ParallelOptions po, List<Key>? dump, NetCache? cache = null)
     {
         var nl = lv.States.Count;
         lv.NetV = new float[nl * MAXN];
         if (nl == 0) return;
+        if (cache is not null) { cache.EvalLevel(net, lv, threads, po); dump?.AddRange(lv.States); return; }
         const int chunk = 16384;
-        var xc = new float[chunk * NF];
-        var yc = new float[chunk * MAXN];
+        var xc = new float[Math.Min(chunk, nl) * NF];
+        var yc = new float[Math.Min(chunk, nl) * MAXN];
         var leaves = lv.States;
         for (var c0 = 0; c0 < nl; c0 += chunk)
         {
@@ -371,8 +372,8 @@ static class M5cRuntime
     /// first one, the top chanceM children (by score) of every (expanded parent, drawn piece) group. Exhaustive when
     /// beamW and chanceM are unlimited (int.MaxValue).
     /// </summary>
-    static float[] Query(Mlp net, ushort[] rootRows, int rootHold, int rootBag, int[] queue, int k, int beamW, int chanceM,
-        int threads, Stats? st, List<Key>? dump)
+    static float[] Query(INet net, ushort[] rootRows, int rootHold, int rootBag, int[] queue, int k, int beamW, int chanceM,
+        int threads, Stats? st, List<Key>? dump, NetCache? cache = null, int chanceCap = int.MaxValue, Key[]? bestChild = null)
     {
         var total = Stopwatch.StartNew();
         double netMs = 0;
@@ -461,7 +462,7 @@ static class M5cRuntime
             edges += et.Count;
             levels.Add(cur);
             var tn = Stopwatch.StartNew();
-            EvalLevel(net, next, threads, po, d == plies - 1 ? dump : null);
+            EvalLevel(net, next, threads, po, d == plies - 1 ? dump : null, cache);
             netMs += tn.Elapsed.TotalMilliseconds;
             evaluated += next.States.Count;
             var nc = next.States.Count;
@@ -496,6 +497,7 @@ static class M5cRuntime
                             taken++;
                         }
                     }
+                    if (chanceCap < nc) CapExpanded(next, chanceCap);
                 }
             }
             if (Verbose) Console.WriteLine($"    level {d} expanded={ngs.Length - 1} requests={reqs.Count} edges={et.Count} next={nc} {total.Elapsed.TotalMilliseconds:F0}ms");
@@ -538,6 +540,7 @@ static class M5cRuntime
             }
             if (threads > 1 && count >= 4096) Parallel.For(0, count, po, Node);
             else for (var u = 0; u < count; u++) Node(u);
+            if (li == 0 && bestChild is not null) bestChild[0] = BestRootChild(lv, levels[1], cv);
             v = nv;
         }
         if (st is not null)
@@ -549,11 +552,14 @@ static class M5cRuntime
     }
 
     // ---------- MLP (fp32, batched, AVX2/FMA micro-kernel 6 rows x 16 outputs), RuntimeSearchBag.Mlp on a feature matrix ----------
-    sealed class Mlp
+    sealed class Mlp : INet
     {
         const int RT = 6, OB = 16, ROW_CHUNK = 240, OB_GROUP = 8;
+        /// <summary>k-block of the fp32 kernel (env M5C_KB, 0 = none); partial sums go through dst, so the summation order
+        /// and the result are unchanged.</summary>
+        static readonly int KB = int.TryParse(Environment.GetEnvironmentVariable("M5C_KB"), out var kbv) ? kbv : 0;
         public int[] In = [], Out = [], OutPad = [];
-        float[][] packed = [], bias = [];
+        public float[][] packed = [], bias = [];
         float[] bufA = [], bufB = [];
 
         public static Mlp Load(string dir)
@@ -632,23 +638,38 @@ static class M5cRuntime
         static Vector256<float> Mad(Vector256<float> a, Vector256<float> b, Vector256<float> c) =>
             Fma.IsSupported ? Fma.MultiplyAdd(a, b, c) : a * b + c;
 
-        void Kernel(int l, float[] src, int srcStride, float[] dst, int dstStride, int r0, int r1, int ob0, int ob1, bool relu)
+        public void Kernel(int l, float[] src, int srcStride, float[] dst, int dstStride, int r0, int r1, int ob0, int ob1, bool relu)
         {
             var fin = In[l];
             ref var w = ref MemoryMarshal.GetArrayDataReference(packed[l]);
             ref var xs = ref MemoryMarshal.GetArrayDataReference(src);
             ref var ys = ref MemoryMarshal.GetArrayDataReference(dst);
+            var kb = KB > 0 ? KB : fin;
             for (var ob = ob0; ob < ob1; ob++)
             {
                 var b0 = Vector256.Create(bias[l], ob * OB);
                 var b1 = Vector256.Create(bias[l], ob * OB + 8);
                 ref var wb = ref Unsafe.Add(ref w, ob * fin * OB);
+                for (var k0 = 0; k0 < fin; k0 += kb)
+                {
+                var k1 = Math.Min(fin, k0 + kb);
                 for (var r = r0; r < r1; r += RT)
                 {
                     Vector256<float> a00 = b0, a01 = b1, a10 = b0, a11 = b1, a20 = b0, a21 = b1,
                         a30 = b0, a31 = b1, a40 = b0, a41 = b1, a50 = b0, a51 = b1;
+                    var o = (nuint)(r * dstStride + ob * OB);
+                    var ds = (nuint)dstStride;
+                    if (k0 > 0)
+                    {
+                        a00 = Vector256.LoadUnsafe(ref ys, o); a01 = Vector256.LoadUnsafe(ref ys, o + 8);
+                        a10 = Vector256.LoadUnsafe(ref ys, o + ds); a11 = Vector256.LoadUnsafe(ref ys, o + ds + 8);
+                        a20 = Vector256.LoadUnsafe(ref ys, o + 2 * ds); a21 = Vector256.LoadUnsafe(ref ys, o + 2 * ds + 8);
+                        a30 = Vector256.LoadUnsafe(ref ys, o + 3 * ds); a31 = Vector256.LoadUnsafe(ref ys, o + 3 * ds + 8);
+                        a40 = Vector256.LoadUnsafe(ref ys, o + 4 * ds); a41 = Vector256.LoadUnsafe(ref ys, o + 4 * ds + 8);
+                        a50 = Vector256.LoadUnsafe(ref ys, o + 5 * ds); a51 = Vector256.LoadUnsafe(ref ys, o + 5 * ds + 8);
+                    }
                     ref var x0 = ref Unsafe.Add(ref xs, r * srcStride);
-                    for (var i = 0; i < fin; i++)
+                    for (var i = k0; i < k1; i++)
                     {
                         var w0 = Vector256.LoadUnsafe(ref wb, (nuint)(i * OB));
                         var w1 = Vector256.LoadUnsafe(ref wb, (nuint)(i * OB + 8));
@@ -665,21 +686,20 @@ static class M5cRuntime
                         v = Vector256.Create(Unsafe.Add(ref x0, 5 * srcStride + i));
                         a50 = Mad(w0, v, a50); a51 = Mad(w1, v, a51);
                     }
-                    if (relu)
+                    if (relu && k1 == fin)
                     {
                         var z = Vector256<float>.Zero;
                         a00 = Vector256.Max(a00, z); a01 = Vector256.Max(a01, z); a10 = Vector256.Max(a10, z); a11 = Vector256.Max(a11, z);
                         a20 = Vector256.Max(a20, z); a21 = Vector256.Max(a21, z); a30 = Vector256.Max(a30, z); a31 = Vector256.Max(a31, z);
                         a40 = Vector256.Max(a40, z); a41 = Vector256.Max(a41, z); a50 = Vector256.Max(a50, z); a51 = Vector256.Max(a51, z);
                     }
-                    var o = (nuint)(r * dstStride + ob * OB);
-                    var ds = (nuint)dstStride;
                     a00.StoreUnsafe(ref ys, o); a01.StoreUnsafe(ref ys, o + 8);
                     a10.StoreUnsafe(ref ys, o + ds); a11.StoreUnsafe(ref ys, o + ds + 8);
                     a20.StoreUnsafe(ref ys, o + 2 * ds); a21.StoreUnsafe(ref ys, o + 2 * ds + 8);
                     a30.StoreUnsafe(ref ys, o + 3 * ds); a31.StoreUnsafe(ref ys, o + 3 * ds + 8);
                     a40.StoreUnsafe(ref ys, o + 4 * ds); a41.StoreUnsafe(ref ys, o + 4 * ds + 8);
                     a50.StoreUnsafe(ref ys, o + 5 * ds); a51.StoreUnsafe(ref ys, o + 5 * ds + 8);
+                }
                 }
             }
         }

@@ -5,6 +5,8 @@ Usage: <venv python> m5c2_fullboard_fvi.py <work dir> <out.json> [--tmp DIR] [--
                      [--walk-every K] [--walkers W] [--walk-len L] [--eps E] [--new-cap C] [--batch B]
                      [--probe-every K] [--mc-every K] [--mc-starts S] [--mc-episodes E] [--mc-cap C]
                      [--fresh-starts S] [--fresh-seed S] [--calib-states K] [--seed S] [--threads T]
+                     [--eval-model model.pt]   (eval only: rebuild the fresh set of the run with --resume/--seed,
+                                                then evaluate model.pt on it; writes no model)
 
 Changes from m5c (review §10.10c):
   1. More Bellman iterations: target sync every `sync` (1000) steps, constant LR after a linear warmup, optional
@@ -77,6 +79,7 @@ MC_EVERY, MC_STARTS, MC_EPIS, MC_CAP = opt_arg("--mc-every", 10_000), opt_arg("-
 FRESH_STARTS, FRESH_SEED, CALIB_STATES = opt_arg("--fresh-starts", 600), opt_arg("--fresh-seed", 98765), opt_arg("--calib-states", 8192)
 THREADS = opt_arg("--threads", 6)
 RESUME = opt_arg("--resume", "")
+EVAL_MODEL = opt_arg("--eval-model", "")  # eval only (no training): see the block before the training loop
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMPD = opt_arg("--tmp", os.path.join(WORK, "m5c2-tmp"))
 MDIR = opt_arg("--models", os.path.join(ROOT, "benchmarks", "results", "m2", "m5c2-models"))
@@ -618,7 +621,14 @@ result["fresh_set"] = {"starts": FRESH_STARTS, "base_test": int((~FRESH_SRC).sum
                        "overlap_with_m5c_starts": int(np.isin(FRESH_B, MC_START_B).sum()), "seed": FRESH_SEED,
                        "calib_states": CALIB_STATES, "rule": "hold uniform 0..7 (7 = empty), bag uniform 1..127"}
 log("fresh set", json.dumps(result["fresh_set"]))
-
+if EVAL_MODEL:
+    import hashlib
+    hsh = hashlib.sha256()
+    for a in (root_np[FRESH_B[~FRESH_SRC]], ROOT_ROWS[torch.from_numpy(FRESH_B).to(dev)].cpu().numpy(), FRESH_H, FRESH_G):
+        hsh.update(np.ascontiguousarray(a).astype(np.int64).tobytes())
+    result["fresh_set"]["sha256"] = hsh.hexdigest()
+    result["fresh_set"]["walk_model"], result["fresh_set"]["walk_seed"] = RESUME, SEED
+    log("fresh set sha256", result["fresh_set"]["sha256"])
 
 def residual_stats(pv, bk, mask=None):
     if mask is not None:
@@ -689,6 +699,27 @@ def probe(step):
     log(json.dumps(row))
     model.train()
 
+
+if EVAL_MODEL:
+    # Eval only: the pool, visited boards and fresh set come from the pre-walks with --resume and --seed (same as the
+    # training run with those arguments); then EVAL_MODEL is evaluated on that fresh set and on the m5c start set.
+    # EVAL_MODEL may be a comma-separated list; each model is evaluated on the same sets.
+    result["config"]["eval_model"] = EVAL_MODEL
+    result["eval"] = {}
+    for em in EVAL_MODEL.split(","):
+        model.load_state_dict(torch.load(em, map_location=dev))
+        log(f"eval model {em}")
+        result["eval"][em] = {"mc_m5c_set": mc_check_m5c_set(model, "eval"), "eval_final": final_eval("eval")}
+        save()
+    result["gpu_max_alloc_GB"] = round(torch.cuda.max_memory_allocated() / 2 ** 30, 2)
+    result["total_minutes"] = round((time.time() - t_start) / 60, 1)
+    del result["curve"]
+    save()
+    for f in (TMP_IN, TMP_OUT):
+        if os.path.exists(f):
+            os.remove(f)
+    log("done (eval only)")
+    sys.exit(0)
 
 deadline = t_start + MINUTES * 60
 syncs = 0

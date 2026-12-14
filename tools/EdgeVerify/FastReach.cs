@@ -45,9 +45,41 @@ internal static class FastReach
                 }
             }
         }
+        KicksCore = Kicks;
+        KicksFixed = BuildIKickFixed(Kicks);
+        IKickFix = Environment.GetEnvironmentVariable("EDGEVERIFY_IKICK_FIX") == "1";
         foreach (var rule in SpinRuleProfile.TetrioAllMiniPlus.UpgradeRules)
             if (rule.MovementProfileId == SrsKickProvider.TetrioSrsPlusProfileId && rule.DirectExcludedKickIndex == 3)
                 Upgrade[(int)rule.Transition.From, (int)rule.Transition.To] = (rule.RequiredOffset.X, rule.RequiredOffset.Y);
+    }
+
+    // I-kick override (docs/RULES_CHECK_20261214.md): Core's SrsPlusI has the L->0 and L->2 rows swapped vs
+    // TETR.IO. Default = Core's table (unchanged). EDGEVERIFY_IKICK_FIX=1 (read once at startup) or IKickFix = true
+    // selects the corrected table (the two rows swapped back); a thread can force one table with ThreadTable
+    // (0 = follow IKickFix, 1 = Core, 2 = corrected), so one process can compare both.
+    private static readonly (int To, (int X, int Y)[] Offsets, int[] DirectExcluded)[][][] KicksCore;
+    private static readonly (int To, (int X, int Y)[] Offsets, int[] DirectExcluded)[][][] KicksFixed;
+    public static bool IKickFix;
+    [ThreadStatic] public static int ThreadTable;
+
+    private static (int To, (int X, int Y)[] Offsets, int[] DirectExcluded)[][][] Table =>
+        ThreadTable == 2 || (ThreadTable == 0 && IKickFix) ? KicksFixed : KicksCore;
+
+    private static (int, (int, int)[], int[])[][][] BuildIKickFixed((int To, (int X, int Y)[] Offsets, int[] DirectExcluded)[][][] core)
+    {
+        var copy = core.Select(pr => pr.Select(rr => rr.ToArray()).ToArray()).ToArray();
+        // piece 0 = I, from 3 = Left; dir 0 = CW (L->0), dir 1 = CCW (L->2)
+        var toSpawn = copy[0][3][0];
+        var toReverse = copy[0][3][1];
+        if (toSpawn.To != 0 || toReverse.To != 2 || !toSpawn.DirectExcluded.SequenceEqual(toReverse.DirectExcluded))
+            throw new InvalidOperationException("unexpected I kick layout");
+        copy[0][3][0] = (0, toReverse.Offsets, toSpawn.DirectExcluded);
+        copy[0][3][1] = (2, toSpawn.Offsets, toReverse.DirectExcluded);
+        // expected TETR.IO rows (y up): L->0 (1,0)(-2,0)(1,-2)(-2,1), L->2 (1,0)(-2,0)(1,2)(-2,-1)
+        (int, int)[] l0 = [(0, 0), (1, 0), (-2, 0), (1, -2), (-2, 1)], l2 = [(0, 0), (1, 0), (-2, 0), (1, 2), (-2, -1)];
+        if (!copy[0][3][0].Offsets.SequenceEqual(l0) || !copy[0][3][1].Offsets.SequenceEqual(l2))
+            throw new InvalidOperationException("corrected I kick rows do not match the TETR.IO rows (Core table changed?)");
+        return copy;
     }
 
     [ThreadStatic] private static int[]? _stamp;
@@ -83,6 +115,7 @@ internal static class FastReach
         var gen = ++_generation;
         var stamp = _stamp; var spin = _spin; var queue = _queue;
         var cells = Cells[p];
+        var kicks = Table;
         const int sx = 3, sy = 20;
         if (!Legal(rows, cells[0], sx, sy)) return list;
         var head = 0; var tail = 0;
@@ -105,7 +138,7 @@ internal static class FastReach
             Visit(r, x - 1, y); Visit(r, x + 1, y); Visit(r, x, y - 1);
             for (var d = 0; d < 3; d++)
             {
-                var (to, offsets, excluded) = Kicks[p][r][d];
+                var (to, offsets, excluded) = kicks[p][r][d];
                 for (var a = 0; a < offsets.Length; a++)
                 {
                     var tx = x + offsets[a].X;
@@ -163,6 +196,7 @@ internal static class FastReach
         var gen = ++_generation;
         var stamp = _stamp; var spin = _spin; var queue = _queue;
         var cells = Cells[p];
+        var kicks = Table;
         const int sx = 3, sy = 20;
         if (!Legal(rows, cells[0], sx, sy)) yield break;
         var head = 0; var tail = 0;
@@ -180,7 +214,7 @@ internal static class FastReach
             // rotations: first legal test wins
             for (var d = 0; d < 3; d++)
             {
-                var (to, offsets, excluded) = Kicks[p][r][d];
+                var (to, offsets, excluded) = kicks[p][r][d];
                 for (var a = 0; a < offsets.Length; a++)
                 {
                     var tx = x + offsets[a].X;

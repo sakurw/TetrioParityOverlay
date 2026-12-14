@@ -1,0 +1,1324 @@
+{
+ "config": {
+  "steps": 1000000,
+  "minutes": 150.0,
+  "sync": 250,
+  "walk_every": 2000,
+  "walkers": 2048,
+  "walk_len": 30,
+  "eps": 0.1,
+  "new_cap": 2000000,
+  "batch": 4096,
+  "seed": 0,
+  "mc_every": 10000,
+  "mc_starts": 300,
+  "mc_episodes": 32,
+  "mc_cap": 300,
+  "threads": 6,
+  "resume": "benchmarks/results/m2/m5c-models/A_m5c_final_seed0.pt",
+  "reserve": 22.0,
+  "lr": 0.0003,
+  "warmup": 500,
+  "pre_walks": 6,
+  "probe_every": 2500,
+  "fresh_starts": 600,
+  "fresh_seed": 98765,
+  "calib_states": 8192,
+  "eval_model": "benchmarks/results/m2/m5c2-models/A_m5c2_final_seed0.pt,benchmarks/results/m2/m5c2-models/A_m5c2_final_seed1.pt"
+ },
+ "base_pool": {
+  "boards": 1000000,
+  "moves": 120997365,
+  "test_boards": 99762,
+  "spin_moves": 136351,
+  "distinct_boards": 978619
+ },
+ "mc_m5c_set": [],
+ "pre_walk": {
+  "phases": 6,
+  "pool_boards": 1515668,
+  "visited_train": 464175,
+  "visited_test": 51493,
+  "walk": {
+   "phases": 6,
+   "moves": 356426,
+   "dead_ends": 12214,
+   "completed": 16820,
+   "added": 515668,
+   "added_test_shape": 51493,
+   "added_siblings": 0,
+   "cap_hit": 0,
+   "eps_moves": 35598,
+   "siblings": 178337,
+   "m5c_index_wrong_walker": 178199
+  }
+ },
+ "fresh_set": {
+  "starts": 600,
+  "base_test": 300,
+  "visited_test": 300,
+  "hold_empty": 64,
+  "bag_full": 6,
+  "overlap_with_m5c_starts": 0,
+  "seed": 98765,
+  "calib_states": 8192,
+  "rule": "hold uniform 0..7 (7 = empty), bag uniform 1..127",
+  "sha256": "66b638e15cfaf244d38385f3fff3754bbba311d6875e52d4cd944b2ca39adbae",
+  "walk_model": "benchmarks/results/m2/m5c-models/A_m5c_final_seed0.pt",
+  "walk_seed": 0
+ },
+ "eval": {
+  "benchmarks/results/m2/m5c2-models/A_m5c2_final_seed0.pt": {
+   "mc_m5c_set": {
+    "label": "eval",
+    "starts": 300,
+    "episodes_per_start_per_target": 32,
+    "P1": {
+     "pred_mean": 0.9906,
+     "emp_mean": 0.989,
+     "emp_ci95": 0.009,
+     "gap_mean": 0.0017,
+     "gap_ci95": 0.0016,
+     "corr": 0.988,
+     "end_target_dead_cap": [
+      9494,
+      106,
+      0
+     ],
+     "pieces_mean": 5.77
+    },
+    "P2": {
+     "pred_mean": 0.9477,
+     "emp_mean": 0.9301,
+     "emp_ci95": 0.0224,
+     "gap_mean": 0.0176,
+     "gap_ci95": 0.0063,
+     "corr": 0.966,
+     "end_target_dead_cap": [
+      8929,
+      671,
+      0
+     ],
+     "pieces_mean": 11.59
+    },
+    "P3": {
+     "pred_mean": 0.8844,
+     "emp_mean": 0.848,
+     "emp_ci95": 0.0354,
+     "gap_mean": 0.0364,
+     "gap_ci95": 0.009,
+     "corr": 0.972,
+     "end_target_dead_cap": [
+      8141,
+      1459,
+      0
+     ],
+     "pieces_mean": 17.5
+    },
+    "P4": {
+     "pred_mean": 0.8208,
+     "emp_mean": 0.7631,
+     "emp_ci95": 0.0417,
+     "gap_mean": 0.0577,
+     "gap_ci95": 0.0114,
+     "corr": 0.963,
+     "end_target_dead_cap": [
+      7326,
+      2274,
+      0
+     ],
+     "pieces_mean": 22.79
+    },
+    "P5": {
+     "pred_mean": 0.7507,
+     "emp_mean": 0.6529,
+     "emp_ci95": 0.0461,
+     "gap_mean": 0.0977,
+     "gap_ci95": 0.0157,
+     "corr": 0.94,
+     "end_target_dead_cap": [
+      6268,
+      3332,
+      0
+     ],
+     "pieces_mean": 27.44
+    },
+    "trajectory_children": {
+     "count": 820723,
+     "pred": 0.8744,
+     "emp": 0.8429
+    },
+    "minutes": 1.11
+   },
+   "eval_final": {
+    "label": "eval",
+    "calib_residual": {
+     "all": {
+      "pred_mean": [
+       0.8725,
+       0.7937,
+       0.717,
+       0.6407,
+       0.569
+      ],
+      "backup_mean": [
+       0.8726,
+       0.7933,
+       0.7165,
+       0.6403,
+       0.5681
+      ],
+      "residual_abs_mean": [
+       0.00894,
+       0.00862,
+       0.00845,
+       0.0081,
+       0.00776
+      ],
+      "residual_signed_mean": [
+       -4e-05,
+       0.00037,
+       0.00052,
+       0.0004,
+       0.00083
+      ],
+      "residual_abs_p95": [
+       0.0481,
+       0.0481,
+       0.0462,
+       0.0448,
+       0.0407
+      ]
+     },
+     "base_test": {
+      "pred_mean": [
+       0.9292,
+       0.8779,
+       0.8191,
+       0.7578,
+       0.6963
+      ],
+      "backup_mean": [
+       0.9288,
+       0.8772,
+       0.8185,
+       0.7574,
+       0.6954
+      ],
+      "residual_abs_mean": [
+       0.00567,
+       0.00656,
+       0.00707,
+       0.00714,
+       0.00717
+      ],
+      "residual_signed_mean": [
+       0.00035,
+       0.00067,
+       0.00068,
+       0.00042,
+       0.0009
+      ],
+      "residual_abs_p95": [
+       0.0317,
+       0.039,
+       0.0398,
+       0.0424,
+       0.0402
+      ]
+     },
+     "visited_test": {
+      "pred_mean": [
+       0.8159,
+       0.7095,
+       0.6149,
+       0.5237,
+       0.4417
+      ],
+      "backup_mean": [
+       0.8163,
+       0.7094,
+       0.6146,
+       0.5233,
+       0.4409
+      ],
+      "residual_abs_mean": [
+       0.01221,
+       0.01068,
+       0.00983,
+       0.00905,
+       0.00834
+      ],
+      "residual_signed_mean": [
+       -0.00043,
+       6e-05,
+       0.00037,
+       0.00039,
+       0.00077
+      ],
+      "residual_abs_p95": [
+       0.0651,
+       0.0575,
+       0.0502,
+       0.0487,
+       0.0411
+      ]
+     },
+     "hold_empty": {
+      "pred_mean": [
+       0.9025,
+       0.8227,
+       0.7475,
+       0.6728,
+       0.6027
+      ],
+      "backup_mean": [
+       0.9024,
+       0.8224,
+       0.7471,
+       0.6724,
+       0.6017
+      ],
+      "residual_abs_mean": [
+       0.00322,
+       0.00336,
+       0.00345,
+       0.00354,
+       0.00335
+      ],
+      "residual_signed_mean": [
+       0.00015,
+       0.0003,
+       0.00044,
+       0.00048,
+       0.00098
+      ],
+      "residual_abs_p95": [
+       0.0188,
+       0.0182,
+       0.0197,
+       0.0191,
+       0.0179
+      ]
+     },
+     "hold_set": {
+      "pred_mean": [
+       0.8681,
+       0.7895,
+       0.7126,
+       0.6361,
+       0.564
+      ],
+      "backup_mean": [
+       0.8682,
+       0.7891,
+       0.712,
+       0.6357,
+       0.5632
+      ],
+      "residual_abs_mean": [
+       0.00978,
+       0.00939,
+       0.00918,
+       0.00876,
+       0.0084
+      ],
+      "residual_signed_mean": [
+       -7e-05,
+       0.00038,
+       0.00053,
+       0.00039,
+       0.00081
+      ],
+      "residual_abs_p95": [
+       0.0541,
+       0.0522,
+       0.0494,
+       0.0487,
+       0.0438
+      ]
+     }
+    },
+    "fresh_mc": {
+     "label": "fresh-eval",
+     "starts": 600,
+     "episodes_per_start_per_target": 32,
+     "P1": {
+      "pred_mean": 0.8615,
+      "emp_mean": 0.8478,
+      "emp_ci95": 0.024,
+      "gap_mean": 0.0138,
+      "gap_ci95": 0.0059,
+      "corr": 0.969,
+      "end_target_dead_cap": [
+       16277,
+       2923,
+       0
+      ],
+      "pieces_mean": 5.61
+     },
+     "P2": {
+      "pred_mean": 0.7783,
+      "emp_mean": 0.7519,
+      "emp_ci95": 0.0303,
+      "gap_mean": 0.0264,
+      "gap_ci95": 0.0065,
+      "corr": 0.977,
+      "end_target_dead_cap": [
+       14437,
+       4763,
+       0
+      ],
+      "pieces_mean": 10.42
+     },
+     "P3": {
+      "pred_mean": 0.7031,
+      "emp_mean": 0.6555,
+      "emp_ci95": 0.0337,
+      "gap_mean": 0.0475,
+      "gap_ci95": 0.009,
+      "corr": 0.964,
+      "end_target_dead_cap": [
+       12586,
+       6614,
+       0
+      ],
+      "pieces_mean": 14.9
+     },
+     "P4": {
+      "pred_mean": 0.6302,
+      "emp_mean": 0.56,
+      "emp_ci95": 0.0353,
+      "gap_mean": 0.0702,
+      "gap_ci95": 0.0108,
+      "corr": 0.953,
+      "end_target_dead_cap": [
+       10752,
+       8448,
+       0
+      ],
+      "pieces_mean": 18.93
+     },
+     "P5": {
+      "pred_mean": 0.5587,
+      "emp_mean": 0.4596,
+      "emp_ci95": 0.0346,
+      "gap_mean": 0.0991,
+      "gap_ci95": 0.012,
+      "corr": 0.942,
+      "end_target_dead_cap": [
+       8824,
+       10376,
+       0
+      ],
+      "pieces_mean": 22.11
+     },
+     "groups": {
+      "base_test": {
+       "starts": 300,
+       "P1": {
+        "pred_mean": 0.9178,
+        "emp_mean": 0.9105,
+        "emp_ci95": 0.0241,
+        "gap_mean": 0.0073,
+        "gap_ci95": 0.0066,
+        "corr": 0.961
+       },
+       "P2": {
+        "pred_mean": 0.8512,
+        "emp_mean": 0.8296,
+        "emp_ci95": 0.0351,
+        "gap_mean": 0.0217,
+        "gap_ci95": 0.0073,
+        "corr": 0.979
+       },
+       "P3": {
+        "pred_mean": 0.7813,
+        "emp_mean": 0.7436,
+        "emp_ci95": 0.043,
+        "gap_mean": 0.0377,
+        "gap_ci95": 0.0104,
+        "corr": 0.97
+       },
+       "P4": {
+        "pred_mean": 0.7169,
+        "emp_mean": 0.6625,
+        "emp_ci95": 0.0474,
+        "gap_mean": 0.0544,
+        "gap_ci95": 0.0121,
+        "corr": 0.967
+       },
+       "P5": {
+        "pred_mean": 0.659,
+        "emp_mean": 0.58,
+        "emp_ci95": 0.0487,
+        "gap_mean": 0.079,
+        "gap_ci95": 0.0147,
+        "corr": 0.954
+       }
+      },
+      "visited_test": {
+       "starts": 300,
+       "P1": {
+        "pred_mean": 0.8053,
+        "emp_mean": 0.785,
+        "emp_ci95": 0.0403,
+        "gap_mean": 0.0203,
+        "gap_ci95": 0.0098,
+        "corr": 0.971
+       },
+       "P2": {
+        "pred_mean": 0.7054,
+        "emp_mean": 0.6743,
+        "emp_ci95": 0.0478,
+        "gap_mean": 0.0311,
+        "gap_ci95": 0.0108,
+        "corr": 0.974
+       },
+       "P3": {
+        "pred_mean": 0.6248,
+        "emp_mean": 0.5674,
+        "emp_ci95": 0.0501,
+        "gap_mean": 0.0574,
+        "gap_ci95": 0.0146,
+        "corr": 0.957
+       },
+       "P4": {
+        "pred_mean": 0.5435,
+        "emp_mean": 0.4575,
+        "emp_ci95": 0.0497,
+        "gap_mean": 0.086,
+        "gap_ci95": 0.0177,
+        "corr": 0.938
+       },
+       "P5": {
+        "pred_mean": 0.4584,
+        "emp_mean": 0.3392,
+        "emp_ci95": 0.0454,
+        "gap_mean": 0.1192,
+        "gap_ci95": 0.0187,
+        "corr": 0.926
+       }
+      },
+      "hold_empty": {
+       "starts": 64,
+       "P1": {
+        "pred_mean": 0.9015,
+        "emp_mean": 0.8789,
+        "emp_ci95": 0.0604,
+        "gap_mean": 0.0226,
+        "gap_ci95": 0.0155,
+        "corr": 0.971
+       },
+       "P2": {
+        "pred_mean": 0.7975,
+        "emp_mean": 0.7676,
+        "emp_ci95": 0.0931,
+        "gap_mean": 0.0299,
+        "gap_ci95": 0.018,
+        "corr": 0.983
+       },
+       "P3": {
+        "pred_mean": 0.7228,
+        "emp_mean": 0.6797,
+        "emp_ci95": 0.1015,
+        "gap_mean": 0.0431,
+        "gap_ci95": 0.0205,
+        "corr": 0.979
+       },
+       "P4": {
+        "pred_mean": 0.645,
+        "emp_mean": 0.5625,
+        "emp_ci95": 0.1073,
+        "gap_mean": 0.0825,
+        "gap_ci95": 0.0343,
+        "corr": 0.948
+       },
+       "P5": {
+        "pred_mean": 0.5664,
+        "emp_mean": 0.4722,
+        "emp_ci95": 0.1091,
+        "gap_mean": 0.0943,
+        "gap_ci95": 0.0351,
+        "corr": 0.949
+       }
+      },
+      "hold_set": {
+       "starts": 536,
+       "P1": {
+        "pred_mean": 0.8568,
+        "emp_mean": 0.844,
+        "emp_ci95": 0.0258,
+        "gap_mean": 0.0127,
+        "gap_ci95": 0.0064,
+        "corr": 0.969
+       },
+       "P2": {
+        "pred_mean": 0.776,
+        "emp_mean": 0.7501,
+        "emp_ci95": 0.032,
+        "gap_mean": 0.026,
+        "gap_ci95": 0.007,
+        "corr": 0.976
+       },
+       "P3": {
+        "pred_mean": 0.7007,
+        "emp_mean": 0.6526,
+        "emp_ci95": 0.0358,
+        "gap_mean": 0.0481,
+        "gap_ci95": 0.0098,
+        "corr": 0.962
+       },
+       "P4": {
+        "pred_mean": 0.6284,
+        "emp_mean": 0.5597,
+        "emp_ci95": 0.0374,
+        "gap_mean": 0.0687,
+        "gap_ci95": 0.0114,
+        "corr": 0.953
+       },
+       "P5": {
+        "pred_mean": 0.5578,
+        "emp_mean": 0.4581,
+        "emp_ci95": 0.0365,
+        "gap_mean": 0.0997,
+        "gap_ci95": 0.0128,
+        "corr": 0.941
+       }
+      }
+     },
+     "trajectory_children": {
+      "count": 1328686,
+      "pred": 0.791,
+      "emp": 0.7501
+     },
+     "minutes": 1.52
+    },
+    "fresh_residual": {
+     "pred_mean": [
+      0.8615,
+      0.7783,
+      0.7031,
+      0.6302,
+      0.5587
+     ],
+     "backup_mean": [
+      0.8615,
+      0.7783,
+      0.7024,
+      0.6299,
+      0.5583
+     ],
+     "residual_abs_mean": [
+      0.00884,
+      0.00778,
+      0.00726,
+      0.00756,
+      0.00678
+     ],
+     "residual_signed_mean": [
+      8e-05,
+      1e-05,
+      0.00067,
+      0.00029,
+      0.00039
+     ],
+     "residual_abs_p95": [
+      0.0465,
+      0.0409,
+      0.0442,
+      0.0414,
+      0.0367
+     ]
+    },
+    "fresh_backup_vs_mc_gap": [
+     0.0137,
+     0.0264,
+     0.0469,
+     0.0699,
+     0.0987
+    ],
+    "gate": {
+     "P1": {
+      "residual_abs_mean (not gating)": 0.00894,
+      "mean_change_last_interval": null,
+      "interval_syncs": 0,
+      "converged": false,
+      "mc_gap": 0.0138,
+      "mc_gap_ci95": 0.0059,
+      "mc_le_pred_ok": true,
+      "pass": false
+     },
+     "P2": {
+      "residual_abs_mean (not gating)": 0.00862,
+      "mean_change_last_interval": null,
+      "interval_syncs": 0,
+      "converged": false,
+      "mc_gap": 0.0264,
+      "mc_gap_ci95": 0.0065,
+      "mc_le_pred_ok": true,
+      "pass": false
+     },
+     "P3": {
+      "residual_abs_mean (not gating)": 0.00845,
+      "mean_change_last_interval": null,
+      "interval_syncs": 0,
+      "converged": false,
+      "mc_gap": 0.0475,
+      "mc_gap_ci95": 0.009,
+      "mc_le_pred_ok": true,
+      "pass": false
+     },
+     "P4": {
+      "residual_abs_mean (not gating)": 0.0081,
+      "mean_change_last_interval": null,
+      "interval_syncs": 0,
+      "converged": false,
+      "mc_gap": 0.0702,
+      "mc_gap_ci95": 0.0108,
+      "mc_le_pred_ok": true,
+      "pass": false
+     },
+     "P5": {
+      "residual_abs_mean (not gating)": 0.00776,
+      "mean_change_last_interval": null,
+      "interval_syncs": 0,
+      "converged": false,
+      "mc_gap": 0.0991,
+      "mc_gap_ci95": 0.012,
+      "mc_le_pred_ok": true,
+      "pass": false
+     }
+    },
+    "minutes": 1.53
+   }
+  },
+  "benchmarks/results/m2/m5c2-models/A_m5c2_final_seed1.pt": {
+   "mc_m5c_set": {
+    "label": "eval",
+    "starts": 300,
+    "episodes_per_start_per_target": 32,
+    "P1": {
+     "pred_mean": 0.9913,
+     "emp_mean": 0.9885,
+     "emp_ci95": 0.0088,
+     "gap_mean": 0.0028,
+     "gap_ci95": 0.0024,
+     "corr": 0.966,
+     "end_target_dead_cap": [
+      9490,
+      110,
+      0
+     ],
+     "pieces_mean": 5.74
+    },
+    "P2": {
+     "pred_mean": 0.9497,
+     "emp_mean": 0.9316,
+     "emp_ci95": 0.0216,
+     "gap_mean": 0.0181,
+     "gap_ci95": 0.0066,
+     "corr": 0.958,
+     "end_target_dead_cap": [
+      8943,
+      657,
+      0
+     ],
+     "pieces_mean": 11.48
+    },
+    "P3": {
+     "pred_mean": 0.8819,
+     "emp_mean": 0.8522,
+     "emp_ci95": 0.0344,
+     "gap_mean": 0.0298,
+     "gap_ci95": 0.0072,
+     "corr": 0.98,
+     "end_target_dead_cap": [
+      8181,
+      1419,
+      0
+     ],
+     "pieces_mean": 17.41
+    },
+    "P4": {
+     "pred_mean": 0.814,
+     "emp_mean": 0.7627,
+     "emp_ci95": 0.042,
+     "gap_mean": 0.0513,
+     "gap_ci95": 0.0103,
+     "corr": 0.97,
+     "end_target_dead_cap": [
+      7322,
+      2278,
+      0
+     ],
+     "pieces_mean": 22.77
+    },
+    "P5": {
+     "pred_mean": 0.7372,
+     "emp_mean": 0.6582,
+     "emp_ci95": 0.046,
+     "gap_mean": 0.079,
+     "gap_ci95": 0.0127,
+     "corr": 0.961,
+     "end_target_dead_cap": [
+      6319,
+      3281,
+      0
+     ],
+     "pieces_mean": 27.45
+    },
+    "trajectory_children": {
+     "count": 818203,
+     "pred": 0.8725,
+     "emp": 0.8442
+    },
+    "minutes": 1.05
+   },
+   "eval_final": {
+    "label": "eval",
+    "calib_residual": {
+     "all": {
+      "pred_mean": [
+       0.8716,
+       0.7912,
+       0.7117,
+       0.6322,
+       0.5578
+      ],
+      "backup_mean": [
+       0.8719,
+       0.7921,
+       0.7125,
+       0.6336,
+       0.5589
+      ],
+      "residual_abs_mean": [
+       0.00916,
+       0.00895,
+       0.00854,
+       0.00831,
+       0.0078
+      ],
+      "residual_signed_mean": [
+       -0.00028,
+       -0.00087,
+       -0.00084,
+       -0.0014,
+       -0.00107
+      ],
+      "residual_abs_p95": [
+       0.0489,
+       0.0483,
+       0.0464,
+       0.0433,
+       0.0412
+      ]
+     },
+     "base_test": {
+      "pred_mean": [
+       0.9278,
+       0.8756,
+       0.8151,
+       0.7513,
+       0.687
+      ],
+      "backup_mean": [
+       0.9283,
+       0.8764,
+       0.8157,
+       0.7525,
+       0.688
+      ],
+      "residual_abs_mean": [
+       0.00556,
+       0.00657,
+       0.00688,
+       0.00715,
+       0.00703
+      ],
+      "residual_signed_mean": [
+       -0.0004,
+       -0.00083,
+       -0.00061,
+       -0.00122,
+       -0.00094
+      ],
+      "residual_abs_p95": [
+       0.0308,
+       0.0375,
+       0.0388,
+       0.0392,
+       0.037
+      ]
+     },
+     "visited_test": {
+      "pred_mean": [
+       0.8154,
+       0.7069,
+       0.6082,
+       0.5132,
+       0.4286
+      ],
+      "backup_mean": [
+       0.8155,
+       0.7078,
+       0.6092,
+       0.5148,
+       0.4298
+      ],
+      "residual_abs_mean": [
+       0.01275,
+       0.01132,
+       0.01021,
+       0.00947,
+       0.00857
+      ],
+      "residual_signed_mean": [
+       -0.00015,
+       -0.0009,
+       -0.00106,
+       -0.00158,
+       -0.00119
+      ],
+      "residual_abs_p95": [
+       0.0697,
+       0.0582,
+       0.0523,
+       0.0483,
+       0.0443
+      ]
+     },
+     "hold_empty": {
+      "pred_mean": [
+       0.9005,
+       0.8192,
+       0.7416,
+       0.6639,
+       0.5908
+      ],
+      "backup_mean": [
+       0.9002,
+       0.8198,
+       0.7424,
+       0.6651,
+       0.5919
+      ],
+      "residual_abs_mean": [
+       0.00346,
+       0.00386,
+       0.00371,
+       0.0038,
+       0.00348
+      ],
+      "residual_signed_mean": [
+       0.00028,
+       -0.00062,
+       -0.00076,
+       -0.00119,
+       -0.00106
+      ],
+      "residual_abs_p95": [
+       0.0215,
+       0.0188,
+       0.0201,
+       0.0198,
+       0.0179
+      ]
+     },
+     "hold_set": {
+      "pred_mean": [
+       0.8674,
+       0.7872,
+       0.7073,
+       0.6276,
+       0.553
+      ],
+      "backup_mean": [
+       0.8677,
+       0.7881,
+       0.7081,
+       0.629,
+       0.5541
+      ],
+      "residual_abs_mean": [
+       0.00999,
+       0.00969,
+       0.00925,
+       0.00897,
+       0.00843
+      ],
+      "residual_signed_mean": [
+       -0.00036,
+       -0.0009,
+       -0.00085,
+       -0.00143,
+       -0.00107
+      ],
+      "residual_abs_p95": [
+       0.0556,
+       0.0524,
+       0.05,
+       0.0457,
+       0.0437
+      ]
+     }
+    },
+    "fresh_mc": {
+     "label": "fresh-eval",
+     "starts": 600,
+     "episodes_per_start_per_target": 32,
+     "P1": {
+      "pred_mean": 0.8595,
+      "emp_mean": 0.8519,
+      "emp_ci95": 0.0238,
+      "gap_mean": 0.0075,
+      "gap_ci95": 0.0051,
+      "corr": 0.977,
+      "end_target_dead_cap": [
+       16357,
+       2843,
+       0
+      ],
+      "pieces_mean": 5.58
+     },
+     "P2": {
+      "pred_mean": 0.7756,
+      "emp_mean": 0.7539,
+      "emp_ci95": 0.0302,
+      "gap_mean": 0.0218,
+      "gap_ci95": 0.0062,
+      "corr": 0.979,
+      "end_target_dead_cap": [
+       14474,
+       4726,
+       0
+      ],
+      "pieces_mean": 10.34
+     },
+     "P3": {
+      "pred_mean": 0.6978,
+      "emp_mean": 0.6632,
+      "emp_ci95": 0.0333,
+      "gap_mean": 0.0345,
+      "gap_ci95": 0.007,
+      "corr": 0.978,
+      "end_target_dead_cap": [
+       12734,
+       6466,
+       0
+      ],
+      "pieces_mean": 14.88
+     },
+     "P4": {
+      "pred_mean": 0.6213,
+      "emp_mean": 0.5679,
+      "emp_ci95": 0.0352,
+      "gap_mean": 0.0534,
+      "gap_ci95": 0.0089,
+      "corr": 0.968,
+      "end_target_dead_cap": [
+       10903,
+       8297,
+       0
+      ],
+      "pieces_mean": 18.94
+     },
+     "P5": {
+      "pred_mean": 0.5466,
+      "emp_mean": 0.4639,
+      "emp_ci95": 0.0348,
+      "gap_mean": 0.0827,
+      "gap_ci95": 0.0102,
+      "corr": 0.958,
+      "end_target_dead_cap": [
+       8907,
+       10293,
+       0
+      ],
+      "pieces_mean": 22.2
+     },
+     "groups": {
+      "base_test": {
+       "starts": 300,
+       "P1": {
+        "pred_mean": 0.9173,
+        "emp_mean": 0.9142,
+        "emp_ci95": 0.024,
+        "gap_mean": 0.0031,
+        "gap_ci95": 0.0062,
+        "corr": 0.966
+       },
+       "P2": {
+        "pred_mean": 0.8495,
+        "emp_mean": 0.8317,
+        "emp_ci95": 0.0353,
+        "gap_mean": 0.0178,
+        "gap_ci95": 0.0077,
+        "corr": 0.977
+       },
+       "P3": {
+        "pred_mean": 0.7778,
+        "emp_mean": 0.7497,
+        "emp_ci95": 0.0424,
+        "gap_mean": 0.0281,
+        "gap_ci95": 0.0081,
+        "corr": 0.982
+       },
+       "P4": {
+        "pred_mean": 0.7113,
+        "emp_mean": 0.6692,
+        "emp_ci95": 0.0469,
+        "gap_mean": 0.0421,
+        "gap_ci95": 0.01,
+        "corr": 0.977
+       },
+       "P5": {
+        "pred_mean": 0.6498,
+        "emp_mean": 0.58,
+        "emp_ci95": 0.0486,
+        "gap_mean": 0.0698,
+        "gap_ci95": 0.0131,
+        "corr": 0.964
+       }
+      },
+      "visited_test": {
+       "starts": 300,
+       "P1": {
+        "pred_mean": 0.8017,
+        "emp_mean": 0.7897,
+        "emp_ci95": 0.04,
+        "gap_mean": 0.012,
+        "gap_ci95": 0.008,
+        "corr": 0.98
+       },
+       "P2": {
+        "pred_mean": 0.7018,
+        "emp_mean": 0.676,
+        "emp_ci95": 0.0475,
+        "gap_mean": 0.0258,
+        "gap_ci95": 0.0096,
+        "corr": 0.979
+       },
+       "P3": {
+        "pred_mean": 0.6177,
+        "emp_mean": 0.5768,
+        "emp_ci95": 0.0495,
+        "gap_mean": 0.0409,
+        "gap_ci95": 0.0114,
+        "corr": 0.974
+       },
+       "P4": {
+        "pred_mean": 0.5313,
+        "emp_mean": 0.4666,
+        "emp_ci95": 0.0499,
+        "gap_mean": 0.0647,
+        "gap_ci95": 0.0146,
+        "corr": 0.957
+       },
+       "P5": {
+        "pred_mean": 0.4435,
+        "emp_mean": 0.3478,
+        "emp_ci95": 0.0462,
+        "gap_mean": 0.0957,
+        "gap_ci95": 0.0155,
+        "corr": 0.95
+       }
+      },
+      "hold_empty": {
+       "starts": 64,
+       "P1": {
+        "pred_mean": 0.9004,
+        "emp_mean": 0.877,
+        "emp_ci95": 0.0628,
+        "gap_mean": 0.0234,
+        "gap_ci95": 0.0143,
+        "corr": 0.981
+       },
+       "P2": {
+        "pred_mean": 0.7907,
+        "emp_mean": 0.771,
+        "emp_ci95": 0.093,
+        "gap_mean": 0.0197,
+        "gap_ci95": 0.0136,
+        "corr": 0.991
+       },
+       "P3": {
+        "pred_mean": 0.7153,
+        "emp_mean": 0.6846,
+        "emp_ci95": 0.1013,
+        "gap_mean": 0.0308,
+        "gap_ci95": 0.0161,
+        "corr": 0.987
+       },
+       "P4": {
+        "pred_mean": 0.6341,
+        "emp_mean": 0.5898,
+        "emp_ci95": 0.1084,
+        "gap_mean": 0.0443,
+        "gap_ci95": 0.0228,
+        "corr": 0.978
+       },
+       "P5": {
+        "pred_mean": 0.5522,
+        "emp_mean": 0.4751,
+        "emp_ci95": 0.1104,
+        "gap_mean": 0.0771,
+        "gap_ci95": 0.0299,
+        "corr": 0.963
+       }
+      },
+      "hold_set": {
+       "starts": 536,
+       "P1": {
+        "pred_mean": 0.8546,
+        "emp_mean": 0.8489,
+        "emp_ci95": 0.0256,
+        "gap_mean": 0.0056,
+        "gap_ci95": 0.0054,
+        "corr": 0.978
+       },
+       "P2": {
+        "pred_mean": 0.7738,
+        "emp_mean": 0.7518,
+        "emp_ci95": 0.032,
+        "gap_mean": 0.022,
+        "gap_ci95": 0.0067,
+        "corr": 0.978
+       },
+       "P3": {
+        "pred_mean": 0.6957,
+        "emp_mean": 0.6607,
+        "emp_ci95": 0.0353,
+        "gap_mean": 0.035,
+        "gap_ci95": 0.0076,
+        "corr": 0.976
+       },
+       "P4": {
+        "pred_mean": 0.6197,
+        "emp_mean": 0.5652,
+        "emp_ci95": 0.0372,
+        "gap_mean": 0.0545,
+        "gap_ci95": 0.0096,
+        "corr": 0.967
+       },
+       "P5": {
+        "pred_mean": 0.546,
+        "emp_mean": 0.4626,
+        "emp_ci95": 0.0367,
+        "gap_mean": 0.0834,
+        "gap_ci95": 0.0108,
+        "corr": 0.958
+       }
+      }
+     },
+     "trajectory_children": {
+      "count": 1327645,
+      "pred": 0.7904,
+      "emp": 0.7548
+     },
+     "minutes": 1.51
+    },
+    "fresh_residual": {
+     "pred_mean": [
+      0.8595,
+      0.7756,
+      0.6978,
+      0.6213,
+      0.5466
+     ],
+     "backup_mean": [
+      0.8603,
+      0.7772,
+      0.6988,
+      0.6238,
+      0.5492
+     ],
+     "residual_abs_mean": [
+      0.00889,
+      0.00836,
+      0.00822,
+      0.00825,
+      0.00699
+     ],
+     "residual_signed_mean": [
+      -0.00088,
+      -0.00158,
+      -0.00105,
+      -0.00254,
+      -0.00255
+     ],
+     "residual_abs_p95": [
+      0.0478,
+      0.0447,
+      0.0457,
+      0.0459,
+      0.0382
+     ]
+    },
+    "fresh_backup_vs_mc_gap": [
+     0.0084,
+     0.0234,
+     0.0356,
+     0.0559,
+     0.0853
+    ],
+    "gate": {
+     "P1": {
+      "residual_abs_mean (not gating)": 0.00916,
+      "mean_change_last_interval": null,
+      "interval_syncs": 0,
+      "converged": false,
+      "mc_gap": 0.0075,
+      "mc_gap_ci95": 0.0051,
+      "mc_le_pred_ok": true,
+      "pass": false
+     },
+     "P2": {
+      "residual_abs_mean (not gating)": 0.00895,
+      "mean_change_last_interval": null,
+      "interval_syncs": 0,
+      "converged": false,
+      "mc_gap": 0.0218,
+      "mc_gap_ci95": 0.0062,
+      "mc_le_pred_ok": true,
+      "pass": false
+     },
+     "P3": {
+      "residual_abs_mean (not gating)": 0.00854,
+      "mean_change_last_interval": null,
+      "interval_syncs": 0,
+      "converged": false,
+      "mc_gap": 0.0345,
+      "mc_gap_ci95": 0.007,
+      "mc_le_pred_ok": true,
+      "pass": false
+     },
+     "P4": {
+      "residual_abs_mean (not gating)": 0.00831,
+      "mean_change_last_interval": null,
+      "interval_syncs": 0,
+      "converged": false,
+      "mc_gap": 0.0534,
+      "mc_gap_ci95": 0.0089,
+      "mc_le_pred_ok": true,
+      "pass": false
+     },
+     "P5": {
+      "residual_abs_mean (not gating)": 0.0078,
+      "mean_change_last_interval": null,
+      "interval_syncs": 0,
+      "converged": false,
+      "mc_gap": 0.0827,
+      "mc_gap_ci95": 0.0102,
+      "mc_le_pred_ok": true,
+      "pass": false
+     }
+    },
+    "minutes": 1.52
+   }
+  }
+ },
+ "gpu_max_alloc_GB": 2.69,
+ "total_minutes": 12.2
+}

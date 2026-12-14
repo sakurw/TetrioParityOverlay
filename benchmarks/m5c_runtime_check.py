@@ -22,7 +22,7 @@ extra = sys.argv[5:]
 torch.set_num_threads(8)
 dev = torch.device("cpu")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EXE = os.path.join(ROOT, "tools", "EdgeVerify", "bin", "Release", "net9.0", "EdgeVerify.exe")
+EXE = os.environ.get("EDGEVERIFY_EXE") or os.path.join(ROOT, "tools", "EdgeVerify", "bin", "Release", "net9.0", "EdgeVerify.exe")
 MAXN = 5
 REC = np.dtype([("rows", "<u2", 40), ("hold", "i1"), ("bag", "<i2")])
 
@@ -114,5 +114,5 @@ for name, v in list(parts.items()) + [("all", allrec)]:
                  "pt_mean": [round(float(x), 4) for x in pt[sl].mean(0)]}
     print(name, json.dumps(res[name]))
 json.dump(res, open(out_json, "w"), indent=1)
-for f in (tin, tout):
+for f in (tin, tout) if not os.environ.get("M5C_KEEP_INPUT") else (tout,):
     os.remove(f)
