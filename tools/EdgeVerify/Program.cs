@@ -96,6 +96,11 @@ if (args[0] == "fast-check")
     FastCheck.Run(args[1], args[2], int.Parse(args[3]));
     return;
 }
+if (args[0] == "fastreach-diff")
+{
+    FastReachDiff.Run(args[1], int.Parse(args[2]), int.Parse(args[3]), args.Length > 4 ? int.Parse(args[4]) : 20261214, args.Length > 5 ? int.Parse(args[5]) : 0);
+    return;
+}
 if (args[0] == "fullboard-verify")
 {
     Pilot.FullBoardVerify(args[1], int.Parse(args[2]), int.Parse(args[3]));
@@ -170,9 +175,22 @@ if (args[0] == "below-min-study")
     Pilot.BelowMinStudy(args[1], args[2], args[3], int.Parse(args[4]), int.Parse(args[5]), int.Parse(args[6]), int.Parse(args[7]), int.Parse(args[8]));
     return;
 }
+if (args[0] == "k1-proto")
+{
+    Pilot.K1Proto(args[1], args[2], args[3], int.Parse(args[4]), int.Parse(args[5]), int.Parse(args[6]), int.Parse(args[7]), double.Parse(args[8], System.Globalization.CultureInfo.InvariantCulture),
+        args.Length > 9 ? int.Parse(args[9]) : 10);
+    return;
+}
 if (args[0] == "enumstates")
 {
     StateEnumeration.Run(int.Parse(args[1]), int.Parse(args[2]), int.Parse(args[3]));
+    return;
+}
+if (args[0] is "m5c-eval" or "m5c-search")
+{
+    if (args[0] == "m5c-eval") M5cRuntime.Eval(args[1], args[2], args[3], int.Parse(args[4]));
+    else M5cRuntime.Search(args[1], args[2], args[3], int.Parse(args[4]), int.Parse(args[5]), int.Parse(args[6]),
+        args[7] == "max" ? int.MaxValue : int.Parse(args[7]), args[8] == "max" ? int.MaxValue : int.Parse(args[8]), args.Length > 9 ? args[9] : null);
     return;
 }
 if (args[0] == "runtime-search")
