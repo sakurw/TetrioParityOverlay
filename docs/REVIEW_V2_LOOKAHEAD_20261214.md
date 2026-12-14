@@ -269,11 +269,11 @@ score = np.where(crem <= 0, np.float32(1), v[np.arange(tot), np.clip(crem - 1, 0
 
 一時フォルダにあります。再起動や掃除で消えるので、残すなら `benchmarks/` へ写してください。
 
-- A のスクリプト: `C:\Users\sakur\AppData\Local\Temp\claude\755d10f4c62e9d8e\2e26e68b-dca3-4362-af6b-a6bd5d5121a9\scratchpad\onpolicy_residual.py`
-- A の結果: `C:\Users\sakur\AppData\Local\Temp\claude\755d10f4c62e9d8e\2e26e68b-dca3-4362-af6b-a6bd5d5121a9\scratchpad\rv2la\onp-high.json`
-- B の結果: `C:\Users\sakur\AppData\Local\Temp\claude\755d10f4c62e9d8e\2e26e68b-dca3-4362-af6b-a6bd5d5121a9\scratchpad\la-s10000.json`
-- C のスクリプト: `C:\Users\sakur\AppData\Local\Temp\claude\755d10f4c62e9d8e\2e26e68b-dca3-4362-af6b-a6bd5d5121a9\scratchpad\rv2la\nopeek_e1.py`
-- C の結果: `C:\Users\sakur\AppData\Local\Temp\claude\755d10f4c62e9d8e\2e26e68b-dca3-4362-af6b-a6bd5d5121a9\scratchpad\rv2la\nopeek-high.json`
+- A のスクリプト: `benchmarks/results/m2/review-v2-20261214/onpolicy_residual.py`
+- A の結果: `benchmarks/results/m2/review-v2-20261214/onp-high.json`
+- B の結果: `benchmarks/results/m2/review-v2-20261214/la-s10000.json`
+- C のスクリプト: `benchmarks/results/m2/review-v2-20261214/nopeek_e1.py`
+- C の結果: `benchmarks/results/m2/review-v2-20261214/nopeek-high.json`
 
 ## 次の一手
 
