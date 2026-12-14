@@ -211,6 +211,11 @@ if (args[0] == "m5c-qcheck")
     M5cRuntime.QCheck(args[1], args[2], int.Parse(args[3]), args.Length > 4 ? args[4] : null);
     return;
 }
+if (args[0] == "m5c-e1root")
+{
+    M5cRuntime.E1Root(args);
+    return;
+}
 if (args[0] == "m5c-bench")
 {
     M5cRuntime.Bench(args);
