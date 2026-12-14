@@ -1,0 +1,1793 @@
+{
+ "date": "2026-12-15",
+ "config": "b8d1 (beam 8, cur + next[0] known), 32 episodes per start and P_n, cap 300",
+ "gate": "plan D1: |mean signed gap root - played| <= 0.01 per layer P_n (real states, overall), <= 0.03 per height bucket",
+ "sources": {
+  "e1_reference": "benchmarks/results/e1-root-value-vs-mc-20261215.json",
+  "check1": "benchmarks\\results\\m2\\e1-robust-check1-seed1.json",
+  "check2": "benchmarks\\results\\m2\\e1-robust-check2-realqueue.json",
+  "check3": "benchmarks\\results\\m2\\e1-robust-check3-fresh.json"
+ },
+ "e1_reference_seed0_default": {
+  "label": "E1 seed-0 model, default mode (reference)",
+  "layers": {
+   "P1": {
+    "mean_signed_gap": 0.0012,
+    "ci95_game_cluster": [
+     -0.0007,
+     0.0043
+    ],
+    "overall_pass_point": true,
+    "overall_ci_inside_0.01": true,
+    "root": 0.9914,
+    "played": 0.9901,
+    "height_bucket_gap": {
+     "h0-2": {
+      "est": -0.0,
+      "ci95": [
+       -0.0,
+       -0.0
+      ]
+     },
+     "h3-5": {
+      "est": -0.0002,
+      "ci95": [
+       -0.0005,
+       0.0
+      ]
+     },
+     "h6-9": {
+      "est": 0.0062,
+      "ci95": [
+       -0.0,
+       0.0222
+      ]
+     },
+     "h10-20": {
+      "est": 0.0004,
+      "ci95": [
+       -0.0074,
+       0.0086
+      ]
+     }
+    },
+    "height_buckets_fail_point": [],
+    "height_buckets_ci_outside_0.03": []
+   },
+   "P2": {
+    "mean_signed_gap": 0.001,
+    "ci95_game_cluster": [
+     -0.0013,
+     0.0044
+    ],
+    "overall_pass_point": true,
+    "overall_ci_inside_0.01": true,
+    "root": 0.9813,
+    "played": 0.9803,
+    "height_bucket_gap": {
+     "h0-2": {
+      "est": -0.0,
+      "ci95": [
+       -0.0001,
+       -0.0
+      ]
+     },
+     "h3-5": {
+      "est": 0.0002,
+      "ci95": [
+       -0.0004,
+       0.0012
+      ]
+     },
+     "h6-9": {
+      "est": 0.0053,
+      "ci95": [
+       -0.002,
+       0.0217
+      ]
+     },
+     "h10-20": {
+      "est": -0.0011,
+      "ci95": [
+       -0.0114,
+       0.0104
+      ]
+     }
+    },
+    "height_buckets_fail_point": [],
+    "height_buckets_ci_outside_0.03": []
+   },
+   "P3": {
+    "mean_signed_gap": 0.0005,
+    "ci95_game_cluster": [
+     -0.0028,
+     0.0047
+    ],
+    "overall_pass_point": true,
+    "overall_ci_inside_0.01": true,
+    "root": 0.9626,
+    "played": 0.9621,
+    "height_bucket_gap": {
+     "h0-2": {
+      "est": 0.0006,
+      "ci95": [
+       -0.0001,
+       0.0023
+      ]
+     },
+     "h3-5": {
+      "est": 0.0004,
+      "ci95": [
+       -0.0005,
+       0.0018
+      ]
+     },
+     "h6-9": {
+      "est": 0.0091,
+      "ci95": [
+       -0.0024,
+       0.0264
+      ]
+     },
+     "h10-20": {
+      "est": -0.0142,
+      "ci95": [
+       -0.0325,
+       0.0035
+      ]
+     }
+    },
+    "height_buckets_fail_point": [],
+    "height_buckets_ci_outside_0.03": []
+   },
+   "P4": {
+    "mean_signed_gap": 0.0027,
+    "ci95_game_cluster": [
+     -0.003,
+     0.0095
+    ],
+    "overall_pass_point": true,
+    "overall_ci_inside_0.01": true,
+    "root": 0.9317,
+    "played": 0.929,
+    "height_bucket_gap": {
+     "h0-2": {
+      "est": 0.0015,
+      "ci95": [
+       0.0005,
+       0.0025
+      ]
+     },
+     "h3-5": {
+      "est": 0.0003,
+      "ci95": [
+       -0.0011,
+       0.0022
+      ]
+     },
+     "h6-9": {
+      "est": 0.0198,
+      "ci95": [
+       -0.0035,
+       0.0493
+      ]
+     },
+     "h10-20": {
+      "est": -0.0172,
+      "ci95": [
+       -0.0452,
+       0.0035
+      ]
+     }
+    },
+    "height_buckets_fail_point": [],
+    "height_buckets_ci_outside_0.03": []
+   },
+   "P5": {
+    "mean_signed_gap": 0.0018,
+    "ci95_game_cluster": [
+     -0.0027,
+     0.0068
+    ],
+    "overall_pass_point": true,
+    "overall_ci_inside_0.01": true,
+    "root": 0.8995,
+    "played": 0.8977,
+    "height_bucket_gap": {
+     "h0-2": {
+      "est": 0.0035,
+      "ci95": [
+       0.001,
+       0.0068
+      ]
+     },
+     "h3-5": {
+      "est": 0.0001,
+      "ci95": [
+       -0.0046,
+       0.0058
+      ]
+     },
+     "h6-9": {
+      "est": 0.0039,
+      "ci95": [
+       -0.0158,
+       0.0269
+      ]
+     },
+     "h10-20": {
+      "est": -0.0059,
+      "ci95": [
+       -0.0219,
+       0.0088
+      ]
+     }
+    },
+    "height_buckets_fail_point": [],
+    "height_buckets_ci_outside_0.03": []
+   }
+  },
+  "gate_pass_point_estimates": true,
+  "gate_note": "pass = |overall mean gap| <= 0.01 for every P_n AND |height-bucket mean gap| <= 0.03 for every bucket and P_n (point estimates, as in E1)"
+ },
+ "checks": {
+  "1_seed1_model": {
+   "label": "seed-1 model, same E1 real states, default mode",
+   "layers": {
+    "P1": {
+     "mean_signed_gap": 0.0013,
+     "ci95_game_cluster": [
+      -0.0006,
+      0.0041
+     ],
+     "overall_pass_point": true,
+     "overall_ci_inside_0.01": true,
+     "root": 0.9909,
+     "played": 0.9896,
+     "height_bucket_gap": {
+      "h0-2": {
+       "est": -0.0,
+       "ci95": [
+        -0.0,
+        -0.0
+       ]
+      },
+      "h3-5": {
+       "est": 0.0017,
+       "ci95": [
+        -0.0004,
+        0.0051
+       ]
+      },
+      "h6-9": {
+       "est": 0.0059,
+       "ci95": [
+        -0.0,
+        0.0204
+       ]
+      },
+      "h10-20": {
+       "est": -0.002,
+       "ci95": [
+        -0.009,
+        0.0047
+       ]
+      }
+     },
+     "height_buckets_fail_point": [],
+     "height_buckets_ci_outside_0.03": []
+    },
+    "P2": {
+     "mean_signed_gap": 0.0032,
+     "ci95_game_cluster": [
+      0.0003,
+      0.007
+     ],
+     "overall_pass_point": true,
+     "overall_ci_inside_0.01": true,
+     "root": 0.9815,
+     "played": 0.9783,
+     "height_bucket_gap": {
+      "h0-2": {
+       "est": -0.0,
+       "ci95": [
+        -0.0001,
+        -0.0
+       ]
+      },
+      "h3-5": {
+       "est": 0.0073,
+       "ci95": [
+        0.0003,
+        0.0183
+       ]
+      },
+      "h6-9": {
+       "est": 0.0047,
+       "ci95": [
+        -0.0019,
+        0.0195
+       ]
+      },
+      "h10-20": {
+       "est": 0.0066,
+       "ci95": [
+        -0.006,
+        0.0212
+       ]
+      }
+     },
+     "height_buckets_fail_point": [],
+     "height_buckets_ci_outside_0.03": []
+    },
+    "P3": {
+     "mean_signed_gap": -0.0006,
+     "ci95_game_cluster": [
+      -0.0051,
+      0.0048
+     ],
+     "overall_pass_point": true,
+     "overall_ci_inside_0.01": true,
+     "root": 0.9608,
+     "played": 0.9614,
+     "height_bucket_gap": {
+      "h0-2": {
+       "est": 0.0002,
+       "ci95": [
+        -0.0001,
+        0.0009
+       ]
+      },
+      "h3-5": {
+       "est": 0.0083,
+       "ci95": [
+        -0.0,
+        0.0208
+       ]
+      },
+      "h6-9": {
+       "est": -0.0017,
+       "ci95": [
+        -0.0144,
+        0.0146
+       ]
+      },
+      "h10-20": {
+       "est": -0.0171,
+       "ci95": [
+        -0.0443,
+        0.0132
+       ]
+      }
+     },
+     "height_buckets_fail_point": [],
+     "height_buckets_ci_outside_0.03": []
+    },
+    "P4": {
+     "mean_signed_gap": -0.0002,
+     "ci95_game_cluster": [
+      -0.0068,
+      0.0063
+     ],
+     "overall_pass_point": true,
+     "overall_ci_inside_0.01": true,
+     "root": 0.9288,
+     "played": 0.929,
+     "height_bucket_gap": {
+      "h0-2": {
+       "est": 0.0006,
+       "ci95": [
+        -0.0,
+        0.0015
+       ]
+      },
+      "h3-5": {
+       "est": 0.0074,
+       "ci95": [
+        -0.0004,
+        0.019
+       ]
+      },
+      "h6-9": {
+       "est": 0.002,
+       "ci95": [
+        -0.0219,
+        0.0297
+       ]
+      },
+      "h10-20": {
+       "est": -0.0201,
+       "ci95": [
+        -0.0521,
+        0.0018
+       ]
+      }
+     },
+     "height_buckets_fail_point": [],
+     "height_buckets_ci_outside_0.03": []
+    },
+    "P5": {
+     "mean_signed_gap": -0.0015,
+     "ci95_game_cluster": [
+      -0.007,
+      0.0043
+     ],
+     "overall_pass_point": true,
+     "overall_ci_inside_0.01": true,
+     "root": 0.8966,
+     "played": 0.8981,
+     "height_bucket_gap": {
+      "h0-2": {
+       "est": 0.0013,
+       "ci95": [
+        -0.0001,
+        0.0033
+       ]
+      },
+      "h3-5": {
+       "est": 0.0028,
+       "ci95": [
+        -0.0042,
+        0.0125
+       ]
+      },
+      "h6-9": {
+       "est": -0.0036,
+       "ci95": [
+        -0.0293,
+        0.0212
+       ]
+      },
+      "h10-20": {
+       "est": -0.0167,
+       "ci95": [
+        -0.0313,
+        -0.0033
+       ]
+      }
+     },
+     "height_buckets_fail_point": [],
+     "height_buckets_ci_outside_0.03": []
+    }
+   },
+   "gate_pass_point_estimates": true,
+   "gate_note": "pass = |overall mean gap| <= 0.01 for every P_n AND |height-bucket mean gap| <= 0.03 for every bucket and P_n (point estimates, as in E1)",
+   "start_signature": "6e54ad506d300ea8",
+   "same_starts_as_e1": true,
+   "pool_high_gap": {
+    "P1": 0.0025,
+    "P2": -0.0017,
+    "P3": -0.0191,
+    "P4": -0.0349,
+    "P5": -0.0376
+   },
+   "pool_easy_gap": {
+    "P1": 0.0015,
+    "P2": -0.0044,
+    "P3": -0.0119,
+    "P4": -0.0104,
+    "P5": -0.0028
+   },
+   "same_first_move_as_decide": 1.0,
+   "minutes": 11.14
+  },
+  "2_real_queue": {
+   "real_queue": {
+    "label": "real_queue",
+    "layers": {
+     "P1": {
+      "mean_signed_gap": 0.0033,
+      "ci95_game_cluster": [
+       0.0001,
+       0.0077
+      ],
+      "overall_pass_point": true,
+      "overall_ci_inside_0.01": true,
+      "root": 0.9914,
+      "played": 0.9881,
+      "height_bucket_gap": {
+       "h0-2": {
+        "est": -0.0,
+        "ci95": [
+         -0.0,
+         -0.0
+        ]
+       },
+       "h3-5": {
+        "est": 0.0064,
+        "ci95": [
+         -0.0002,
+         0.0213
+        ]
+       },
+       "h6-9": {
+        "est": 0.0062,
+        "ci95": [
+         -0.0,
+         0.0222
+        ]
+       },
+       "h10-20": {
+        "est": 0.0066,
+        "ci95": [
+         -0.0037,
+         0.0226
+        ]
+       }
+      },
+      "height_buckets_fail_point": [],
+      "height_buckets_ci_outside_0.03": []
+     },
+     "P2": {
+      "mean_signed_gap": 0.0038,
+      "ci95_game_cluster": [
+       -0.0021,
+       0.0109
+      ],
+      "overall_pass_point": true,
+      "overall_ci_inside_0.01": false,
+      "root": 0.9813,
+      "played": 0.9774,
+      "height_bucket_gap": {
+       "h0-2": {
+        "est": -0.0,
+        "ci95": [
+         -0.0001,
+         -0.0
+        ]
+       },
+       "h3-5": {
+        "est": 0.0063,
+        "ci95": [
+         -0.0004,
+         0.0212
+        ]
+       },
+       "h6-9": {
+        "est": 0.0053,
+        "ci95": [
+         -0.002,
+         0.0217
+        ]
+       },
+       "h10-20": {
+        "est": 0.013,
+        "ci95": [
+         -0.0309,
+         0.0593
+        ]
+       }
+      },
+      "height_buckets_fail_point": [],
+      "height_buckets_ci_outside_0.03": []
+     },
+     "P3": {
+      "mean_signed_gap": 0.0049,
+      "ci95_game_cluster": [
+       -0.0072,
+       0.0213
+      ],
+      "overall_pass_point": true,
+      "overall_ci_inside_0.01": false,
+      "root": 0.9626,
+      "played": 0.9578,
+      "height_bucket_gap": {
+       "h0-2": {
+        "est": -0.0,
+        "ci95": [
+         -0.0001,
+         -0.0
+        ]
+       },
+       "h3-5": {
+        "est": 0.0062,
+        "ci95": [
+         -0.0005,
+         0.0209
+        ]
+       },
+       "h6-9": {
+        "est": 0.0385,
+        "ci95": [
+         -0.0091,
+         0.1115
+        ]
+       },
+       "h10-20": {
+        "est": -0.0347,
+        "ci95": [
+         -0.0887,
+         0.0205
+        ]
+       }
+      },
+      "height_buckets_fail_point": [
+       "h6-9",
+       "h10-20"
+      ],
+      "height_buckets_ci_outside_0.03": []
+     },
+     "P4": {
+      "mean_signed_gap": -0.0029,
+      "ci95_game_cluster": [
+       -0.0168,
+       0.0111
+      ],
+      "overall_pass_point": true,
+      "overall_ci_inside_0.01": false,
+      "root": 0.9317,
+      "played": 0.9346,
+      "height_bucket_gap": {
+       "h0-2": {
+        "est": -0.0001,
+        "ci95": [
+         -0.0001,
+         -0.0
+        ]
+       },
+       "h3-5": {
+        "est": 0.0056,
+        "ci95": [
+         -0.0014,
+         0.0204
+        ]
+       },
+       "h6-9": {
+        "est": 0.0142,
+        "ci95": [
+         -0.03,
+         0.0606
+        ]
+       },
+       "h10-20": {
+        "est": -0.0584,
+        "ci95": [
+         -0.1391,
+         0.0258
+        ]
+       }
+      },
+      "height_buckets_fail_point": [
+       "h10-20"
+      ],
+      "height_buckets_ci_outside_0.03": []
+     },
+     "P5": {
+      "mean_signed_gap": -0.0101,
+      "ci95_game_cluster": [
+       -0.0271,
+       0.0042
+      ],
+      "overall_pass_point": false,
+      "overall_ci_inside_0.01": false,
+      "root": 0.8995,
+      "played": 0.9096,
+      "height_bucket_gap": {
+       "h0-2": {
+        "est": 0.0018,
+        "ci95": [
+         -0.0002,
+         0.006
+        ]
+       },
+       "h3-5": {
+        "est": 0.0009,
+        "ci95": [
+         -0.01,
+         0.0163
+        ]
+       },
+       "h6-9": {
+        "est": -0.0273,
+        "ci95": [
+         -0.0862,
+         0.0189
+        ]
+       },
+       "h10-20": {
+        "est": -0.048,
+        "ci95": [
+         -0.1191,
+         0.0122
+        ]
+       }
+      },
+      "height_buckets_fail_point": [
+       "h10-20"
+      ],
+      "height_buckets_ci_outside_0.03": []
+     }
+    },
+    "gate_pass_point_estimates": false,
+    "gate_note": "pass = |overall mean gap| <= 0.01 for every P_n AND |height-bucket mean gap| <= 0.03 for every bucket and P_n (point estimates, as in E1)",
+    "played_minus_default": {
+     "P1": {
+      "overall": {
+       "est": -0.0021,
+       "ci95": [
+        -0.006,
+        0.0002
+       ]
+      },
+      "h0-2": {
+       "est": 0.0,
+       "ci95": [
+        0.0,
+        0.0
+       ]
+      },
+      "h3-5": {
+       "est": -0.0066,
+       "ci95": [
+        -0.0217,
+        0.0
+       ]
+      },
+      "h6-9": {
+       "est": 0.0,
+       "ci95": [
+        0.0,
+        0.0
+       ]
+      },
+      "h10-20": {
+       "est": -0.0063,
+       "ci95": [
+        -0.0262,
+        0.0042
+       ]
+      },
+      "hold_empty": {
+       "est": 0.0001,
+       "ci95": [
+        0.0,
+        0.0002
+       ]
+      },
+      "hold_T": {
+       "est": -0.0044,
+       "ci95": [
+        -0.0162,
+        0.0017
+       ]
+      },
+      "hold_other": {
+       "est": -0.0013,
+       "ci95": [
+        -0.0046,
+        0.0
+       ]
+      }
+     },
+     "P2": {
+      "overall": {
+       "est": -0.0029,
+       "ci95": [
+        -0.0096,
+        0.0033
+       ]
+      },
+      "h0-2": {
+       "est": 0.0,
+       "ci95": [
+        0.0,
+        0.0
+       ]
+      },
+      "h3-5": {
+       "est": -0.0061,
+       "ci95": [
+        -0.0201,
+        0.0
+       ]
+      },
+      "h6-9": {
+       "est": 0.0,
+       "ci95": [
+        0.0,
+        0.0
+       ]
+      },
+      "h10-20": {
+       "est": -0.014,
+       "ci95": [
+        -0.0636,
+        0.036
+       ]
+      },
+      "hold_empty": {
+       "est": 0.0,
+       "ci95": [
+        -0.0001,
+        0.0001
+       ]
+      },
+      "hold_T": {
+       "est": -0.0082,
+       "ci95": [
+        -0.0205,
+        0.0
+       ]
+      },
+      "hold_other": {
+       "est": -0.001,
+       "ci95": [
+        -0.0087,
+        0.007
+       ]
+      }
+     },
+     "P3": {
+      "overall": {
+       "est": -0.0043,
+       "ci95": [
+        -0.0214,
+        0.0069
+       ]
+      },
+      "h0-2": {
+       "est": 0.0007,
+       "ci95": [
+        0.0,
+        0.0023
+       ]
+      },
+      "h3-5": {
+       "est": -0.0058,
+       "ci95": [
+        -0.0192,
+        0.0
+       ]
+      },
+      "h6-9": {
+       "est": -0.0294,
+       "ci95": [
+        -0.1018,
+        0.0153
+       ]
+      },
+      "h10-20": {
+       "est": 0.0205,
+       "ci95": [
+        -0.0387,
+        0.0716
+       ]
+      },
+      "hold_empty": {
+       "est": 0.0011,
+       "ci95": [
+        0.0,
+        0.0035
+       ]
+      },
+      "hold_T": {
+       "est": -0.0044,
+       "ci95": [
+        -0.0164,
+        0.0046
+       ]
+      },
+      "hold_other": {
+       "est": -0.0045,
+       "ci95": [
+        -0.0277,
+        0.0116
+       ]
+      }
+     },
+     "P4": {
+      "overall": {
+       "est": 0.0056,
+       "ci95": [
+        -0.0082,
+        0.0193
+       ]
+      },
+      "h0-2": {
+       "est": 0.0015,
+       "ci95": [
+        0.0006,
+        0.0026
+       ]
+      },
+      "h3-5": {
+       "est": -0.0053,
+       "ci95": [
+        -0.0202,
+        0.0023
+       ]
+      },
+      "h6-9": {
+       "est": 0.0056,
+       "ci95": [
+        -0.0407,
+        0.0513
+       ]
+      },
+      "h10-20": {
+       "est": 0.0413,
+       "ci95": [
+        -0.0408,
+        0.1183
+       ]
+      },
+      "hold_empty": {
+       "est": 0.0107,
+       "ci95": [
+        0.0055,
+        0.0162
+       ]
+      },
+      "hold_T": {
+       "est": -0.0034,
+       "ci95": [
+        -0.0186,
+        0.009
+       ]
+      },
+      "hold_other": {
+       "est": 0.0088,
+       "ci95": [
+        -0.0097,
+        0.028
+       ]
+      }
+     },
+     "P5": {
+      "overall": {
+       "est": 0.0119,
+       "ci95": [
+        -0.0021,
+        0.0284
+       ]
+      },
+      "h0-2": {
+       "est": 0.0018,
+       "ci95": [
+        -0.0033,
+        0.0063
+       ]
+      },
+      "h3-5": {
+       "est": -0.0008,
+       "ci95": [
+        -0.0187,
+        0.0114
+       ]
+      },
+      "h6-9": {
+       "est": 0.0311,
+       "ci95": [
+        -0.0126,
+        0.0917
+       ]
+      },
+      "h10-20": {
+       "est": 0.042,
+       "ci95": [
+        -0.0172,
+        0.1115
+       ]
+      },
+      "hold_empty": {
+       "est": 0.0011,
+       "ci95": [
+        0.0,
+        0.0035
+       ]
+      },
+      "hold_T": {
+       "est": -0.0012,
+       "ci95": [
+        -0.015,
+        0.0086
+       ]
+      },
+      "hold_other": {
+       "est": 0.0172,
+       "ci95": [
+        -0.0015,
+        0.0401
+       ]
+      }
+     }
+    },
+    "real_draw_share_of_episode_pieces_mean": {
+     "P1": 0.9983,
+     "P2": 0.9805,
+     "P3": 0.9577,
+     "P4": 0.9296,
+     "P5": 0.9027
+    }
+   },
+   "default_random_after_window_reused_e1": {
+    "label": "default_random_after_window_reused_e1",
+    "layers": {
+     "P1": {
+      "mean_signed_gap": 0.0012,
+      "ci95_game_cluster": [
+       -0.0007,
+       0.0043
+      ],
+      "overall_pass_point": true,
+      "overall_ci_inside_0.01": true,
+      "root": 0.9914,
+      "played": 0.9901,
+      "height_bucket_gap": {
+       "h0-2": {
+        "est": -0.0,
+        "ci95": [
+         -0.0,
+         -0.0
+        ]
+       },
+       "h3-5": {
+        "est": -0.0002,
+        "ci95": [
+         -0.0005,
+         0.0
+        ]
+       },
+       "h6-9": {
+        "est": 0.0062,
+        "ci95": [
+         -0.0,
+         0.0222
+        ]
+       },
+       "h10-20": {
+        "est": 0.0004,
+        "ci95": [
+         -0.0074,
+         0.0086
+        ]
+       }
+      },
+      "height_buckets_fail_point": [],
+      "height_buckets_ci_outside_0.03": []
+     },
+     "P2": {
+      "mean_signed_gap": 0.001,
+      "ci95_game_cluster": [
+       -0.0013,
+       0.0044
+      ],
+      "overall_pass_point": true,
+      "overall_ci_inside_0.01": true,
+      "root": 0.9813,
+      "played": 0.9803,
+      "height_bucket_gap": {
+       "h0-2": {
+        "est": -0.0,
+        "ci95": [
+         -0.0001,
+         -0.0
+        ]
+       },
+       "h3-5": {
+        "est": 0.0002,
+        "ci95": [
+         -0.0004,
+         0.0012
+        ]
+       },
+       "h6-9": {
+        "est": 0.0053,
+        "ci95": [
+         -0.002,
+         0.0217
+        ]
+       },
+       "h10-20": {
+        "est": -0.0011,
+        "ci95": [
+         -0.0114,
+         0.0104
+        ]
+       }
+      },
+      "height_buckets_fail_point": [],
+      "height_buckets_ci_outside_0.03": []
+     },
+     "P3": {
+      "mean_signed_gap": 0.0005,
+      "ci95_game_cluster": [
+       -0.0028,
+       0.0047
+      ],
+      "overall_pass_point": true,
+      "overall_ci_inside_0.01": true,
+      "root": 0.9626,
+      "played": 0.9621,
+      "height_bucket_gap": {
+       "h0-2": {
+        "est": 0.0006,
+        "ci95": [
+         -0.0001,
+         0.0023
+        ]
+       },
+       "h3-5": {
+        "est": 0.0004,
+        "ci95": [
+         -0.0005,
+         0.0018
+        ]
+       },
+       "h6-9": {
+        "est": 0.0091,
+        "ci95": [
+         -0.0024,
+         0.0264
+        ]
+       },
+       "h10-20": {
+        "est": -0.0142,
+        "ci95": [
+         -0.0325,
+         0.0035
+        ]
+       }
+      },
+      "height_buckets_fail_point": [],
+      "height_buckets_ci_outside_0.03": []
+     },
+     "P4": {
+      "mean_signed_gap": 0.0027,
+      "ci95_game_cluster": [
+       -0.003,
+       0.0095
+      ],
+      "overall_pass_point": true,
+      "overall_ci_inside_0.01": true,
+      "root": 0.9317,
+      "played": 0.929,
+      "height_bucket_gap": {
+       "h0-2": {
+        "est": 0.0015,
+        "ci95": [
+         0.0005,
+         0.0025
+        ]
+       },
+       "h3-5": {
+        "est": 0.0003,
+        "ci95": [
+         -0.0011,
+         0.0022
+        ]
+       },
+       "h6-9": {
+        "est": 0.0198,
+        "ci95": [
+         -0.0035,
+         0.0493
+        ]
+       },
+       "h10-20": {
+        "est": -0.0172,
+        "ci95": [
+         -0.0452,
+         0.0035
+        ]
+       }
+      },
+      "height_buckets_fail_point": [],
+      "height_buckets_ci_outside_0.03": []
+     },
+     "P5": {
+      "mean_signed_gap": 0.0018,
+      "ci95_game_cluster": [
+       -0.0027,
+       0.0068
+      ],
+      "overall_pass_point": true,
+      "overall_ci_inside_0.01": true,
+      "root": 0.8995,
+      "played": 0.8977,
+      "height_bucket_gap": {
+       "h0-2": {
+        "est": 0.0035,
+        "ci95": [
+         0.001,
+         0.0068
+        ]
+       },
+       "h3-5": {
+        "est": 0.0001,
+        "ci95": [
+         -0.0046,
+         0.0058
+        ]
+       },
+       "h6-9": {
+        "est": 0.0039,
+        "ci95": [
+         -0.0158,
+         0.0269
+        ]
+       },
+       "h10-20": {
+        "est": -0.0059,
+        "ci95": [
+         -0.0219,
+         0.0088
+        ]
+       }
+      },
+      "height_buckets_fail_point": [],
+      "height_buckets_ci_outside_0.03": []
+     }
+    },
+    "gate_pass_point_estimates": true,
+    "gate_note": "pass = |overall mean gap| <= 0.01 for every P_n AND |height-bucket mean gap| <= 0.03 for every bucket and P_n (point estimates, as in E1)"
+   },
+   "real_queue_with_e1_root": {
+    "label": "real_queue_with_e1_root",
+    "layers": {
+     "P1": {
+      "mean_signed_gap": 0.0033,
+      "ci95_game_cluster": [
+       0.0001,
+       0.0077
+      ],
+      "overall_pass_point": true,
+      "overall_ci_inside_0.01": true,
+      "root": 0.9914,
+      "played": 0.9881,
+      "height_bucket_gap": {
+       "h0-2": {
+        "est": -0.0,
+        "ci95": [
+         -0.0,
+         -0.0
+        ]
+       },
+       "h3-5": {
+        "est": 0.0064,
+        "ci95": [
+         -0.0002,
+         0.0213
+        ]
+       },
+       "h6-9": {
+        "est": 0.0062,
+        "ci95": [
+         -0.0,
+         0.0222
+        ]
+       },
+       "h10-20": {
+        "est": 0.0066,
+        "ci95": [
+         -0.0037,
+         0.0226
+        ]
+       }
+      },
+      "height_buckets_fail_point": [],
+      "height_buckets_ci_outside_0.03": []
+     },
+     "P2": {
+      "mean_signed_gap": 0.0038,
+      "ci95_game_cluster": [
+       -0.0021,
+       0.0109
+      ],
+      "overall_pass_point": true,
+      "overall_ci_inside_0.01": false,
+      "root": 0.9813,
+      "played": 0.9774,
+      "height_bucket_gap": {
+       "h0-2": {
+        "est": -0.0,
+        "ci95": [
+         -0.0001,
+         -0.0
+        ]
+       },
+       "h3-5": {
+        "est": 0.0063,
+        "ci95": [
+         -0.0004,
+         0.0212
+        ]
+       },
+       "h6-9": {
+        "est": 0.0053,
+        "ci95": [
+         -0.002,
+         0.0217
+        ]
+       },
+       "h10-20": {
+        "est": 0.013,
+        "ci95": [
+         -0.0309,
+         0.0593
+        ]
+       }
+      },
+      "height_buckets_fail_point": [],
+      "height_buckets_ci_outside_0.03": []
+     },
+     "P3": {
+      "mean_signed_gap": 0.0049,
+      "ci95_game_cluster": [
+       -0.0072,
+       0.0213
+      ],
+      "overall_pass_point": true,
+      "overall_ci_inside_0.01": false,
+      "root": 0.9626,
+      "played": 0.9578,
+      "height_bucket_gap": {
+       "h0-2": {
+        "est": -0.0,
+        "ci95": [
+         -0.0001,
+         -0.0
+        ]
+       },
+       "h3-5": {
+        "est": 0.0062,
+        "ci95": [
+         -0.0005,
+         0.0209
+        ]
+       },
+       "h6-9": {
+        "est": 0.0385,
+        "ci95": [
+         -0.0091,
+         0.1115
+        ]
+       },
+       "h10-20": {
+        "est": -0.0347,
+        "ci95": [
+         -0.0887,
+         0.0205
+        ]
+       }
+      },
+      "height_buckets_fail_point": [
+       "h6-9",
+       "h10-20"
+      ],
+      "height_buckets_ci_outside_0.03": []
+     },
+     "P4": {
+      "mean_signed_gap": -0.0029,
+      "ci95_game_cluster": [
+       -0.0168,
+       0.0111
+      ],
+      "overall_pass_point": true,
+      "overall_ci_inside_0.01": false,
+      "root": 0.9317,
+      "played": 0.9346,
+      "height_bucket_gap": {
+       "h0-2": {
+        "est": -0.0001,
+        "ci95": [
+         -0.0001,
+         -0.0
+        ]
+       },
+       "h3-5": {
+        "est": 0.0056,
+        "ci95": [
+         -0.0014,
+         0.0204
+        ]
+       },
+       "h6-9": {
+        "est": 0.0142,
+        "ci95": [
+         -0.03,
+         0.0606
+        ]
+       },
+       "h10-20": {
+        "est": -0.0584,
+        "ci95": [
+         -0.1391,
+         0.0258
+        ]
+       }
+      },
+      "height_buckets_fail_point": [
+       "h10-20"
+      ],
+      "height_buckets_ci_outside_0.03": []
+     },
+     "P5": {
+      "mean_signed_gap": -0.0101,
+      "ci95_game_cluster": [
+       -0.0271,
+       0.0042
+      ],
+      "overall_pass_point": false,
+      "overall_ci_inside_0.01": false,
+      "root": 0.8995,
+      "played": 0.9096,
+      "height_bucket_gap": {
+       "h0-2": {
+        "est": 0.0018,
+        "ci95": [
+         -0.0002,
+         0.006
+        ]
+       },
+       "h3-5": {
+        "est": 0.0009,
+        "ci95": [
+         -0.01,
+         0.0163
+        ]
+       },
+       "h6-9": {
+        "est": -0.0273,
+        "ci95": [
+         -0.0862,
+         0.0189
+        ]
+       },
+       "h10-20": {
+        "est": -0.048,
+        "ci95": [
+         -0.1191,
+         0.0122
+        ]
+       }
+      },
+      "height_buckets_fail_point": [
+       "h10-20"
+      ],
+      "height_buckets_ci_outside_0.03": []
+     }
+    },
+    "gate_pass_point_estimates": false,
+    "gate_note": "pass = |overall mean gap| <= 0.01 for every P_n AND |height-bucket mean gap| <= 0.03 for every bucket and P_n (point estimates, as in E1)"
+   },
+   "harness_root_vs_e1": {
+    "max_abs_root_diff_vs_e1": 0.0014,
+    "share_root_equal_2dec": 0.9994,
+    "mean_root_diff_vs_e1": 0.0
+   },
+   "queue_info": {
+    "lines": 379303,
+    "align_fail_rounds": 0,
+    "step2_hold_rule_mismatch": 0,
+    "bag_inconsistent_cut": 0,
+    "real_pieces_known_per_start": {
+     "min": 6,
+     "median": 62.5,
+     "mean": 77.4942,
+     "max": 313,
+     "share_ge_cap": 0.0116
+    }
+   }
+  },
+  "3_fresh_sample": {
+   "label": "seed-0 model, new stratified selection (seed 20261216), default mode",
+   "layers": {
+    "P1": {
+     "mean_signed_gap": 0.0047,
+     "ci95_game_cluster": [
+      -0.0012,
+      0.0146
+     ],
+     "overall_pass_point": true,
+     "overall_ci_inside_0.01": false,
+     "root": 0.9838,
+     "played": 0.9791,
+     "height_bucket_gap": {
+      "h0-2": {
+       "est": 0.0101,
+       "ci95": [
+        -0.0001,
+        0.0304
+       ]
+      },
+      "h3-5": {
+       "est": 0.0043,
+       "ci95": [
+        -0.0,
+        0.015
+       ]
+      },
+      "h6-9": {
+       "est": 0.0014,
+       "ci95": [
+        -0.0029,
+        0.0086
+       ]
+      },
+      "h10-20": {
+       "est": -0.0112,
+       "ci95": [
+        -0.0224,
+        -0.0021
+       ]
+      }
+     },
+     "height_buckets_fail_point": [],
+     "height_buckets_ci_outside_0.03": []
+    },
+    "P2": {
+     "mean_signed_gap": 0.0059,
+     "ci95_game_cluster": [
+      -0.0005,
+      0.0163
+     ],
+     "overall_pass_point": true,
+     "overall_ci_inside_0.01": false,
+     "root": 0.9662,
+     "played": 0.9603,
+     "height_bucket_gap": {
+      "h0-2": {
+       "est": 0.0103,
+       "ci95": [
+        -0.0004,
+        0.0311
+       ]
+      },
+      "h3-5": {
+       "est": 0.0036,
+       "ci95": [
+        -0.001,
+        0.0131
+       ]
+      },
+      "h6-9": {
+       "est": 0.0033,
+       "ci95": [
+        -0.0018,
+        0.0122
+       ]
+      },
+      "h10-20": {
+       "est": -0.0039,
+       "ci95": [
+        -0.0193,
+        0.0123
+       ]
+      }
+     },
+     "height_buckets_fail_point": [],
+     "height_buckets_ci_outside_0.03": []
+    },
+    "P3": {
+     "mean_signed_gap": -0.0009,
+     "ci95_game_cluster": [
+      -0.0053,
+      0.0034
+     ],
+     "overall_pass_point": true,
+     "overall_ci_inside_0.01": true,
+     "root": 0.9392,
+     "played": 0.9401,
+     "height_bucket_gap": {
+      "h0-2": {
+       "est": -0.0002,
+       "ci95": [
+        -0.0019,
+        0.0018
+       ]
+      },
+      "h3-5": {
+       "est": 0.0027,
+       "ci95": [
+        -0.003,
+        0.0123
+       ]
+      },
+      "h6-9": {
+       "est": -0.0018,
+       "ci95": [
+        -0.0121,
+        0.0106
+       ]
+      },
+      "h10-20": {
+       "est": -0.0081,
+       "ci95": [
+        -0.0373,
+        0.0168
+       ]
+      }
+     },
+     "height_buckets_fail_point": [],
+     "height_buckets_ci_outside_0.03": []
+    },
+    "P4": {
+     "mean_signed_gap": -0.0001,
+     "ci95_game_cluster": [
+      -0.0047,
+      0.0046
+     ],
+     "overall_pass_point": true,
+     "overall_ci_inside_0.01": true,
+     "root": 0.9109,
+     "played": 0.911,
+     "height_bucket_gap": {
+      "h0-2": {
+       "est": 0.0035,
+       "ci95": [
+        0.0002,
+        0.0084
+       ]
+      },
+      "h3-5": {
+       "est": 0.0019,
+       "ci95": [
+        -0.0046,
+        0.0119
+       ]
+      },
+      "h6-9": {
+       "est": -0.0012,
+       "ci95": [
+        -0.0145,
+        0.0151
+       ]
+      },
+      "h10-20": {
+       "est": -0.0166,
+       "ci95": [
+        -0.0347,
+        -0.0029
+       ]
+      }
+     },
+     "height_buckets_fail_point": [],
+     "height_buckets_ci_outside_0.03": []
+    },
+    "P5": {
+     "mean_signed_gap": 0.0017,
+     "ci95_game_cluster": [
+      -0.0027,
+      0.0071
+     ],
+     "overall_pass_point": true,
+     "overall_ci_inside_0.01": true,
+     "root": 0.8789,
+     "played": 0.8773,
+     "height_bucket_gap": {
+      "h0-2": {
+       "est": 0.0011,
+       "ci95": [
+        -0.0014,
+        0.0053
+       ]
+      },
+      "h3-5": {
+       "est": 0.0043,
+       "ci95": [
+        -0.0042,
+        0.0151
+       ]
+      },
+      "h6-9": {
+       "est": 0.0089,
+       "ci95": [
+        -0.0084,
+        0.0296
+       ]
+      },
+      "h10-20": {
+       "est": -0.0127,
+       "ci95": [
+        -0.0273,
+        0.0015
+       ]
+      }
+     },
+     "height_buckets_fail_point": [],
+     "height_buckets_ci_outside_0.03": []
+    }
+   },
+   "gate_pass_point_estimates": true,
+   "gate_note": "pass = |overall mean gap| <= 0.01 for every P_n AND |height-bucket mean gap| <= 0.03 for every bucket and P_n (point estimates, as in E1)",
+   "start_signature": "b67e1d03666d2300",
+   "selection_seed": 20261216,
+   "cells": {
+    "h0-2_empty": {
+     "legal_states": 9360,
+     "picked": 32,
+     "picked_games": 32
+    },
+    "h0-2_T": {
+     "legal_states": 43413,
+     "picked": 32,
+     "picked_games": 32
+    },
+    "h0-2_other": {
+     "legal_states": 97345,
+     "picked": 32,
+     "picked_games": 31
+    },
+    "h3-5_empty": {
+     "legal_states": 53,
+     "picked": 32,
+     "picked_games": 20
+    },
+    "h3-5_T": {
+     "legal_states": 16301,
+     "picked": 32,
+     "picked_games": 32
+    },
+    "h3-5_other": {
+     "legal_states": 46609,
+     "picked": 32,
+     "picked_games": 32
+    },
+    "h6-9_empty": {
+     "legal_states": 22,
+     "picked": 22,
+     "picked_games": 9
+    },
+    "h6-9_T": {
+     "legal_states": 14574,
+     "picked": 32,
+     "picked_games": 32
+    },
+    "h6-9_other": {
+     "legal_states": 48192,
+     "picked": 32,
+     "picked_games": 32
+    },
+    "h10-20_empty": {
+     "legal_states": 4,
+     "picked": 4,
+     "picked_games": 4
+    },
+    "h10-20_T": {
+     "legal_states": 7338,
+     "picked": 32,
+     "picked_games": 32
+    },
+    "h10-20_other": {
+     "legal_states": 29477,
+     "picked": 32,
+     "picked_games": 31
+    }
+   },
+   "overlap_with_e1_states": {
+    "total": 46,
+    "of": 346,
+    "per_cell": {
+     "h0-2_empty": 0,
+     "h0-2_T": 0,
+     "h0-2_other": 0,
+     "h3-5_empty": 19,
+     "h3-5_T": 0,
+     "h3-5_other": 0,
+     "h6-9_empty": 22,
+     "h6-9_T": 0,
+     "h6-9_other": 0,
+     "h10-20_empty": 4,
+     "h10-20_T": 1,
+     "h10-20_other": 0
+    }
+   },
+   "pool_high_gap": {
+    "P1": -0.004,
+    "P2": -0.0053,
+    "P3": -0.0122,
+    "P4": -0.012,
+    "P5": -0.02
+   },
+   "pool_easy_gap": {
+    "P1": 0.0015,
+    "P2": -0.0056,
+    "P3": -0.0025,
+    "P4": 0.005,
+    "P5": -0.0017
+   },
+   "minutes": 11.21
+  }
+ }
+}
