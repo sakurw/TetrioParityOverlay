@@ -153,6 +153,12 @@ if (args[0] == "pilot-dp")
     Pilot.SolveAndValidate(args[1], args[2], args[3], int.Parse(args[4]), int.Parse(args[5]), int.Parse(args[6]), int.Parse(args[7]));
     return;
 }
+if (args[0] == "pilot-mc-la")
+{
+    PilotMcLookaheadCommand.Run(args);
+    return;
+}
+
 if (args[0] == "pilot-mc")
 {
     Pilot.McValidate(args[1], args[2], args[3], FullAbstraction(args[4]), int.Parse(args[5]), int.Parse(args[6]), int.Parse(args[7]), int.Parse(args[8]));
