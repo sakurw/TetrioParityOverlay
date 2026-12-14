@@ -1,0 +1,66 @@
+diff --git a/src/TetrioParity.Core/Gameplay/RotationRules.cs b/src/TetrioParity.Core/Gameplay/RotationRules.cs
+--- a/src/TetrioParity.Core/Gameplay/RotationRules.cs
++++ b/src/TetrioParity.Core/Gameplay/RotationRules.cs
+@@ -158,8 +158,8 @@ public sealed class SrsKickProvider : IRotationKickProvider
+             [new(RotationState.Right, RotationState.Reverse)] = [(-1, 0), (2, 0), (-1, 2), (2, -1)],
+             [new(RotationState.Reverse, RotationState.Right)] = [(-2, 0), (1, 0), (-2, 1), (1, -2)],
+             [new(RotationState.Reverse, RotationState.Left)] = [(2, 0), (-1, 0), (2, 1), (-1, -2)],
+-            [new(RotationState.Left, RotationState.Reverse)] = [(1, 0), (-2, 0), (1, -2), (-2, 1)],
+-            [new(RotationState.Left, RotationState.Spawn)] = [(1, 0), (-2, 0), (1, 2), (-2, -1)],
++            [new(RotationState.Left, RotationState.Reverse)] = [(1, 0), (-2, 0), (1, 2), (-2, -1)],
++            [new(RotationState.Left, RotationState.Spawn)] = [(1, 0), (-2, 0), (1, -2), (-2, 1)],
+             [new(RotationState.Spawn, RotationState.Left)] = [(-1, 0), (2, 0), (2, -1), (-1, 2)],
+             [new(RotationState.Spawn, RotationState.Reverse)] = [(0, 1)],
+             [new(RotationState.Right, RotationState.Left)] = [(1, 0)],
+diff --git a/tests/TetrioParity.Core.Tests/GameplayRuleTests.cs b/tests/TetrioParity.Core.Tests/GameplayRuleTests.cs
+--- a/tests/TetrioParity.Core.Tests/GameplayRuleTests.cs
++++ b/tests/TetrioParity.Core.Tests/GameplayRuleTests.cs
+@@ -8,6 +8,7 @@ internal static class GameplayRuleTests
+         suite.Run("T pose resolver recovers all four rotations", PoseResolution);
+         suite.Run("T pose resolver rejects invalid cells", InvalidPose);
+         suite.Run("SRS plus uses TETR.IO I kick ordering", SrsPlusIOrdering);
++        suite.Run("SRS plus I left-side rows match TETR.IO", SrsPlusILeftRows);
+         suite.Run("SRS profiles expose correct 180 tests", HalfTurns);
+         suite.Run("kick ordinals exclude the direct test explicitly", KickOrdinals);
+         suite.Run("T spin rules classify Full and Mini corners", CornerClassification);
+@@ -58,6 +59,40 @@ internal static class GameplayRuleTests
+         Assert.Equal(new KickOffset(1, 2), plus[4].Offset);
+     }
+ 
++    private static void SrsPlusILeftRows()
++    {
++        // TETR.IO SRS+ mirrors the right-side I kicks on the y axis (y up).
++        // Verified against TETR.IO replay statistics (docs/RULES_CHECK_20261214.md).
++        var plus = new SrsKickProvider(SrsKickVariant.SrsPlus);
++        AssertKicks(
++            plus.GetKicks(CellKind.I, RotationState.Left, RotationState.Spawn),
++            (0, 0), (1, 0), (-2, 0), (1, -2), (-2, 1));
++        AssertKicks(
++            plus.GetKicks(CellKind.I, RotationState.Left, RotationState.Reverse),
++            (0, 0), (1, 0), (-2, 0), (1, 2), (-2, -1));
++
++        // Mirror check: L->0 is R->0 with x negated, L->2 is R->2 with x negated.
++        var rightToSpawn = plus.GetKicks(CellKind.I, RotationState.Right, RotationState.Spawn);
++        var rightToReverse = plus.GetKicks(CellKind.I, RotationState.Right, RotationState.Reverse);
++        AssertKicks(
++            plus.GetKicks(CellKind.I, RotationState.Left, RotationState.Spawn),
++            rightToSpawn.Select(static k => new KickOffset(-k.X, k.Y)).ToArray());
++        AssertKicks(
++            plus.GetKicks(CellKind.I, RotationState.Left, RotationState.Reverse),
++            rightToReverse.Select(static k => new KickOffset(-k.X, k.Y)).ToArray());
++    }
++
++    private static void AssertKicks(
++        IReadOnlyList<KickOffset> actual,
++        params KickOffset[] expected)
++    {
++        Assert.Equal(expected.Length, actual.Count);
++        for (var index = 0; index < expected.Length; index++)
++        {
++            Assert.Equal(expected[index], actual[index]);
++        }
++    }
++
+     private static void HalfTurns()
+     {
+         var standard = new SrsKickProvider(SrsKickVariant.Srs);
