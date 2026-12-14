@@ -1,0 +1,469 @@
+{
+ "date": "2026-12-14",
+ "subject": "Impact of correcting Core SrsPlusI rows L->0 / L->2 (docs/RULES_CHECK_20261214.md) on FastReach research results; src/ not modified",
+ "method": {
+  "override": "tools/EdgeVerify/FastReach.cs: corrected table = Core table with the I L->0 and L->2 rows swapped (asserted equal to the TETR.IO rows); default unchanged; EDGEVERIFY_IKICK_FIX=1 or FastReach.ThreadTable=2 selects it",
+  "build": "scratch copy of src + tools/EdgeVerify (working tree incl. uncommitted src edits), dotnet build -c Release, output outside the repo",
+  "default_unchanged_check": "fastreach-diff on all 316,812 distinct replay boards with the default table: MISMATCHES none (log m2/ikick-fastreach-diff-default.log)",
+  "commands": [
+   "EdgeVerify ikick-boards boards_full.jsonl 200000 20261214 6",
+   "EdgeVerify ikick-pilot pilot5-trans.bin 6",
+   "python benchmarks/ikick_fix_value_impact.py (fullboard-expand twice + M5c v2 net 1-ply backup)"
+  ]
+ },
+ "move_sets_piece_I": {
+  "replay": {
+   "boards": 316812,
+   "boards_pose_diff": 551,
+   "poses_core": 10830224,
+   "poses_added": 1512,
+   "poses_removed": 0,
+   "boards_cellset_diff": 544,
+   "cellsets_core": 5372165,
+   "cellsets_added": 738,
+   "cellsets_removed": 0,
+   "boards_move_diff": 384,
+   "moves_core": 5109302,
+   "moves_added": 542,
+   "moves_removed": 0,
+   "moves_added_live": 208,
+   "moves_removed_live": 0,
+   "moves_added_live_tspin_child": 30,
+   "moves_removed_live_tspin_child": 0,
+   "boards_gain_tspin_child": 29,
+   "boards_lose_tspin_child": 0,
+   "boards_tspin_child_flag_false_to_true": 13,
+   "boards_tspin_child_flag_true_to_false": 0,
+   "boards_i_spawn_legal": 316752
+  },
+  "walk": {
+   "boards": 66007,
+   "boards_pose_diff": 453,
+   "poses_core": 2466176,
+   "poses_added": 1428,
+   "poses_removed": 0,
+   "boards_cellset_diff": 440,
+   "cellsets_core": 1200744,
+   "cellsets_added": 682,
+   "cellsets_removed": 0,
+   "boards_move_diff": 387,
+   "moves_core": 1201810,
+   "moves_added": 577,
+   "moves_removed": 0,
+   "moves_added_live": 577,
+   "moves_removed_live": 0,
+   "moves_added_live_tspin_child": 33,
+   "moves_removed_live_tspin_child": 0,
+   "boards_gain_tspin_child": 31,
+   "boards_lose_tspin_child": 0,
+   "boards_tspin_child_flag_false_to_true": 15,
+   "boards_tspin_child_flag_true_to_false": 0,
+   "boards_i_spawn_legal": 66007
+  },
+  "randomColumns": {
+   "boards": 65411,
+   "boards_pose_diff": 178,
+   "poses_core": 2264870,
+   "poses_added": 450,
+   "poses_removed": 0,
+   "boards_cellset_diff": 173,
+   "cellsets_core": 1111751,
+   "cellsets_added": 220,
+   "cellsets_removed": 0,
+   "boards_move_diff": 130,
+   "moves_core": 1099775,
+   "moves_added": 177,
+   "moves_removed": 0,
+   "moves_added_live": 177,
+   "moves_removed_live": 0,
+   "moves_added_live_tspin_child": 3,
+   "moves_removed_live_tspin_child": 0,
+   "boards_gain_tspin_child": 3,
+   "boards_lose_tspin_child": 0,
+   "boards_tspin_child_flag_false_to_true": 2,
+   "boards_tspin_child_flag_true_to_false": 0,
+   "boards_i_spawn_legal": 65411
+  },
+  "dense": {
+   "boards": 68582,
+   "boards_pose_diff": 136,
+   "poses_core": 2408770,
+   "poses_added": 342,
+   "poses_removed": 0,
+   "boards_cellset_diff": 134,
+   "cellsets_core": 1192681,
+   "cellsets_added": 169,
+   "cellsets_removed": 0,
+   "boards_move_diff": 123,
+   "moves_core": 1183352,
+   "moves_added": 157,
+   "moves_removed": 0,
+   "moves_added_live": 157,
+   "moves_removed_live": 0,
+   "moves_added_live_tspin_child": 10,
+   "moves_removed_live_tspin_child": 0,
+   "boards_gain_tspin_child": 10,
+   "boards_lose_tspin_child": 0,
+   "boards_tspin_child_flag_false_to_true": 6,
+   "boards_tspin_child_flag_true_to_false": 0,
+   "boards_i_spawn_legal": 68582
+  }
+ },
+ "move_sets_notes": [
+  "only piece I is affected; poses/moves are only ADDED by the fix, never removed, in all 516,812 boards",
+  "moves = FastReach.Moves (fullboard-expand rules: non-clearing I moves); live = maxY < 20; tspin_child = child has a T-spin move",
+  "replay examples are id:placement-index only"
+ ],
+ "replay_examples": {
+  "replay_gains_tspin_child": [
+   "a391db4066cb:11",
+   "10ca90b9772f:23",
+   "10ca90b9772f:24",
+   "6e7233eca87f:60",
+   "33b1e162adc8:20"
+  ],
+  "replay_cellset_diff": [
+   "9b256c049d99:31 +2 -0",
+   "9b256c049d99:55 +3 -0",
+   "9b256c049d99:56 +3 -0",
+   "9b256c049d99:57 +3 -0",
+   "9b256c049d99:58 +5 -0"
+  ],
+  "replay_tspin_flag_false_to_true": [
+   "10ca90b9772f:23",
+   "33b1e162adc8:20",
+   "33b1e162adc8:21",
+   "95ac3eb61e94:83",
+   "95ac3eb61e94:84"
+  ]
+ },
+ "pilot5_graph_piece_I_full_check": {
+  "trans": "benchmarks/results/m2/pilot5-trans.bin",
+  "piece": "I",
+  "total_edges_all_pieces": 43024462,
+  "shapes": 1471939,
+  "stored_i_edges": 8699058,
+  "core_regenerated_i_edges": 8699058,
+  "shapes_core_regen_ne_stored": 0,
+  "shapes_with_diff": 2071,
+  "edges_added": 2498,
+  "edges_removed": 0,
+  "edges_added_live": 2498,
+  "edges_removed_live": 0,
+  "edges_added_live_to_tspin_shape": 308,
+  "edges_removed_live_to_tspin_shape": 0,
+  "shapes_live_flag_flip": 1425,
+  "edges_added_live_new_child_state": 2498,
+  "edges_removed_live_lost_child_state": 0,
+  "shapes_gain_tspin_child_state": 298,
+  "shapes_lose_tspin_child_state": 0,
+  "seconds": 62.9
+ },
+ "pilot5_notes": [
+  "all 1,471,939 shapes, piece I, regenerated with pilot-trans-full 'full' rules; Core-table regeneration equals the stored graph exactly (0 shapes differ), so the diff is attributable to the kick fix only",
+  "shapes_live_flag_flip = shapes whose I list goes from no live edge to >= 1 live edge",
+  "other pieces cannot change (only the I table differs); values on the graph were not re-solved"
+ ],
+ "m5c_v2_value_backup": {
+  "model": "benchmarks/results/m2/m5c2-models/A_m5c2_final_seed0.pt",
+  "definition": "m5c2 backup formula (max over children per drawn piece, bag-uniform expectation, dead end 0)",
+  "run_20k": {
+   "config": {
+    "model": "benchmarks/results/m2/m5c2-models/A_m5c2_final_seed0.pt",
+    "pool": 16000,
+    "real": 4000,
+    "seed": 20261214,
+    "hold": "uniform 0..7",
+    "bag": "uniform 1..127",
+    "generator": "fullboard-expand (FastReach), Core I table vs EDGEVERIFY_IKICK_FIX=1",
+    "backup": "m5c2 backup formula (max over children per drawn piece, bag-uniform expectation, dead end 0)",
+    "distinct_legal_real_boards": 311680
+   },
+   "groups": {
+    "pool": {
+     "states": 16000,
+     "children_core": 1713830,
+     "children_fixed": 1713849,
+     "states_child_set_changed": 11,
+     "child_records_in_symmetric_difference": 19,
+     "states_backup_changed_any_n": 5,
+     "per_n": {
+      "P1": {
+       "backup_core_mean": 0.929111,
+       "backup_fixed_mean": 0.929111,
+       "mean_change": 1.917472047807678e-07,
+       "mean_abs_change": 1.917472047807678e-07,
+       "max_abs_change": 0.00278685986995697,
+       "states_increased": 2,
+       "states_decreased": 0,
+       "display_2dp_flips": 0,
+       "mean_abs_change_on_changed_states": 0.0002789050340652466
+      },
+      "P2": {
+       "backup_core_mean": 0.876687,
+       "backup_fixed_mean": 0.876688,
+       "mean_change": 8.269495310742059e-08,
+       "mean_abs_change": 8.269495310742059e-08,
+       "max_abs_change": 0.0007356405258178711,
+       "states_increased": 4,
+       "states_decreased": 0,
+       "display_2dp_flips": 0,
+       "mean_abs_change_on_changed_states": 0.0001202835701406002
+      },
+      "P3": {
+       "backup_core_mean": 0.817677,
+       "backup_fixed_mean": 0.817679,
+       "mean_change": 1.4908357570675435e-06,
+       "mean_abs_change": 1.4908357570675435e-06,
+       "max_abs_change": 0.023852884769439697,
+       "states_increased": 3,
+       "states_decreased": 0,
+       "display_2dp_flips": 1,
+       "mean_abs_change_on_changed_states": 0.0021684884559363127
+      },
+      "P4": {
+       "backup_core_mean": 0.754044,
+       "backup_fixed_mean": 0.754044,
+       "mean_change": 5.212593805481447e-07,
+       "mean_abs_change": 5.212593805481447e-07,
+       "max_abs_change": 0.008340150117874146,
+       "states_increased": 1,
+       "states_decreased": 0,
+       "display_2dp_flips": 1,
+       "mean_abs_change_on_changed_states": 0.0007581954705528915
+      },
+      "P5": {
+       "backup_core_mean": 0.691195,
+       "backup_fixed_mean": 0.691195,
+       "mean_change": 4.440074619083134e-08,
+       "mean_abs_change": 4.440074619083134e-08,
+       "max_abs_change": 0.0007104119285941124,
+       "states_increased": 1,
+       "states_decreased": 0,
+       "display_2dp_flips": 0,
+       "mean_abs_change_on_changed_states": 6.458290590671822e-05
+      }
+     },
+     "display_2dp_flips_any_n": 1
+    },
+    "real": {
+     "states": 4000,
+     "children_core": 432500,
+     "children_fixed": 432500,
+     "states_child_set_changed": 0,
+     "child_records_in_symmetric_difference": 0,
+     "states_backup_changed_any_n": 0,
+     "per_n": {
+      "P1": {
+       "backup_core_mean": 0.954664,
+       "backup_fixed_mean": 0.954664,
+       "mean_change": 0.0,
+       "mean_abs_change": 0.0,
+       "max_abs_change": 0.0,
+       "states_increased": 0,
+       "states_decreased": 0,
+       "display_2dp_flips": 0,
+       "mean_abs_change_on_changed_states": 0.0
+      },
+      "P2": {
+       "backup_core_mean": 0.933779,
+       "backup_fixed_mean": 0.933779,
+       "mean_change": 0.0,
+       "mean_abs_change": 0.0,
+       "max_abs_change": 0.0,
+       "states_increased": 0,
+       "states_decreased": 0,
+       "display_2dp_flips": 0,
+       "mean_abs_change_on_changed_states": 0.0
+      },
+      "P3": {
+       "backup_core_mean": 0.907473,
+       "backup_fixed_mean": 0.907473,
+       "mean_change": 0.0,
+       "mean_abs_change": 0.0,
+       "max_abs_change": 0.0,
+       "states_increased": 0,
+       "states_decreased": 0,
+       "display_2dp_flips": 0,
+       "mean_abs_change_on_changed_states": 0.0
+      },
+      "P4": {
+       "backup_core_mean": 0.872986,
+       "backup_fixed_mean": 0.872986,
+       "mean_change": 0.0,
+       "mean_abs_change": 0.0,
+       "max_abs_change": 0.0,
+       "states_increased": 0,
+       "states_decreased": 0,
+       "display_2dp_flips": 0,
+       "mean_abs_change_on_changed_states": 0.0
+      },
+      "P5": {
+       "backup_core_mean": 0.832905,
+       "backup_fixed_mean": 0.832905,
+       "mean_change": 0.0,
+       "mean_abs_change": 0.0,
+       "max_abs_change": 0.0,
+       "states_increased": 0,
+       "states_decreased": 0,
+       "display_2dp_flips": 0,
+       "mean_abs_change_on_changed_states": 0.0
+      }
+     },
+     "display_2dp_flips_any_n": 0
+    }
+   }
+  },
+  "run_all_real": {
+   "config": {
+    "model": "benchmarks/results/m2/m5c2-models/A_m5c2_final_seed0.pt",
+    "pool": 16000,
+    "real": 311680,
+    "seed": 20261214,
+    "hold": "uniform 0..7",
+    "bag": "uniform 1..127",
+    "generator": "fullboard-expand (FastReach), Core I table vs EDGEVERIFY_IKICK_FIX=1",
+    "backup": "m5c2 backup formula (max over children per drawn piece, bag-uniform expectation, dead end 0)",
+    "distinct_legal_real_boards": 311680
+   },
+   "groups": {
+    "pool": {
+     "states": 16000,
+     "children_core": 1714086,
+     "children_fixed": 1714107,
+     "states_child_set_changed": 14,
+     "child_records_in_symmetric_difference": 21,
+     "states_backup_changed_any_n": 7,
+     "per_n": {
+      "P1": {
+       "backup_core_mean": 0.927611,
+       "backup_fixed_mean": 0.927612,
+       "mean_change": 1.3263020264275838e-06,
+       "mean_abs_change": 1.3263020264275838e-06,
+       "max_abs_change": 0.021209806203842163,
+       "states_increased": 3,
+       "states_decreased": 0,
+       "display_2dp_flips": 1,
+       "mean_abs_change_on_changed_states": 0.0015157738234847784
+      },
+      "P2": {
+       "backup_core_mean": 0.872362,
+       "backup_fixed_mean": 0.872363,
+       "mean_change": 5.555190796258103e-07,
+       "mean_abs_change": 5.555190796258103e-07,
+       "max_abs_change": 0.008626103401184082,
+       "states_increased": 6,
+       "states_decreased": 0,
+       "display_2dp_flips": 1,
+       "mean_abs_change_on_changed_states": 0.0006348789320327342
+      },
+      "P3": {
+       "backup_core_mean": 0.81266,
+       "backup_fixed_mean": 0.81266,
+       "mean_change": 4.5091826450516237e-07,
+       "mean_abs_change": 4.5091826450516237e-07,
+       "max_abs_change": 0.005850672721862793,
+       "states_increased": 6,
+       "states_decreased": 0,
+       "display_2dp_flips": 0,
+       "mean_abs_change_on_changed_states": 0.0005153351812623441
+      },
+      "P4": {
+       "backup_core_mean": 0.750532,
+       "backup_fixed_mean": 0.750532,
+       "mean_change": 6.181048206599371e-08,
+       "mean_abs_change": 6.181048206599371e-08,
+       "max_abs_change": 0.0007018446922302246,
+       "states_increased": 4,
+       "states_decreased": 0,
+       "display_2dp_flips": 0,
+       "mean_abs_change_on_changed_states": 7.064054807415232e-05
+      },
+      "P5": {
+       "backup_core_mean": 0.689035,
+       "backup_fixed_mean": 0.689035,
+       "mean_change": 4.370510566786834e-07,
+       "mean_abs_change": 4.370510566786834e-07,
+       "max_abs_change": 0.0069335103034973145,
+       "states_increased": 4,
+       "states_decreased": 0,
+       "display_2dp_flips": 1,
+       "mean_abs_change_on_changed_states": 0.0004994869232177734
+      }
+     },
+     "display_2dp_flips_any_n": 3
+    },
+    "real": {
+     "states": 311680,
+     "children_core": 34003660,
+     "children_fixed": 34003846,
+     "states_child_set_changed": 92,
+     "child_records_in_symmetric_difference": 186,
+     "states_backup_changed_any_n": 23,
+     "per_n": {
+      "P1": {
+       "backup_core_mean": 0.954885,
+       "backup_fixed_mean": 0.954885,
+       "mean_change": 4.876666821473918e-07,
+       "mean_abs_change": 4.876666821473918e-07,
+       "max_abs_change": 0.08566784858703613,
+       "states_increased": 12,
+       "states_decreased": 0,
+       "display_2dp_flips": 3,
+       "mean_abs_change_on_changed_states": 0.0016521299257874489
+      },
+      "P2": {
+       "backup_core_mean": 0.932769,
+       "backup_fixed_mean": 0.932769,
+       "mean_change": 4.2069490291396505e-07,
+       "mean_abs_change": 4.2069490291396505e-07,
+       "max_abs_change": 0.040830761194229126,
+       "states_increased": 13,
+       "states_decreased": 0,
+       "display_2dp_flips": 7,
+       "mean_abs_change_on_changed_states": 0.001425241120159626
+      },
+      "P3": {
+       "backup_core_mean": 0.906267,
+       "backup_fixed_mean": 0.906267,
+       "mean_change": 3.011946887454542e-07,
+       "mean_abs_change": 3.011946887454542e-07,
+       "max_abs_change": 0.04008212685585022,
+       "states_increased": 15,
+       "states_decreased": 0,
+       "display_2dp_flips": 6,
+       "mean_abs_change_on_changed_states": 0.0010203951969742775
+      },
+      "P4": {
+       "backup_core_mean": 0.872428,
+       "backup_fixed_mean": 0.872428,
+       "mean_change": 2.903994413827604e-07,
+       "mean_abs_change": 2.903994413827604e-07,
+       "max_abs_change": 0.04148608446121216,
+       "states_increased": 20,
+       "states_decreased": 0,
+       "display_2dp_flips": 3,
+       "mean_abs_change_on_changed_states": 0.0009838227415457368
+      },
+      "P5": {
+       "backup_core_mean": 0.832548,
+       "backup_fixed_mean": 0.832548,
+       "mean_change": 2.063521833406412e-07,
+       "mean_abs_change": 2.063521833406412e-07,
+       "max_abs_change": 0.04238158464431763,
+       "states_increased": 22,
+       "states_decreased": 0,
+       "display_2dp_flips": 2,
+       "mean_abs_change_on_changed_states": 0.0006990853580646217
+      }
+     },
+     "display_2dp_flips_any_n": 9
+    }
+   }
+  },
+  "notes": [
+   "run_20k = 16,000 pool roots + 4,000 random real boards; run_all_real = another 16,000 pool states (different hold/bag draw) + all 311,680 distinct legal real boards",
+   "all backup changes are increases (more I moves); the net itself (root P_n) does not depend on the move generator"
+  ]
+ }
+}
