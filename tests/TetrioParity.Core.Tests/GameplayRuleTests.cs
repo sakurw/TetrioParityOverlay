@@ -8,6 +8,7 @@ internal static class GameplayRuleTests
         suite.Run("T pose resolver recovers all four rotations", PoseResolution);
         suite.Run("T pose resolver rejects invalid cells", InvalidPose);
         suite.Run("SRS plus uses TETR.IO I kick ordering", SrsPlusIOrdering);
+        suite.Run("SRS plus I left-side rows match TETR.IO", SrsPlusILeftRows);
         suite.Run("SRS profiles expose correct 180 tests", HalfTurns);
         suite.Run("kick ordinals exclude the direct test explicitly", KickOrdinals);
         suite.Run("T spin rules classify Full and Mini corners", CornerClassification);
@@ -16,6 +17,7 @@ internal static class GameplayRuleTests
         suite.Run("wrong profile or offset cannot promote Mini", ExactUpgradeRule);
         suite.Run("standard rules reject non-rotation T locks", StandardRejectsNonRotation);
         suite.Run("all-mini plus keeps official immobility fallback", ImmobilityFallback);
+        suite.Run("immobility fallback requires a final rotation", ImmobilityRequiresRotation);
         suite.Run("invalid spin profile values fail closed", InvalidSpinProfile);
         suite.Run("final rotation resolver finds an incoming edge", IncomingEdge);
         suite.Run("shared reachability exhausts empty-board T locks", EmptyBoardReachableLocks);
@@ -56,6 +58,40 @@ internal static class GameplayRuleTests
         Assert.Equal(new KickOffset(1, 0), plus[1].Offset);
         Assert.Equal(new KickOffset(-2, -1), plus[3].Offset);
         Assert.Equal(new KickOffset(1, 2), plus[4].Offset);
+    }
+
+    private static void SrsPlusILeftRows()
+    {
+        // TETR.IO SRS+ mirrors the right-side I kicks on the y axis (y up).
+        // Verified against TETR.IO replay statistics (docs/RULES_CHECK_20261214.md).
+        var plus = new SrsKickProvider(SrsKickVariant.SrsPlus);
+        AssertKicks(
+            plus.GetKicks(CellKind.I, RotationState.Left, RotationState.Spawn),
+            (0, 0), (1, 0), (-2, 0), (1, -2), (-2, 1));
+        AssertKicks(
+            plus.GetKicks(CellKind.I, RotationState.Left, RotationState.Reverse),
+            (0, 0), (1, 0), (-2, 0), (1, 2), (-2, -1));
+
+        // Mirror check: L->0 is R->0 with x negated, L->2 is R->2 with x negated.
+        var rightToSpawn = plus.GetKicks(CellKind.I, RotationState.Right, RotationState.Spawn);
+        var rightToReverse = plus.GetKicks(CellKind.I, RotationState.Right, RotationState.Reverse);
+        AssertKicks(
+            plus.GetKicks(CellKind.I, RotationState.Left, RotationState.Spawn),
+            rightToSpawn.Select(static k => new KickOffset(-k.X, k.Y)).ToArray());
+        AssertKicks(
+            plus.GetKicks(CellKind.I, RotationState.Left, RotationState.Reverse),
+            rightToReverse.Select(static k => new KickOffset(-k.X, k.Y)).ToArray());
+    }
+
+    private static void AssertKicks(
+        IReadOnlyList<KickOffset> actual,
+        params KickOffset[] expected)
+    {
+        Assert.Equal(expected.Length, actual.Count);
+        for (var index = 0; index < expected.Length; index++)
+        {
+            Assert.Equal(expected[index], actual[index]);
+        }
     }
 
     private static void HalfTurns()
@@ -175,14 +211,45 @@ internal static class GameplayRuleTests
         var pose = TetrominoGeometry.CreatePose(CellKind.T, RotationState.Spawn, 3, 0);
         var board = Board((4, 0), (3, 2), (5, 2));
         var evaluator = new TSpinRuleEvaluator();
-        var plus = evaluator.Evaluate(board, pose, false, SpinRuleProfile.TetrioAllMiniPlus);
-        var standard = evaluator.Evaluate(board, pose, false, SpinRuleProfile.TetrioTSpins);
+        var plus = evaluator.Evaluate(board, pose, true, SpinRuleProfile.TetrioAllMiniPlus);
+        var standard = evaluator.Evaluate(board, pose, true, SpinRuleProfile.TetrioTSpins);
 
         Assert.True(plus.IsGrounded);
         Assert.True(plus.IsImmobile);
         Assert.Equal(2, plus.OccupiedCornerCount);
         Assert.Equal(TSpinClassification.Mini, plus.Classification);
         Assert.Equal(TSpinClassification.NotSpin, standard.Classification);
+    }
+
+    private static void ImmobilityRequiresRotation()
+    {
+        // Same immobile two-corner T as ImmobilityFallback, but it was never
+        // rotated (e.g. locked at spawn). TETR.IO records no spin for this.
+        var pose = TetrominoGeometry.CreatePose(CellKind.T, RotationState.Spawn, 3, 0);
+        var board = Board((4, 0), (3, 2), (5, 2));
+        var evaluator = new TSpinRuleEvaluator();
+        SpinRuleProfile[] immobileProfiles =
+        [
+            SpinRuleProfile.TetrioAllMiniPlus,
+            SpinRuleProfile.TetrioTSpinsPlus,
+            SpinRuleProfile.TetrioAllPlus,
+            SpinRuleProfile.TetrioMiniOnly,
+        ];
+
+        foreach (var profile in immobileProfiles)
+        {
+            var result = evaluator.Evaluate(board, pose, false, profile);
+            Assert.True(result.IsImmobile);
+            Assert.Equal(TSpinClassification.NotSpin, result.Classification);
+            Assert.False(result.IsSpin);
+        }
+
+        // Synthetic analogue of replay afc7838dc75c #102: T locked unmoved at spawn height.
+        var spawnPose = TetrominoGeometry.CreatePose(CellKind.T, RotationState.Spawn, 3, 20);
+        var tall = Board((4, 20), (3, 22), (5, 22));
+        var spawn = evaluator.Evaluate(tall, spawnPose, false, SpinRuleProfile.TetrioAllMiniPlus);
+        Assert.True(spawn.IsImmobile);
+        Assert.Equal(TSpinClassification.NotSpin, spawn.Classification);
     }
 
     private static void InvalidSpinProfile()

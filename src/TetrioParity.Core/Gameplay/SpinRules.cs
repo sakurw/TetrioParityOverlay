@@ -309,7 +309,11 @@ public sealed class TSpinRuleEvaluator : ITSpinRuleEvaluator
                 upgraded ? "Mini promoted by the qualified TETR.IO kick test." : null);
         }
 
+        // TETR.IO only recognizes a spin when the last successful action was a
+        // rotation; the immobility fallback is no exception. A T locked where it
+        // spawned (or after a shift) is not a spin even if it cannot move.
         if (request.SpinRules.RecognitionRule == SpinRecognitionRule.ThreeCornerOrImmobile &&
+            request.LastSuccessfulActionWasRotation &&
             immobile)
         {
             return new TSpinRuleResult(
