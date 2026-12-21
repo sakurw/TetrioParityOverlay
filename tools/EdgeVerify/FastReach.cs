@@ -46,39 +46,43 @@ internal static class FastReach
             }
         }
         KicksCore = Kicks;
-        KicksFixed = BuildIKickFixed(Kicks);
-        IKickFix = Environment.GetEnvironmentVariable("EDGEVERIFY_IKICK_FIX") == "1";
+        KicksLegacy = BuildIKickLegacy(Kicks);
+        IKickLegacy = Environment.GetEnvironmentVariable("EDGEVERIFY_IKICK_LEGACY") == "1";
+        if (IKickLegacy && Environment.GetEnvironmentVariable("EDGEVERIFY_IKICK_FIX") == "1")
+            throw new InvalidOperationException("EDGEVERIFY_IKICK_FIX=1 and EDGEVERIFY_IKICK_LEGACY=1 contradict each other");
         foreach (var rule in SpinRuleProfile.TetrioAllMiniPlus.UpgradeRules)
             if (rule.MovementProfileId == SrsKickProvider.TetrioSrsPlusProfileId && rule.DirectExcludedKickIndex == 3)
                 Upgrade[(int)rule.Transition.From, (int)rule.Transition.To] = (rule.RequiredOffset.X, rule.RequiredOffset.Y);
     }
 
-    // I-kick override (docs/RULES_CHECK_20261214.md): Core's SrsPlusI has the L->0 and L->2 rows swapped vs
-    // TETR.IO. Default = Core's table (unchanged). EDGEVERIFY_IKICK_FIX=1 (read once at startup) or IKickFix = true
-    // selects the corrected table (the two rows swapped back); a thread can force one table with ThreadTable
-    // (0 = follow IKickFix, 1 = Core, 2 = corrected), so one process can compare both.
+    // I-kick tables (docs/RULES_CHECK_20261214.md). Until 2026-12-22 Core's SrsPlusI had the L->0 and L->2 rows
+    // swapped vs TETR.IO; Core is corrected now, so the default here = Core = TETR.IO. Results made before the fix
+    // used the swapped rows: EDGEVERIFY_IKICK_LEGACY=1 (read once at startup) or IKickLegacy = true reproduces them.
+    // EDGEVERIFY_IKICK_FIX=1 (the old switch for the corrected table) is accepted and changes nothing: it must not
+    // swap the corrected rows back. A thread can force one table with ThreadTable (0 = follow IKickLegacy,
+    // 1 = legacy = the "Core table" of IKickImpact.cs, 2 = corrected), so one process can compare both.
     private static readonly (int To, (int X, int Y)[] Offsets, int[] DirectExcluded)[][][] KicksCore;
-    private static readonly (int To, (int X, int Y)[] Offsets, int[] DirectExcluded)[][][] KicksFixed;
-    public static bool IKickFix;
+    private static readonly (int To, (int X, int Y)[] Offsets, int[] DirectExcluded)[][][] KicksLegacy;
+    public static bool IKickLegacy;
     [ThreadStatic] public static int ThreadTable;
 
     private static (int To, (int X, int Y)[] Offsets, int[] DirectExcluded)[][][] Table =>
-        ThreadTable == 2 || (ThreadTable == 0 && IKickFix) ? KicksFixed : KicksCore;
+        ThreadTable == 1 || (ThreadTable == 0 && IKickLegacy) ? KicksLegacy : KicksCore;
 
-    private static (int, (int, int)[], int[])[][][] BuildIKickFixed((int To, (int X, int Y)[] Offsets, int[] DirectExcluded)[][][] core)
+    private static (int, (int, int)[], int[])[][][] BuildIKickLegacy((int To, (int X, int Y)[] Offsets, int[] DirectExcluded)[][][] core)
     {
-        var copy = core.Select(pr => pr.Select(rr => rr.ToArray()).ToArray()).ToArray();
         // piece 0 = I, from 3 = Left; dir 0 = CW (L->0), dir 1 = CCW (L->2)
-        var toSpawn = copy[0][3][0];
-        var toReverse = copy[0][3][1];
+        var toSpawn = core[0][3][0];
+        var toReverse = core[0][3][1];
         if (toSpawn.To != 0 || toReverse.To != 2 || !toSpawn.DirectExcluded.SequenceEqual(toReverse.DirectExcluded))
             throw new InvalidOperationException("unexpected I kick layout");
-        copy[0][3][0] = (0, toReverse.Offsets, toSpawn.DirectExcluded);
-        copy[0][3][1] = (2, toSpawn.Offsets, toReverse.DirectExcluded);
-        // expected TETR.IO rows (y up): L->0 (1,0)(-2,0)(1,-2)(-2,1), L->2 (1,0)(-2,0)(1,2)(-2,-1)
+        // TETR.IO rows (y up): L->0 (1,0)(-2,0)(1,-2)(-2,1), L->2 (1,0)(-2,0)(1,2)(-2,-1)
         (int, int)[] l0 = [(0, 0), (1, 0), (-2, 0), (1, -2), (-2, 1)], l2 = [(0, 0), (1, 0), (-2, 0), (1, 2), (-2, -1)];
-        if (!copy[0][3][0].Offsets.SequenceEqual(l0) || !copy[0][3][1].Offsets.SequenceEqual(l2))
-            throw new InvalidOperationException("corrected I kick rows do not match the TETR.IO rows (Core table changed?)");
+        if (!toSpawn.Offsets.SequenceEqual(l0) || !toReverse.Offsets.SequenceEqual(l2))
+            throw new InvalidOperationException("Core's I kick rows do not match the TETR.IO rows (Core table changed?)");
+        var copy = core.Select(pr => pr.Select(rr => rr.ToArray()).ToArray()).ToArray();
+        copy[0][3][0] = (0, l2, toSpawn.DirectExcluded);
+        copy[0][3][1] = (2, l0, toReverse.DirectExcluded);
         return copy;
     }
 
