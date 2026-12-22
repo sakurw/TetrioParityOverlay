@@ -1,8 +1,11 @@
 """Exports a queue-aware value net for tools/ContinuationRuntime (ContinuationQueueModel): model.json + one raw little-endian
 float32 file per tensor, each with its SHA-256.
 
-Usage: <venv python> export_queue_net.py <model.pt> <out dir> [--id NAME] [--rules auto|as-trained|tetrio] [--weights ema|net]
+Usage: <venv python> export_queue_net.py <model.pt> <out dir> [--id NAME] [--rules auto|as-trained|tetrio] [--weights ema|net|proxy]
+                                    [--order-net results/m2/exact-fullboard/order2.f32]
   model.pt: m5e_next_aware.py (plain state_dict) or m6_gpu_fvi.py (checkpoint with cfg; arch mlp, res or row).
+  Nets with the look-ahead inputs (cfg look): the proxy net of the checkpoint is written to <out dir>/small; the runtime ranks with it.
+  --order-net: move order net of ContinuationProver, copied next to the model as prover-order.f32 with its SHA-256 in model.json.
   --rules auto: m5e nets were trained with the I kicks of 2026-12-15, m6 nets with the corrected TETR.IO kicks.
 Weights are not committed (benchmarks/results/m2 is git-ignored)."""
 import hashlib
@@ -33,7 +36,8 @@ def convert(ck, weights="ema"):
         raise SystemExit(f"arch {cfg['arch']} is not supported by the C# runtime")
     b, q = sd["inb.weight"], sd["inq.weight"]
     emb, tf = cfg["emb"] if cfg["arch"] == "row" else 0, 24 if cfg.get("tfeat") else 0
-    lock = b.shape[1] - 355 - 2 * emb - tf                             # nets from 2026-12-22 on have the hold lock input
+    lk = 27 if cfg.get("look") else 0
+    lock = b.shape[1] - 355 - 2 * emb - tf - lk                        # nets from 2026-12-22 on have the hold lock input
     if lock not in (0, 1):
         raise SystemExit(f"{b.shape[1]} board inputs: unknown feature layout")
     n = 355 + lock
@@ -44,6 +48,8 @@ def convert(ck, weights="ema"):
         t["emb.abs"], t["emb.rel"] = sd["abs.weight"], sd["rel.weight"]
     if tf:
         enc += "T24"
+    if lk:
+        enc += "D27"                                                   # m6_common.look_feat
     for k, v in sd.items():
         if k.startswith(("mid.", "norm.")):
             t[k] = v
@@ -51,8 +57,11 @@ def convert(ck, weights="ema"):
                 mono=cfg.get("mono", "none")), t
 
 
-def export(src, out, model_id=None, rules="auto", weights="ema"):
-    cfg, tensors = convert(torch.load(src, map_location="cpu", weights_only=True), weights)
+def export(src, out, model_id=None, rules="auto", weights="ema", order_net=None):
+    ck = torch.load(src, map_location="cpu", weights_only=True)
+    if weights != "proxy" and ck.get("cfg", {}).get("look") and "proxy" in ck:
+        export(src, os.path.join(out, "small"), f"{model_id or os.path.basename(os.path.abspath(out))}-small", rules, "proxy")
+    cfg, tensors = convert({"cfg": ck["pcfg"], "proxy": ck["proxy"]} if weights == "proxy" else ck, weights)
     os.makedirs(out, exist_ok=True)
     entries = []
     for name, v in tensors.items():
@@ -66,6 +75,12 @@ def export(src, out, model_id=None, rules="auto", weights="ema"):
             "rulesId": RULES[cfg["rules"] if rules == "auto" else rules], "encoding": cfg["encoding"], "arch": cfg["arch"],
             "width": cfg["width"], "depth": cfg["depth"], "heads": [{"name": h, "layers": HEAD_LAYERS[h]} for h in cfg["heads"]], "outputRule": cfg["mono"],
             "source": os.path.basename(src), "sourceSha256": src_hash, "tensors": entries}
+    if order_net:
+        with open(order_net, "rb") as f:
+            data = f.read()
+        with open(os.path.join(out, "prover-order.f32"), "wb") as f:
+            f.write(data)
+        meta["proverOrder"] = {"file": "prover-order.f32", "sha256": hashlib.sha256(data).hexdigest()}
     with open(os.path.join(out, "model.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=1)
     return meta
@@ -77,5 +92,5 @@ if __name__ == "__main__":
     def opt(name, default):
         return a[a.index(name) + 1] if name in a else default
 
-    m = export(a[0], a[1], opt("--id", None), opt("--rules", "auto"), opt("--weights", "ema"))
+    m = export(a[0], a[1], opt("--id", None), opt("--rules", "auto"), opt("--weights", "ema"), opt("--order-net", None))
     print({k: m[k] for k in ("modelId", "rulesId", "encoding", "arch", "width", "depth", "heads")})

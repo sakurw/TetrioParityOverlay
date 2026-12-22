@@ -1,0 +1,125 @@
+{
+ "formatVersion": 1,
+ "modelId": "tiny-look",
+ "rulesId": "srsplus-allminiplus-ikick-tetrio",
+ "encoding": "A155O200L1Q43R2T24D27",
+ "arch": "row",
+ "width": 32,
+ "depth": 2,
+ "heads": [
+  {
+   "name": "any",
+   "layers": 5
+  },
+  {
+   "name": "tsd",
+   "layers": 3
+  }
+ ],
+ "outputRule": "prod",
+ "source": "tiny-look.pt",
+ "sourceSha256": "885d5a7505e232fc6573a5bfe71c277862502402e68f3df8863a4a70af95fdbf",
+ "tensors": [
+  {
+   "name": "input.weight",
+   "file": "input.weight.f32",
+   "shape": [
+    32,
+    454
+   ],
+   "sha256": "fa726bd50c5e89ec306819c0558bd56c430bdaf2bdb367ff0ed0dbc229914763"
+  },
+  {
+   "name": "input.bias",
+   "file": "input.bias.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "bf8bbd4cf793c18ba49ca278ffdd5bbab2a8c820f07cdb11f3d9e852cec45681"
+  },
+  {
+   "name": "out.weight",
+   "file": "out.weight.f32",
+   "shape": [
+    8,
+    32
+   ],
+   "sha256": "6c01d5fe9d82535f2c8abc273cf26dd9d1ff5b266295db5ea2e617935d312a49"
+  },
+  {
+   "name": "out.bias",
+   "file": "out.bias.f32",
+   "shape": [
+    8
+   ],
+   "sha256": "0319fb647af3f8b9065d80d37b97b5f1a8096bcaf90d5a9591f03e3dedbc8c76"
+  },
+  {
+   "name": "emb.abs",
+   "file": "emb.abs.f32",
+   "shape": [
+    20480,
+    2
+   ],
+   "sha256": "cfb8088a705b500db32ec010a68229f8262d40bab10e05f413f1e8be9f981aee"
+  },
+  {
+   "name": "emb.rel",
+   "file": "emb.rel.f32",
+   "shape": [
+    10240,
+    2
+   ],
+   "sha256": "eda0834d7ebd8c1573837dae5671dcf94c180dfd73c49176adfba952e16ca423"
+  },
+  {
+   "name": "mid.0.weight",
+   "file": "mid.0.weight.f32",
+   "shape": [
+    32,
+    32
+   ],
+   "sha256": "2be14e11e30525f073cfd3a10f36667664e1969adc634b8aa4bfc09e8eca7587"
+  },
+  {
+   "name": "mid.0.bias",
+   "file": "mid.0.bias.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "acf386402f93390683809759e64c0ce8eee635d9c5ca5508219cd5ae8de63c5c"
+  },
+  {
+   "name": "norm.0.weight",
+   "file": "norm.0.weight.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "b638277a8690e175a9137feff1e43c067f9faf4e2f600caf468fb05b0403b717"
+  },
+  {
+   "name": "norm.0.bias",
+   "file": "norm.0.bias.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca"
+  },
+  {
+   "name": "norm.1.weight",
+   "file": "norm.1.weight.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "b638277a8690e175a9137feff1e43c067f9faf4e2f600caf468fb05b0403b717"
+  },
+  {
+   "name": "norm.1.bias",
+   "file": "norm.1.bias.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca"
+  }
+ ]
+}

@@ -35,19 +35,24 @@ internal sealed class QueueTests(string fixtures, int threads)
         return all.ToArray();
     }
 
-    private void Same(float[] actual, string fixture)
+    /// <summary>
+    /// beam: values that are both above 0.9999 may differ by 1E-5. Up there many positions differ by less than the rounding of the two
+    /// programs, so the beams keep different ones of them.
+    /// </summary>
+    private void Same(float[] actual, string fixture, bool beam = false)
     {
         var expected = MemoryMarshal.Cast<byte, float>(File.ReadAllBytes(Path.Combine(_dir, fixture + ".f32"))); // _dir is ignored for a full path
         fixture = Path.GetFileName(fixture);
         Assert.True(actual.Length == expected.Length, $"{fixture}: {actual.Length} values, expected {expected.Length}");
         var max = 0.0;
-        var shown = 0;
+        var (shown, ones) = (0, 0);
         for (var i = 0; i < actual.Length; i++)
         {
+            if (beam && actual[i] > 0.9999f && expected[i] > 0.9999f && Math.Abs(actual[i] - expected[i]) is > 1e-6f and <= 1e-5f) { ones++; continue; }
             max = Math.Max(max, Math.Abs(actual[i] - expected[i]));
             if (Math.Floor(actual[i] * 100.0 + 0.5) != Math.Floor(expected[i] * 100.0 + 0.5)) shown++;
         }
-        Program.Info($"{fixture}: {actual.Length} values, max|diff|={max:E2}, 2-decimal mismatches={shown}");
+        Program.Info($"{fixture}: {actual.Length} values, max|diff|={max:E2}, 2-decimal mismatches={shown}{(beam ? $", {ones} above 0.9999 within 1E-5" : "")}");
         Assert.True(max <= 1e-6 && shown == 0, $"{fixture}: max diff {max:E2}, 2-decimal mismatches {shown}");
     }
 
@@ -55,7 +60,7 @@ internal sealed class QueueTests(string fixtures, int threads)
 
     public void TinyNetsMatchPython()
     {
-        foreach (var name in new[] { "tiny-mlp", "tiny-res", "tiny-row" }) MatchesM6(ContinuationQueueModel.Load(Path.Combine(_dir, name)), Path.Combine(_dir, name));
+        foreach (var name in new[] { "tiny-mlp", "tiny-res", "tiny-row", "tiny-look" }) MatchesM6(ContinuationQueueModel.Load(Path.Combine(_dir, name)), Path.Combine(_dir, name));
     }
 
     /// <summary>prefix-mode0 / -mode1-all, and the same with "sym" = averaged over the mirror image (m6_common.py).</summary>
@@ -63,11 +68,143 @@ internal sealed class QueueTests(string fixtures, int threads)
     {
         foreach (var mirror in new[] { false, true })
         {
+            if (mirror && !File.Exists(Path.Combine(_dir, prefix + "-sym-mode0.f32"))) continue;
             var search = Raw(m, mirror: mirror);
             var name = prefix + (mirror ? "-sym" : "");
             Same(Run(search, Every(14), Options(0, root: ContinuationMonotone.None)), name + "-mode0");
             Same(Run(search, Every(14), Options(1, 100_000, root: ContinuationMonotone.None)), name + "-mode1-all");
         }
+    }
+
+    /// <summary>pick_beam (beam 8, 3 NEXT pieces) for n = 1..5; -zero: a beam that dies before its last piece counts as 0.</summary>
+    public void BeamMatchesPython(string directory, string prefix)
+    {
+        var m = ContinuationQueueModel.Load(directory);
+        var o = Options(3, root: ContinuationMonotone.None) with { Method = ContinuationQueueMethod.Beam };
+        float[] First(float[] v) => v.Where((_, i) => i % m.Outputs < MaxN).ToArray(); // pick_beam plays for the first head only
+        Same(First(Run(Raw(m), Every(14), o)), prefix + "-beam8d3-zero", beam: true);
+        Same(First(Run(Raw(m), Every(14), o with { ValueDefinition = ContinuationRootValueDefinition.DeepestLiveLevel })), prefix + "-beam8d3", beam: true);
+        var small = ContinuationQueueModel.Load(Path.Combine(directory, "small"));
+        ContinuationQueueRootSearch Two() => new(m, null, small) { NetMonotone = ContinuationMonotone.None };
+        Same(First(Run(Two(), Every(14), o with { Leaves = 1_000_000 })), prefix + "-beam8d3-small-zero", beam: true);
+        var (few, all) = (Run(Two(), Every(14), o with { Leaves = 4 }), Run(Two(), Every(14), o with { Leaves = 1_000_000 }));
+        Assert.True(few.Zip(all).All(x => x.First <= x.Second) && !few.AsSpan().SequenceEqual(all), "fewer leaves can only lower a value");
+        // several bags at once = one by one
+        var search = new ContinuationQueueRootSearch(m);
+        var max = 0.0;
+        foreach (var s in Every(50))
+        {
+            var bags = Bags(s).Take(4).ToArray();
+            var request = GoldenTests.ToRequest(s);
+            var multi = search.Evaluate(request with { RemainingBagHypotheses = bags }, o, CancellationToken.None).Mean;
+            var single = bags.Select(b => search.Evaluate(request with { RemainingBagHypotheses = [b] }, o, CancellationToken.None).Mean).ToArray();
+            for (var n = 1; n <= MaxN; n++) max = Math.Max(max, Math.Abs(multi[n] - single.Average(v => (double)v[n])));
+        }
+        // int8 and thread counts, with the settings of the display
+        var display = ContinuationQueueRootSearch.Load(directory);
+        Assert.True(display is { HasSmallNet: true } && display.DisplayFor(1) is { Method: ContinuationQueueMethod.Beam, Beam: 24, Depth: 5 }, "display settings");
+        var one = Run(display, Every(14), display.DisplayFor(1) with { Threads = 1 });
+        Assert.True(Run(display, Every(14), display.DisplayFor(1) with { Threads = Math.Min(4, threads) }).AsSpan().SequenceEqual(one), "threads change a value");
+        for (var i = 0; i < one.Length; i++) Assert.True(i % (m.Outputs) is 0 or MaxN || one[i] <= one[i - 1], "P_n increases");
+        var four = GoldenTests.ToRequest(_starts[3]);
+        display.Evaluate(four with { Next = four.Next.Take(3).ToArray() }, display.DisplayFor(1), CancellationToken.None);
+        Program.Info($"beam, up to 4 bags at once vs one by one: max|diff|={max:E2}");
+        Assert.True(max <= 1e-6, $"bags: {max:E2}");
+    }
+
+    /// <summary>The fast T-spin count and move list against the moves of ContinuationMoveGenerator, on random boards and on boards of the state files.</summary>
+    public void SpinCountsMatchGenerator()
+    {
+        var generator = new ContinuationMoveGenerator(ContinuationRulesTable.TetrioCorrected);
+        var rng = new Random(11);
+        var states = File.ReadAllBytes(Path.Combine(_dir, "look-states.bin"));
+        var (spins, full, boards) = (0, 0, 0);
+        Parallel.For(0, 120_000, new ParallelOptions { MaxDegreeOfParallelism = threads }, () => (new ProverMoves(), new List<ContinuationMove>()), (i, _, l) =>
+        {
+            var rows = new ushort[40];
+            int seed;
+            lock (rng) seed = rng.Next();
+            var r = new Random(seed);
+            if (i % 3 != 0)
+            {
+                // few holes per row, so that many rows can be completed
+                var h = r.Next(3, i % 3 == 1 ? 9 : 20);
+                for (var y = 0; y < h; y++)
+                {
+                    rows[y] = 0x3FF;
+                    for (var k = r.Next(1, 5); k > 0; k--) rows[y] &= (ushort)~(1 << Math.Clamp(r.Next(0, 3) + r.Next(0, 8), 0, 9));
+                }
+            }
+            else
+            {
+                var o = r.Next(states.Length / 148) * 148;
+                for (var y = 0; y < 20; y++) rows[y] = BitConverter.ToUInt16(states, o + 2 * y);
+                for (var k = r.Next(0, 3); k > 0; k--) rows[r.Next(0, 8)] ^= (ushort)(1 << r.Next(10));
+            }
+            if (rows.Contains((ushort)0x3FF)) return l;
+            Span<int> expected = stackalloc int[8], actual = stackalloc int[8];
+            l.Item2.Clear();
+            generator.Generate(rows, ContinuationValueConstants.TIndex, l.Item2);
+            foreach (var m in l.Item2) { expected[m.Kind - 1]++; expected[4 + m.MaxY / 5]++; }
+            var b = ProverBoard.FromRows(rows);
+            l.Item1.CountSpins(ref b, actual);
+            Assert.True(actual.SequenceEqual(expected), $"board {string.Join(",", rows.Take(20))}: {string.Join(" ", actual.ToArray())}, expected {string.Join(" ", expected.ToArray())}");
+            Interlocked.Add(ref spins, l.Item2.Count);
+            Interlocked.Add(ref full, l.Item2.Count(m => m.Kind > 1));
+            // and the moves themselves (the highest row only of T-spins)
+            var piece = i % 7;
+            l.Item2.Clear();
+            generator.Generate(rows, piece, l.Item2);
+            var moves = new List<ContinuationMove>();
+            l.Item1.Moves(ref b, piece, moves);
+            Assert.True(moves.Select(m => (m.After, m.Kind, m.IsTSpin ? m.MaxY : 0)).ToHashSet().SetEquals(l.Item2.Select(m => (m.After, m.Kind, m.IsTSpin ? m.MaxY : 0)))
+                && moves.Count == l.Item2.Count, $"piece {piece}, board {string.Join(",", rows.Take(20))}: other moves");
+            Interlocked.Increment(ref boards);
+            return l;
+        }, _ => { });
+        Program.Info($"{boards} boards, {spins} T-spins, {full} full");
+        Assert.True(spins > 10_000 && full > 3_000, "too few T-spins");
+    }
+
+    /// <summary>
+    /// T-spin counts and look-ahead inputs, every bit, against benchmarks/queue_look_reference.py feats (m6_common.move_feats).
+    /// </summary>
+    public void MoveFeaturesMatchPython(string path)
+    {
+        var data = File.ReadAllBytes(path);
+        const int size = 148;
+        var n = data.Length / size;
+        var row = ContinuationQueueModel.Load(Path.Combine(_dir, "tiny-look"));
+        var searched = 0;
+        Parallel.For(0, n, new ParallelOptions { MaxDegreeOfParallelism = threads }, () => new ContinuationLookAhead(), (i, _, look) =>
+        {
+            var d = data.AsSpan(i * size, size);
+            var rows = new ushort[40];
+            for (var y = 0; y < 20; y++) rows[y] = BitConverter.ToUInt16(d[(2 * y)..]);
+            int hold = d[40], q1 = d[41], q2 = d[42], q3 = d[43];
+            var f = new float[row.BoardFeatures];
+            var spins = new int[8];
+            row.CountSpins(rows, spins);
+            row.EncodeBoard(rows, spins, f);
+            var actual = new float[51];
+            f.AsSpan(^24..).CopyTo(actual);
+            var at = ContinuationLookAhead.SecondT(hold, q1, q2, q3, d[44], d[45]);
+            var slot = spins.Take(4).Any(c => c > 0);
+            actual[24 + at - 1] = 1;
+            if (!slot) actual[24 + 5 + at] = 1;
+            if (!slot && at is >= 2 and <= 4)
+            {
+                var r = look.Search(ProverBoard.FromRows(rows), hold, [q1, q2, q3], at);
+                actual[24 + 12 + (at - 2) * 4 + r.First] = 1;
+                (actual[48], actual[49], actual[50]) = (r.L0, r.L1, r.L2);
+                Interlocked.Increment(ref searched);
+            }
+            for (var k = 0; k < 51; k++)
+                Assert.True(BitConverter.SingleToUInt32Bits(actual[k]) == (uint)BitConverter.ToUInt16(d[(46 + 2 * k)..]) << 16, $"state {i}, feature {k}");
+            return look;
+        }, _ => { });
+        Program.Info($"{n} states, {searched} with a search, all 51 features equal");
+        Assert.True(searched > n / 5, "too few searches");
     }
 
     /// <summary>Hold empty: storing the current piece forces the next one, so the lock can only lower a value, and only here.</summary>
@@ -380,7 +517,7 @@ internal sealed class QueueTests(string fixtures, int threads)
         }
     }
 
-    public void Latency(ContinuationQueueModel m, int maxThreads)
+    public void Latency(ContinuationQueueModel m, int maxThreads, string? directory = null)
     {
         var search = new ContinuationQueueRootSearch(m);
         var precisions = m.HasInt8 ? new[] { ContinuationNetPrecision.Fp32, ContinuationNetPrecision.Int8 } : [ContinuationNetPrecision.Fp32];
@@ -394,17 +531,18 @@ internal sealed class QueueTests(string fixtures, int threads)
                 Run(search, Every(step), o, ms);
                 Print($"{precision} depth {depth}, {t} threads", ms);
             }
+        var shown = directory is null ? search : ContinuationQueueRootSearch.Load(directory);
         var display = new List<double>();
-        Run(search, _starts, ContinuationQueueRootSearch.DisplayOptions with { Threads = Math.Min(4, maxThreads) }, display);
-        Print("DisplayOptions", display);
+        Run(shown, _starts, shown.DisplayFor(1) with { Threads = Math.Min(4, maxThreads) }, display);
+        Print("DisplayFor(1)", display);
         var many = new List<double>();
         foreach (var s in _starts)
         {
-            var r = search.Evaluate(GoldenTests.ToRequest(s) with { RemainingBagHypotheses = Bags(s).Take(8).ToArray() },
-                ContinuationQueueRootSearch.DisplayOptions with { Threads = Math.Min(ContinuationQueueRootSearch.DisplayThreadsManyBags, maxThreads) }, CancellationToken.None);
+            var r = shown.Evaluate(GoldenTests.ToRequest(s) with { RemainingBagHypotheses = Bags(s).Take(8).ToArray() },
+                shown.DisplayFor(2) with { Threads = Math.Min(shown.DisplayFor(2).Threads, maxThreads) }, CancellationToken.None);
             many.Add(r.Elapsed.TotalMilliseconds);
         }
-        Print($"DisplayOptions, up to 8 bags, {Math.Min(ContinuationQueueRootSearch.DisplayThreadsManyBags, maxThreads)} threads", many);
+        Print($"DisplayFor(2), up to 8 bags, {Math.Min(shown.DisplayFor(2).Threads, maxThreads)} threads", many);
         var evals = _starts.Select(s => (double)search.Evaluate(GoldenTests.ToRequest(s), Options(1, 4), CancellationToken.None).NetEvaluations).Order().ToArray();
         Program.Info($"net evaluations, depth 1: median {evals[evals.Length / 2]}, max {evals[^1]}");
 

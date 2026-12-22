@@ -31,7 +31,12 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
     /// <summary>Bounds behind the last result.</summary>
     public ContinuationProof? LastProof { get; private set; }
 
-    public ContinuationRootResult Evaluate(ContinuationRootRequest request, ContinuationSearchOptions options, CancellationToken cancellationToken)
+    public ContinuationRootResult Evaluate(ContinuationRootRequest request, ContinuationSearchOptions options, CancellationToken cancellationToken) =>
+        Evaluate(request, options, null, cancellationToken);
+
+    /// <summary>unproven: called with the inner result as it is, when that is ready before the proof (LastProof is null then).</summary>
+    public ContinuationRootResult Evaluate(ContinuationRootRequest request, ContinuationSearchOptions options, Action<ContinuationRootResult>? unproven,
+        CancellationToken cancellationToken)
     {
         StopPondering();
         LastProof = null;
@@ -41,6 +46,7 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
         try
         {
             result = inner.Evaluate(request, options, cancellationToken);
+            if (!proving.IsCompleted) unproven?.Invoke(result);
         }
         catch
         {

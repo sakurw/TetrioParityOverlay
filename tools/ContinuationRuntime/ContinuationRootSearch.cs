@@ -197,10 +197,24 @@ public static class ContinuationMonotoneCorrection
     }
 }
 
+/// <summary>How ContinuationQueueRootSearch values a root; ContinuationRootSearch ignores it.</summary>
+public enum ContinuationQueueMethod
+{
+    /// <summary>Exact backups over the unseen piece below the best children.</summary>
+    Backup,
+    /// <summary>
+    /// A beam over the visible pieces for every P_n: plays the current piece and Depth of the NEXT pieces, keeps the Beam best
+    /// positions after every piece; the value is the best net value after the last one (m6_common.pick_beam). The net must have
+    /// been trained with hidden queue pieces.
+    /// </summary>
+    Beam,
+}
+
 /// <summary>
 /// Depth = known NEXT pieces read below the current one. ContinuationRootSearch: beam over the queue.
 /// ContinuationQueueRootSearch: exact backups below the best children, Beam per P_n at a time (0 = net value of the children);
-/// InnerBeam = placements kept per revealed piece from the second backup on. RootMonotone acts on the values of each bag hypothesis.
+/// InnerBeam = placements kept per revealed piece from the second backup on; Leaves: final positions of a beam, per P_n, that the large net
+/// values when a small one ranks. RootMonotone acts on the values of each bag hypothesis.
 /// </summary>
 public sealed record ContinuationSearchOptions(
     int Beam = 8,
@@ -210,7 +224,9 @@ public sealed record ContinuationSearchOptions(
     int MaxBagHypotheses = 8,
     ContinuationRootValueDefinition ValueDefinition = ContinuationRootValueDefinition.DeadEndIsZero,
     ContinuationMonotone RootMonotone = ContinuationMonotone.Raise,
-    int InnerBeam = 3);
+    int InnerBeam = 3,
+    ContinuationQueueMethod Method = ContinuationQueueMethod.Backup,
+    int Leaves = 32);
 
 /// <summary>BeamDeadEndTargets: (hypothesis, n) pairs that were beam dead ends (see ContinuationSearchCounters).</summary>
 public sealed record ContinuationRootResult(

@@ -1,0 +1,75 @@
+{
+ "formatVersion": 1,
+ "modelId": "tiny-look-small",
+ "rulesId": "srsplus-allminiplus-ikick-tetrio",
+ "encoding": "A155O200L1Q43T24D27",
+ "arch": "mlp",
+ "width": 32,
+ "depth": 2,
+ "heads": [
+  {
+   "name": "any",
+   "layers": 5
+  },
+  {
+   "name": "tsd",
+   "layers": 3
+  }
+ ],
+ "outputRule": "prod",
+ "source": "tiny-look.pt",
+ "sourceSha256": "885d5a7505e232fc6573a5bfe71c277862502402e68f3df8863a4a70af95fdbf",
+ "tensors": [
+  {
+   "name": "input.weight",
+   "file": "input.weight.f32",
+   "shape": [
+    32,
+    450
+   ],
+   "sha256": "ac6f1e612a2255406e0313209ec27b7300b5f7d033419dbffe84f4e7dc8e86ba"
+  },
+  {
+   "name": "input.bias",
+   "file": "input.bias.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "0e4001fb642fc745cf44a5ea96d10cd24cf008e7e7f5a044bfed99837793e4fc"
+  },
+  {
+   "name": "out.weight",
+   "file": "out.weight.f32",
+   "shape": [
+    8,
+    32
+   ],
+   "sha256": "d99c9a7e2f62c86cb73f17e4efcfe1a62439afde99d75922e22aba8887bf0ca6"
+  },
+  {
+   "name": "out.bias",
+   "file": "out.bias.f32",
+   "shape": [
+    8
+   ],
+   "sha256": "f440f0204ac4b78ce94ae6e9b603618bf3edcc01aab8272d2d3cf4053494b44f"
+  },
+  {
+   "name": "mid.0.weight",
+   "file": "mid.0.weight.f32",
+   "shape": [
+    32,
+    32
+   ],
+   "sha256": "424f2027a55195b17b3d31a34f852b61c65d4cced2328d408cb692cd6c7a495a"
+  },
+  {
+   "name": "mid.0.bias",
+   "file": "mid.0.bias.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "1cf950827579f88002da01bcb3b2b333a74c5d81ca5b6a1947cb1db1f0c74d05"
+  }
+ ]
+}

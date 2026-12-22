@@ -1,16 +1,19 @@
 diff --git a/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs b/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
-index ba0f992..723c009 100644
+index ba0f992..911f30d 100644
 --- a/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
 +++ b/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
-@@ -55,6 +55,7 @@ internal sealed record ContinuationProbabilityPresentation(
+@@ -55,6 +55,10 @@ internal sealed record ContinuationProbabilityPresentation(
          var marks = new List<string>();
          var tip = new List<string>();
          if (telemetry.Definition is { Length: > 0 } definition) tip.Add(definition);
 +        if (telemetry.ModelId is not null) tip.Add($"ネット {telemetry.ModelId}（規則 {telemetry.RulesId}）");
++        if (telemetry.IsProvisional) tip.Add("証明を計算中です（値が少し変わることがあります）");
++        else if (telemetry.Proven is { } proven)
++            tip.Add(proven.Count == 0 ? "証明済みの値はありません" : $"証明済み: {string.Join("・", proven.Select(n => $"P{n}"))}");
          if (ambiguous)
          {
              marks.Add(BagAmbiguousMark);
-@@ -84,7 +85,6 @@ internal sealed record ContinuationProbabilityPresentation(
+@@ -84,7 +88,6 @@ internal sealed record ContinuationProbabilityPresentation(
                  tip.Add($"{metric.Name}: {FormatMetric(metric)}{(string.IsNullOrWhiteSpace(metric.Description) ? "" : $"（{metric.Description}）")}");
          var elapsed = $"{telemetry.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture)}ms";
          tip.Add(telemetry.Detail.Length == 0 ? elapsed : $"{telemetry.Detail} · {elapsed}");
@@ -19,10 +22,10 @@ index ba0f992..723c009 100644
          return new(
              hidden ? Placeholders : [FormatValue(p.P1), FormatValue(p.P2), FormatValue(p.P3), FormatValue(p.P4), FormatValue(p.P5)],
 diff --git a/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs b/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
-index acd6fbb..a34217b 100644
+index acd6fbb..6ca2e39 100644
 --- a/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
 +++ b/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
-@@ -9,10 +9,13 @@ namespace TetrioParity.Desktop.Live;
+@@ -9,18 +9,23 @@ namespace TetrioParity.Desktop.Live;
  /// <summary>
  /// D1 settings (spec 5.3, 6, 8). The display is experimental and off by default. It is turned on only by the
  /// environment (nothing is committed): TETRIO_D1_CONTINUATION=1 (model in assets/models/m5c2-seed0 next to the exe) or
@@ -30,17 +33,19 @@ index acd6fbb..a34217b 100644
 -/// Optional: TETRIO_D1_THREADS (1..8, default 4), TETRIO_D1_PRECISION (auto | fp32 | int8, default auto).
 +/// TETRIO_D1_MODEL_DIR=&lt;folder with a queue-aware net (benchmarks/export_queue_net.py), or with the older net: model.json
 +/// or the research mlp.json + layer*.f32&gt;. The folder decides which value is shown, see LoadEvaluator.
-+/// Optional: TETRIO_D1_THREADS (1..8, default 4; a queue-aware net takes 6 while the bag position is ambiguous),
-+/// TETRIO_D1_PRECISION (auto | fp32 | int8, default auto).
++/// Optional: TETRIO_D1_THREADS (1..8, default 4; a queue-aware net without look-ahead inputs takes 6 while
++/// the bag position is ambiguous), TETRIO_D1_PRECISION (auto | fp32 | int8, default auto), TETRIO_D1_PROOF (0 = no proven bounds;
++/// by default a queue-aware net with the TETR.IO rules is searched next to ContinuationProver, which takes half as many threads again).
  /// </summary>
 -internal sealed record ContinuationProbabilitySettings(bool Enabled, string? ModelDirectory, ContinuationSearchOptions Options)
 +internal sealed record ContinuationProbabilitySettings(bool Enabled, string? ModelDirectory, int? Threads = null,
-+    ContinuationNetPrecision Precision = ContinuationNetPrecision.Auto)
++    ContinuationNetPrecision Precision = ContinuationNetPrecision.Auto, bool Prove = true)
  {
      public const string EnableVariable = "TETRIO_D1_CONTINUATION";
      public const string ModelDirectoryVariable = "TETRIO_D1_MODEL_DIR";
-@@ -20,7 +23,7 @@ internal sealed record ContinuationProbabilitySettings(bool Enabled, string? Mod
+     public const string ThreadsVariable = "TETRIO_D1_THREADS";
      public const string PrecisionVariable = "TETRIO_D1_PRECISION";
++    public const string ProofVariable = "TETRIO_D1_PROOF";
      public static readonly string DefaultModelSubdirectory = Path.Combine("assets", "models", "m5c2-seed0");
  
 -    public static ContinuationProbabilitySettings Disabled { get; } = new(false, null, new ContinuationSearchOptions());
@@ -48,7 +53,7 @@ index acd6fbb..a34217b 100644
  
      public static ContinuationProbabilitySettings FromEnvironment() =>
          Create(Environment.GetEnvironmentVariable, AppContext.BaseDirectory);
-@@ -37,14 +40,14 @@ internal sealed record ContinuationProbabilitySettings(bool Enabled, string? Mod
+@@ -37,14 +42,14 @@ internal sealed record ContinuationProbabilitySettings(bool Enabled, string? Mod
          var directory = string.IsNullOrWhiteSpace(explicitDirectory)
              ? Path.Combine(baseDirectory, DefaultModelSubdirectory)
              : explicitDirectory.Trim().Trim('"');
@@ -61,20 +66,20 @@ index acd6fbb..a34217b 100644
              _ => ContinuationNetPrecision.Auto,
          };
 -        return new(true, directory, new ContinuationSearchOptions(Beam: 8, Depth: 1, Threads: threads, Precision: precision, MaxBagHypotheses: 8));
-+        return new(true, directory, threads, precision);
++        return new(true, directory, threads, precision, environment(ProofVariable)?.Trim() != "0");
      }
  }
  
-@@ -105,7 +108,7 @@ internal sealed class ContinuationProbabilityFeature : IAsyncDisposable
+@@ -105,7 +110,7 @@ internal sealed class ContinuationProbabilityFeature : IAsyncDisposable
                  created = new ContinuationProbabilityCoordinator(evaluator);
                  Volatile.Write(ref _owned, created);
                  DiagnosticLog.Info($"CONTINUATION model loaded dir={Settings.ModelDirectory} model={evaluator.ModelId} " +
 -                    $"rules={evaluator.RulesId} threads={Settings.Options.Threads} precision={Settings.Options.Precision}");
-+                    $"rules={evaluator.RulesId} threads={Settings.Threads?.ToString() ?? "auto"} precision={Settings.Precision}");
++                    $"rules={evaluator.RulesId} threads={Settings.Threads?.ToString() ?? "auto"} precision={Settings.Precision} proof={Settings.Prove}");
              }
              catch (Exception error)
              {
-@@ -134,18 +137,29 @@ internal sealed class ContinuationProbabilityFeature : IAsyncDisposable
+@@ -134,18 +139,39 @@ internal sealed class ContinuationProbabilityFeature : IAsyncDisposable
      }
  
      /// <summary>
@@ -97,10 +102,20 @@ index acd6fbb..a34217b 100644
 +        switch (ContinuationEvaluatorFactory.Load(directory))
 +        {
 +            case ContinuationQueueRootSearch queueNet:
-+                var display = ContinuationQueueRootSearch.DisplayOptions;
-+                return new QueueNetContinuationEvaluator(queueNet,
-+                    display with { Threads = settings.Threads ?? display.Threads, Precision = settings.Precision },
-+                    settings.Threads ?? ContinuationQueueRootSearch.DisplayThreadsManyBags);
++                queueNet.WarmUp();
++                ContinuationSearchOptions Options(int bags) => queueNet.DisplayFor(bags) is var o
++                    ? o with { Threads = settings.Threads ?? o.Threads, Precision = settings.Precision } : o;
++                // The bounds hold for the TETR.IO rules and for a player who always sees 5 NEXT pieces: what these nets estimate.
++                if (!settings.Prove || !ContinuationProver.IsSupported || queueNet.RulesId != ContinuationProver.RulesId)
++                    return new QueueNetContinuationEvaluator(queueNet, Options);
++                var orderNet = ContinuationQueueRootSearch.LoadOrderNet(directory);
++                if (orderNet is null) DiagnosticLog.Info("CONTINUATION model has no order net for the prover: fewer values will be proven");
++                var prover = new ContinuationProver(orderNet);
++                // Next to the 4 threads of the search. One thread less costs the prover 1 - 2 points, and the search decides the time.
++                var proof = new ContinuationProofOptions(BudgetMilliseconds: 60, Threads: Math.Max(1, (settings.Threads ?? 4) / 2));
++                prover.WarmUp(proof.Threads);
++                var certified = new ContinuationCertifiedEvaluator(queueNet, prover, new ContinuationCertifiedOptions { Proof = proof });
++                return new QueueNetContinuationEvaluator(certified, Options, () => { certified.Dispose(); prover.Dispose(); });
 +            case ContinuationRootSearch beam:
 +                if (DescribeUnverified(directory, beam.Manifest) is { } warning)
 +                    DiagnosticLog.Info($"CONTINUATION model WARNING {warning}");
@@ -112,8 +127,31 @@ index acd6fbb..a34217b 100644
      }
  
      /// <summary>What the loader could not check: missing SHA-256 values, and a rules id that was assumed. Null = all checked.</summary>
+diff --git a/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs b/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
+index cfebc44..c9204f9 100644
+--- a/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
++++ b/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
+@@ -90,6 +90,9 @@ public sealed record ContinuationProbabilityTelemetry(
+     /// <summary>Values counted as 0 because every line kept by the search died; the root itself had a placement.</summary>
+     public long SearchDeadEnds { get; init; }
+     public IReadOnlyList<ContinuationMetric> ExtraMetrics { get; init; } = [];
++    /// <summary>ContinuationEvaluation.Proven and IsProvisional.</summary>
++    public IReadOnlyList<int>? Proven { get; init; }
++    public bool IsProvisional { get; init; }
+     public TimeSpan Elapsed { get; init; }
+     /// <summary>Evaluator detail for the tooltip and the log.</summary>
+     public string Detail { get; init; } = "";
+@@ -124,6 +127,8 @@ public sealed record ContinuationProbabilityTelemetry(
+             IsDeadEnd = result.IsDeadEnd,
+             SearchDeadEnds = result.SearchDeadEnds,
+             ExtraMetrics = result.ExtraMetrics,
++            Proven = result.Proven,
++            IsProvisional = result.IsProvisional,
+             Elapsed = result.Elapsed,
+             Detail = result.Detail,
+             Definition = evaluator.Definition,
 diff --git a/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs b/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
-index cab1a90..75fffeb 100644
+index cab1a90..18ae336 100644
 --- a/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
 +++ b/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
 @@ -3,8 +3,8 @@ using TetrioParity.ContinuationRuntime;
@@ -127,7 +165,7 @@ index cab1a90..75fffeb 100644
  /// Input (ContinuationRootRequest): 40 board rows, current, hold (7 = empty), hold already used, up to 5 NEXT pieces and
  /// every bag remainder that is still possible just before Next[0]. An evaluator may ignore parts of it.
  /// Called from one worker thread, one call at a time. Throw OperationCanceledException when cancelled.
-@@ -20,6 +20,9 @@ public interface IContinuationProbabilityEvaluator
+@@ -20,7 +20,16 @@ public interface IContinuationProbabilityEvaluator
      /// <summary>More bag hypotheses than this are not submitted.</summary>
      int MaxBagHypotheses { get; }
  
@@ -135,7 +173,27 @@ index cab1a90..75fffeb 100644
 +    int MinNext => 0;
 +
      ContinuationEvaluation Evaluate(ContinuationRootRequest root, CancellationToken cancellationToken);
++
++    /// <summary>
++    /// first: may be called once, on the calling thread, with a value (IsProvisional) that can be shown before the final one is ready.
++    /// </summary>
++    ContinuationEvaluation Evaluate(ContinuationRootRequest root, Action<ContinuationEvaluation> first, CancellationToken cancellationToken) =>
++        Evaluate(root, cancellationToken);
  }
+ 
+ /// <summary>Mean / Min / Max run over the bag hypotheses of the request (all equal when there is one).</summary>
+@@ -36,6 +45,12 @@ public sealed record ContinuationEvaluation(
+     /// <summary>Number of values that are 0 only because every line kept by the search died (0 for a plain net).</summary>
+     public long SearchDeadEnds { get; init; }
+ 
++    /// <summary>The n of the P_n whose value is proven (see ContinuationProver). Null: nothing was tried or the proof is not ready.</summary>
++    public IReadOnlyList<int>? Proven { get; init; }
++
++    /// <summary>The proof is still running: the final value follows and may differ a little.</summary>
++    public bool IsProvisional { get; init; }
++
+     /// <summary>Free text for the tooltip and the log, e.g. "b8d1 · Fp32 · 評価 210".</summary>
+     public string Detail { get; init; } = "";
  
 diff --git a/src/TetrioParity.Engine/Realtime/BeamContinuationEvaluator.cs b/src/TetrioParity.Engine/Realtime/BeamContinuationEvaluator.cs
 index 115bb25..ea63329 100644
@@ -158,7 +216,7 @@ index 115bb25..ea63329 100644
  
      public ContinuationEvaluation Evaluate(ContinuationRootRequest root, CancellationToken cancellationToken)
 diff --git a/src/TetrioParity.Engine/Realtime/ContinuationProbabilityCoordinator.cs b/src/TetrioParity.Engine/Realtime/ContinuationProbabilityCoordinator.cs
-index c81ac41..99fa973 100644
+index c81ac41..b9f3495 100644
 --- a/src/TetrioParity.Engine/Realtime/ContinuationProbabilityCoordinator.cs
 +++ b/src/TetrioParity.Engine/Realtime/ContinuationProbabilityCoordinator.cs
 @@ -114,9 +114,11 @@ public sealed class ContinuationProbabilityCoordinator : IAsyncDisposable
@@ -184,39 +242,93 @@ index c81ac41..99fa973 100644
              return computing;
          }
      }
+@@ -179,7 +181,8 @@ public sealed class ContinuationProbabilityCoordinator : IAsyncDisposable
+             ContinuationProbabilityTelemetry publication;
+             try
+             {
+-                var result = _evaluator.Evaluate(item.Root, active.Token);
++                var result = _evaluator.Evaluate(item.Root, first => PublishLatest(
++                    ContinuationProbabilityTelemetry.Completed(item.ContextId, item.Request, item.BoardHeight, first, _evaluator)), active.Token);
+                 Interlocked.Increment(ref _evaluations);
+                 publication = ContinuationProbabilityTelemetry.Completed(item.ContextId, item.Request, item.BoardHeight, result, _evaluator);
+             }
+@@ -198,13 +201,18 @@ public sealed class ContinuationProbabilityCoordinator : IAsyncDisposable
+                     if (ReferenceEquals(_activeCancellation, active)) _activeCancellation = null;
+             }
+ 
+-            lock (_stateGate)
+-            {
+-                if (item.ContextId != LatestContextId) continue;
+-                _latestTelemetry = publication;
+-            }
+-            Publish(publication);
++            PublishLatest(publication);
++        }
++    }
++
++    private void PublishLatest(ContinuationProbabilityTelemetry publication)
++    {
++        lock (_stateGate)
++        {
++            if (publication.ContextId != LatestContextId) return;
++            _latestTelemetry = publication;
+         }
++        Publish(publication);
+     }
+ 
+     private void Publish(ContinuationProbabilityTelemetry publication)
+@@ -248,6 +256,7 @@ public sealed class ContinuationProbabilityCoordinator : IAsyncDisposable
+         try { await _worker.ConfigureAwait(false); }
+         catch (OperationCanceledException) { }
+         _lifetimeCancellation.Dispose();
++        (_evaluator as IDisposable)?.Dispose(); // the worker has ended
+     }
+ 
+     private readonly record struct Fingerprint(string Board, CellKind Current, CellKind? Held, bool HoldUsed, string Next, string Bags)
 diff --git a/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs b/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
 new file mode 100644
-index 0000000..9f27a38
+index 0000000..62b34b5
 --- /dev/null
 +++ b/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,49 @@
 +using TetrioParity.ContinuationRuntime;
 +using TetrioParity.Engine.Ports;
 +
 +namespace TetrioParity.Engine.Realtime;
 +
 +/// <summary>
-+/// Value source of the queue-aware nets: net values of the best root children, each after one exact backup
-+/// (ContinuationQueueRootSearch). options: ContinuationQueueRootSearch.DisplayOptions, except for threads and precision.
-+/// threadsManyBags: threads while more than one bag remainder is possible.
++/// Value source of the queue-aware nets: ContinuationQueueRootSearch, alone or inside ContinuationCertifiedEvaluator, which moves its
++/// values into proven bounds. options: by the number of possible bag remainders. dispose: run once with the evaluator.
 +/// </summary>
-+public sealed class QueueNetContinuationEvaluator(ContinuationQueueRootSearch search, ContinuationSearchOptions options, int threadsManyBags)
-+    : IContinuationProbabilityEvaluator
++public sealed class QueueNetContinuationEvaluator(IContinuationRootEvaluator search, Func<int, ContinuationSearchOptions> options, Action? dispose = null)
++    : IContinuationProbabilityEvaluator, IDisposable
 +{
++    private Action? _dispose = dispose;
++
 +    public string ModelId => search.ModelId;
 +    public string RulesId => search.RulesId;
 +    public string Definition => "最適に打ったときの確率（推定）: T-spin を n 回以上できる確率";
-+    public int MaxBagHypotheses => options.MaxBagHypotheses;
++    public int MaxBagHypotheses => options(1).MaxBagHypotheses;
 +    public int MinNext => ContinuationValueConstants.MaxN - ContinuationQueueRootSearch.MaxMissingNext;
 +
-+    public ContinuationEvaluation Evaluate(ContinuationRootRequest root, CancellationToken cancellationToken)
++    public ContinuationEvaluation Evaluate(ContinuationRootRequest root, CancellationToken cancellationToken) => Evaluate(root, _ => { }, cancellationToken);
++
++    public ContinuationEvaluation Evaluate(ContinuationRootRequest root, Action<ContinuationEvaluation> first, CancellationToken cancellationToken)
 +    {
-+        var used = root.RemainingBagHypotheses.Count > 1 ? options with { Threads = threadsManyBags } : options;
-+        var result = search.Evaluate(root, used, cancellationToken);
++        var used = options(root.RemainingBagHypotheses.Count);
++        if (search is not ContinuationCertifiedEvaluator certified) return Convert(search.Evaluate(root, used, cancellationToken), used);
++        var result = certified.Evaluate(root, used, unproven => first(Convert(unproven, used) with { IsProvisional = true }), cancellationToken);
++        var bounds = certified.LastProof!.Bounds;
++        return Convert(result, used) with { Proven = Enumerable.Range(1, bounds.Count).Where(n => bounds[n - 1].IsExact).ToArray() };
++    }
++
++    private static ContinuationEvaluation Convert(ContinuationRootResult result, ContinuationSearchOptions used)
++    {
++        var method = used.Method == ContinuationQueueMethod.Beam ? $"ビーム{result.Beam}・ネクスト{result.DepthUsed}個" : $"候補{result.Beam}ずつ・先読み{result.DepthUsed}";
 +        return new ContinuationEvaluation(result.Mean, result.Min, result.Max, result.Elapsed)
 +        {
 +            IsDeadEnd = result.IsDeadEnd,
-+            Detail = $"候補{result.Beam}ずつ・先読み{result.DepthUsed} · {result.PrecisionUsed} · 評価 {result.NetEvaluations}",
++            Detail = $"{method} · {result.PrecisionUsed} · 評価 {result.NetEvaluations}",
 +            ExtraMetrics = result.ExtraHeads.SelectMany(head => head.Value.Select((value, n) =>
 +                new ContinuationMetric($"{head.Key.ToUpperInvariant()} {n + 1}回", value)
 +                {
@@ -225,6 +337,8 @@ index 0000000..9f27a38
 +                })).ToArray(),
 +        };
 +    }
++
++    public void Dispose() => Interlocked.Exchange(ref _dispose, null)?.Invoke();
 +}
 diff --git a/tests/TetrioParity.Continuation.Tests/Fixtures/recorded-flow-python.json b/tests/TetrioParity.Continuation.Tests/Fixtures/recorded-flow-python.json
 new file mode 100644
@@ -428,7 +542,7 @@ index 0000000..14de095
 +if __name__ == "__main__":
 +    main(*sys.argv[1:])
 diff --git a/tests/TetrioParity.Continuation.Tests/LatencyBench.cs b/tests/TetrioParity.Continuation.Tests/LatencyBench.cs
-index 58adc8e..ff0cd60 100644
+index 58adc8e..8a68b90 100644
 --- a/tests/TetrioParity.Continuation.Tests/LatencyBench.cs
 +++ b/tests/TetrioParity.Continuation.Tests/LatencyBench.cs
 @@ -3,16 +3,18 @@ using System.Runtime.InteropServices;
@@ -446,7 +560,7 @@ index 58adc8e..ff0cd60 100644
 -/// Times the b8d1 evaluator through the coordinator (submit to publication) on the 546 E1 starts, process priority
 -/// BelowNormal. "full" = the next request follows at once; "paced" = one request per period, about one per placed piece.
 -/// "known" = one bag hypothesis (fp32); "mid-game" = every hypothesis left after seeing only the 5 NEXT pieces (int8).
-+/// --latency --model &lt;weights dir&gt; --states &lt;e1-states.bin&gt; [--threads N] [--period-ms 400] [--count 200] [--normal]
++/// --latency --model &lt;weights dir&gt; --states &lt;e1-states.bin&gt; [--threads N] [--period-ms 400] [--count 200] [--normal] [--no-proof]
 +/// Times the evaluator the app would load from the folder, through the coordinator (submit to publication) on the 546 E1
 +/// starts, process priority BelowNormal (--normal: as in the app, where only the worker itself is below normal). "full" = the next request follows at once; "paced" = one request per period, about
 +/// one per placed piece. "known" = one bag hypothesis; "mid-game" = every hypothesis left after seeing only the 5 NEXT pieces.
@@ -474,13 +588,57 @@ index 58adc8e..ff0cd60 100644
 -        var evaluator = new BeamContinuationEvaluator(
 -            new ContinuationRootSearch(model, new ContinuationMoveGenerator(ContinuationRulesTable.AsTrainedM5c2)),
 -            new ContinuationSearchOptions(Threads: threads));
-+        var evaluator = ContinuationProbabilityFeature.LoadEvaluator(new(true, Text("--model"), threads));
++        var evaluator = ContinuationProbabilityFeature.LoadEvaluator(new(true, Text("--model"), threads, Prove: !args.Contains("--no-proof")));
 +        Console.WriteLine($"{evaluator.GetType().Name} {evaluator.ModelId} loaded in {watch.ElapsedMilliseconds} ms, +{(Environment.WorkingSet - workingSet) / 1048576} MiB, threads={threads?.ToString() ?? "auto"}, logical CPUs={Environment.ProcessorCount}");
          var starts = ReadStarts(Text("--states"));
  
          var idle = SystemTimes();
+@@ -60,7 +59,15 @@ internal static class LatencyBench
+     {
+         using var published = new AutoResetEvent(false);
+         ContinuationProbabilityTelemetry? latest = null;
+-        void Handler(object? sender, ContinuationProbabilityTelemetry telemetry) { latest = telemetry; published.Set(); }
++        var clock = new Stopwatch();
++        var first = new List<double>();
++        var proven = new int[6];
++        void Handler(object? sender, ContinuationProbabilityTelemetry telemetry)
++        {
++            if (telemetry.IsProvisional) { first.Add(clock.Elapsed.TotalMilliseconds); return; }
++            latest = telemetry;
++            published.Set();
++        }
+         coordinator.Updated += Handler;
+         var total = new List<double>();
+         var evaluate = new List<double>();
+@@ -71,7 +78,7 @@ internal static class LatencyBench
+         var wall = Stopwatch.StartNew();
+         foreach (var request in requests)
+         {
+-            var one = Stopwatch.StartNew();
++            var one = clock = Stopwatch.StartNew();
+             var submitted = coordinator.Submit(request);
+             if (submitted.State == ContinuationProbabilityState.Computing)
+             {
+@@ -80,6 +87,8 @@ internal static class LatencyBench
+                 total.Add(one.Elapsed.TotalMilliseconds);
+                 evaluate.Add(done.Elapsed.TotalMilliseconds);
+                 bags += done.BagHypotheses;
++                foreach (var n in done.Proven ?? []) proven[n]++;
++                while (first.Count < total.Count) first.Add(total[^1]); // the proof was ready before the search
+                 if (done.BagHypotheses > 1) ambiguous++;
+                 if (!ContinuationProbabilityPresentation.Create(done).IsDimmed) shown++;
+             }
+@@ -90,7 +99,7 @@ internal static class LatencyBench
+         process.Refresh();
+         var cores = (process.TotalProcessorTime - cpu).TotalSeconds / seconds;
+         coordinator.Updated -= Handler;
+-        Console.WriteLine($"{name}: n={total.Count} bags/request={(double)bags / total.Count:F1} | submit→result {Summary(total)} | evaluator {Summary(evaluate)} | " +
++        Console.WriteLine($"{name}: n={total.Count} bags/request={(double)bags / total.Count:F1} | submit→first value {Summary(first)} | submit→result {Summary(total)} | proven % {string.Join("/", proven.Skip(1).Select(c => 100 * c / total.Count))} | evaluator {Summary(evaluate)} | " +
+             $"bench CPU {cores:F2} cores = {100 * cores / Environment.ProcessorCount:F1}% of the machine, machine load {Load(system, SystemTimes()):F1}% | " +
+             $"values shown {shown}/{total.Count} (ambiguous {ambiguous})");
+     }
 diff --git a/tests/TetrioParity.Continuation.Tests/Program.cs b/tests/TetrioParity.Continuation.Tests/Program.cs
-index f11b06c..631a73d 100644
+index f11b06c..a0a0eb7 100644
 --- a/tests/TetrioParity.Continuation.Tests/Program.cs
 +++ b/tests/TetrioParity.Continuation.Tests/Program.cs
 @@ -17,12 +17,12 @@ namespace TetrioParity.Continuation.Tests;
@@ -507,18 +665,19 @@ index f11b06c..631a73d 100644
          }
          finally
          {
-@@ -61,6 +61,10 @@ internal static class Program
+@@ -61,6 +61,11 @@ internal static class Program
              ("NEXT refresh after a late model load keeps the value", NextRefreshAfterLateLoad),
              ("a piece held before the first image does not seed a wrong bag", HeldBeforeFirstImage),
              ("a NEXT that shares only one piece restarts the tracker", OnePieceOverlap),
 +            ("the model folder decides the value and the tooltip", ModelFolderDecides),
++            ("proven bounds around the net value", ProvenBounds),
 +            ("a net with queue inputs waits for three NEXT pieces", MinNext),
 +            ("recorded game through the live wiring vs Python", RecordedFlowTests.ThroughTheLiveWiring),
 +            ("recorded game, all bags vs Python", RecordedFlowTests.AllBags),
          };
          var failed = 0;
          foreach (var (name, body) in tests)
-@@ -221,9 +225,67 @@ internal static class Program
+@@ -221,9 +226,101 @@ internal static class Program
          Check(!From(("TETRIO_D1_CONTINUATION", "0"), ("TETRIO_D1_THREADS", "4")).Enabled, "off with 0");
          var on = From(("TETRIO_D1_CONTINUATION", "1"));
          Check(on.Enabled && on.ModelDirectory == "C:\\app\\assets\\models\\m5c2-seed0", "default folder");
@@ -532,7 +691,7 @@ index f11b06c..631a73d 100644
 +    private static void ModelFolderDecides()
 +    {
 +        var folder = Path.Combine(RecordedFlowTests.Fixtures, "queue", "tiny-row");
-+        var queueNet = ContinuationProbabilityFeature.LoadEvaluator(new(true, folder));
++        var queueNet = ContinuationProbabilityFeature.LoadEvaluator(new(true, folder, Prove: false));
 +        Check(queueNet is QueueNetContinuationEvaluator { ModelId: "tiny-row", RulesId: ContinuationValueConstants.RulesIdTetrioCorrected, MinNext: 3, MaxBagHypotheses: 8 }, "queue net");
 +        var root = new ContinuationRootRequest(new ushort[40], 4, 7, false, [5, 0, 3, 1, 2], [127 & ~(1 << 4)]);
 +        var value = queueNet.Evaluate(root, CancellationToken.None);
@@ -574,6 +733,40 @@ index f11b06c..631a73d 100644
 +        }
 +    }
 +
++    private static void ProvenBounds()
++    {
++        var folder = Path.Combine(RecordedFlowTests.Fixtures, "queue", "tiny-row");
++        var root = new ContinuationRootRequest(new ushort[40], 4, 7, false, [5, 0, 3, 1, 2], [127 & ~(1 << 4)]);
++        var plain = ContinuationProbabilityFeature.LoadEvaluator(new(true, folder, Prove: false));
++        var proven = ContinuationProbabilityFeature.LoadEvaluator(new(true, folder));
++        var coordinator = new ContinuationProbabilityCoordinator(proven);
++        try
++        {
++            var before = plain.Evaluate(root, CancellationToken.None);
++            var published = new ConcurrentQueue<ContinuationProbabilityTelemetry>();
++            coordinator.Updated += (_, t) => published.Enqueue(t);
++            var flat = new BoardSnapshot();
++            for (var x = 0; x < 9; x++) flat = flat.WithCell(x, 0, CellKind.Garbage);
++            coordinator.Submit(new(flat, CellKind.S, null, false, Queue, [111], 1, 1, 1, 1));
++            Check(SpinWait.SpinUntil(() => published.Any(t => !t.IsProvisional), Wait), "final value");
++            var final = published.Last();
++            Check(before.Proven is null && final.Proven is not null && published.Count <= 2, $"{published.Count} publications");
++            for (var n = 1; n < 5; n++) Check(final.P!.Value[n] >= final.P.Value[n + 1], "order");
++            var tip = ContinuationProbabilityPresentation.Create(final with { Proven = [1, 2] }).ToolTip;
++            Check(tip.Contains("証明済み: P1・P2", StringComparison.Ordinal), tip);
++            Check(ContinuationProbabilityPresentation.Create(final with { IsProvisional = true }).ToolTip.Contains("証明を計算中", StringComparison.Ordinal), "provisional");
++            Check(ContinuationProbabilityPresentation.Create(final with { Proven = [] }).ToolTip.Contains("証明済みの値はありません", StringComparison.Ordinal), "nothing proven");
++            // no place for any piece but a T that is not there: everything is 0 for the prover as well
++            var tall = new ushort[40];
++            for (var y = 0; y < 20; y++) tall[y] = (ushort)(0x3FF & ~(1 << (y % 2 == 0 ? 0 : 9)));
++            var dead = proven.Evaluate(root with { Rows = tall, HoldUsed = true }, CancellationToken.None);
++            Check(dead.Mean.ToArray().All(v => v == 0) && dead.Proven!.SequenceEqual([1, 2, 3, 4, 5]), "dead end is proven");
++        }
++        finally { coordinator.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
++        proven.GetType().GetMethod("Dispose")!.Invoke(proven, null); // a second Dispose does nothing
++        Check(!ContinuationProbabilitySettings.Create(name => name switch { "TETRIO_D1_CONTINUATION" => "1", "TETRIO_D1_PROOF" => "0", _ => null }, "C:\\app").Prove, "switched off");
++    }
++
 +    private static void MinNext()
 +    {
 +        var coordinator = new ContinuationProbabilityCoordinator(RecordedFlowTests.Exact(Path.Combine(RecordedFlowTests.Fixtures, "queue", "tiny-res")));
@@ -588,7 +781,7 @@ index f11b06c..631a73d 100644
      }
  
      private static void UnverifiedWeights()
-@@ -395,7 +457,7 @@ internal static class Program
+@@ -395,7 +492,7 @@ internal static class Program
              new(Same(0.5f), Same(0.5f), Same(0.5f), TimeSpan.FromMilliseconds(1));
      }
  
@@ -597,7 +790,7 @@ index f11b06c..631a73d 100644
      {
          private readonly LatestDecisionAnalysisCoordinator _decisions = new();
          private readonly TetrioVisionSessionState _vision = new();
-@@ -404,7 +466,7 @@ internal static class Program
+@@ -404,7 +501,7 @@ internal static class Program
          internal LiveAnalysisController Controller { get; }
          internal CausalPieceFlowSnapshot Flow => Runtime.PieceFlowHistory!.Snapshot;
  
@@ -606,7 +799,7 @@ index f11b06c..631a73d 100644
          {
              var host = new object();
              Controller = new(() => new(host, null, _decisions, _vision, Runtime.LiveVisionSessionId, Runtime.LiveResetAtTicks, true),
-@@ -436,6 +498,48 @@ internal static class Program
+@@ -436,6 +533,48 @@ internal static class Program
              if (holdSeen) ObserveHold(null, 31); // The recognizer republishes an unchanged HOLD every 50 ms.
          }
  
@@ -655,7 +848,7 @@ index f11b06c..631a73d 100644
          internal void ObserveHold(CellKind? piece, long at) => Apply(null, null, new HoldObservation(
              piece is null ? HoldVisualState.Empty : HoldVisualState.Piece, piece, 1, at, "test", 1, Runtime.LiveVisionSessionId), at);
  
-@@ -487,13 +591,13 @@ internal static class Program
+@@ -487,13 +626,13 @@ internal static class Program
          }
      }
  
@@ -673,7 +866,7 @@ index f11b06c..631a73d 100644
      }
 diff --git a/tests/TetrioParity.Continuation.Tests/RecordedFlowTests.cs b/tests/TetrioParity.Continuation.Tests/RecordedFlowTests.cs
 new file mode 100644
-index 0000000..90d7bee
+index 0000000..bba541e
 --- /dev/null
 +++ b/tests/TetrioParity.Continuation.Tests/RecordedFlowTests.cs
 @@ -0,0 +1,194 @@
@@ -752,7 +945,7 @@ index 0000000..90d7bee
 +    /// <summary>The search with the definition of the reference: all root children, raw net values, fp32.</summary>
 +    internal static QueueNetContinuationEvaluator Exact(string directory) => new(
 +        new ContinuationQueueRootSearch(ContinuationQueueModel.Load(directory)) { FixedBeam = true, NetMonotone = ContinuationMonotone.None },
-+        new ContinuationSearchOptions(Beam: 100_000, Depth: 1, Threads: 4, Precision: ContinuationNetPrecision.Fp32, RootMonotone: ContinuationMonotone.None), 4);
++        _ => new ContinuationSearchOptions(Beam: 100_000, Depth: 1, Threads: 4, Precision: ContinuationNetPrecision.Fp32, RootMonotone: ContinuationMonotone.None));
 +
 +    private static readonly string[] SmallNets = ["tiny-res", "tiny-row"];
 +
@@ -802,7 +995,7 @@ index 0000000..90d7bee
 +        }
 +    }
 +
-+    /// <summary>--recorded --model &lt;exported net&gt; --reference &lt;json&gt; --net &lt;name in the json&gt;: a real net, exact and as displayed.</summary>
++    /// <summary>--recorded --model &lt;exported net&gt; --reference &lt;json&gt; --net &lt;name in the json&gt; [--no-proof]: a real net, exact and as displayed.</summary>
 +    internal static int Run(string[] args)
 +    {
 +        string Text(string name) => args[Array.IndexOf(args, name) + 1];
@@ -811,7 +1004,7 @@ index 0000000..90d7bee
 +        {
 +            var (max, mean, _) = Compare(Exact(Text("--model")), reference, bags);
 +            Console.WriteLine($"{(bags ? "all bags" : "known bag")}, exact settings: |C# - Python| mean {mean:E1} max {max:E1}");
-+            var display = TetrioParity.Desktop.Live.ContinuationProbabilityFeature.LoadEvaluator(new(true, Text("--model")));
++            var display = TetrioParity.Desktop.Live.ContinuationProbabilityFeature.LoadEvaluator(new(true, Text("--model"), Prove: !args.Contains("--no-proof")));
 +            (max, mean, var same) = Compare(display, reference, bags);
 +            Console.WriteLine($"{(bags ? "all bags" : "known bag")}, display settings: |C# - Python| mean {mean:F4} max {max:F4}, same 2 decimals {same:P1}");
 +        }
@@ -827,7 +1020,7 @@ index 0000000..90d7bee
 +        {
 +            using var published = new AutoResetEvent(false);
 +            ContinuationProbabilityTelemetry? latest = null;
-+            coordinator.Updated += (_, t) => { latest = t; published.Set(); };
++            coordinator.Updated += (_, t) => { if (t.IsProvisional) return; latest = t; published.Set(); };
 +            var roots = Roots(Read());
 +            for (var i = 0; i < roots.Count; i++)
 +            {

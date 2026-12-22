@@ -26,7 +26,7 @@ public sealed record ContinuationHead(string Name, int Layers)
 /// <summary>
 /// model.json of a queue-aware net. Encoding = feature layout id: "A155" (board, hold, bag) + optional "O200" (all 200
 /// cells) + optional "L1" (hold lock, see HoldLocked) + "Q43" (five pieces, bag set after them) + optional "R{emb}" (row-pattern embeddings) + optional "T24" (counts of
-/// the T-spins possible on the board now). OutputRule: "none" = sigmoid per output, "min" = running minimum, "prod" =
+/// the T-spins possible on the board now) + optional "D27" (can a T slot exist before the second T, see ContinuationLookAhead). OutputRule: "none" = sigmoid per output, "min" = running minimum, "prod" =
 /// product of conditional probabilities; the last two give P_1 >= P_2 >= ... by construction.
 /// </summary>
 public sealed record ContinuationQueueManifest(
@@ -42,6 +42,8 @@ public sealed class ContinuationQueueModel
     /// the "L1" input sees it as a normal hold.
     /// </summary>
     internal const int HoldLocked = 8;
+    /// <summary>Queue entry of a piece that is not visible: only for nets trained with hidden pieces.</summary>
+    internal const int Hidden = 7;
 
     private readonly float[] _columns;          // input column i = _columns[i * Width .. (i + 1) * Width)
     private readonly float[] _inputBias, _holds; // _holds[hold * Width ..]: sum of the columns a hold value sets
@@ -50,6 +52,7 @@ public sealed class ContinuationQueueModel
     private readonly ContinuationMoveGenerator _moves; // only for the T-spin counts
     private readonly float[] _rowColumns = []; // [30 * 1024 columns]: rows 0..19, then the 10 rows from the lowest column - 1 on
     private const int RowPatterns = 30;
+    private readonly int _lookAt = -1;         // first input column of the look-ahead, -1 = absent
     private readonly int _rowsAt, _tAt;        // place of the row patterns and the T-spin counts in the board part, -1 = absent
     private readonly QueueNetLayer[] _mid;
     private readonly QueueNetLayer _out;
@@ -89,12 +92,15 @@ public sealed class ContinuationQueueModel
         Outputs = manifest.Heads.Sum(h => h.Layers);
         if (manifest.OutputRule is not ("none" or "min" or "prod")) throw new InvalidDataException($"unknown output rule {manifest.OutputRule}");
         _moves = new ContinuationMoveGenerator(TableFor(manifest.RulesId));
-        var (occ, holdLock, emb, tCounts) = ParseEncoding(manifest.Encoding);
+        var (occ, holdLock, emb, tCounts, look) = ParseEncoding(manifest.Encoding);
         _occAt = occ ? A : -1;
         _queueAt = A + (occ ? 200 : 0) + (holdLock ? 1 : 0);
         _extraAt = _queueAt + Q43;
         _tCounts = tCounts;
-        var inputs = _extraAt + 2 * emb + (tCounts ? T24 : 0);
+        var inputs = _extraAt + 2 * emb + (tCounts ? T24 : 0) + (look ? ContinuationLookAhead.Features : 0);
+        if (look) _lookAt = _extraAt + 2 * emb + T24;
+        if (look && !ProverMoves.IsSupported) throw new PlatformNotSupportedException("the look-ahead inputs need AVX2 and BMI2");
+        _fastSpins = ProverMoves.IsSupported;
         _rowsAt = emb > 0 ? BoardA + (occ ? 200 : 0) : -1;
         _tAt = BoardA + (occ ? 200 : 0) + (emb > 0 ? RowPatterns : 0);
         BoardFeatures = _tAt + (tCounts ? T24 : 0);
@@ -160,6 +166,7 @@ public sealed class ContinuationQueueModel
         }
         var context = new float[Width];
         var moves = new List<ContinuationMove>();
+        var spins = new int[8];
         var rows = new ushort[ContinuationValueConstants.RowCount];
         var hold = stream[0];
         for (var at = 1; at <= pieces; at++)
@@ -175,14 +182,15 @@ public sealed class ContinuationQueueModel
             for (var i = 0; i < n; i++)
             {
                 moves[i].After.Rows(rows);
-                EncodeBoard(rows, features);
+                if (_tCounts) CountSpins(rows, spins);
+                EncodeBoard(rows, spins, features);
                 BoardActivation(features, default, default, boards.AsSpan(i * Width, Width));
             }
             var left = stream.Skip(at + 1).Take(7 - (at + 1) % 7).Aggregate(0, (g, p) => g | 1 << p); // rest of the bag of the next piece
             ContextActivation(left, CollectionsMarshal.AsSpan(stream).Slice(at + 1, QueueLength), context);
             var values = new float[n * Outputs];
-            Evaluate(boards, context, Enumerable.Range(0, n).ToArray(), Enumerable.Range(0, n).Select(i => (byte)(i < kept ? hold : current)).ToArray(),
-                new int[n], n, values, true, 1, CancellationToken.None);
+            Evaluate(boards, context, new float[HasLook ? Width : 0], Enumerable.Range(0, n).ToArray(), Enumerable.Range(0, n).Select(i => (byte)(i < kept ? hold : current)).ToArray(),
+                new int[n], new int[n], n, values, true, 1, CancellationToken.None);
             var best = Enumerable.Range(0, n).MaxBy(i => values.AsSpan(i * Outputs, ContinuationValueConstants.MaxN).ToArray().Sum());
             moves[best].After.Rows(rows);
             if (best >= kept) hold = current;
@@ -190,11 +198,16 @@ public sealed class ContinuationQueueModel
         foreach (var l in _mid) l.Reorder();
     }
 
-    private static (bool Occ, bool HoldLock, int Emb, bool TCounts) ParseEncoding(string encoding)
+    private readonly bool _fastSpins;
+
+    /// <summary>The net has inputs for (hold, visible queue) deadlines, see ContinuationLookAhead.</summary>
+    internal bool HasLook => _lookAt >= 0;
+
+    private static (bool Occ, bool HoldLock, int Emb, bool TCounts, bool Look) ParseEncoding(string encoding)
     {
-        var m = System.Text.RegularExpressions.Regex.Match(encoding, "^A155(?:(O200)(L1)?)?Q43(?:R([0-9]{1,4}))?(T24)?$");
+        var m = System.Text.RegularExpressions.Regex.Match(encoding, "^A155(?:(O200)(L1)?)?Q43(?:R([0-9]{1,4}))?(?:(T24)(D27)?)?$");
         if (!m.Success) throw new InvalidDataException($"unsupported encoding {encoding}");
-        return (m.Groups[1].Success, m.Groups[2].Success, m.Groups[3].Success ? int.Parse(m.Groups[3].Value) : 0, m.Groups[4].Success);
+        return (m.Groups[1].Success, m.Groups[2].Success, m.Groups[3].Success ? int.Parse(m.Groups[3].Value) : 0, m.Groups[4].Success, m.Groups[5].Success);
     }
 
     /// <summary>True when model.json in the directory describes a queue-aware net (used to choose the loader).</summary>
@@ -264,9 +277,28 @@ public sealed class ContinuationQueueModel
     // ------------------------------------------------------------------ first layer
 
     [ThreadStatic] private static List<ContinuationMove>? _tMoves;
+    [ThreadStatic] private static ProverMoves? _tSpins;
 
-    /// <summary>Board part of the input. rows = 40 rows; f = BoardFeatures values.</summary>
-    internal void EncodeBoard(ReadOnlySpan<ushort> rows, Span<float> f)
+    internal bool HasSpinCounts => _tCounts;
+
+    /// <summary>T-spins possible on a board: count[kind - 1] and count[4 + highest row / 5].</summary>
+    internal void CountSpins(ReadOnlySpan<ushort> rows, Span<int> count)
+    {
+        if (_fastSpins)
+        {
+            var board = ProverBoard.FromRows(rows);
+            (_tSpins ??= new ProverMoves()).CountSpins(ref board, count);
+            return;
+        }
+        count.Clear();
+        var moves = _tMoves ??= [];
+        moves.Clear();
+        _moves.Generate(rows.ToArray(), ContinuationValueConstants.TIndex, moves);
+        foreach (var m in moves) { count[m.Kind - 1]++; count[4 + m.MaxY / 5]++; }
+    }
+
+    /// <summary>Board part of the input. rows = 40 rows; spins: CountSpins (ignored without that input); f = BoardFeatures values.</summary>
+    internal void EncodeBoard(ReadOnlySpan<ushort> rows, ReadOnlySpan<int> spins, Span<float> f)
     {
         Span<float> a = stackalloc float[A];
         ContinuationFeatureEncoder.Encode(rows, 0, 0, a);
@@ -276,18 +308,12 @@ public sealed class ContinuationQueueModel
             for (var y = 0; y < 20; y++) for (var x = 0; x < 10; x++) f[at++] = rows[y] >> x & 1;
         if (_tCounts)
         {
-            var moves = _tMoves ??= [];
-            moves.Clear();
-            _moves.Generate(rows.ToArray(), ContinuationValueConstants.TIndex, moves);
-            Span<int> count = stackalloc int[8];
-            count.Clear();
-            foreach (var m in moves) { count[m.Kind - 1]++; count[4 + m.MaxY / 5]++; }
             var t = f[^T24..];
             for (var k = 0; k < 8; k++)
             {
-                t[k] = count[k] >= 1 ? 1f : 0f;
-                t[8 + k] = count[k] >= 2 ? 1f : 0f;
-                t[16 + k] = Math.Min(count[k], 8) / 4f;
+                t[k] = spins[k] >= 1 ? 1f : 0f;
+                t[8 + k] = spins[k] >= 2 ? 1f : 0f;
+                t[16 + k] = Math.Min(spins[k], 8) / 4f;
             }
         }
         if (_rowsAt < 0) return;
@@ -310,23 +336,67 @@ public sealed class ContinuationQueueModel
     /// <summary>act = parentAct + columns of the features that differ (from zero when there is no parent).</summary>
     internal void BoardActivation(ReadOnlySpan<float> f, ReadOnlySpan<float> parentF, ReadOnlySpan<float> parentAct, Span<float> act)
     {
-        if (parentF.IsEmpty) act.Clear(); else parentAct.CopyTo(act);
+        Span<int> column = stackalloc int[f.Length + RowPatterns]; // row patterns: ~place in _rowColumns
+        Span<float> scale = stackalloc float[f.Length + RowPatterns];
+        var n = 0;
         for (var i = 0; i < f.Length; i++)
         {
+            var old = parentF.IsEmpty ? 0f : parentF[i];
             if (_rowsAt >= 0 && i >= _rowsAt && i < _rowsAt + RowPatterns)
             {
-                if (!parentF.IsEmpty && f[i] == parentF[i]) continue;
-                Axpy(1f, RowColumn(f[i]), act);
-                if (!parentF.IsEmpty) Axpy(-1f, RowColumn(parentF[i]), act);
-                continue;
-                ReadOnlySpan<float> RowColumn(float pattern) => _rowColumns.AsSpan(((i - _rowsAt) * 1024 + (int)pattern) * Width, Width);
+                if (!parentF.IsEmpty && f[i] == old) continue;
+                (column[n], scale[n++]) = (~((i - _rowsAt) * 1024 + (int)f[i]), 1f);
+                if (!parentF.IsEmpty) (column[n], scale[n++]) = (~((i - _rowsAt) * 1024 + (int)old), -1f);
             }
-            var d = parentF.IsEmpty ? f[i] : f[i] - parentF[i];
-            if (d != 0f) Axpy(d, _columns.AsSpan(BoardColumn(i) * Width, Width), act);
+            else if (f[i] != old) (column[n], scale[n++]) = (BoardColumn(i), f[i] - old);
+        }
+        // 64 values at a time through all columns: act is read and written once
+        Span<Vector256<float>> sum = stackalloc Vector256<float>[8];
+        for (var at = 0; at < Width; at += 64)
+        {
+            var width = Math.Min(64, Width - at);
+            sum.Clear();
+            if (!parentF.IsEmpty) parentAct.Slice(at, width).CopyTo(MemoryMarshal.Cast<Vector256<float>, float>(sum));
+            if (width == 64)
+            {
+                var (a0, a1, a2, a3, a4, a5, a6, a7) = (sum[0], sum[1], sum[2], sum[3], sum[4], sum[5], sum[6], sum[7]);
+                for (var k = 0; k < n; k++)
+                {
+                    ref var c = ref column[k] >= 0 ? ref _columns[column[k] * Width + at] : ref _rowColumns[~column[k] * Width + at];
+                    var v = Vector256.Create(scale[k]);
+                    a0 = QueueNetLayer.Mad(Vector256.LoadUnsafe(ref c, 0), v, a0); a1 = QueueNetLayer.Mad(Vector256.LoadUnsafe(ref c, 8), v, a1);
+                    a2 = QueueNetLayer.Mad(Vector256.LoadUnsafe(ref c, 16), v, a2); a3 = QueueNetLayer.Mad(Vector256.LoadUnsafe(ref c, 24), v, a3);
+                    a4 = QueueNetLayer.Mad(Vector256.LoadUnsafe(ref c, 32), v, a4); a5 = QueueNetLayer.Mad(Vector256.LoadUnsafe(ref c, 40), v, a5);
+                    a6 = QueueNetLayer.Mad(Vector256.LoadUnsafe(ref c, 48), v, a6); a7 = QueueNetLayer.Mad(Vector256.LoadUnsafe(ref c, 56), v, a7);
+                }
+                (sum[0], sum[1], sum[2], sum[3], sum[4], sum[5], sum[6], sum[7]) = (a0, a1, a2, a3, a4, a5, a6, a7);
+            }
+            else
+            {
+                for (var k = 0; k < n; k++)
+                    Axpy(scale[k], (column[k] >= 0 ? _columns.AsSpan(column[k] * Width + at, width) : _rowColumns.AsSpan(~column[k] * Width + at, width)),
+                        MemoryMarshal.Cast<Vector256<float>, float>(sum)[..width]);
+            }
+            MemoryMarshal.Cast<Vector256<float>, float>(sum)[..width].CopyTo(act.Slice(at, width));
         }
     }
 
-    /// <summary>Bias + bag set g0 + queue + bag set after the queue.</summary>
+    /// <summary>Look-ahead part of the first layer. d = 1..6; slot: a T-spin is possible now; r: only for d = 2..4 without a slot.</summary>
+    internal void LookActivation(int d, bool slot, in ContinuationLookAhead.Result r, Span<float> act)
+    {
+        act.Clear();
+        Add(1f, d - 1, act);
+        if (slot) return;
+        Add(1f, 5 + d, act);
+        if (d is < 2 or > 4) return;
+        Add(1f, 12 + (d - 2) * 4 + r.First, act);
+        if (r.L0 != 0) Add(r.L0, 24, act);
+        if (r.L1 != 0) Add(r.L1, 25, act);
+        if (r.L2 != 0) Add(r.L2, 26, act);
+        void Add(float v, int column, Span<float> to) => Axpy(v, _columns.AsSpan((_lookAt + column) * Width, Width), to);
+    }
+
+    /// <summary>Bias + bag set g0 + queue + bag set after the queue. queue: 7 = not visible.</summary>
     internal void ContextActivation(int g0, ReadOnlySpan<int> queue, Span<float> act)
     {
         _inputBias.CopyTo(act);
@@ -339,6 +409,7 @@ public sealed class ContinuationQueueModel
         var g = g0;
         for (var i = 0; i < QueueLength; i++)
         {
+            if (queue[i] >= Hidden) continue;
             Axpy(1f, _columns.AsSpan((_queueAt + i * 7 + queue[i]) * Width, Width), act);
             g = BagAfter(g, queue[i]);
         }
@@ -365,9 +436,10 @@ public sealed class ContinuationQueueModel
     // ------------------------------------------------------------------ forward
 
     /// <summary>
-    /// values[r * Outputs + n] = sigmoid outputs of state r = (board activation boards[r], hold holds[r], context contexts[r]).
+    /// values[r * Outputs + n] = sigmoid outputs of state r = (board activation boards[r], hold holds[r], context contexts[r],
+    /// look-ahead activation looks[r]; lookAct is unused without that input).
     /// </summary>
-    internal void Evaluate(float[] boardAct, float[] contextAct, int[] boards, byte[] holds, int[] contexts, int count, float[] values,
+    internal void Evaluate(float[] boardAct, float[] contextAct, float[] lookAct, int[] boards, byte[] holds, int[] contexts, int[] looks, int count, float[] values,
         bool int8, int threads, CancellationToken ct)
     {
         if (int8 && !HasInt8) throw new InvalidOperationException("int8 weights were not built");
@@ -376,12 +448,12 @@ public sealed class ContinuationQueueModel
         {
             if (!_scratch.TryTake(out var s)) s = new Scratch(Width);
             var r0 = b * Block;
-            Forward(s, boardAct, contextAct, boards, holds, contexts, r0, Math.Min(Block, count - r0), values, int8);
+            Forward(s, boardAct, contextAct, lookAct, boards, holds, contexts, looks, r0, Math.Min(Block, count - r0), values, int8);
             _scratch.Add(s);
         });
     }
 
-    private void Forward(Scratch s, float[] boardAct, float[] contextAct, int[] boards, byte[] holds, int[] contexts, int r0, int n,
+    private void Forward(Scratch s, float[] boardAct, float[] contextAct, float[] lookAct, int[] boards, byte[] holds, int[] contexts, int[] looks, int r0, int n,
         float[] values, bool int8)
     {
         var w = Width;
@@ -393,9 +465,11 @@ public sealed class ContinuationQueueModel
             ref var h = ref _holds[holds[r0 + r] * w];
             ref var c = ref contextAct[contexts[r0 + r] * w];
             ref var d = ref x[r * w];
+            ref var k = ref HasLook ? ref lookAct[looks[r0 + r] * w] : ref Unsafe.NullRef<float>();
             for (nuint i = 0; i < (nuint)w; i += 8)
             {
                 var v = Vector256.LoadUnsafe(ref a, i) + Vector256.LoadUnsafe(ref h, i) + Vector256.LoadUnsafe(ref c, i);
+                if (HasLook) v += Vector256.LoadUnsafe(ref k, i);
                 (_residual ? v : Vector256.Max(v, Vector256<float>.Zero)).StoreUnsafe(ref d, i);
             }
         }
