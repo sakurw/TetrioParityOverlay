@@ -1,0 +1,1898 @@
+{
+ "set": {
+  "starts": 104,
+  "real": 52,
+  "pool_high": 52,
+  "selection": "min height >= 6 and b16d5 (m6/eval/old-b16d5-r1.npz, 16 episodes) below 16/16 at P_5; new piece sequences"
+ },
+ "definition": "one episode aims at 5 T-spins; P_n = share of episodes with at least n; same pieces for every configuration; se: starts resampled",
+ "configs": {
+  "ens-b16d5": {
+   "episodes_per_start": 4,
+   "evals_per_move": 5418,
+   "P1": {
+    "played": 0.9135,
+    "se": 0.0274,
+    "real": 0.8654,
+    "pool_high": 0.9615
+   },
+   "P2": {
+    "played": 0.8149,
+    "se": 0.0354,
+    "real": 0.8029,
+    "pool_high": 0.8269
+   },
+   "P3": {
+    "played": 0.7188,
+    "se": 0.0397,
+    "real": 0.7163,
+    "pool_high": 0.7212
+   },
+   "P4": {
+    "played": 0.5697,
+    "se": 0.042,
+    "real": 0.5481,
+    "pool_high": 0.5913
+   },
+   "P5": {
+    "played": 0.351,
+    "se": 0.0381,
+    "real": 0.3269,
+    "pool_high": 0.375
+   }
+  },
+  "ens-b64d5-r1e32": {
+   "episodes_per_start": 4,
+   "evals_per_move": 26056,
+   "P1": {
+    "played": 0.9135,
+    "se": 0.0274,
+    "real": 0.8654,
+    "pool_high": 0.9615
+   },
+   "P2": {
+    "played": 0.8197,
+    "se": 0.0351,
+    "real": 0.8077,
+    "pool_high": 0.8317
+   },
+   "P3": {
+    "played": 0.726,
+    "se": 0.04,
+    "real": 0.7163,
+    "pool_high": 0.7356
+   },
+   "P4": {
+    "played": 0.6082,
+    "se": 0.0426,
+    "real": 0.5817,
+    "pool_high": 0.6346
+   },
+   "P5": {
+    "played": 0.4014,
+    "se": 0.0388,
+    "real": 0.3846,
+    "pool_high": 0.4183
+   }
+  },
+  "ens2-b64d5": {
+   "episodes_per_start": 4,
+   "evals_per_move": 35234,
+   "P1": {
+    "played": 0.9135,
+    "se": 0.0274,
+    "real": 0.8654,
+    "pool_high": 0.9615
+   },
+   "P2": {
+    "played": 0.8341,
+    "se": 0.0347,
+    "real": 0.8173,
+    "pool_high": 0.851
+   },
+   "P3": {
+    "played": 0.726,
+    "se": 0.0398,
+    "real": 0.7212,
+    "pool_high": 0.7308
+   },
+   "P4": {
+    "played": 0.5962,
+    "se": 0.0427,
+    "real": 0.5673,
+    "pool_high": 0.625
+   },
+   "P5": {
+    "played": 0.3846,
+    "se": 0.0389,
+    "real": 0.3654,
+    "pool_high": 0.4038
+   }
+  },
+  "m5f-b16d5": {
+   "episodes_per_start": 4,
+   "evals_per_move": 1347,
+   "P1": {
+    "played": 0.9135,
+    "se": 0.0274,
+    "real": 0.8654,
+    "pool_high": 0.9615
+   },
+   "P2": {
+    "played": 0.8125,
+    "se": 0.0354,
+    "real": 0.8029,
+    "pool_high": 0.8221
+   },
+   "P3": {
+    "played": 0.7236,
+    "se": 0.0391,
+    "real": 0.7163,
+    "pool_high": 0.7308
+   },
+   "P4": {
+    "played": 0.5889,
+    "se": 0.0416,
+    "real": 0.5577,
+    "pool_high": 0.6202
+   },
+   "P5": {
+    "played": 0.363,
+    "se": 0.0386,
+    "real": 0.3365,
+    "pool_high": 0.3894
+   }
+  },
+  "m5f-b64d5": {
+   "episodes_per_start": 4,
+   "evals_per_move": 4245,
+   "P1": {
+    "played": 0.9135,
+    "se": 0.0274,
+    "real": 0.8654,
+    "pool_high": 0.9615
+   },
+   "P2": {
+    "played": 0.8245,
+    "se": 0.0346,
+    "real": 0.8125,
+    "pool_high": 0.8365
+   },
+   "P3": {
+    "played": 0.7356,
+    "se": 0.0397,
+    "real": 0.7308,
+    "pool_high": 0.7404
+   },
+   "P4": {
+    "played": 0.6154,
+    "se": 0.0422,
+    "real": 0.5817,
+    "pool_high": 0.649
+   },
+   "P5": {
+    "played": 0.3966,
+    "se": 0.039,
+    "real": 0.3702,
+    "pool_high": 0.4231
+   }
+  },
+  "m6s2_run9-b1024d5": {
+   "episodes_per_start": 4,
+   "evals_per_move": 60682,
+   "P1": {
+    "played": 0.8966,
+    "se": 0.029,
+    "real": 0.8654,
+    "pool_high": 0.9279
+   },
+   "P2": {
+    "played": 0.8317,
+    "se": 0.0347,
+    "real": 0.8077,
+    "pool_high": 0.8558
+   },
+   "P3": {
+    "played": 0.7548,
+    "se": 0.0387,
+    "real": 0.7452,
+    "pool_high": 0.7644
+   },
+   "P4": {
+    "played": 0.6803,
+    "se": 0.0417,
+    "real": 0.6731,
+    "pool_high": 0.6875
+   },
+   "P5": {
+    "played": 0.5312,
+    "se": 0.0415,
+    "real": 0.5385,
+    "pool_high": 0.524
+   }
+  },
+  "m6s2_run9-b16d5": {
+   "episodes_per_start": 4,
+   "evals_per_move": 1652,
+   "P1": {
+    "played": 0.9038,
+    "se": 0.0276,
+    "real": 0.8654,
+    "pool_high": 0.9423
+   },
+   "P2": {
+    "played": 0.8101,
+    "se": 0.0354,
+    "real": 0.8029,
+    "pool_high": 0.8173
+   },
+   "P3": {
+    "played": 0.726,
+    "se": 0.0395,
+    "real": 0.7163,
+    "pool_high": 0.7356
+   },
+   "P4": {
+    "played": 0.6058,
+    "se": 0.0432,
+    "real": 0.5769,
+    "pool_high": 0.6346
+   },
+   "P5": {
+    "played": 0.3774,
+    "se": 0.0377,
+    "real": 0.3558,
+    "pool_high": 0.399
+   }
+  },
+  "m6s2_run9-b256d5": {
+   "episodes_per_start": 4,
+   "evals_per_move": 18519,
+   "P1": {
+    "played": 0.899,
+    "se": 0.029,
+    "real": 0.8654,
+    "pool_high": 0.9327
+   },
+   "P2": {
+    "played": 0.8317,
+    "se": 0.035,
+    "real": 0.8077,
+    "pool_high": 0.8558
+   },
+   "P3": {
+    "played": 0.7596,
+    "se": 0.039,
+    "real": 0.7404,
+    "pool_high": 0.7788
+   },
+   "P4": {
+    "played": 0.6731,
+    "se": 0.0424,
+    "real": 0.6538,
+    "pool_high": 0.6923
+   },
+   "P5": {
+    "played": 0.4688,
+    "se": 0.0399,
+    "real": 0.4615,
+    "pool_high": 0.476
+   }
+  },
+  "m6s2_run9-b64d5": {
+   "episodes_per_start": 4,
+   "evals_per_move": 5509,
+   "P1": {
+    "played": 0.9087,
+    "se": 0.0275,
+    "real": 0.8654,
+    "pool_high": 0.9519
+   },
+   "P2": {
+    "played": 0.8293,
+    "se": 0.0346,
+    "real": 0.8125,
+    "pool_high": 0.8462
+   },
+   "P3": {
+    "played": 0.7524,
+    "se": 0.0398,
+    "real": 0.7356,
+    "pool_high": 0.7692
+   },
+   "P4": {
+    "played": 0.6442,
+    "se": 0.0421,
+    "real": 0.6106,
+    "pool_high": 0.6779
+   },
+   "P5": {
+    "played": 0.4255,
+    "se": 0.04,
+    "real": 0.4038,
+    "pool_high": 0.4471
+   }
+  },
+  "m6s2_run9b-b16d5": {
+   "episodes_per_start": 4,
+   "evals_per_move": 1566,
+   "P1": {
+    "played": 0.9087,
+    "se": 0.0277,
+    "real": 0.8654,
+    "pool_high": 0.9519
+   },
+   "P2": {
+    "played": 0.8293,
+    "se": 0.0347,
+    "real": 0.8125,
+    "pool_high": 0.8462
+   },
+   "P3": {
+    "played": 0.738,
+    "se": 0.0394,
+    "real": 0.726,
+    "pool_high": 0.75
+   },
+   "P4": {
+    "played": 0.5986,
+    "se": 0.0426,
+    "real": 0.5433,
+    "pool_high": 0.6538
+   },
+   "P5": {
+    "played": 0.387,
+    "se": 0.0388,
+    "real": 0.351,
+    "pool_high": 0.4231
+   }
+  },
+  "m6s8_run9-b16d5": {
+   "episodes_per_start": 4,
+   "evals_per_move": 6684,
+   "P1": {
+    "played": 0.9135,
+    "se": 0.0274,
+    "real": 0.8654,
+    "pool_high": 0.9615
+   },
+   "P2": {
+    "played": 0.8245,
+    "se": 0.0351,
+    "real": 0.8077,
+    "pool_high": 0.8413
+   },
+   "P3": {
+    "played": 0.7356,
+    "se": 0.0391,
+    "real": 0.726,
+    "pool_high": 0.7452
+   },
+   "P4": {
+    "played": 0.613,
+    "se": 0.0426,
+    "real": 0.5913,
+    "pool_high": 0.6346
+   },
+   "P5": {
+    "played": 0.3894,
+    "se": 0.0387,
+    "real": 0.375,
+    "pool_high": 0.4038
+   }
+  },
+  "m6s8_run9-b64d5": {
+   "episodes_per_start": 4,
+   "evals_per_move": 22418,
+   "P1": {
+    "played": 0.9038,
+    "se": 0.0288,
+    "real": 0.8654,
+    "pool_high": 0.9423
+   },
+   "P2": {
+    "played": 0.8317,
+    "se": 0.0348,
+    "real": 0.8077,
+    "pool_high": 0.8558
+   },
+   "P3": {
+    "played": 0.7548,
+    "se": 0.0399,
+    "real": 0.7356,
+    "pool_high": 0.774
+   },
+   "P4": {
+    "played": 0.6346,
+    "se": 0.0421,
+    "real": 0.5962,
+    "pool_high": 0.6731
+   },
+   "P5": {
+    "played": 0.4183,
+    "se": 0.04,
+    "real": 0.4038,
+    "pool_high": 0.4327
+   }
+  },
+  "v2-b16d5-r1e16": {
+   "episodes_per_start": 4,
+   "evals_per_move": 2362,
+   "P1": {
+    "played": 0.9135,
+    "se": 0.0274,
+    "real": 0.8654,
+    "pool_high": 0.9615
+   },
+   "P2": {
+    "played": 0.8173,
+    "se": 0.0351,
+    "real": 0.8029,
+    "pool_high": 0.8317
+   },
+   "P3": {
+    "played": 0.7236,
+    "se": 0.0392,
+    "real": 0.7212,
+    "pool_high": 0.726
+   },
+   "P4": {
+    "played": 0.5673,
+    "se": 0.0416,
+    "real": 0.5385,
+    "pool_high": 0.5962
+   },
+   "P5": {
+    "played": 0.3462,
+    "se": 0.0372,
+    "real": 0.3125,
+    "pool_high": 0.3798
+   }
+  },
+  "v2-b16d5": {
+   "episodes_per_start": 4,
+   "evals_per_move": 1324,
+   "P1": {
+    "played": 0.9135,
+    "se": 0.0274,
+    "real": 0.8654,
+    "pool_high": 0.9615
+   },
+   "P2": {
+    "played": 0.8197,
+    "se": 0.0352,
+    "real": 0.8029,
+    "pool_high": 0.8365
+   },
+   "P3": {
+    "played": 0.7139,
+    "se": 0.0397,
+    "real": 0.7115,
+    "pool_high": 0.7163
+   },
+   "P4": {
+    "played": 0.5457,
+    "se": 0.0417,
+    "real": 0.5144,
+    "pool_high": 0.5769
+   },
+   "P5": {
+    "played": 0.3269,
+    "se": 0.0367,
+    "real": 0.2933,
+    "pool_high": 0.3606
+   }
+  },
+  "v2-b64d5": {
+   "episodes_per_start": 4,
+   "evals_per_move": 4232,
+   "P1": {
+    "played": 0.9135,
+    "se": 0.0274,
+    "real": 0.8654,
+    "pool_high": 0.9615
+   },
+   "P2": {
+    "played": 0.8269,
+    "se": 0.0349,
+    "real": 0.8077,
+    "pool_high": 0.8462
+   },
+   "P3": {
+    "played": 0.7308,
+    "se": 0.0397,
+    "real": 0.7212,
+    "pool_high": 0.7404
+   },
+   "P4": {
+    "played": 0.5865,
+    "se": 0.0422,
+    "real": 0.5625,
+    "pool_high": 0.6106
+   },
+   "P5": {
+    "played": 0.3702,
+    "se": 0.0387,
+    "real": 0.3558,
+    "pool_high": 0.3846
+   }
+  }
+ },
+ "ladders": {
+  "m6 width": {
+   "steps": [
+    "m6s2_run9-b16d5",
+    "m6s2_run9-b64d5",
+    "m6s2_run9-b256d5",
+    "m6s2_run9-b1024d5"
+   ],
+   "episodes_per_start": 4,
+   "P1": {
+    "played": [
+     0.9038,
+     0.9087,
+     0.899,
+     0.8966
+    ],
+    "gain_per_step": [
+     0.0048,
+     -0.0096,
+     -0.0024
+    ],
+    "gain_se": [
+     0.006,
+     0.0091,
+     0.0024
+    ],
+    "ratio": 0.0,
+    "extrapolated": 0.8966,
+    "extrapolated_90": [
+     0.8462,
+     0.9399
+    ]
+   },
+   "P2": {
+    "played": [
+     0.8101,
+     0.8293,
+     0.8317,
+     0.8317
+    ],
+    "gain_per_step": [
+     0.0192,
+     0.0024,
+     0.0
+    ],
+    "gain_se": [
+     0.0089,
+     0.0042,
+     0.0034
+    ],
+    "ratio": 0.111,
+    "extrapolated": 0.8317,
+    "extrapolated_90": [
+     0.7722,
+     0.8876
+    ]
+   },
+   "P3": {
+    "played": [
+     0.726,
+     0.7524,
+     0.7596,
+     0.7548
+    ],
+    "gain_per_step": [
+     0.0264,
+     0.0072,
+     -0.0048
+    ],
+    "gain_se": [
+     0.0104,
+     0.008,
+     0.0097
+    ],
+    "ratio": 0.071,
+    "extrapolated": 0.7548,
+    "extrapolated_90": [
+     0.6923,
+     0.8269
+    ]
+   },
+   "P4": {
+    "played": [
+     0.6058,
+     0.6442,
+     0.6731,
+     0.6803
+    ],
+    "gain_per_step": [
+     0.0385,
+     0.0288,
+     0.0072
+    ],
+    "gain_se": [
+     0.0163,
+     0.0115,
+     0.0105
+    ],
+    "ratio": 0.536,
+    "extrapolated": 0.6886,
+    "extrapolated_90": [
+     0.6178,
+     0.9567
+    ]
+   },
+   "P5": {
+    "played": [
+     0.3774,
+     0.4255,
+     0.4688,
+     0.5312
+    ],
+    "gain_per_step": [
+     0.0481,
+     0.0433,
+     0.0625
+    ],
+    "gain_se": [
+     0.0145,
+     0.0145,
+     0.0185
+    ],
+    "ratio": 0.95,
+    "extrapolated": 1.7187,
+    "extrapolated_90": [
+     0.6607,
+     1.0
+    ]
+   }
+  }
+ },
+ "clairvoyant": {
+  "ens-b16d5": {
+   "episodes_per_start": 4,
+   "P1": {
+    "won": 0.9135,
+    "lost": 36,
+    "impossible": 36,
+    "winnable_with_all_pieces_known": 0,
+    "open": 0,
+    "share_of_lost": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "upper_bound": 0.9135,
+    "best_line_known": 0.9135
+   },
+   "P2": {
+    "won": 0.8149,
+    "lost": 77,
+    "impossible": 63,
+    "winnable_with_all_pieces_known": 10,
+    "open": 4,
+    "share_of_lost": [
+     0.818,
+     0.13,
+     0.052
+    ],
+    "upper_bound": 0.8486,
+    "best_line_known": 0.8389
+   },
+   "P3": {
+    "won": 0.7188,
+    "lost": 117,
+    "impossible": 64,
+    "winnable_with_all_pieces_known": 24,
+    "open": 29,
+    "share_of_lost": [
+     0.547,
+     0.205,
+     0.248
+    ],
+    "upper_bound": 0.8462,
+    "best_line_known": 0.7764
+   },
+   "P4": {
+    "won": 0.5697,
+    "lost": 179,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 60,
+    "open": 54,
+    "share_of_lost": [
+     0.363,
+     0.335,
+     0.302
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.7139
+   },
+   "P5": {
+    "won": 0.351,
+    "lost": 270,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 111,
+    "open": 94,
+    "share_of_lost": [
+     0.241,
+     0.411,
+     0.348
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.6178
+   }
+  },
+  "ens-b64d5-r1e32": {
+   "episodes_per_start": 4,
+   "P1": {
+    "won": 0.9135,
+    "lost": 36,
+    "impossible": 36,
+    "winnable_with_all_pieces_known": 0,
+    "open": 0,
+    "share_of_lost": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "upper_bound": 0.9135,
+    "best_line_known": 0.9135
+   },
+   "P2": {
+    "won": 0.8197,
+    "lost": 75,
+    "impossible": 63,
+    "winnable_with_all_pieces_known": 8,
+    "open": 4,
+    "share_of_lost": [
+     0.84,
+     0.107,
+     0.053
+    ],
+    "upper_bound": 0.8486,
+    "best_line_known": 0.8389
+   },
+   "P3": {
+    "won": 0.726,
+    "lost": 114,
+    "impossible": 64,
+    "winnable_with_all_pieces_known": 21,
+    "open": 29,
+    "share_of_lost": [
+     0.561,
+     0.184,
+     0.254
+    ],
+    "upper_bound": 0.8462,
+    "best_line_known": 0.7764
+   },
+   "P4": {
+    "won": 0.6082,
+    "lost": 163,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 44,
+    "open": 54,
+    "share_of_lost": [
+     0.399,
+     0.27,
+     0.331
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.7139
+   },
+   "P5": {
+    "won": 0.4014,
+    "lost": 249,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 90,
+    "open": 94,
+    "share_of_lost": [
+     0.261,
+     0.361,
+     0.378
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.6178
+   }
+  },
+  "ens2-b64d5": {
+   "episodes_per_start": 4,
+   "P1": {
+    "won": 0.9135,
+    "lost": 36,
+    "impossible": 36,
+    "winnable_with_all_pieces_known": 0,
+    "open": 0,
+    "share_of_lost": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "upper_bound": 0.9135,
+    "best_line_known": 0.9135
+   },
+   "P2": {
+    "won": 0.8341,
+    "lost": 69,
+    "impossible": 63,
+    "winnable_with_all_pieces_known": 2,
+    "open": 4,
+    "share_of_lost": [
+     0.913,
+     0.029,
+     0.058
+    ],
+    "upper_bound": 0.8486,
+    "best_line_known": 0.8389
+   },
+   "P3": {
+    "won": 0.726,
+    "lost": 114,
+    "impossible": 64,
+    "winnable_with_all_pieces_known": 21,
+    "open": 29,
+    "share_of_lost": [
+     0.561,
+     0.184,
+     0.254
+    ],
+    "upper_bound": 0.8462,
+    "best_line_known": 0.7764
+   },
+   "P4": {
+    "won": 0.5962,
+    "lost": 168,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 49,
+    "open": 54,
+    "share_of_lost": [
+     0.387,
+     0.292,
+     0.321
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.7139
+   },
+   "P5": {
+    "won": 0.3846,
+    "lost": 256,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 97,
+    "open": 94,
+    "share_of_lost": [
+     0.254,
+     0.379,
+     0.367
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.6178
+   }
+  },
+  "m5f-b16d5": {
+   "episodes_per_start": 4,
+   "P1": {
+    "won": 0.9135,
+    "lost": 36,
+    "impossible": 36,
+    "winnable_with_all_pieces_known": 0,
+    "open": 0,
+    "share_of_lost": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "upper_bound": 0.9135,
+    "best_line_known": 0.9135
+   },
+   "P2": {
+    "won": 0.8125,
+    "lost": 78,
+    "impossible": 63,
+    "winnable_with_all_pieces_known": 11,
+    "open": 4,
+    "share_of_lost": [
+     0.808,
+     0.141,
+     0.051
+    ],
+    "upper_bound": 0.8486,
+    "best_line_known": 0.8389
+   },
+   "P3": {
+    "won": 0.7236,
+    "lost": 115,
+    "impossible": 64,
+    "winnable_with_all_pieces_known": 22,
+    "open": 29,
+    "share_of_lost": [
+     0.557,
+     0.191,
+     0.252
+    ],
+    "upper_bound": 0.8462,
+    "best_line_known": 0.7764
+   },
+   "P4": {
+    "won": 0.5889,
+    "lost": 171,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 52,
+    "open": 54,
+    "share_of_lost": [
+     0.38,
+     0.304,
+     0.316
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.7139
+   },
+   "P5": {
+    "won": 0.363,
+    "lost": 265,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 106,
+    "open": 94,
+    "share_of_lost": [
+     0.245,
+     0.4,
+     0.355
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.6178
+   }
+  },
+  "m5f-b64d5": {
+   "episodes_per_start": 4,
+   "P1": {
+    "won": 0.9135,
+    "lost": 36,
+    "impossible": 36,
+    "winnable_with_all_pieces_known": 0,
+    "open": 0,
+    "share_of_lost": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "upper_bound": 0.9135,
+    "best_line_known": 0.9135
+   },
+   "P2": {
+    "won": 0.8245,
+    "lost": 73,
+    "impossible": 63,
+    "winnable_with_all_pieces_known": 6,
+    "open": 4,
+    "share_of_lost": [
+     0.863,
+     0.082,
+     0.055
+    ],
+    "upper_bound": 0.8486,
+    "best_line_known": 0.8389
+   },
+   "P3": {
+    "won": 0.7356,
+    "lost": 110,
+    "impossible": 64,
+    "winnable_with_all_pieces_known": 17,
+    "open": 29,
+    "share_of_lost": [
+     0.582,
+     0.155,
+     0.264
+    ],
+    "upper_bound": 0.8462,
+    "best_line_known": 0.7764
+   },
+   "P4": {
+    "won": 0.6154,
+    "lost": 160,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 41,
+    "open": 54,
+    "share_of_lost": [
+     0.406,
+     0.256,
+     0.338
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.7139
+   },
+   "P5": {
+    "won": 0.3966,
+    "lost": 251,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 92,
+    "open": 94,
+    "share_of_lost": [
+     0.259,
+     0.367,
+     0.375
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.6178
+   }
+  },
+  "m6s2_run9-b1024d5": {
+   "episodes_per_start": 4,
+   "P1": {
+    "won": 0.8966,
+    "lost": 43,
+    "impossible": 36,
+    "winnable_with_all_pieces_known": 7,
+    "open": 0,
+    "share_of_lost": [
+     0.837,
+     0.163,
+     0.0
+    ],
+    "upper_bound": 0.9135,
+    "best_line_known": 0.9135
+   },
+   "P2": {
+    "won": 0.8317,
+    "lost": 70,
+    "impossible": 63,
+    "winnable_with_all_pieces_known": 3,
+    "open": 4,
+    "share_of_lost": [
+     0.9,
+     0.043,
+     0.057
+    ],
+    "upper_bound": 0.8486,
+    "best_line_known": 0.8389
+   },
+   "P3": {
+    "won": 0.7548,
+    "lost": 102,
+    "impossible": 64,
+    "winnable_with_all_pieces_known": 9,
+    "open": 29,
+    "share_of_lost": [
+     0.627,
+     0.088,
+     0.284
+    ],
+    "upper_bound": 0.8462,
+    "best_line_known": 0.7764
+   },
+   "P4": {
+    "won": 0.6803,
+    "lost": 133,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 14,
+    "open": 54,
+    "share_of_lost": [
+     0.489,
+     0.105,
+     0.406
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.7139
+   },
+   "P5": {
+    "won": 0.5312,
+    "lost": 195,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 36,
+    "open": 94,
+    "share_of_lost": [
+     0.333,
+     0.185,
+     0.482
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.6178
+   }
+  },
+  "m6s2_run9-b16d5": {
+   "episodes_per_start": 4,
+   "P1": {
+    "won": 0.9038,
+    "lost": 40,
+    "impossible": 36,
+    "winnable_with_all_pieces_known": 4,
+    "open": 0,
+    "share_of_lost": [
+     0.9,
+     0.1,
+     0.0
+    ],
+    "upper_bound": 0.9135,
+    "best_line_known": 0.9135
+   },
+   "P2": {
+    "won": 0.8101,
+    "lost": 79,
+    "impossible": 63,
+    "winnable_with_all_pieces_known": 12,
+    "open": 4,
+    "share_of_lost": [
+     0.797,
+     0.152,
+     0.051
+    ],
+    "upper_bound": 0.8486,
+    "best_line_known": 0.8389
+   },
+   "P3": {
+    "won": 0.726,
+    "lost": 114,
+    "impossible": 64,
+    "winnable_with_all_pieces_known": 21,
+    "open": 29,
+    "share_of_lost": [
+     0.561,
+     0.184,
+     0.254
+    ],
+    "upper_bound": 0.8462,
+    "best_line_known": 0.7764
+   },
+   "P4": {
+    "won": 0.6058,
+    "lost": 164,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 45,
+    "open": 54,
+    "share_of_lost": [
+     0.396,
+     0.274,
+     0.329
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.7139
+   },
+   "P5": {
+    "won": 0.3774,
+    "lost": 259,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 100,
+    "open": 94,
+    "share_of_lost": [
+     0.251,
+     0.386,
+     0.363
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.6178
+   }
+  },
+  "m6s2_run9-b256d5": {
+   "episodes_per_start": 4,
+   "P1": {
+    "won": 0.899,
+    "lost": 42,
+    "impossible": 36,
+    "winnable_with_all_pieces_known": 6,
+    "open": 0,
+    "share_of_lost": [
+     0.857,
+     0.143,
+     0.0
+    ],
+    "upper_bound": 0.9135,
+    "best_line_known": 0.9135
+   },
+   "P2": {
+    "won": 0.8317,
+    "lost": 70,
+    "impossible": 63,
+    "winnable_with_all_pieces_known": 3,
+    "open": 4,
+    "share_of_lost": [
+     0.9,
+     0.043,
+     0.057
+    ],
+    "upper_bound": 0.8486,
+    "best_line_known": 0.8389
+   },
+   "P3": {
+    "won": 0.7596,
+    "lost": 100,
+    "impossible": 64,
+    "winnable_with_all_pieces_known": 7,
+    "open": 29,
+    "share_of_lost": [
+     0.64,
+     0.07,
+     0.29
+    ],
+    "upper_bound": 0.8462,
+    "best_line_known": 0.7764
+   },
+   "P4": {
+    "won": 0.6731,
+    "lost": 136,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 17,
+    "open": 54,
+    "share_of_lost": [
+     0.478,
+     0.125,
+     0.397
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.7139
+   },
+   "P5": {
+    "won": 0.4688,
+    "lost": 221,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 62,
+    "open": 94,
+    "share_of_lost": [
+     0.294,
+     0.281,
+     0.425
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.6178
+   }
+  },
+  "m6s2_run9-b64d5": {
+   "episodes_per_start": 4,
+   "P1": {
+    "won": 0.9087,
+    "lost": 38,
+    "impossible": 36,
+    "winnable_with_all_pieces_known": 2,
+    "open": 0,
+    "share_of_lost": [
+     0.947,
+     0.053,
+     0.0
+    ],
+    "upper_bound": 0.9135,
+    "best_line_known": 0.9135
+   },
+   "P2": {
+    "won": 0.8293,
+    "lost": 71,
+    "impossible": 63,
+    "winnable_with_all_pieces_known": 4,
+    "open": 4,
+    "share_of_lost": [
+     0.887,
+     0.056,
+     0.056
+    ],
+    "upper_bound": 0.8486,
+    "best_line_known": 0.8389
+   },
+   "P3": {
+    "won": 0.7524,
+    "lost": 103,
+    "impossible": 64,
+    "winnable_with_all_pieces_known": 10,
+    "open": 29,
+    "share_of_lost": [
+     0.621,
+     0.097,
+     0.282
+    ],
+    "upper_bound": 0.8462,
+    "best_line_known": 0.7764
+   },
+   "P4": {
+    "won": 0.6442,
+    "lost": 148,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 29,
+    "open": 54,
+    "share_of_lost": [
+     0.439,
+     0.196,
+     0.365
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.7139
+   },
+   "P5": {
+    "won": 0.4255,
+    "lost": 239,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 80,
+    "open": 94,
+    "share_of_lost": [
+     0.272,
+     0.335,
+     0.393
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.6178
+   }
+  },
+  "m6s2_run9b-b16d5": {
+   "episodes_per_start": 4,
+   "P1": {
+    "won": 0.9087,
+    "lost": 38,
+    "impossible": 36,
+    "winnable_with_all_pieces_known": 2,
+    "open": 0,
+    "share_of_lost": [
+     0.947,
+     0.053,
+     0.0
+    ],
+    "upper_bound": 0.9135,
+    "best_line_known": 0.9135
+   },
+   "P2": {
+    "won": 0.8293,
+    "lost": 71,
+    "impossible": 63,
+    "winnable_with_all_pieces_known": 4,
+    "open": 4,
+    "share_of_lost": [
+     0.887,
+     0.056,
+     0.056
+    ],
+    "upper_bound": 0.8486,
+    "best_line_known": 0.8389
+   },
+   "P3": {
+    "won": 0.738,
+    "lost": 109,
+    "impossible": 64,
+    "winnable_with_all_pieces_known": 16,
+    "open": 29,
+    "share_of_lost": [
+     0.587,
+     0.147,
+     0.266
+    ],
+    "upper_bound": 0.8462,
+    "best_line_known": 0.7764
+   },
+   "P4": {
+    "won": 0.5986,
+    "lost": 167,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 48,
+    "open": 54,
+    "share_of_lost": [
+     0.389,
+     0.287,
+     0.323
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.7139
+   },
+   "P5": {
+    "won": 0.387,
+    "lost": 255,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 96,
+    "open": 94,
+    "share_of_lost": [
+     0.255,
+     0.376,
+     0.369
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.6178
+   }
+  },
+  "m6s8_run9-b16d5": {
+   "episodes_per_start": 4,
+   "P1": {
+    "won": 0.9135,
+    "lost": 36,
+    "impossible": 36,
+    "winnable_with_all_pieces_known": 0,
+    "open": 0,
+    "share_of_lost": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "upper_bound": 0.9135,
+    "best_line_known": 0.9135
+   },
+   "P2": {
+    "won": 0.8245,
+    "lost": 73,
+    "impossible": 63,
+    "winnable_with_all_pieces_known": 6,
+    "open": 4,
+    "share_of_lost": [
+     0.863,
+     0.082,
+     0.055
+    ],
+    "upper_bound": 0.8486,
+    "best_line_known": 0.8389
+   },
+   "P3": {
+    "won": 0.7356,
+    "lost": 110,
+    "impossible": 64,
+    "winnable_with_all_pieces_known": 17,
+    "open": 29,
+    "share_of_lost": [
+     0.582,
+     0.155,
+     0.264
+    ],
+    "upper_bound": 0.8462,
+    "best_line_known": 0.7764
+   },
+   "P4": {
+    "won": 0.613,
+    "lost": 161,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 42,
+    "open": 54,
+    "share_of_lost": [
+     0.404,
+     0.261,
+     0.335
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.7139
+   },
+   "P5": {
+    "won": 0.3894,
+    "lost": 254,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 95,
+    "open": 94,
+    "share_of_lost": [
+     0.256,
+     0.374,
+     0.37
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.6178
+   }
+  },
+  "m6s8_run9-b64d5": {
+   "episodes_per_start": 4,
+   "P1": {
+    "won": 0.9038,
+    "lost": 40,
+    "impossible": 36,
+    "winnable_with_all_pieces_known": 4,
+    "open": 0,
+    "share_of_lost": [
+     0.9,
+     0.1,
+     0.0
+    ],
+    "upper_bound": 0.9135,
+    "best_line_known": 0.9135
+   },
+   "P2": {
+    "won": 0.8317,
+    "lost": 70,
+    "impossible": 63,
+    "winnable_with_all_pieces_known": 3,
+    "open": 4,
+    "share_of_lost": [
+     0.9,
+     0.043,
+     0.057
+    ],
+    "upper_bound": 0.8486,
+    "best_line_known": 0.8389
+   },
+   "P3": {
+    "won": 0.7548,
+    "lost": 102,
+    "impossible": 64,
+    "winnable_with_all_pieces_known": 9,
+    "open": 29,
+    "share_of_lost": [
+     0.627,
+     0.088,
+     0.284
+    ],
+    "upper_bound": 0.8462,
+    "best_line_known": 0.7764
+   },
+   "P4": {
+    "won": 0.6346,
+    "lost": 152,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 33,
+    "open": 54,
+    "share_of_lost": [
+     0.428,
+     0.217,
+     0.355
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.7139
+   },
+   "P5": {
+    "won": 0.4183,
+    "lost": 242,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 83,
+    "open": 94,
+    "share_of_lost": [
+     0.269,
+     0.343,
+     0.388
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.6178
+   }
+  },
+  "v2-b16d5-r1e16": {
+   "episodes_per_start": 4,
+   "P1": {
+    "won": 0.9135,
+    "lost": 36,
+    "impossible": 36,
+    "winnable_with_all_pieces_known": 0,
+    "open": 0,
+    "share_of_lost": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "upper_bound": 0.9135,
+    "best_line_known": 0.9135
+   },
+   "P2": {
+    "won": 0.8173,
+    "lost": 76,
+    "impossible": 63,
+    "winnable_with_all_pieces_known": 9,
+    "open": 4,
+    "share_of_lost": [
+     0.829,
+     0.118,
+     0.053
+    ],
+    "upper_bound": 0.8486,
+    "best_line_known": 0.8389
+   },
+   "P3": {
+    "won": 0.7236,
+    "lost": 115,
+    "impossible": 64,
+    "winnable_with_all_pieces_known": 22,
+    "open": 29,
+    "share_of_lost": [
+     0.557,
+     0.191,
+     0.252
+    ],
+    "upper_bound": 0.8462,
+    "best_line_known": 0.7764
+   },
+   "P4": {
+    "won": 0.5673,
+    "lost": 180,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 61,
+    "open": 54,
+    "share_of_lost": [
+     0.361,
+     0.339,
+     0.3
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.7139
+   },
+   "P5": {
+    "won": 0.3462,
+    "lost": 272,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 113,
+    "open": 94,
+    "share_of_lost": [
+     0.239,
+     0.415,
+     0.346
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.6178
+   }
+  },
+  "v2-b16d5": {
+   "episodes_per_start": 4,
+   "P1": {
+    "won": 0.9135,
+    "lost": 36,
+    "impossible": 36,
+    "winnable_with_all_pieces_known": 0,
+    "open": 0,
+    "share_of_lost": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "upper_bound": 0.9135,
+    "best_line_known": 0.9135
+   },
+   "P2": {
+    "won": 0.8197,
+    "lost": 75,
+    "impossible": 63,
+    "winnable_with_all_pieces_known": 8,
+    "open": 4,
+    "share_of_lost": [
+     0.84,
+     0.107,
+     0.053
+    ],
+    "upper_bound": 0.8486,
+    "best_line_known": 0.8389
+   },
+   "P3": {
+    "won": 0.7139,
+    "lost": 119,
+    "impossible": 64,
+    "winnable_with_all_pieces_known": 26,
+    "open": 29,
+    "share_of_lost": [
+     0.538,
+     0.218,
+     0.244
+    ],
+    "upper_bound": 0.8462,
+    "best_line_known": 0.7764
+   },
+   "P4": {
+    "won": 0.5457,
+    "lost": 189,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 70,
+    "open": 54,
+    "share_of_lost": [
+     0.344,
+     0.37,
+     0.286
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.7139
+   },
+   "P5": {
+    "won": 0.3269,
+    "lost": 280,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 121,
+    "open": 94,
+    "share_of_lost": [
+     0.232,
+     0.432,
+     0.336
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.6178
+   }
+  },
+  "v2-b64d5": {
+   "episodes_per_start": 4,
+   "P1": {
+    "won": 0.9135,
+    "lost": 36,
+    "impossible": 36,
+    "winnable_with_all_pieces_known": 0,
+    "open": 0,
+    "share_of_lost": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "upper_bound": 0.9135,
+    "best_line_known": 0.9135
+   },
+   "P2": {
+    "won": 0.8269,
+    "lost": 72,
+    "impossible": 63,
+    "winnable_with_all_pieces_known": 5,
+    "open": 4,
+    "share_of_lost": [
+     0.875,
+     0.069,
+     0.056
+    ],
+    "upper_bound": 0.8486,
+    "best_line_known": 0.8389
+   },
+   "P3": {
+    "won": 0.7308,
+    "lost": 112,
+    "impossible": 64,
+    "winnable_with_all_pieces_known": 19,
+    "open": 29,
+    "share_of_lost": [
+     0.571,
+     0.17,
+     0.259
+    ],
+    "upper_bound": 0.8462,
+    "best_line_known": 0.7764
+   },
+   "P4": {
+    "won": 0.5865,
+    "lost": 172,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 53,
+    "open": 54,
+    "share_of_lost": [
+     0.378,
+     0.308,
+     0.314
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.7139
+   },
+   "P5": {
+    "won": 0.3702,
+    "lost": 262,
+    "impossible": 65,
+    "winnable_with_all_pieces_known": 103,
+    "open": 94,
+    "share_of_lost": [
+     0.248,
+     0.393,
+     0.359
+    ],
+    "upper_bound": 0.8438,
+    "best_line_known": 0.6178
+   }
+  }
+ },
+ "per_start": {},
+ "start_values": {
+  "player": "m6s2_run9-b1024d5",
+  "P1": {
+   "proven_0": 9,
+   "proven_1": 95,
+   "exact_between": 0,
+   "open": 0,
+   "mean_lower": 0.9135,
+   "mean_upper": 0.9135,
+   "played": 0.8966,
+   "played_on_proven_1": 0.9816,
+   "played_on_open": null,
+   "starts_by_wins_of_4": [
+    10,
+    0,
+    1,
+    1,
+    92
+   ],
+   "mc_se_fixed_starts": 0.0037
+  },
+  "P2": {
+   "proven_0": 14,
+   "proven_1": 79,
+   "exact_between": 1,
+   "open": 10,
+   "mean_lower": 0.7756,
+   "mean_upper": 0.8571,
+   "played": 0.8317,
+   "played_on_proven_1": 0.9937,
+   "played_on_open": 0.8,
+   "starts_by_wins_of_4": [
+    15,
+    0,
+    3,
+    4,
+    82
+   ],
+   "mc_se_fixed_starts": 0.0068
+  },
+  "P3": {
+   "proven_0": 15,
+   "proven_1": 14,
+   "exact_between": 0,
+   "open": 75,
+   "mean_lower": 0.1442,
+   "mean_upper": 0.8558,
+   "played": 0.7548,
+   "played_on_proven_1": 1.0,
+   "played_on_open": 0.86,
+   "starts_by_wins_of_4": [
+    18,
+    5,
+    5,
+    5,
+    71
+   ],
+   "mc_se_fixed_starts": 0.0098
+  },
+  "P4": {
+   "proven_0": 15,
+   "proven_1": 1,
+   "exact_between": 0,
+   "open": 88,
+   "mean_lower": 0.0096,
+   "mean_upper": 0.8558,
+   "played": 0.6803,
+   "played_on_proven_1": 1.0,
+   "played_on_open": 0.7926,
+   "starts_by_wins_of_4": [
+    23,
+    9,
+    3,
+    8,
+    61
+   ],
+   "mc_se_fixed_starts": 0.011
+  },
+  "P5": {
+   "proven_0": 15,
+   "proven_1": 0,
+   "exact_between": 0,
+   "open": 89,
+   "mean_lower": 0.0,
+   "mean_upper": 0.8558,
+   "played": 0.5312,
+   "played_on_proven_1": null,
+   "played_on_open": 0.6208,
+   "starts_by_wins_of_4": [
+    34,
+    6,
+    13,
+    15,
+    36
+   ],
+   "mc_se_fixed_starts": 0.0149
+  }
+ },
+ "paired_total_gain": {
+  "m6s2_run9-b1024d5 minus m6s2_run9-b16d5": {
+   "P1": [
+    -0.0072,
+    0.0123
+   ],
+   "P2": [
+    0.0216,
+    0.0109
+   ],
+   "P3": [
+    0.0288,
+    0.0123
+   ],
+   "P4": [
+    0.0745,
+    0.0179
+   ],
+   "P5": [
+    0.1538,
+    0.0229
+   ]
+  },
+  "m6s2_run9-b1024d5 minus v2-b16d5": {
+   "P1": [
+    -0.0168,
+    0.011
+   ],
+   "P2": [
+    0.012,
+    0.0078
+   ],
+   "P3": [
+    0.0409,
+    0.0141
+   ],
+   "P4": [
+    0.1346,
+    0.0228
+   ],
+   "P5": [
+    0.2043,
+    0.0268
+   ]
+  }
+ },
+ "exact": [
+  "exact n=1 v2-b64d5: states 242 solved 0.711; solved: optimum 0.6753 played 0.6686; all: optimum in [0.5284, 0.6953] played 0.6364; value 1 but lost 0 of 108",
+  "exact n=2 v2-b64d5: states 301 solved 0.282; solved: optimum 0.5342 played 0.4941; all: optimum in [0.1745, 0.7971] played 0.5116; value 1 but lost 3 of 45"
+ ]
+}
