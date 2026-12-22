@@ -1,0 +1,971 @@
+{
+ "frozen": {
+  "time": "2026-12-23 00:43:54",
+  "rule_sha256": "424b00989feeee45a2e9655c4f89497dc1edee81b6e265fd920d4ed991fba081",
+  "test_script_sha256": "d960ae2910f12c70ccc0986611343233bb7e7fca5e1198beeddc8936c79d5c14"
+ },
+ "states": 1250,
+ "cut": 29,
+ "proofs_in_conflict": 0,
+ "T1": {
+  "values": 3024,
+  "solved": 3022,
+  "off_by_more_than_.005": 0,
+  "pass": true
+ },
+ "T2": [
+  {
+   "P": 2,
+   "min_height": "0-5",
+   "states": 22,
+   "population_share": 2.13,
+   "solved": 19,
+   "solved_and_wrong": 0,
+   "players": {
+    "v2": {
+     "states": 3,
+     "games": 450,
+     "losses": 0,
+     "states_with_a_loss": 0,
+     "most_losses_in_a_state": 0,
+     "share_over_.005_at_most": [
+      1,
+      1
+     ]
+    }
+   },
+   "proven_right": 19,
+   "share_over_.005_at_most": 0.1364,
+   "pass": false
+  },
+  {
+   "P": 2,
+   "min_height": "6-9",
+   "states": 24,
+   "population_share": 1.65,
+   "solved": 21,
+   "solved_and_wrong": 0,
+   "players": {
+    "run10f": {
+     "states": 3,
+     "games": 570,
+     "losses": 0,
+     "states_with_a_loss": 0,
+     "most_losses_in_a_state": 0,
+     "share_over_.005_at_most": [
+      1,
+      1
+     ]
+    },
+    "v2": {
+     "states": 3,
+     "games": 570,
+     "losses": 2,
+     "states_with_a_loss": 2,
+     "most_losses_in_a_state": 1,
+     "share_over_.005_at_most": [
+      1,
+      1
+     ]
+    }
+   },
+   "proven_right": 21,
+   "share_over_.005_at_most": 0.125,
+   "pass": false
+  },
+  {
+   "P": 2,
+   "min_height": "10+",
+   "states": 36,
+   "population_share": 1.47,
+   "solved": 28,
+   "solved_and_wrong": 0,
+   "players": {
+    "run10f": {
+     "states": 8,
+     "games": 1520,
+     "losses": 0,
+     "states_with_a_loss": 0,
+     "most_losses_in_a_state": 0,
+     "share_over_.005_at_most": [
+      0.5758,
+      0.6867
+     ]
+    },
+    "v2": {
+     "states": 8,
+     "games": 1520,
+     "losses": 43,
+     "states_with_a_loss": 2,
+     "most_losses_in_a_state": 25,
+     "share_over_.005_at_most": [
+      1,
+      1
+     ]
+    }
+   },
+   "proven_right": 28,
+   "share_over_.005_at_most": 0.1279,
+   "pass": false
+  },
+  {
+   "P": 3,
+   "min_height": "0-5",
+   "states": 375,
+   "population_share": 36.37,
+   "solved": 323,
+   "solved_and_wrong": 0,
+   "players": {
+    "v2": {
+     "states": 33,
+     "games": 4950,
+     "losses": 0,
+     "states_with_a_loss": 0,
+     "most_losses_in_a_state": 0,
+     "share_over_.005_at_most": [
+      0.149,
+      0.2001
+     ]
+    }
+   },
+   "proven_right": 342,
+   "share_over_.005_at_most": 0.0131,
+   "pass": true
+  },
+  {
+   "P": 3,
+   "min_height": "6-9",
+   "states": 169,
+   "population_share": 11.59,
+   "solved": 132,
+   "solved_and_wrong": 0,
+   "players": {
+    "run10f": {
+     "states": 26,
+     "games": 4940,
+     "losses": 0,
+     "states_with_a_loss": 0,
+     "most_losses_in_a_state": 0,
+     "share_over_.005_at_most": [
+      0.1773,
+      0.2525
+     ]
+    },
+    "v2": {
+     "states": 26,
+     "games": 4940,
+     "losses": 5,
+     "states_with_a_loss": 1,
+     "most_losses_in_a_state": 5,
+     "share_over_.005_at_most": [
+      0.5164,
+      0.3606
+     ]
+    }
+   },
+   "proven_right": 143,
+   "share_over_.005_at_most": 0.0273,
+   "pass": true
+  },
+  {
+   "P": 3,
+   "min_height": "10+",
+   "states": 99,
+   "population_share": 4.05,
+   "solved": 52,
+   "solved_and_wrong": 0,
+   "players": {
+    "run10f": {
+     "states": 39,
+     "games": 7410,
+     "losses": 0,
+     "states_with_a_loss": 0,
+     "most_losses_in_a_state": 0,
+     "share_over_.005_at_most": [
+      0.1182,
+      0.173
+     ]
+    },
+    "v2": {
+     "states": 39,
+     "games": 7410,
+     "losses": 221,
+     "states_with_a_loss": 7,
+     "most_losses_in_a_state": 94,
+     "share_over_.005_at_most": [
+      1,
+      0.5824
+     ]
+    }
+   },
+   "proven_right": 60,
+   "share_over_.005_at_most": 0.0466,
+   "pass": true
+  },
+  {
+   "P": 4,
+   "min_height": "0-5",
+   "states": 656,
+   "population_share": 63.62,
+   "solved": 250,
+   "solved_and_wrong": 0,
+   "players": {
+    "v2": {
+     "states": 314,
+     "games": 47100,
+     "losses": 0,
+     "states_with_a_loss": 0,
+     "most_losses_in_a_state": 0,
+     "share_over_.005_at_most": [
+      0.0157,
+      0.0221
+     ]
+    }
+   },
+   "proven_right": 342,
+   "share_over_.005_at_most": 0.0075,
+   "pass": true
+  },
+  {
+   "P": 4,
+   "min_height": "6-9",
+   "states": 233,
+   "population_share": 15.98,
+   "solved": 93,
+   "solved_and_wrong": 0,
+   "players": {
+    "run10f": {
+     "states": 110,
+     "games": 20900,
+     "losses": 0,
+     "states_with_a_loss": 0,
+     "most_losses_in_a_state": 0,
+     "share_over_.005_at_most": [
+      0.0419,
+      0.0636
+     ]
+    },
+    "v2": {
+     "states": 110,
+     "games": 20900,
+     "losses": 70,
+     "states_with_a_loss": 3,
+     "most_losses_in_a_state": 36,
+     "share_over_.005_at_most": [
+      0.8724,
+      0.1398
+     ]
+    }
+   },
+   "proven_right": 123,
+   "share_over_.005_at_most": 0.0198,
+   "pass": true
+  },
+  {
+   "P": 4,
+   "min_height": "10+",
+   "states": 84,
+   "population_share": 3.44,
+   "solved": 18,
+   "solved_and_wrong": 0,
+   "players": {
+    "run10f": {
+     "states": 52,
+     "games": 9880,
+     "losses": 0,
+     "states_with_a_loss": 0,
+     "most_losses_in_a_state": 0,
+     "share_over_.005_at_most": [
+      0.0887,
+      0.1316
+     ]
+    },
+    "v2": {
+     "states": 52,
+     "games": 9880,
+     "losses": 106,
+     "states_with_a_loss": 5,
+     "most_losses_in_a_state": 54,
+     "share_over_.005_at_most": [
+      1,
+      0.3707
+     ]
+    }
+   },
+   "proven_right": 32,
+   "share_over_.005_at_most": 0.0549,
+   "pass": false
+  },
+  {
+   "P": 5,
+   "min_height": "0-5",
+   "states": 687,
+   "population_share": 66.63,
+   "solved": 47,
+   "solved_and_wrong": 0,
+   "players": {
+    "v2": {
+     "states": 611,
+     "games": 91650,
+     "losses": 3,
+     "states_with_a_loss": 3,
+     "most_losses_in_a_state": 1,
+     "share_over_.005_at_most": [
+      0.0191,
+      0.027
+     ]
+    }
+   },
+   "proven_right": 76,
+   "share_over_.005_at_most": 0.017,
+   "pass": true
+  },
+  {
+   "P": 5,
+   "min_height": "6-9",
+   "states": 221,
+   "population_share": 15.15,
+   "solved": 7,
+   "solved_and_wrong": 0,
+   "players": {
+    "run10f": {
+     "states": 200,
+     "games": 38000,
+     "losses": 0,
+     "states_with_a_loss": 0,
+     "most_losses_in_a_state": 0,
+     "share_over_.005_at_most": [
+      0.0231,
+      0.0353
+     ]
+    },
+    "v2": {
+     "states": 200,
+     "games": 38000,
+     "losses": 87,
+     "states_with_a_loss": 6,
+     "most_losses_in_a_state": 45,
+     "share_over_.005_at_most": [
+      0.5806,
+      0.1133
+     ]
+    }
+   },
+   "proven_right": 21,
+   "share_over_.005_at_most": 0.0209,
+   "pass": true
+  },
+  {
+   "P": 5,
+   "min_height": "10+",
+   "states": 58,
+   "population_share": 2.38,
+   "solved": 1,
+   "solved_and_wrong": 0,
+   "players": {
+    "run10f": {
+     "states": 57,
+     "games": 10830,
+     "losses": 0,
+     "states_with_a_loss": 0,
+     "most_losses_in_a_state": 0,
+     "share_over_.005_at_most": [
+      0.0809,
+      0.1205
+     ]
+    },
+    "v2": {
+     "states": 57,
+     "games": 10830,
+     "losses": 83,
+     "states_with_a_loss": 7,
+     "most_losses_in_a_state": 31,
+     "share_over_.005_at_most": [
+      1,
+      0.4133
+     ]
+    }
+   },
+   "proven_right": 1,
+   "share_over_.005_at_most": 0.0795,
+   "pass": false
+  }
+ ],
+ "T3": {
+  "within_.05": [
+   0.9817,
+   328
+  ],
+  "P1": [
+   1.0,
+   4
+  ],
+  "P2": [
+   1.0,
+   10
+  ],
+  "P3": [
+   0.9677,
+   62
+  ],
+  "P4": [
+   0.9829,
+   117
+  ],
+  "P5": [
+   0.9852,
+   135
+  ],
+  "typical_error_minus_noise": 0.0399,
+  "pass": true
+ },
+ "T4": {
+  "inside": [
+   0.8929,
+   364
+  ],
+  "class B": [
+   0.9923,
+   130
+  ],
+  "class C": [
+   0.8376,
+   234
+  ],
+  "P1": [
+   0.8667,
+   15
+  ],
+  "P2": [
+   0.8163,
+   49
+  ],
+  "P3": [
+   0.8387,
+   62
+  ],
+  "P4": [
+   0.945,
+   109
+  ],
+  "P5": [
+   0.907,
+   129
+  ],
+  "min height 0-5": [
+   1.0,
+   24
+  ],
+  "min height 6-9": [
+   0.9608,
+   51
+  ],
+  "min height 10+": [
+   0.872,
+   289
+  ],
+  "after hold": [
+   0.899,
+   99
+  ],
+  "cut": [
+   1.0,
+   30
+  ],
+  "too_high": [
+   0.7436,
+   39
+  ],
+  "typical_error_minus_noise_of_C": 0.1513,
+  "pass": true
+ },
+ "classes": {
+  "all": {
+   "P1": {
+    "A proven": [
+     99.4,
+     0.2
+    ],
+    "A shown 1.00": [
+     0.0,
+     0.0
+    ],
+    "B": [
+     0.2,
+     0.1
+    ],
+    "C": [
+     0.5,
+     0.1
+    ]
+   },
+   "P2": {
+    "A proven": [
+     92.7,
+     0.7
+    ],
+    "A shown 1.00": [
+     5.3,
+     0.6
+    ],
+    "B": [
+     0.4,
+     0.1
+    ],
+    "C": [
+     1.6,
+     0.3
+    ]
+   },
+   "P3": {
+    "A proven": [
+     43.2,
+     1.5
+    ],
+    "A shown 1.00": [
+     52.0,
+     1.5
+    ],
+    "B": [
+     3.1,
+     0.4
+    ],
+    "C": [
+     1.7,
+     0.3
+    ]
+   },
+   "P4": {
+    "A proven": [
+     7.6,
+     0.8
+    ],
+    "A shown 1.00": [
+     83.0,
+     1.1
+    ],
+    "B": [
+     6.7,
+     0.6
+    ],
+    "C": [
+     2.6,
+     0.3
+    ]
+   },
+   "P5": {
+    "A proven": [
+     4.2,
+     0.6
+    ],
+    "A shown 1.00": [
+     84.2,
+     1.0
+    ],
+    "B": [
+     7.8,
+     0.7
+    ],
+    "C": [
+     3.9,
+     0.4
+    ]
+   }
+  },
+  "0-5": {
+   "P1": {
+    "A proven": [
+     100.0,
+     0.0
+    ],
+    "A shown 1.00": [
+     0.0,
+     0.0
+    ],
+    "B": [
+     0.0,
+     0.0
+    ],
+    "C": [
+     0.0,
+     0.0
+    ]
+   },
+   "P2": {
+    "A proven": [
+     97.0,
+     0.6
+    ],
+    "A shown 1.00": [
+     3.0,
+     0.6
+    ],
+    "B": [
+     0.0,
+     0.0
+    ],
+    "C": [
+     0.0,
+     0.0
+    ]
+   },
+   "P3": {
+    "A proven": [
+     48.6,
+     1.9
+    ],
+    "A shown 1.00": [
+     50.8,
+     1.9
+    ],
+    "B": [
+     0.5,
+     0.3
+    ],
+    "C": [
+     0.0,
+     0.0
+    ]
+   },
+   "P4": {
+    "A proven": [
+     7.9,
+     1.0
+    ],
+    "A shown 1.00": [
+     88.9,
+     1.2
+    ],
+    "B": [
+     3.3,
+     0.6
+    ],
+    "C": [
+     0.0,
+     0.0
+    ]
+   },
+   "P5": {
+    "A proven": [
+     3.4,
+     0.7
+    ],
+    "A shown 1.00": [
+     93.1,
+     0.9
+    ],
+    "B": [
+     3.5,
+     0.7
+    ],
+    "C": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "6-9": {
+   "P1": {
+    "A proven": [
+     99.6,
+     0.4
+    ],
+    "A shown 1.00": [
+     0.0,
+     0.0
+    ],
+    "B": [
+     0.0,
+     0.0
+    ],
+    "C": [
+     0.4,
+     0.4
+    ]
+   },
+   "P2": {
+    "A proven": [
+     90.7,
+     1.8
+    ],
+    "A shown 1.00": [
+     8.9,
+     1.8
+    ],
+    "B": [
+     0.0,
+     0.0
+    ],
+    "C": [
+     0.4,
+     0.4
+    ]
+   },
+   "P3": {
+    "A proven": [
+     32.2,
+     2.9
+    ],
+    "A shown 1.00": [
+     62.6,
+     3.0
+    ],
+    "B": [
+     4.1,
+     1.2
+    ],
+    "C": [
+     1.1,
+     0.6
+    ]
+   },
+   "P4": {
+    "A proven": [
+     3.3,
+     1.1
+    ],
+    "A shown 1.00": [
+     86.3,
+     2.1
+    ],
+    "B": [
+     7.4,
+     1.6
+    ],
+    "C": [
+     3.0,
+     1.0
+    ]
+   },
+   "P5": {
+    "A proven": [
+     2.2,
+     0.9
+    ],
+    "A shown 1.00": [
+     81.9,
+     2.4
+    ],
+    "B": [
+     10.4,
+     1.8
+    ],
+    "C": [
+     5.6,
+     1.4
+    ]
+   }
+  },
+  "10+": {
+   "P1": {
+    "A proven": [
+     94.2,
+     1.5
+    ],
+    "A shown 1.00": [
+     0.0,
+     0.0
+    ],
+    "B": [
+     1.7,
+     0.8
+    ],
+    "C": [
+     4.1,
+     1.3
+    ]
+   },
+   "P2": {
+    "A proven": [
+     65.3,
+     3.0
+    ],
+    "A shown 1.00": [
+     14.9,
+     2.4
+    ],
+    "B": [
+     4.1,
+     1.3
+    ],
+    "C": [
+     15.7,
+     2.2
+    ]
+   },
+   "P3": {
+    "A proven": [
+     24.4,
+     2.8
+    ],
+    "A shown 1.00": [
+     40.9,
+     3.0
+    ],
+    "B": [
+     19.4,
+     2.5
+    ],
+    "C": [
+     15.3,
+     2.4
+    ]
+   },
+   "P4": {
+    "A proven": [
+     14.0,
+     2.2
+    ],
+    "A shown 1.00": [
+     34.7,
+     3.2
+    ],
+    "B": [
+     30.2,
+     2.8
+    ],
+    "C": [
+     21.1,
+     2.7
+    ]
+   },
+   "P5": {
+    "A proven": [
+     13.6,
+     2.2
+    ],
+    "A shown 1.00": [
+     24.0,
+     2.9
+    ],
+    "B": [
+     33.5,
+     3.0
+    ],
+    "C": [
+     28.9,
+     3.0
+    ]
+   }
+  },
+  "after hold": {
+   "P1": {
+    "A proven": [
+     98.9,
+     0.5
+    ],
+    "A shown 1.00": [
+     0.0,
+     0.0
+    ],
+    "B": [
+     0.3,
+     0.2
+    ],
+    "C": [
+     0.8,
+     0.4
+    ]
+   },
+   "P2": {
+    "A proven": [
+     91.4,
+     1.4
+    ],
+    "A shown 1.00": [
+     6.4,
+     1.3
+    ],
+    "B": [
+     0.6,
+     0.3
+    ],
+    "C": [
+     1.7,
+     0.5
+    ]
+   },
+   "P3": {
+    "A proven": [
+     43.0,
+     2.7
+    ],
+    "A shown 1.00": [
+     52.7,
+     2.7
+    ],
+    "B": [
+     2.6,
+     0.6
+    ],
+    "C": [
+     1.7,
+     0.5
+    ]
+   },
+   "P4": {
+    "A proven": [
+     12.1,
+     1.7
+    ],
+    "A shown 1.00": [
+     80.8,
+     2.0
+    ],
+    "B": [
+     4.8,
+     1.0
+    ],
+    "C": [
+     2.4,
+     0.6
+    ]
+   },
+   "P5": {
+    "A proven": [
+     9.4,
+     1.5
+    ],
+    "A shown 1.00": [
+     80.9,
+     2.0
+    ],
+    "B": [
+     6.2,
+     1.1
+    ],
+    "C": [
+     3.6,
+     0.8
+    ]
+   }
+  }
+ },
+ "top_allowed": [
+  [
+   false,
+   false,
+   false
+  ],
+  [
+   false,
+   false,
+   false
+  ],
+  [
+   true,
+   true,
+   true
+  ],
+  [
+   true,
+   true,
+   false
+  ],
+  [
+   true,
+   true,
+   false
+  ]
+ ]
+}
