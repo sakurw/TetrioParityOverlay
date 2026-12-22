@@ -1,0 +1,683 @@
+{
+ "task": "precomputed table of bag-synchronous certificates V_n(board, hold) and a runtime query (benchmarks/exact_fullboard2: tablebuild, tableexport, tablequery)",
+ "roots": {
+  "source": "bag-start states (visible queue = first 6 of a bag) of the replay population, random half = training (27,823 states, 22,695 distinct board+hold); roots = the 298 most frequent, including the empty board",
+  "share_of_held_out_bag_start_states_whose_exact_board_and_hold_is_among_the_K_most_frequent": {
+   "1": 0.0675,
+   "10": 0.1134,
+   "30": 0.1374,
+   "100": 0.1568,
+   "300": 0.1667,
+   "1000": 0.1717,
+   "3000": 0.175,
+   "10000": 0.187,
+   "22695": 0.2112
+  },
+  "caveat": "the population has no game ids, so training and held-out halves contain states of the same games; hit rates are optimistic"
+ },
+ "build": {
+  "processes": 10,
+  "wall_minutes": 49,
+  "cpu_hours": 7.0,
+  "time_limit_per_root_s": {
+   "n1": 20,
+   "n2": 20,
+   "n3": 20,
+   "n4": 30,
+   "n5": 40,
+   "empty_board": "150/150/150/225/300"
+  },
+  "roots_with_V_ge_0.995": {
+   "n1": 0.903,
+   "n2": 0.876,
+   "n3": 0.507,
+   "n4": 0.171,
+   "n5": 0.023
+  },
+  "empty_board_V": {
+   "n1": 0.999782,
+   "n2": 0.998937,
+   "n3": 0.979586,
+   "n4": 0.715389,
+   "n5": 0.138173
+  },
+  "entries": {
+   "total": 60616,
+   "n1": 33925,
+   "n2": 19457,
+   "n3": 5718,
+   "n4": 1178,
+   "n5": 338
+  },
+  "entries_with_V_ge_0.995": {
+   "n1": 26462,
+   "n2": 3514,
+   "n3": 302,
+   "n4": 52,
+   "n5": 7
+  },
+  "entries_proved_for_any_queue_by_lazy_reveal": {
+   "n1": 25097,
+   "n2": 1587
+  },
+  "slim_table_bytes": 22383098,
+  "entries_with_order_bitmap": 31199,
+  "full_table_with_plans_bytes": 250511615,
+  "growth_per_root": {
+   "n1": {
+    "new_entries_per_root_mean": 1.3,
+    "roots_certified_ge_0.995": 269,
+    "new_entries_median_when_certified": 1.0,
+    "new_entries_p90_when_certified": 1.0,
+    "seconds_median_when_certified": 0.01
+   },
+   "n2": {
+    "new_entries_per_root_mean": 12.0,
+    "roots_certified_ge_0.995": 261,
+    "new_entries_median_when_certified": 1.0,
+    "new_entries_p90_when_certified": 31.0,
+    "seconds_median_when_certified": 0.57
+   },
+   "n3": {
+    "new_entries_per_root_mean": 40.8,
+    "roots_certified_ge_0.995": 151,
+    "new_entries_median_when_certified": 19.0,
+    "new_entries_p90_when_certified": 55.0,
+    "seconds_median_when_certified": 3.96
+   },
+   "n4": {
+    "new_entries_per_root_mean": 72.4,
+    "roots_certified_ge_0.995": 51,
+    "new_entries_median_when_certified": 55.0,
+    "new_entries_p90_when_certified": 81.0,
+    "seconds_median_when_certified": 23.76
+   },
+   "n5": {
+    "new_entries_per_root_mean": 80.0,
+    "roots_certified_ge_0.995": 7,
+    "new_entries_median_when_certified": 86.0,
+    "new_entries_p90_when_certified": 97.0,
+    "seconds_median_when_certified": 31.61
+   }
+  }
+ },
+ "mirror_symmetry": {
+  "check": "expand(mirror(board), mirror(piece)) == mirror(expand(board, piece)) as sets",
+  "board_x_piece": 420000,
+  "children": 7443851,
+  "differences": 0
+ },
+ "query_held_out_3000_states": {
+  "qH_k1.tsv": {
+   "states": 3000,
+   "P1": {
+    "table_hit": 0.0047,
+    "lo_ge_0.995": 0.571,
+    "lo_ge_0.98": 0.571,
+    "lo_ge_0.995_top_0_5": 0.5882,
+    "lo_ge_0.995_top_6_9": 0.5774,
+    "lo_ge_0.995_top_10_plus": 0.5582,
+    "lo_ge_0.995_at_bag_start": 0.0524
+   },
+   "P2": {
+    "table_hit": 0.0063,
+    "lo_ge_0.995": 0.033,
+    "lo_ge_0.98": 0.033,
+    "lo_ge_0.995_top_0_5": 0.0449,
+    "lo_ge_0.995_top_6_9": 0.0273,
+    "lo_ge_0.995_top_10_plus": 0.0315,
+    "lo_ge_0.995_at_bag_start": 0.0524
+   },
+   "P3": {
+    "table_hit": 0.0057,
+    "lo_ge_0.995": 0.0037,
+    "lo_ge_0.98": 0.0047,
+    "lo_ge_0.995_top_0_5": 0.017,
+    "lo_ge_0.995_top_6_9": 0.0,
+    "lo_ge_0.995_top_10_plus": 0.0,
+    "lo_ge_0.995_at_bag_start": 0.0375
+   },
+   "P4": {
+    "table_hit": 0.0053,
+    "lo_ge_0.995": 0.0,
+    "lo_ge_0.98": 0.0,
+    "lo_ge_0.995_top_0_5": 0.0,
+    "lo_ge_0.995_top_6_9": 0.0,
+    "lo_ge_0.995_top_10_plus": 0.0,
+    "lo_ge_0.995_at_bag_start": 0.0
+   },
+   "P5": {
+    "table_hit": 0.005,
+    "lo_ge_0.995": 0.0,
+    "lo_ge_0.98": 0.0,
+    "lo_ge_0.995_top_0_5": 0.0,
+    "lo_ge_0.995_top_6_9": 0.0,
+    "lo_ge_0.995_top_10_plus": 0.0,
+    "lo_ge_0.995_at_bag_start": 0.0
+   },
+   "ms_mean": 2.95,
+   "ms_p95": 9.18,
+   "ms_max": 19.68,
+   "replay": {
+    "values": 1851,
+    "games": 37020,
+    "wins": 36881,
+    "illegal": 0,
+    "lost_proofs": 0,
+    "value_one_values": 1813,
+    "value_one_losses": 0,
+    "mean_lo": 0.9959,
+    "mean_win_share": 0.9962
+   }
+  },
+  "qH_k34.tsv": {
+   "states": 3000,
+   "P1": {
+    "table_hit": 0.0253,
+    "lo_ge_0.995": 0.591,
+    "lo_ge_0.98": 0.591,
+    "lo_ge_0.995_top_0_5": 0.6533,
+    "lo_ge_0.995_top_6_9": 0.5956,
+    "lo_ge_0.995_top_10_plus": 0.5582,
+    "lo_ge_0.995_at_bag_start": 0.1348
+   },
+   "P2": {
+    "table_hit": 0.0497,
+    "lo_ge_0.995": 0.0753,
+    "lo_ge_0.98": 0.0757,
+    "lo_ge_0.995_top_0_5": 0.1749,
+    "lo_ge_0.995_top_6_9": 0.0708,
+    "lo_ge_0.995_top_10_plus": 0.0315,
+    "lo_ge_0.995_at_bag_start": 0.1348
+   },
+   "P3": {
+    "table_hit": 0.0497,
+    "lo_ge_0.995": 0.041,
+    "lo_ge_0.98": 0.0437,
+    "lo_ge_0.995_top_0_5": 0.1362,
+    "lo_ge_0.995_top_6_9": 0.0354,
+    "lo_ge_0.995_top_10_plus": 0.0,
+    "lo_ge_0.995_at_bag_start": 0.1124
+   },
+   "P4": {
+    "table_hit": 0.0463,
+    "lo_ge_0.995": 0.0167,
+    "lo_ge_0.98": 0.0237,
+    "lo_ge_0.995_top_0_5": 0.0372,
+    "lo_ge_0.995_top_6_9": 0.0263,
+    "lo_ge_0.995_top_10_plus": 0.0,
+    "lo_ge_0.995_at_bag_start": 0.0412
+   },
+   "P5": {
+    "table_hit": 0.0453,
+    "lo_ge_0.995": 0.0037,
+    "lo_ge_0.98": 0.008,
+    "lo_ge_0.995_top_0_5": 0.0031,
+    "lo_ge_0.995_top_6_9": 0.0091,
+    "lo_ge_0.995_top_10_plus": 0.0,
+    "lo_ge_0.995_at_bag_start": 0.0187
+   },
+   "ms_mean": 2.93,
+   "ms_p95": 9.21,
+   "ms_max": 20.48,
+   "replay": {
+    "values": 2355,
+    "games": 47100,
+    "wins": 46322,
+    "illegal": 0,
+    "lost_proofs": 0,
+    "value_one_values": 2162,
+    "value_one_losses": 0,
+    "mean_lo": 0.9829,
+    "mean_win_share": 0.9835
+   }
+  },
+  "qH_k100.tsv": {
+   "states": 3000,
+   "P1": {
+    "table_hit": 0.0287,
+    "lo_ge_0.995": 0.5943,
+    "lo_ge_0.98": 0.5943,
+    "lo_ge_0.995_top_0_5": 0.661,
+    "lo_ge_0.995_top_6_9": 0.6006,
+    "lo_ge_0.995_top_10_plus": 0.5582,
+    "lo_ge_0.995_at_bag_start": 0.1573
+   },
+   "P2": {
+    "table_hit": 0.0577,
+    "lo_ge_0.995": 0.0833,
+    "lo_ge_0.98": 0.0837,
+    "lo_ge_0.995_top_0_5": 0.195,
+    "lo_ge_0.995_top_6_9": 0.0809,
+    "lo_ge_0.995_top_10_plus": 0.0322,
+    "lo_ge_0.995_at_bag_start": 0.1573
+   },
+   "P3": {
+    "table_hit": 0.057,
+    "lo_ge_0.995": 0.048,
+    "lo_ge_0.98": 0.051,
+    "lo_ge_0.995_top_0_5": 0.1517,
+    "lo_ge_0.995_top_6_9": 0.0455,
+    "lo_ge_0.995_top_10_plus": 0.0007,
+    "lo_ge_0.995_at_bag_start": 0.1348
+   },
+   "P4": {
+    "table_hit": 0.0537,
+    "lo_ge_0.995": 0.0207,
+    "lo_ge_0.98": 0.0277,
+    "lo_ge_0.995_top_0_5": 0.0418,
+    "lo_ge_0.995_top_6_9": 0.0344,
+    "lo_ge_0.995_top_10_plus": 0.0007,
+    "lo_ge_0.995_at_bag_start": 0.0562
+   },
+   "P5": {
+    "table_hit": 0.054,
+    "lo_ge_0.995": 0.004,
+    "lo_ge_0.98": 0.0097,
+    "lo_ge_0.995_top_0_5": 0.0031,
+    "lo_ge_0.995_top_6_9": 0.0101,
+    "lo_ge_0.995_top_10_plus": 0.0,
+    "lo_ge_0.995_at_bag_start": 0.0187
+   },
+   "ms_mean": 2.92,
+   "ms_p95": 9.06,
+   "ms_max": 24.27,
+   "replay": {
+    "values": 2450,
+    "games": 49000,
+    "wins": 48057,
+    "illegal": 0,
+    "lost_proofs": 0,
+    "value_one_values": 2229,
+    "value_one_losses": 0,
+    "mean_lo": 0.9803,
+    "mean_win_share": 0.9808
+   }
+  },
+  "qH_k199.tsv": {
+   "states": 3000,
+   "P1": {
+    "table_hit": 0.0317,
+    "lo_ge_0.995": 0.5967,
+    "lo_ge_0.98": 0.5967,
+    "lo_ge_0.995_top_0_5": 0.6672,
+    "lo_ge_0.995_top_6_9": 0.6036,
+    "lo_ge_0.995_top_10_plus": 0.5582,
+    "lo_ge_0.995_at_bag_start": 0.1648
+   },
+   "P2": {
+    "table_hit": 0.0633,
+    "lo_ge_0.995": 0.0883,
+    "lo_ge_0.98": 0.0887,
+    "lo_ge_0.995_top_0_5": 0.2059,
+    "lo_ge_0.995_top_6_9": 0.089,
+    "lo_ge_0.995_top_10_plus": 0.0322,
+    "lo_ge_0.995_at_bag_start": 0.1648
+   },
+   "P3": {
+    "table_hit": 0.063,
+    "lo_ge_0.995": 0.0533,
+    "lo_ge_0.98": 0.0563,
+    "lo_ge_0.995_top_0_5": 0.1641,
+    "lo_ge_0.995_top_6_9": 0.0536,
+    "lo_ge_0.995_top_10_plus": 0.0007,
+    "lo_ge_0.995_at_bag_start": 0.1423
+   },
+   "P4": {
+    "table_hit": 0.0593,
+    "lo_ge_0.995": 0.023,
+    "lo_ge_0.98": 0.0313,
+    "lo_ge_0.995_top_0_5": 0.0449,
+    "lo_ge_0.995_top_6_9": 0.0394,
+    "lo_ge_0.995_top_10_plus": 0.0007,
+    "lo_ge_0.995_at_bag_start": 0.0562
+   },
+   "P5": {
+    "table_hit": 0.0593,
+    "lo_ge_0.995": 0.0043,
+    "lo_ge_0.98": 0.01,
+    "lo_ge_0.995_top_0_5": 0.0031,
+    "lo_ge_0.995_top_6_9": 0.0111,
+    "lo_ge_0.995_top_10_plus": 0.0,
+    "lo_ge_0.995_at_bag_start": 0.0187
+   },
+   "ms_mean": 2.94,
+   "ms_p95": 9.18,
+   "ms_max": 21.55,
+   "replay": {
+    "values": 2512,
+    "games": 50240,
+    "wins": 49209,
+    "illegal": 0,
+    "lost_proofs": 0,
+    "value_one_values": 2271,
+    "value_one_losses": 0,
+    "mean_lo": 0.9789,
+    "mean_win_share": 0.9795
+   }
+  },
+  "qH_k298.tsv": {
+   "states": 3000,
+   "P1": {
+    "table_hit": 0.032,
+    "lo_ge_0.995": 0.597,
+    "lo_ge_0.98": 0.597,
+    "lo_ge_0.995_top_0_5": 0.6672,
+    "lo_ge_0.995_top_6_9": 0.6047,
+    "lo_ge_0.995_top_10_plus": 0.5582,
+    "lo_ge_0.995_at_bag_start": 0.1648
+   },
+   "P2": {
+    "table_hit": 0.0643,
+    "lo_ge_0.995": 0.0893,
+    "lo_ge_0.98": 0.0897,
+    "lo_ge_0.995_top_0_5": 0.209,
+    "lo_ge_0.995_top_6_9": 0.09,
+    "lo_ge_0.995_top_10_plus": 0.0322,
+    "lo_ge_0.995_at_bag_start": 0.1648
+   },
+   "P3": {
+    "table_hit": 0.0647,
+    "lo_ge_0.995": 0.055,
+    "lo_ge_0.98": 0.058,
+    "lo_ge_0.995_top_0_5": 0.1703,
+    "lo_ge_0.995_top_6_9": 0.0546,
+    "lo_ge_0.995_top_10_plus": 0.0007,
+    "lo_ge_0.995_at_bag_start": 0.1423
+   },
+   "P4": {
+    "table_hit": 0.0613,
+    "lo_ge_0.995": 0.024,
+    "lo_ge_0.98": 0.0327,
+    "lo_ge_0.995_top_0_5": 0.0495,
+    "lo_ge_0.995_top_6_9": 0.0394,
+    "lo_ge_0.995_top_10_plus": 0.0007,
+    "lo_ge_0.995_at_bag_start": 0.0562
+   },
+   "P5": {
+    "table_hit": 0.0613,
+    "lo_ge_0.995": 0.0043,
+    "lo_ge_0.98": 0.01,
+    "lo_ge_0.995_top_0_5": 0.0031,
+    "lo_ge_0.995_top_6_9": 0.0111,
+    "lo_ge_0.995_top_10_plus": 0.0,
+    "lo_ge_0.995_at_bag_start": 0.0187
+   },
+   "ms_mean": 2.93,
+   "ms_p95": 9.09,
+   "ms_max": 20.38,
+   "replay": {
+    "values": 2532,
+    "games": 50640,
+    "wins": 49585,
+    "illegal": 0,
+    "lost_proofs": 0,
+    "value_one_values": 2282,
+    "value_one_losses": 0,
+    "mean_lo": 0.9785,
+    "mean_win_share": 0.9792
+   }
+  },
+  "qH_k298_nomirror.tsv": {
+   "states": 3000,
+   "P1": {
+    "table_hit": 0.0313,
+    "lo_ge_0.995": 0.5963,
+    "lo_ge_0.98": 0.5963,
+    "lo_ge_0.995_top_0_5": 0.6672,
+    "lo_ge_0.995_top_6_9": 0.6026,
+    "lo_ge_0.995_top_10_plus": 0.5582,
+    "lo_ge_0.995_at_bag_start": 0.161
+   },
+   "P2": {
+    "table_hit": 0.0607,
+    "lo_ge_0.995": 0.0857,
+    "lo_ge_0.98": 0.086,
+    "lo_ge_0.995_top_0_5": 0.1966,
+    "lo_ge_0.995_top_6_9": 0.087,
+    "lo_ge_0.995_top_10_plus": 0.0322,
+    "lo_ge_0.995_at_bag_start": 0.161
+   },
+   "P3": {
+    "table_hit": 0.0617,
+    "lo_ge_0.995": 0.052,
+    "lo_ge_0.98": 0.055,
+    "lo_ge_0.995_top_0_5": 0.1594,
+    "lo_ge_0.995_top_6_9": 0.0526,
+    "lo_ge_0.995_top_10_plus": 0.0007,
+    "lo_ge_0.995_at_bag_start": 0.1386
+   },
+   "P4": {
+    "table_hit": 0.0593,
+    "lo_ge_0.995": 0.023,
+    "lo_ge_0.98": 0.0317,
+    "lo_ge_0.995_top_0_5": 0.048,
+    "lo_ge_0.995_top_6_9": 0.0374,
+    "lo_ge_0.995_top_10_plus": 0.0007,
+    "lo_ge_0.995_at_bag_start": 0.0524
+   },
+   "P5": {
+    "table_hit": 0.0587,
+    "lo_ge_0.995": 0.004,
+    "lo_ge_0.98": 0.01,
+    "lo_ge_0.995_top_0_5": 0.0031,
+    "lo_ge_0.995_top_6_9": 0.0101,
+    "lo_ge_0.995_top_10_plus": 0.0,
+    "lo_ge_0.995_at_bag_start": 0.0187
+   },
+   "ms_mean": 2.87,
+   "ms_p95": 9.12,
+   "ms_max": 22.86,
+   "replay": {
+    "values": 0,
+    "games": 0,
+    "wins": 0,
+    "illegal": 0,
+    "lost_proofs": 0,
+    "value_one_values": 0,
+    "value_one_losses": 0,
+    "mean_lo": null,
+    "mean_win_share": null
+   }
+  },
+  "qH_k298_w16.tsv": {
+   "states": 3000,
+   "P1": {
+    "table_hit": 0.0303,
+    "lo_ge_0.995": 0.5693,
+    "lo_ge_0.98": 0.5693,
+    "lo_ge_0.995_top_0_5": 0.5882,
+    "lo_ge_0.995_top_6_9": 0.5865,
+    "lo_ge_0.995_top_10_plus": 0.548,
+    "lo_ge_0.995_at_bag_start": 0.1648
+   },
+   "P2": {
+    "table_hit": 0.0487,
+    "lo_ge_0.995": 0.0723,
+    "lo_ge_0.98": 0.0723,
+    "lo_ge_0.995_top_0_5": 0.1579,
+    "lo_ge_0.995_top_6_9": 0.0758,
+    "lo_ge_0.995_top_10_plus": 0.0293,
+    "lo_ge_0.995_at_bag_start": 0.1648
+   },
+   "P3": {
+    "table_hit": 0.0473,
+    "lo_ge_0.995": 0.0383,
+    "lo_ge_0.98": 0.0407,
+    "lo_ge_0.995_top_0_5": 0.1115,
+    "lo_ge_0.995_top_6_9": 0.0435,
+    "lo_ge_0.995_top_10_plus": 0.0,
+    "lo_ge_0.995_at_bag_start": 0.1423
+   },
+   "P4": {
+    "table_hit": 0.0447,
+    "lo_ge_0.995": 0.017,
+    "lo_ge_0.98": 0.0233,
+    "lo_ge_0.995_top_0_5": 0.0294,
+    "lo_ge_0.995_top_6_9": 0.0324,
+    "lo_ge_0.995_top_10_plus": 0.0,
+    "lo_ge_0.995_at_bag_start": 0.0562
+   },
+   "P5": {
+    "table_hit": 0.045,
+    "lo_ge_0.995": 0.0023,
+    "lo_ge_0.98": 0.0073,
+    "lo_ge_0.995_top_0_5": 0.0015,
+    "lo_ge_0.995_top_6_9": 0.0061,
+    "lo_ge_0.995_top_10_plus": 0.0,
+    "lo_ge_0.995_at_bag_start": 0.0187
+   },
+   "ms_mean": 0.87,
+   "ms_p95": 2.52,
+   "ms_max": 9.27,
+   "replay": {
+    "values": 0,
+    "games": 0,
+    "wins": 0,
+    "illegal": 0,
+    "lost_proofs": 0,
+    "value_one_values": 0,
+    "value_one_losses": 0,
+    "mean_lo": null,
+    "mean_win_share": null
+   }
+  },
+  "qH_k298_w512.tsv": {
+   "states": 3000,
+   "P1": {
+    "table_hit": 0.0347,
+    "lo_ge_0.995": 0.607,
+    "lo_ge_0.98": 0.607,
+    "lo_ge_0.995_top_0_5": 0.7028,
+    "lo_ge_0.995_top_6_9": 0.6087,
+    "lo_ge_0.995_top_10_plus": 0.5604,
+    "lo_ge_0.995_at_bag_start": 0.1648
+   },
+   "P2": {
+    "table_hit": 0.0837,
+    "lo_ge_0.995": 0.1093,
+    "lo_ge_0.98": 0.1097,
+    "lo_ge_0.995_top_0_5": 0.2786,
+    "lo_ge_0.995_top_6_9": 0.1031,
+    "lo_ge_0.995_top_10_plus": 0.0337,
+    "lo_ge_0.995_at_bag_start": 0.1648
+   },
+   "P3": {
+    "table_hit": 0.0827,
+    "lo_ge_0.995": 0.071,
+    "lo_ge_0.98": 0.076,
+    "lo_ge_0.995_top_0_5": 0.2229,
+    "lo_ge_0.995_top_6_9": 0.0677,
+    "lo_ge_0.995_top_10_plus": 0.0015,
+    "lo_ge_0.995_at_bag_start": 0.1423
+   },
+   "P4": {
+    "table_hit": 0.0797,
+    "lo_ge_0.995": 0.0293,
+    "lo_ge_0.98": 0.0417,
+    "lo_ge_0.995_top_0_5": 0.065,
+    "lo_ge_0.995_top_6_9": 0.0455,
+    "lo_ge_0.995_top_10_plus": 0.0007,
+    "lo_ge_0.995_at_bag_start": 0.0562
+   },
+   "P5": {
+    "table_hit": 0.0773,
+    "lo_ge_0.995": 0.0047,
+    "lo_ge_0.98": 0.0107,
+    "lo_ge_0.995_top_0_5": 0.0046,
+    "lo_ge_0.995_top_6_9": 0.0111,
+    "lo_ge_0.995_top_10_plus": 0.0,
+    "lo_ge_0.995_at_bag_start": 0.0187
+   },
+   "ms_mean": 22.24,
+   "ms_p95": 78.62,
+   "ms_max": 146.22,
+   "replay": {
+    "values": 0,
+    "games": 0,
+    "wins": 0,
+    "illegal": 0,
+    "lost_proofs": 0,
+    "value_one_values": 0,
+    "value_one_losses": 0,
+    "mean_lo": null,
+    "mean_win_share": null
+   }
+  }
+ },
+ "query_sample_100_states": {
+  "qS_k298.tsv": {
+   "states": 100,
+   "P1": {
+    "table_hit": 0.02,
+    "lo_ge_0.995": 0.53,
+    "lo_ge_0.98": 0.53,
+    "lo_ge_0.995_top_0_5": 0.6471,
+    "lo_ge_0.995_top_6_9": 0.4857,
+    "lo_ge_0.995_top_10_plus": 0.5208,
+    "lo_ge_0.995_at_bag_start": 0.0476
+   },
+   "P2": {
+    "table_hit": 0.06,
+    "lo_ge_0.995": 0.08,
+    "lo_ge_0.98": 0.08,
+    "lo_ge_0.995_top_0_5": 0.1176,
+    "lo_ge_0.995_top_6_9": 0.0857,
+    "lo_ge_0.995_top_10_plus": 0.0625,
+    "lo_ge_0.995_at_bag_start": 0.0476
+   },
+   "P3": {
+    "table_hit": 0.07,
+    "lo_ge_0.995": 0.07,
+    "lo_ge_0.98": 0.07,
+    "lo_ge_0.995_top_0_5": 0.1765,
+    "lo_ge_0.995_top_6_9": 0.0857,
+    "lo_ge_0.995_top_10_plus": 0.0208,
+    "lo_ge_0.995_at_bag_start": 0.0476
+   },
+   "P4": {
+    "table_hit": 0.07,
+    "lo_ge_0.995": 0.04,
+    "lo_ge_0.98": 0.04,
+    "lo_ge_0.995_top_0_5": 0.0588,
+    "lo_ge_0.995_top_6_9": 0.0857,
+    "lo_ge_0.995_top_10_plus": 0.0,
+    "lo_ge_0.995_at_bag_start": 0.0
+   },
+   "P5": {
+    "table_hit": 0.06,
+    "lo_ge_0.995": 0.02,
+    "lo_ge_0.98": 0.02,
+    "lo_ge_0.995_top_0_5": 0.0,
+    "lo_ge_0.995_top_6_9": 0.0571,
+    "lo_ge_0.995_top_10_plus": 0.0,
+    "lo_ge_0.995_at_bag_start": 0.0
+   },
+   "ms_mean": 2.67,
+   "ms_p95": 9.37,
+   "ms_max": 19.34,
+   "replay": {
+    "values": 81,
+    "games": 16200,
+    "wins": 15656,
+    "illegal": 0,
+    "lost_proofs": 0,
+    "value_one_values": 72,
+    "value_one_losses": 0,
+    "mean_lo": 0.9664,
+    "mean_win_share": 0.9664
+   }
+  }
+ },
+ "exact_comparison": {
+  "held_out_states_with_a_table_hit": "213 states, old solver 8 s per layer: 509 exact values compared, 0 table bounds above the exact value",
+  "sample": "219 exact values compared, 0 above"
+ },
+ "file_format": "PTB1: see Bag::export in benchmarks/exact_fullboard2/src/bag.rs and docs/PROOF_TABLE_20261222.md",
+ "not_done": [
+  "export of the m6 run9 net for plan ordering (its inputs need the look-ahead features of m6_common; not ported to Rust)",
+  "GPU move generation (not needed: build time is plan search, not move generation)",
+  "longer build per root for n = 4, 5",
+  "C# port (other agent)"
+ ]
+}

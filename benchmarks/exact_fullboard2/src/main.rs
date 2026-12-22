@@ -558,6 +558,121 @@ fn cmd_relaxub(a: &[String]) {
     }
 }
 
+/// mirrorcheck <states> <count>: is the move generator symmetric under left-right mirroring (J<->L, S<->Z)?
+fn cmd_mirrorcheck(a: &[String]) {
+    let st = load_states(&a[0]);
+    let n: usize = a[1].parse().unwrap();
+    let (mut pairs, mut bad, mut kids) = (0u64, 0u64, 0u64);
+    let (mut x, mut y) = (Vec::new(), Vec::new());
+    let mut shown = 0;
+    for s in st.iter().take(n) {
+        let mb = bag::mirror_board(&s.b);
+        for p in 0..7u8 {
+            x.clear();
+            y.clear();
+            expand(&s.b, p as usize, &mut x);
+            expand(&mb, bag::mirror_piece(p) as usize, &mut y);
+            let mut xm: Vec<Board> = x.iter().map(bag::mirror_board).collect();
+            xm.sort_unstable();
+            y.sort_unstable();
+            pairs += 1;
+            kids += xm.len() as u64;
+            if xm != y {
+                bad += 1;
+                if shown < 5 { shown += 1; println!("differs: piece {p} top {} children {} vs {}", 32 - s.b.iter().fold(0, |a, b| a | b).leading_zeros(), xm.len(), y.len()) }
+            }
+        }
+    }
+    println!("board x piece {pairs}, children {kids}, mirrored sets differ {bad}");
+}
+
+/// tablebuild <roots.bin> <out.ptf> <seconds> <max n> <first> <count>: certificates V_n(board, hold), n = 1..max n, for
+/// every root (queue of the record ignored) and for every board the certified plans lead to. Time per root and layer:
+/// <seconds> x max(n - 1, 2) / 2. Log line per (root, n): index n lo seconds entries
+fn cmd_tablebuild(a: &[String]) {
+    let st = load_states(&a[0]);
+    let secs: f64 = a[2].parse().unwrap();
+    let nmax: u32 = a[3].parse().unwrap();
+    let (first, count): (usize, usize) = (a[4].parse().unwrap(), a[5].parse().unwrap());
+    let feas = solver::Feas::new();
+    let net = std::env::var("ORDER_NET").ok().map(|p| net::Net::load(&p));
+    let env = |k: &str, d: f64| std::env::var(k).ok().map_or(d, |x| x.parse().unwrap());
+    let mut v = solver::Solver::new(256, &feas, net.as_ref());
+    v.lt = solver::Lt::new(env("LT_MB", 512.) as usize);
+    let mut g = bag::Bag::new(&mut v);
+    bag_env(&mut g);
+    let t0 = std::time::Instant::now();
+    for i in first..(first + count).min(st.len()) {
+        for n in 1..=nmax {
+            let t = std::time::Instant::now();
+            let lo = g.solve_node(&st[i].b, st[i].hold, n, secs * (n.max(3) - 1) as f64 / 2.);
+            println!("{i}\t{n}\t{lo:.6}\t{:.2}\t{}", t.elapsed().as_secs_f64(), g.memo.len());
+        }
+        if (i - first) % 5 == 4 { g.save(&a[1]) }
+    }
+    g.save(&a[1]);
+    eprintln!("entries {} seconds {:.0}", g.memo.len(), t0.elapsed().as_secs_f64());
+}
+
+fn table_load<'a, 'b>(g: &mut bag::Bag<'a, 'b>, files: &[String]) {
+    for f in files { g.load(f) }
+}
+
+/// tableexport <out.ptb> <table.ptf ...>: slim runtime table and statistics.
+fn cmd_tableexport(a: &[String]) {
+    let feas = solver::Feas::new();
+    let mut v = solver::Solver::new(16, &feas, None);
+    let mut g = bag::Bag::new(&mut v);
+    table_load(&mut g, &a[1..]);
+    let (n, maps) = g.export(&a[0]);
+    let mut c = [[0u32; 4]; 6];
+    for (k, m) in &g.memo {
+        let r = &mut c[k.2 as usize];
+        r[0] += 1;
+        r[1] += (m.lo >= 0.995) as u32;
+        r[2] += m.lazy as u32;
+        r[3] += (m.lo >= 0.999999) as u32;
+    }
+    println!("entries {n} with bitmap {maps} bytes {}", std::fs::metadata(&a[0]).unwrap().len());
+    for n in 1..6 { println!("n {n}: entries {} value >= 0.995 {} lazy proofs {} value 1 {}", c[n][0], c[n][1], c[n][2], c[n][3]) }
+}
+
+/// tablequery <states> <out.tsv> <games> <beam width> <first> <count> <table.ptf ...>
+/// Line: index n lo milliseconds table_hits games wins losses illegal lostproof
+fn cmd_tablequery(a: &[String]) {
+    use std::io::Write;
+    let st = load_states(&a[0]);
+    let games: u32 = a[2].parse().unwrap();
+    let width: usize = a[3].parse().unwrap();
+    let (first, count): (usize, usize) = (a[4].parse().unwrap(), a[5].parse().unwrap());
+    let mut out = std::fs::File::create(&a[1]).unwrap();
+    let feas = solver::Feas::new();
+    let net = std::env::var("ORDER_NET").ok().map(|p| net::Net::load(&p));
+    let mut v = solver::Solver::new(64, &feas, net.as_ref());
+    v.lt = solver::Lt::new(256);
+    let mut g = bag::Bag::new(&mut v);
+    table_load(&mut g, &a[6..]);
+    g.use_mirror = std::env::var("NOMIRROR").is_err();
+    eprintln!("table entries {}", g.memo.len());
+    for i in first..(first + count).min(st.len()) {
+        for n in 1..=5 {
+            let t = std::time::Instant::now();
+            let (lo, cert, hits) = g.query(&st[i], n, width);
+            let ms = t.elapsed().as_secs_f64() * 1e3;
+            let mut c = [0u32; 4];
+            if lo > 0. {
+                if let Some(cert) = &cert {
+                    let mut rng = bag::Rng(0x7AB ^ (i as u64) << 32 ^ (n as u64) << 20);
+                    for _ in 0..games {
+                        c[match g.play(&st[i], n, cert, &mut rng) { bag::Outcome::Win => 0, bag::Outcome::Loss => 1, bag::Outcome::Illegal => 2, bag::Outcome::LostProof => 3 }] += 1;
+                    }
+                }
+            }
+            writeln!(out, "{i}\t{n}\t{lo:.6}\t{ms:.2}\t{hits}\t{}\t{}\t{}\t{}\t{}", if lo > 0. { games } else { 0 }, c[0], c[1], c[2], c[3]).unwrap();
+        }
+    }
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     match a.get(1).map(|s| s.as_str()) {
@@ -575,6 +690,10 @@ fn main() {
         Some("bagrun") => cmd_bagrun(&a[2..]),
         Some("freeub") => cmd_freeub(&a[2..]),
         Some("relaxub") => cmd_relaxub(&a[2..]),
+        Some("mirrorcheck") => cmd_mirrorcheck(&a[2..]),
+        Some("tablebuild") => cmd_tablebuild(&a[2..]),
+        Some("tableexport") => cmd_tableexport(&a[2..]),
+        Some("tablequery") => cmd_tablequery(&a[2..]),
         _ => eprintln!("commands: expand"),
     }
 }
