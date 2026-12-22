@@ -160,6 +160,7 @@ internal static class Program
         }
         Run("prover P10 bounds from the arrival of the T", t.TimingBoundsHold);
         Run("prover P4 vs the Rust solver (real boards)", t.MatchesTheRustSolver);
+        Run("prover P11 positions after HOLD", t.AfterHold);
         Run("prover P9 proven ones are won when played", t.ProvenOnesAreWonWhenPlayed);
         Run("prover P5 budget, cancellation, bags, short NEXT, reuse, clamping", t.ProverApi);
         Run("prover P6 certified evaluator", t.CertifiedEvaluator);

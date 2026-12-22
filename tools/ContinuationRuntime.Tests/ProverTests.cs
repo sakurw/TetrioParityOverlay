@@ -279,6 +279,75 @@ internal sealed class ProverTests(string fixtures, string? truthPath, string? or
         Assert.True(both > 600, $"only {both} values compared");
     }
 
+    private sealed record HoldCase(string Kind, int Left, ushort[] Rows, int Hold, int[] W, int Bag, double[] Lo, double[] Hi, int Brute);
+
+    /// <summary>
+    /// Positions right after HOLD (make_after_hold_fixture.py): a piece out of hold is current, or the first piece was stored and hold is
+    /// locked, with 1..7 pieces left in the bag. The current piece is then not the one that the bag gave before NEXT 1, so nothing may be
+    /// concluded from it about the bag. Values: brute force and the Rust solver. Also: every way of proving, timing bounds, all bag
+    /// remainders that fit the NEXT pieces at once, and proven ones played to the end.
+    /// </summary>
+    public void AfterHold()
+    {
+        var cases = JsonSerializer.Deserialize<List<HoldCase>>(File.ReadAllText(Path.Combine(fixtures, "prover-after-hold.json")), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        using var prover = new ContinuationProver(_net);
+        prover.WarmUp();
+        var table = new ProverTable(64);
+        var workers = new[] { 0, 1, 3 }.Select(id => new ProverWorker(table, _net, id)).ToArray();
+        var count = cases.GroupBy(c => (c.Kind, c.Left)).ToDictionary(g => g.Key, _ => (States: 0, Both: 0, Ones: 0));
+        var (several, won, open, decisions) = (0, 0, 0, 0);
+        var rng = new Random(12);
+        var reference = new ContinuationMoveGenerator(ContinuationRulesTable.TetrioCorrected);
+        foreach (var c in cases)
+        {
+            var (state, request) = (State(c.Rows, c.Hold, true, c.W, c.Bag), Request(c.Rows, c.Hold, true, c.W, c.Bag));
+            Assert.True(int.PopCount(request.RemainingBagHypotheses[0]) == c.Left, "pieces left in the bag");
+            void Within(double lo, double hi, int n, string what) => Assert.True(lo <= c.Hi[n] + 3e-6 && c.Lo[n] <= hi + 3e-6,
+                $"{c.Kind}, {c.Left} left, P_{n + 1}, {what}: [{lo}, {hi}], reference [{c.Lo[n]}, {c.Hi[n]}] (brute force: {c.Brute > n})");
+            var proof = prover.Prove(request, new ContinuationProofOptions(30, 4, 3), CancellationToken.None);
+            var (states, both, ones) = count[(c.Kind, c.Left)];
+            for (var n = 0; n < 3; n++)
+            {
+                Within(proof.Bounds[n].Lo, proof.Bounds[n].Hi, n, "prover");
+                if (proof.Bounds[n].IsExact && c.Hi[n] - c.Lo[n] <= 1e-4) both++;
+                var (early, late) = workers[2].Timing(state, n + 1, new ProverStop(Stopwatch.GetTimestamp() + Stopwatch.Frequency / 50, CancellationToken.None));
+                Within(early, late, n, "timing");
+                foreach (var w in workers)
+                {
+                    var (lo, hi) = w.Solve(state, n + 1, new ProverStop(Stopwatch.GetTimestamp() + Stopwatch.Frequency / 200, CancellationToken.None));
+                    Within(lo, hi, n, "one thread");
+                }
+            }
+
+            // as after joining a game: the NEXT pieces leave several remainders open
+            var bags = Enumerable.Range(1, 127).Where(g => ContinuationRootRequest.IsConsistent(g, request.Next)).ToArray();
+            if (bags.Length is > 1 and <= 8 && several < 150)
+            {
+                several++;
+                var all = prover.Prove(request with { RemainingBagHypotheses = bags }, new ContinuationProofOptions(60, 4, 2), CancellationToken.None);
+                var single = bags.Select(g => prover.Prove(request with { RemainingBagHypotheses = [g] }, new ContinuationProofOptions(30, 4, 2), CancellationToken.None)).ToArray();
+                for (var n = 0; n < 2; n++)
+                {
+                    Within(all.Min[n].Lo, all.Max[n].Hi, n, "all remainders, smallest to largest");
+                    Assert.True(all.Bounds[n].Lo <= single.Average(p => p.Bounds[n].Hi) + 1e-6 && single.Average(p => p.Bounds[n].Lo) <= all.Bounds[n].Hi + 1e-6, "mean over the remainders");
+                    if (all.IsCertified(n + 1)) Assert.True(Math.Abs(all.Bounds[n].Lo - c.Lo[n]) < 2e-4 || c.Hi[n] - c.Lo[n] > 1e-4, "certified for all remainders, but another value");
+                }
+            }
+            for (var n = 1; n <= 3; n++)
+            {
+                if (!proof.Bounds[n - 1].IsOne) continue;
+                ones++;
+                if (n < 3 && proof.Bounds[n].IsOne) continue; // the largest n covers the others
+                if (PlayOut(state, n, workers[0], reference, rng, ref decisions)) won++; else open++;
+            }
+            count[(c.Kind, c.Left)] = (states + 1, both, ones);
+        }
+        foreach (var g in count.GroupBy(x => x.Key.Kind))
+            Program.Info($"{g.Key}: {g.Sum(x => x.Value.States)} states, 1..7 left: exact in both {string.Join(" ", g.OrderBy(x => x.Key.Left).Select(x => x.Value.Both))}; proven ones {string.Join(" ", g.OrderBy(x => x.Key.Left).Select(x => x.Value.Ones))}");
+        Program.Info($"{cases.Count(c => c.Brute > 0)} states with brute force values; {several} with several bag remainders; played: {won} won, {open} not finished, {decisions} decisions");
+        Assert.True(count.Values.All(x => x.Both > 20) && several > 50 && open * 10 < won, "too little compared");
+    }
+
     /// <summary>
     /// "P_n = 1" as shown after 60 ms, played: random pieces, in every position a placement that is proven to keep the value at 1, and only
     /// boards that the reference generator offers. A wrong proof ends in a position where the opposite can be proven, or in a lost game.
@@ -310,29 +379,35 @@ internal sealed class ProverTests(string fixtures, string? truthPath, string? or
             for (var n = 1; n <= 5; n++)
             {
                 if (!proof.Bounds[n - 1].IsOne) continue;
-                var (s, left) = (state, n);
-                while (left > 0)
-                {
-                    decisions++;
-                    var move = worker.ProvenMove(s, left, new ProverStop(Stopwatch.GetTimestamp() + Stopwatch.Frequency / 2, CancellationToken.None));
-                    if (move is null)
-                    {
-                        var (_, hi) = worker.Solve(s, left, new ProverStop(Stopwatch.GetTimestamp() + Stopwatch.Frequency / 2, CancellationToken.None));
-                        Assert.True(hi >= 1, $"P_{n} = 1 was shown, but a position after proven moves has P_{left} <= {hi}");
-                        break;
-                    }
-                    var (board, hold, rest) = move.Value;
-                    CheckMove(s, board, hold, left - rest);
-                    var set = Enumerable.Range(0, 7).Where(p => (s.Bag >> p & 1) != 0).ToArray();
-                    var next = set[rng.Next(set.Length)];
-                    s = new ProverState { Board = board, Hold = hold, Window = s.Window >> 4 | (uint)next << 20, Bag = ContinuationQueueModel.BagAfter(s.Bag, next) };
-                    left = rest;
-                }
-                if (left == 0) won[n]++; else open[n]++;
+                if (PlayOut(state, n, worker, reference, rng, ref decisions)) won[n]++; else open[n]++;
             }
         }
         Program.Info($"games won for P_1..P_5 = 1: {string.Join(" ", won[1..])}; not finished (no proven placement within 0.5 s): {string.Join(" ", open[1..])}; {decisions} decisions");
         Assert.True(won.Sum() > 500 && open.Sum() * 10 < won.Sum(), "too many games not finished");
+    }
+
+    /// <summary>One game from a position with "P_n = 1": true = n T-spins made, false = no proven placement found in time.</summary>
+    private static bool PlayOut(ProverState state, int n, ProverWorker worker, ContinuationMoveGenerator reference, Random rng, ref int decisions)
+    {
+        var (s, left) = (state, n);
+        while (left > 0)
+        {
+            decisions++;
+            var move = worker.ProvenMove(s, left, new ProverStop(Stopwatch.GetTimestamp() + Stopwatch.Frequency / 2, CancellationToken.None));
+            if (move is null)
+            {
+                var (_, hi) = worker.Solve(s, left, new ProverStop(Stopwatch.GetTimestamp() + Stopwatch.Frequency / 2, CancellationToken.None));
+                Assert.True(hi >= 1, $"P_{n} = 1 was shown, but a position after proven moves has P_{left} <= {hi}");
+                break;
+            }
+            var (board, hold, rest) = move.Value;
+            CheckMove(s, board, hold, left - rest);
+            var set = Enumerable.Range(0, 7).Where(p => (s.Bag >> p & 1) != 0).ToArray();
+            var next = set[rng.Next(set.Length)];
+            s = new ProverState { Board = board, Hold = hold, Window = s.Window >> 4 | (uint)next << 20, Bag = ContinuationQueueModel.BagAfter(s.Bag, next) };
+            left = rest;
+        }
+        return left == 0;
 
         // with one T-spin left the board may be the representative of all boards with the same value
         void CheckMove(in ProverState s, in ProverBoard board, int hold, int spins)
