@@ -1,0 +1,236 @@
+diff --git a/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs b/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
+index a098c97..d7c78cb 100644
+--- a/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
++++ b/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
+@@ -103,8 +103,8 @@ internal sealed record ContinuationProbabilityPresentation(
+         };
+     }
+ 
+-    private static string FormatMetric(ContinuationMetric metric) =>
+-        double.IsFinite(metric.Value) ? metric.Value.ToString(metric.Format, CultureInfo.InvariantCulture) : Placeholder;
++    private static string FormatMetric(ContinuationMetric metric) => metric.Text ??
++        (double.IsFinite(metric.Value) ? metric.Value.ToString(metric.Format, CultureInfo.InvariantCulture) : Placeholder);
+ 
+     /// <summary>Unknown bounds count as "too wide": an average without its spread is not shown.</summary>
+     private static double Spread(ContinuationProbabilities? min, ContinuationProbabilities? max)
+diff --git a/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs b/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
+index 4663261..30d6501 100644
+--- a/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
++++ b/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
+@@ -8,7 +8,7 @@ namespace TetrioParity.Desktop.Live;
+ 
+ /// <summary>
+ /// D1 settings (spec 5.3, 6, 8). The display is experimental and off by default. It is turned on only by the
+-/// environment (nothing is committed): TETRIO_D1_CONTINUATION=1 (model in assets/models/m5c2-seed0 next to the exe) or
++/// environment (nothing is committed): TETRIO_D1_CONTINUATION=1 (model: see FindDefaultModel) or
+ /// TETRIO_D1_MODEL_DIR=&lt;folder with a queue-aware net (benchmarks/export_queue_net.py), or with the older net: model.json
+ /// or the research mlp.json + layer*.f32&gt;. The folder decides which value is shown, see LoadEvaluator.
+ /// Optional: TETRIO_D1_THREADS (1..8, default 4; a queue-aware net without look-ahead inputs takes 6 while
+@@ -23,7 +23,23 @@ internal sealed record ContinuationProbabilitySettings(bool Enabled, string? Mod
+     public const string ThreadsVariable = "TETRIO_D1_THREADS";
+     public const string PrecisionVariable = "TETRIO_D1_PRECISION";
+     public const string ProofVariable = "TETRIO_D1_PROOF";
+-    public static readonly string DefaultModelSubdirectory = Path.Combine("assets", "models", "m5c2-seed0");
++    /// <summary>Next to the exe, for a copy of the app without the repository.</summary>
++    public static readonly string InstalledModel = Path.Combine("assets", "models", "app-model");
++    /// <summary>In the repository (git-ignored): the net the app is meant to use, written by benchmarks/export_queue_net.py.</summary>
++    public static readonly string RepositoryModel = Path.Combine("benchmarks", "results", "m2", "app-model");
++
++    /// <summary>
++    /// InstalledModel, else RepositoryModel in the nearest folder above the exe that has it. When there is neither: InstalledModel, so that
++    /// the load fails with that path ("モデルなし"). An older net is never used in its place.
++    /// </summary>
++    internal static string FindDefaultModel(string baseDirectory)
++    {
++        var installed = Path.Combine(baseDirectory, InstalledModel);
++        if (Directory.Exists(installed)) return installed;
++        for (var folder = new DirectoryInfo(baseDirectory); folder is not null; folder = folder.Parent)
++            if (Path.Combine(folder.FullName, RepositoryModel) is var model && Directory.Exists(model)) return model;
++        return installed;
++    }
+ 
+     public static ContinuationProbabilitySettings Disabled { get; } = new(false, null);
+ 
+@@ -40,7 +56,7 @@ internal sealed record ContinuationProbabilitySettings(bool Enabled, string? Mod
+                 enableText.Equals("true", StringComparison.OrdinalIgnoreCase));
+         if (!enabled) return Disabled;
+         var directory = string.IsNullOrWhiteSpace(explicitDirectory)
+-            ? Path.Combine(baseDirectory, DefaultModelSubdirectory)
++            ? FindDefaultModel(baseDirectory)
+             : explicitDirectory.Trim().Trim('"');
+         var threads = int.TryParse(environment(ThreadsVariable), out var parsedThreads) ? Math.Clamp(parsedThreads, 1, 8) : (int?)null;
+         var precision = environment(PrecisionVariable)?.Trim().ToLowerInvariant() switch
+@@ -146,7 +162,7 @@ internal sealed class ContinuationProbabilityFeature : IAsyncDisposable
+     {
+         var directory = settings.ModelDirectory!;
+         if (!File.Exists(Path.Combine(directory, "model.json")) && !ContinuationValueModel.Exists(directory))
+-            throw new FileNotFoundException("continuation model folder is missing or incomplete", directory);
++            throw new FileNotFoundException($"モデルのフォルダがないか、中身が足りません: {directory}", directory);
+         switch (ContinuationEvaluatorFactory.Load(directory))
+         {
+             case ContinuationQueueRootSearch queueNet:
+diff --git a/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs b/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
+index 5789892..a89ede2 100644
+--- a/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
++++ b/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
+@@ -66,6 +66,9 @@ public sealed record ContinuationMetric(string Name, double Value)
+ {
+     public string Format { get; init; } = "0.00";
+ 
++    /// <summary>Shown instead of the number when the value is too uncertain for one (Japanese).</summary>
++    public string? Text { get; init; }
++
+     /// <summary>Tooltip explanation (Japanese).</summary>
+     public string? Description { get; init; }
+ 
+diff --git a/src/TetrioParity.Engine/Realtime/ContinuationMetricList.cs b/src/TetrioParity.Engine/Realtime/ContinuationMetricList.cs
+index 482ad39..042b36b 100644
+--- a/src/TetrioParity.Engine/Realtime/ContinuationMetricList.cs
++++ b/src/TetrioParity.Engine/Realtime/ContinuationMetricList.cs
+@@ -15,6 +15,13 @@ public static class ContinuationMetricList
+     /// </summary>
+     public const double MaxShownBagSpread = 0.02;
+ 
++    /// <summary>
++    /// From these values on the words below were right in 84 - 95% of played games on average and in at least 74% in every band of board
++    /// heights (docs/patches/README_METRICS_DISPLAY_20261222.md). A TSS was right too rarely up to a limit of 0.8, and above it hardly ever appears; a TST is too rare to tell.
++    /// </summary>
++    private const double LikelyKind = 0.75, LikelyUse = 0.6, UnlikelyUse = 0.3;
++
++
+     /// <summary>best / most: mean and largest P_1..P_5 over the bag hypotheses, as shown. proof: of the same position; null while it is not ready.</summary>
+     public static IReadOnlyList<ContinuationMetric> Create(ContinuationMetrics values, ContinuationProbabilities best, ContinuationProbabilities most, ContinuationProof? proof)
+     {
+@@ -37,10 +44,34 @@ public static class ContinuationMetricList
+             Make("14手", x => x.Within[13], "14手以内に T-spin する確率", settled: now),
+             Make("TSD 2回", x => x.Big[1], "2列か3列を消す T-spin を2回以上する確率"),
+         };
+-        if (m.NextT is not null) list.Add(Make("次のT", x => x.NextT!.Value, "次に引く T を、引いた手番で T-spin に使う確率"));
+-        foreach (var (name, k) in new[] { ("mini", 0), ("1列", 1), ("2列", 2), ("3列", 3) })
+-            list.Add(Make($"次は{name}", x => x.Kinds[k], $"次の T-spin が{(k == 0 ? " mini" : $"{k}列消し")}になる確率{(k == 0 ? "。4種類の合計は、この打ち方で T-spin する確率（P1 以下）" : "")}", settled: now));
+         list.Add(Make("火力", x => x.ExpectedAttack, "次の T-spin 10回分までの攻撃の合計の平均。B2B と REN は数えない", format: "0.0", range: 60));
++        if (!none && m.Spins[0] > 0) AddLikely(list, m, bags);
+         return list;
+     }
++
++    /// <summary>
++    /// The kind of the next T-spin and the use of the next T are right on average but off by 0.17 - 0.28 on a single position
++    /// (docs/M6_EVALS_20261222.md). So they are only words, and only when the value is clear for every bag hypothesis.
++    /// </summary>
++    private static void AddLikely(List<ContinuationMetric> list, ContinuationMetrics m, ContinuationMetrics[] bags)
++    {
++        bool All(Func<ContinuationMetrics, bool> clear) => clear(m) && bags.All(clear);
++        foreach (var (name, k) in new[] { ("mini", 0), ("TSS", 1), ("TSD", 2), ("TST", 3) })
++        {
++            var certain = m.SpinsNow && All(x => x.Kinds[k] >= 1 - 1e-9);
++            if (!certain && (k is 1 or 3 || !All(x => x.Kinds[k] >= LikelyKind))) continue;
++            list.Add(new("次の T-spin", m.Kinds[k])
++            {
++                ShowInRow = false, Text = certain ? name : $"{name} になりそう",
++                Description = certain ? "P5 のために選んだ手が T-spin なので確定" : "大まかな予想",
++            });
++        }
++        // exactly 0 or 1: the piece on the move is a T, so the value is about this T and this move, not about the next one
++        if (m.NextT is null or 0 or 1 || !All(x => x.NextT is >= LikelyUse) && !All(x => x.NextT is <= UnlikelyUse)) return;
++        list.Add(new("次に引く T", m.NextT.Value)
++        {
++            ShowInRow = false, Text = m.NextT >= LikelyUse ? "すぐ T-spin に使えそう" : "すぐには T-spin に使えなさそう",
++            Description = "引いた手番で使えるかの大まかな予想",
++        });
++    }
+ }
+diff --git a/tests/TetrioParity.Continuation.Tests/Program.cs b/tests/TetrioParity.Continuation.Tests/Program.cs
+index a35f0e3..9513a6c 100644
+--- a/tests/TetrioParity.Continuation.Tests/Program.cs
++++ b/tests/TetrioParity.Continuation.Tests/Program.cs
+@@ -228,7 +228,32 @@ internal static class Program
+         Check(!From().Enabled, "off without variables");
+         Check(!From(("TETRIO_D1_CONTINUATION", "0"), ("TETRIO_D1_THREADS", "4")).Enabled, "off with 0");
+         var on = From(("TETRIO_D1_CONTINUATION", "1"));
+-        Check(on.Enabled && on.ModelDirectory == "C:\\app\\assets\\models\\m5c2-seed0", "default folder");
++        Check(on.Enabled && on.ModelDirectory == "C:\\app\\assets\\models\\app-model", "default folder without any model");
++        var top = Directory.CreateTempSubdirectory("tetrio-continuation-default-").FullName;
++        try
++        {
++            string Default() => ContinuationProbabilitySettings.Create(name => name == "TETRIO_D1_CONTINUATION" ? "1" : null, Path.Combine(top, "src", "app", "bin")).ModelDirectory!;
++            Directory.CreateDirectory(Path.Combine(top, "src", "app", "bin", "assets", "models", "m5c2-seed0")); // the old net is not a fallback
++            Equal(Path.Combine(top, "src", "app", "bin", "assets", "models", "app-model"), Default());
++            var repository = Directory.CreateDirectory(Path.Combine(top, "benchmarks", "results", "m2", "app-model")).FullName;
++            Equal(repository, Default());
++            var installed = Directory.CreateDirectory(Path.Combine(top, "src", "app", "bin", "assets", "models", "app-model")).FullName;
++            Equal(installed, Default());
++        }
++        finally { Directory.Delete(top, recursive: true); }
++
++        // a missing model: the row says so and the log names the folder
++        var ui = new ConcurrentQueue<Action>();
++        var log = new List<string>();
++        var missing = new ContinuationProbabilityFeature(on, ui.Enqueue, log.Add);
++        var finished = false;
++        missing.LoadFinished += () => finished = true;
++        missing.EnsureLoading();
++        Pump(ui, () => finished);
++        Check(missing.Status == "モデルなし" && missing.Coordinator is null && log.Single().Contains(on.ModelDirectory!, StringComparison.Ordinal), string.Join(" | ", log));
++        var row = ContinuationProbabilityPresentation.Create(ContinuationProbabilityTelemetry.Unavailable(0, 1, 1, missing.Status));
++        Check(row.StatusText == "モデルなし" && row.IsDimmed && row.Values.All(v => v == "—"), "row without a model");
++        missing.DisposeAsync().AsTask().GetAwaiter().GetResult();
+         Check(on is { Threads: null, Precision: ContinuationNetPrecision.Auto }, "defaults");
+         var custom = From(("TETRIO_D1_MODEL_DIR", "\"D:\\m\""), ("TETRIO_D1_THREADS", "99"), ("TETRIO_D1_PRECISION", "int8"));
+         Check(custom is { Enabled: true, ModelDirectory: "D:\\m", Threads: 8, Precision: ContinuationNetPrecision.Int8 }, "custom");
+@@ -288,16 +313,18 @@ internal static class Program
+         var plain = ContinuationProbabilityFeature.LoadEvaluator(new(true, folder, Prove: false));
+         var value = plain.Evaluate(root, CancellationToken.None);
+         Equal("7手 TSD 回数", string.Join(' ', value.ExtraMetrics.Where(m => m.ShowInRow).Select(m => m.Name)));
+-        Equal("14手 TSD 2回 次のT 次はmini 次は1列 次は2列 次は3列 火力", string.Join(' ', value.ExtraMetrics.Where(m => !m.ShowInRow).Select(m => m.Name)));
++        Equal("14手 TSD 2回 火力", string.Join(' ', value.ExtraMetrics.Where(m => !m.ShowInRow && m.Text is null).Select(m => m.Name)));
+         var shown = Show(value, plain);
+         var lines = shown.ToolTip.Split(Environment.NewLine);
+         var note = Array.FindIndex(lines, l => l.StartsWith("以下は、T-spin を5回", StringComparison.Ordinal));
+         Check(note > 0 && lines[note + 1].StartsWith("7手: ", StringComparison.Ordinal) && shown.ExtraText.StartsWith("7手 ", StringComparison.Ordinal), shown.ToolTip);
+ 
+-        // P_1..P_5 are the same with and without the second net
+-        var bare = new QueueNetContinuationEvaluator(new ContinuationQueueRootSearch(ContinuationQueueModel.Load(folder), null, ContinuationQueueModel.Load(Path.Combine(folder, "small"))),
+-            _ => ContinuationQueueRootSearch.Load(folder).DisplayFor(1));
+-        Equal(bare.Evaluate(root, CancellationToken.None).Mean, value.Mean);
++        // P_1..P_5 are the same with and without the second net (no time limit: the search may stop at another step otherwise)
++        var with = ContinuationQueueRootSearch.Load(folder);
++        var bare = new ContinuationQueueRootSearch(ContinuationQueueModel.Load(folder), null, ContinuationQueueModel.Load(Path.Combine(folder, "small")));
++        var unlimited = with.DisplayFor(1) with { BudgetMilliseconds = 0 };
++        Check(with.Metrics is not null && bare.Metrics is null, "one search has the second net");
++        Equal(bare.Evaluate(root, unlimited, CancellationToken.None).Mean, with.Evaluate(root, unlimited, CancellationToken.None).Mean);
+ 
+         // never above the P_n next to them, with and without a proof
+         double Of(ContinuationEvaluation e, string name) => e.ExtraMetrics.Single(m => m.Name == name).Value;
+@@ -306,7 +333,7 @@ internal static class Program
+             Enumerable.Repeat(0.8, 14).ToArray(), [0.9, 0.8], 0.7);
+         var low = new ContinuationProbabilities(0.5f, 0, 0, 0, 0);
+         var list = ContinuationMetricList.Create(values, low, low, null).ToDictionary(m => m.Name, m => m.Value);
+-        Check(list["7手"] == 0.5 && list["TSD 2回"] == 0 && list["回数"] == 0.5 && list["火力"] <= 3 && Math.Abs(list["次はmini"] + list["次は1列"] + list["次は2列"] + list["次は3列"] - 0.5) < 1e-9, "P_n binds");
++        Check(list["7手"] == 0.5 && list["TSD 2回"] == 0 && list["回数"] == 0.5 && list["火力"] <= 3 && !list.ContainsKey("次の T-spin"), "P_n binds");
+ 
+         // bag hypotheses that agree on P_n and not on another value: that value is not shown; a 0 is called proven only with a proof
+         var one = new ContinuationProbabilities(1, 1, 1, 1, 1);
+@@ -317,8 +344,21 @@ internal static class Program
+         Check(ContinuationMetricList.Create(two, default, default, Proof(1)).All(m => m.Value == 0 && !m.Description!.Contains("証明済み", StringComparison.Ordinal)), "a 0 without proof");
+         Check(ContinuationMetricList.Create(two, default, default, Proof(0)).All(m => m.Value == 0 && m.Description!.EndsWith("0 と証明済み", StringComparison.Ordinal)), "a proven 0");
+ 
+-        // HOLD used with a T in play: no value for the next T; a proven 0 is marked
+-        Check(plain.Evaluate(root with { Hold = 5, HoldUsed = true }, CancellationToken.None).ExtraMetrics.All(m => m.Name != "次のT"), "next T after HOLD");
++        // kind of the next T-spin and use of the next T: words, only when clear for every bag hypothesis, never a number
++        string Words(ContinuationMetrics v) => string.Join(" / ", ContinuationMetricList.Create(v, one, one, null).Where(m => m.Text is not null).Select(m => $"{m.Name}: {m.Text}"));
++        var clear = values with { Kinds = [0.03, 0.03, 0.8, 0.04], NextT = 0.8 };
++        Equal("", Words(values with { NextT = 0.5 }));
++        Equal("次の T-spin: TSD になりそう / 次に引く T: すぐ T-spin に使えそう", Words(clear));
++        Equal("次の T-spin: mini になりそう / 次に引く T: すぐには T-spin に使えなさそう", Words(values with { Kinds = [0.8, 0, 0.1, 0], NextT = 0.2 }));
++        Equal("次に引く T: すぐ T-spin に使えそう", Words(clear with { PerBag = [clear, clear with { Kinds = [0.1, 0.05, 0.7, 0.05] }] }));
++        Equal("次の T-spin: TSD になりそう", Words(clear with { PerBag = [clear, clear with { NextT = 0.45 }] }));
++        Equal("次の T-spin: TST", Words(values with { Within = Enumerable.Repeat(1.0, 14).ToArray(), Spins = Enumerable.Repeat(1.0, 10).ToArray(), Kinds = [0, 0, 0, 1], NextT = 1 }));
++        Equal("", Words(values with { Kinds = [0, 0.9, 0, 0], NextT = 0.4 }));
++        Equal("", Words(values with { Kinds = [0, 0, 0, 0.9], NextT = 0.5 }));
++        Equal("", Words(clear with { NextT = null, Kinds = [0.3, 0.1, 0.5, 0.1] }));
++        var tip = Show(new ContinuationEvaluation(one, one, one, TimeSpan.Zero) { ExtraMetrics = ContinuationMetricList.Create(clear, one, one, null), MetricsNote = "注" }, plain);
++        Check(tip.ToolTip.Contains("次の T-spin: TSD になりそう（大まかな予想）", StringComparison.Ordinal) && !tip.ToolTip.Contains("次の T-spin: 0", StringComparison.Ordinal) &&
++            !tip.ExtraText.Contains("TSD に", StringComparison.Ordinal), tip.ToolTip);
+         var proven = ContinuationProbabilityFeature.LoadEvaluator(new(true, folder));
+         try
+         {
