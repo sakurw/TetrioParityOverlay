@@ -146,6 +146,35 @@ public sealed partial class ContinuationQueueRootSearch
         return Volatile.Read(ref best)! with { Elapsed = sw.Elapsed };
     }
 
+    /// <summary>
+    /// ContinuationShownValue for P_1..P_5 of every bag hypothesis: at most 5 evaluations of the large net each, usually none, because a search in
+    /// steps has valued most children of the root already. The chosen moves stay.
+    /// </summary>
+    private void MixIn(Session s, ContinuationShownValue mix, ContinuationRootRequest request, int[] known, List<Child> children, float[][] total, int[][] choice)
+    {
+        int Piece(int i) => i < known.Length ? known[i] : ContinuationQueueModel.Hidden;
+        var states = new List<State>();
+        var of = new List<(int Bag, int N)>();
+        for (var h = 0; h < total.Length; h++)
+        {
+            var context = s.ContextId(new Context(request.RemainingBagHypotheses[h], Piece(0), Piece(1), Piece(2), Piece(3), Piece(4)));
+            for (var n = 1; n <= MaxN; n++)
+            {
+                if (choice[h][n - 1] < 0) continue;
+                var child = children[choice[h][n - 1]];
+                states.Add(new State(child.Board, child.Hold, context));
+                of.Add((h, n));
+            }
+        }
+        var v = Net(s, states);
+        for (var i = 0; i < states.Count; i++)
+        {
+            var (h, n) = of[i];
+            var left = n - (children[choice[h][n - 1]].Kind != 0 ? 1 : 0); // T-spins still needed after the move
+            total[h][n - 1] = (float)mix.Mix(n, total[h][n - 1], left == 0 ? 1 : v[i * _outputs + left - 1]);
+        }
+    }
+
     // ------------------------------------------------------------------ beam over the visible pieces
 
     /// <summary>A kept position; Rem = T-spins still needed; Move = the child of the root it comes from.</summary>

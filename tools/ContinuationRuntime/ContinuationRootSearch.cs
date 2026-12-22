@@ -220,6 +220,7 @@ public enum ContinuationQueueMethod
 /// same every time unless it is cut (ContinuationRootResult.IsCut).
 /// PairDepth (Beam method only; 0 = Depth): NEXT pieces for P_2. Its mean error grows with the depth, because the best of many lines is taken as
 /// if every later piece were known when it is chosen.
+/// Mix (Beam method only): ContinuationShownValue, when the model has one. False: the plain search maximum.
 /// </summary>
 public sealed record ContinuationSearchOptions(
     int Beam = 8,
@@ -234,7 +235,8 @@ public sealed record ContinuationSearchOptions(
     int Leaves = 32,
     double BudgetMilliseconds = 0,
     int WidestBeam = 0,
-    int PairDepth = 0);
+    int PairDepth = 0,
+    bool Mix = true);
 
 /// <summary>Beam and DepthUsed: of the search that gave the values. BeamDeadEndTargets: (hypothesis, n) pairs that were beam dead ends (see ContinuationSearchCounters).</summary>
 public sealed record ContinuationRootResult(
@@ -262,7 +264,13 @@ public sealed record ContinuationRootResult(
 
     /// <summary>The time was up before the last step of a search with BudgetMilliseconds: a rougher value (Beam, DepthUsed) that another run may refine.</summary>
     public bool IsCut { get; init; }
+
+    /// <summary>Mean values of the finished steps of a search with BudgetMilliseconds, in their order (the last one = Mean before any proof); else empty.</summary>
+    public IReadOnlyList<ContinuationSearchStep> Steps { get; init; } = [];
 }
+
+/// <summary>One step of ContinuationQueueRootSearch.Steps.</summary>
+public readonly record struct ContinuationSearchStep(int Depth, int Beam, ContinuationProbabilities Mean);
 
 /// <summary>Seam for the coordinator tests (fake evaluator).</summary>
 public interface IContinuationRootEvaluator

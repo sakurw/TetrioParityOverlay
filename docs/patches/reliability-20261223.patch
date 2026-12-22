@@ -1,0 +1,284 @@
+diff --git a/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs b/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
+index d7c78cb..edc2099 100644
+--- a/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
++++ b/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
+@@ -26,6 +26,34 @@ internal sealed record ContinuationProbabilityPresentation(
+     /// <summary>Extra named metrics for the row ("名前 値  名前 値"); empty when there are none or the values are hidden.</summary>
+     public string ExtraText { get; init; } = "";
+ 
++    /// <summary>[n - 1]: false = the decimals of P_n are not sure, so they are dimmed. Empty = nothing is known.</summary>
++    public IReadOnlyList<bool> Sure { get; init; } = [];
++
++    /// <summary>Of the text of P_(index + 1).</summary>
++    public double Opacity(int index) => IsDimmed ? 0.45 : index < Sure.Count && !Sure[index] ? 0.65 : 1.0;
++
++    /// <summary>One decimal for a value whose second one says nothing: "約0.7".</summary>
++    private static string FormatRough(float probability) => float.IsFinite(probability)
++        ? "約" + (Math.Floor(probability * 10.0 + 0.5) / 10.0).ToString("0.0", CultureInfo.InvariantCulture) : Placeholder;
++
++    private static string Shown(float probability, ContinuationReliability? reliability) =>
++        reliability?.Class == ContinuationReliabilityClass.Rough ? FormatRough(probability) : FormatValue(probability);
++
++    /// <summary>What the reader may rely on: the values with two sure decimals, and a range for each of the others.</summary>
++    private static void AddReliability(List<string> tip, ContinuationProbabilities p, IReadOnlyList<ContinuationReliability> reliability)
++    {
++        string Names(Func<ContinuationReliability, bool> which) => string.Join("・", Enumerable.Range(1, 5).Where(n => which(reliability[n - 1])).Select(n => $"P{n}"));
++        var sure = Names(r => r.TwoDecimals);
++        tip.Add(sure.Length == 0 ? "小数2桁まで信頼できる値はありません" : $"小数2桁まで信頼できる値: {sure}");
++        if (Names(r => r.Class == ContinuationReliabilityClass.Settled) is { Length: > 0 } settled)
++            tip.Add($"（{settled} の 1.00 は証明ではなく、同じような局面を実際に打った結果が根拠です）");
++        if (sure.Length == 14) return;
++        for (var n = 1; n <= 5; n++)
++            if (reliability[n - 1] is { TwoDecimals: false } r)
++                tip.Add($"P{n}: {FormatValue(p[n])} は{(r.Class == ContinuationReliabilityClass.Rough ? "大まかな値" : "目安")}（{FormatValue((float)r.Low)}〜{FormatValue((float)r.High)}）");
++        tip.Add("範囲には、10局面のうち8〜9局面が入ります。強い打ち手の成功率と比べた範囲なので、最適に打つともっと高いことがあります");
++    }
++
+     /// <summary>Research rounding (M5cRuntime Disp): floor(x * 100 + 0.5) / 100, two decimals, invariant culture.</summary>
+     public static string FormatValue(float probability)
+     {
+@@ -59,6 +87,8 @@ internal sealed record ContinuationProbabilityPresentation(
+         if (telemetry.IsProvisional) tip.Add("証明を計算中です（値が少し変わることがあります）");
+         else if (telemetry.Proven is { } proven)
+             tip.Add(proven.Count == 0 ? "証明済みの値はありません" : $"証明済み: {string.Join("・", proven.Select(n => $"P{n}"))}");
++        var reliability = !hidden && telemetry.Reliability is { Count: 5 } known ? known : null;
++        if (reliability is not null) AddReliability(tip, p, reliability);
+         if (ambiguous)
+         {
+             marks.Add(BagAmbiguousMark);
+@@ -93,11 +123,12 @@ internal sealed record ContinuationProbabilityPresentation(
+         tip.Add(telemetry.Detail.Length == 0 ? elapsed : $"{telemetry.Detail} · {elapsed}");
+ 
+         return new(
+-            hidden ? Placeholders : [FormatValue(p.P1), FormatValue(p.P2), FormatValue(p.P3), FormatValue(p.P4), FormatValue(p.P5)],
++            hidden ? Placeholders : Enumerable.Range(1, 5).Select(n => Shown(p[n], reliability?[n - 1])).ToArray(),
+             marks.Count == 0 ? "完了" : string.Join(" · ", marks),
+             string.Join(Environment.NewLine, tip),
+             hidden)
+         {
++            Sure = reliability?.Select(r => r.TwoDecimals).ToArray() ?? [],
+             ExtraText = hidden ? "" : string.Join("  ", telemetry.ExtraMetrics.Where(metric => metric.ShowInRow)
+                 .Select(metric => $"{metric.Name} {FormatMetric(metric)}")),
+         };
+diff --git a/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs b/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
+index 30d6501..476f958 100644
+--- a/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
++++ b/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
+@@ -167,11 +167,13 @@ internal sealed class ContinuationProbabilityFeature : IAsyncDisposable
+         {
+             case ContinuationQueueRootSearch queueNet:
+                 queueNet.WarmUp();
++                var reliability = ContinuationReliabilityModel.Load(directory);
++                if (reliability is null) DiagnosticLog.Info("CONTINUATION model has no reliability estimate: every value is shown with two decimals");
+                 ContinuationSearchOptions Options(int bags) => queueNet.DisplayFor(bags) is var o
+                     ? o with { Threads = settings.Threads ?? o.Threads, Precision = settings.Precision } : o;
+                 // The bounds hold for the TETR.IO rules and for a player who always sees 5 NEXT pieces: what these nets estimate.
+                 if (!settings.Prove || !ContinuationProver.IsSupported || queueNet.RulesId != ContinuationProver.RulesId)
+-                    return new QueueNetContinuationEvaluator(queueNet, Options);
++                    return new QueueNetContinuationEvaluator(queueNet, Options, reliability: reliability);
+                 var orderNet = ContinuationQueueRootSearch.LoadOrderNet(directory);
+                 if (orderNet is null) DiagnosticLog.Info("CONTINUATION model has no order net for the prover: fewer values will be proven");
+                 var prover = new ContinuationProver(orderNet);
+@@ -179,7 +181,7 @@ internal sealed class ContinuationProbabilityFeature : IAsyncDisposable
+                 var proof = new ContinuationProofOptions(BudgetMilliseconds: 60, Threads: Math.Max(1, (settings.Threads ?? 4) / 2));
+                 prover.WarmUp(proof.Threads);
+                 var certified = new ContinuationCertifiedEvaluator(queueNet, prover, new ContinuationCertifiedOptions { Proof = proof });
+-                return new QueueNetContinuationEvaluator(certified, Options, () => { certified.Dispose(); prover.Dispose(); });
++                return new QueueNetContinuationEvaluator(certified, Options, () => { certified.Dispose(); prover.Dispose(); }, reliability);
+             case ContinuationRootSearch beam:
+                 if (DescribeUnverified(directory, beam.Manifest) is { } warning)
+                     DiagnosticLog.Info($"CONTINUATION model WARNING {warning}");
+diff --git a/src/TetrioParity.Desktop/OverlayWindow.xaml.cs b/src/TetrioParity.Desktop/OverlayWindow.xaml.cs
+index c879a70..b964cf0 100644
+--- a/src/TetrioParity.Desktop/OverlayWindow.xaml.cs
++++ b/src/TetrioParity.Desktop/OverlayWindow.xaml.cs
+@@ -363,7 +363,7 @@ public partial class OverlayWindow : Window, IOverlaySink
+         for (var i = 0; i < values.Length; i++)
+         {
+             values[i].Text = presentation.Values[i];
+-            values[i].Opacity = presentation.IsDimmed ? 0.45 : 1.0;
++            values[i].Opacity = presentation.Opacity(i);
+         }
+         OverlayContinuationExtra.Text = presentation.ExtraText;
+         OverlayContinuationStatus.Text = presentation.StatusText;
+diff --git a/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs b/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
+index 864d1be..f133080 100644
+--- a/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
++++ b/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
+@@ -94,6 +94,8 @@ public sealed record ContinuationProbabilityTelemetry(
+     /// <summary>ContinuationEvaluation.Proven and IsProvisional.</summary>
+     public IReadOnlyList<int>? Proven { get; init; }
+     public bool IsProvisional { get; init; }
++    /// <summary>ContinuationEvaluation.Reliability.</summary>
++    public IReadOnlyList<ContinuationReliability>? Reliability { get; init; }
+     public TimeSpan Elapsed { get; init; }
+     /// <summary>Evaluator detail for the tooltip and the log.</summary>
+     public string Detail { get; init; } = "";
+@@ -131,6 +133,7 @@ public sealed record ContinuationProbabilityTelemetry(
+             MetricsNote = result.MetricsNote,
+             Proven = result.Proven,
+             IsProvisional = result.IsProvisional,
++            Reliability = result.Reliability,
+             Elapsed = result.Elapsed,
+             Detail = result.Detail,
+             Definition = evaluator.Definition,
+diff --git a/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs b/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
+index a89ede2..a37422d 100644
+--- a/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
++++ b/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
+@@ -48,6 +48,9 @@ public sealed record ContinuationEvaluation(
+     /// <summary>The n of the P_n whose value is proven (see ContinuationProver). Null: nothing was tried or the proof is not ready.</summary>
+     public IReadOnlyList<int>? Proven { get; init; }
+ 
++    /// <summary>[n - 1]: how far P_n can be trusted. Null: the source has no estimate for it.</summary>
++    public IReadOnlyList<ContinuationReliability>? Reliability { get; init; }
++
+     /// <summary>The proof is still running: the final value follows and may differ a little.</summary>
+     public bool IsProvisional { get; init; }
+ 
+diff --git a/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs b/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
+index 6e10133..751c1d1 100644
+--- a/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
++++ b/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
+@@ -5,9 +5,11 @@ namespace TetrioParity.Engine.Realtime;
+ 
+ /// <summary>
+ /// Value source of the queue-aware nets: ContinuationQueueRootSearch, alone or inside ContinuationCertifiedEvaluator, which moves its
+-/// values into proven bounds. options: by the number of possible bag remainders. dispose: run once with the evaluator.
++/// values into proven bounds. options: by the number of possible bag remainders. dispose: run once with the evaluator. reliability: how far
++/// each value can be trusted; null = not known for this net.
+ /// </summary>
+-public sealed class QueueNetContinuationEvaluator(IContinuationRootEvaluator search, Func<int, ContinuationSearchOptions> options, Action? dispose = null)
++public sealed class QueueNetContinuationEvaluator(IContinuationRootEvaluator search, Func<int, ContinuationSearchOptions> options, Action? dispose = null,
++    ContinuationReliabilityModel? reliability = null)
+     : IContinuationProbabilityEvaluator, IDisposable
+ {
+     private Action? _dispose = dispose;
+@@ -23,21 +25,22 @@ public sealed class QueueNetContinuationEvaluator(IContinuationRootEvaluator sea
+     public ContinuationEvaluation Evaluate(ContinuationRootRequest root, Action<ContinuationEvaluation> first, CancellationToken cancellationToken)
+     {
+         var used = options(root.RemainingBagHypotheses.Count);
+-        if (search is not ContinuationCertifiedEvaluator certified) return Convert(search.Evaluate(root, used, cancellationToken), used);
+-        var result = certified.Evaluate(root, used, unproven => first(Convert(unproven, used) with { IsProvisional = true }), cancellationToken);
+-        var value = Convert(result, used, certified.LastProof);
++        if (search is not ContinuationCertifiedEvaluator certified) return Convert(root, search.Evaluate(root, used, cancellationToken), used);
++        var result = certified.Evaluate(root, used, unproven => first(Convert(root, unproven, used) with { IsProvisional = true }), cancellationToken);
++        var value = Convert(root, result, used, certified.LastProof);
+         if (certified.LastProof is not { } proof) return value with { Detail = $"{value.Detail} · {(certified.LastError is TimeoutException ? "証明は時間切れ" : $"証明に失敗（{certified.LastError?.GetType().Name}）")}" };
+         // Several bag remainders: proven only when P_n is the same for all of them.
+         var proven = Enumerable.Range(1, proof.Bounds.Count).Where(proof.IsCertified).ToArray();
+         return value with { Proven = proven, SearchDeadEnds = Lost(result, proven) }; // a proven 0 is no guess
+     }
+ 
+-    private static ContinuationEvaluation Convert(ContinuationRootResult result, ContinuationSearchOptions used, ContinuationProof? proof = null)
++    private ContinuationEvaluation Convert(ContinuationRootRequest root, ContinuationRootResult result, ContinuationSearchOptions used, ContinuationProof? proof = null)
+     {
+         var method = used.Method == ContinuationQueueMethod.Beam ? $"ビーム{result.Beam}・ネクスト{result.DepthUsed}個" : $"候補{result.Beam}ずつ・先読み{result.DepthUsed}";
+         return new ContinuationEvaluation(result.Mean, result.Min, result.Max, result.Elapsed)
+         {
+             IsDeadEnd = result.IsDeadEnd,
++            Reliability = reliability?.Estimate(root, result, proof),
+             SearchDeadEnds = Lost(result, []),
+             Detail = $"{method} · {result.PrecisionUsed} · 評価 {result.NetEvaluations}{(result.IsCut ? " · 時間切れ（途中までの値）" : "")}",
+             MetricsNote = result.Metrics is null ? null : ContinuationMetricList.Note,
+diff --git a/tests/TetrioParity.Continuation.Tests/Program.cs b/tests/TetrioParity.Continuation.Tests/Program.cs
+index 9513a6c..d710b3c 100644
+--- a/tests/TetrioParity.Continuation.Tests/Program.cs
++++ b/tests/TetrioParity.Continuation.Tests/Program.cs
+@@ -49,6 +49,8 @@ internal static class Program
+             ("dead ends are marked and explained", DeadEnds),
+             ("extra metrics reach the row and the tooltip", ExtraMetrics),
+             ("reasons to wait", WaitReasons),
++            ("reliability: dimmed, rough and sure values", ReliabilityOfTheValues),
++            ("reliability from the model folder", ReliabilityFromTheFolder),
+             ("first-turn seed conditions", SeedConditions),
+             ("settings: off by default", Settings),
+             ("unverified weights are reported", UnverifiedWeights),
+@@ -99,6 +101,75 @@ internal static class Program
+         Check(!shown.IsDimmed && shown.ToolTip.StartsWith("定義", StringComparison.Ordinal), "definition comes first in the tooltip");
+     }
+ 
++    /// <summary>Sure values as before; others dimmed, rough ones with one decimal; the tooltip gives the range and what a 1.00 rests on.</summary>
++    private static void ReliabilityOfTheValues()
++    {
++        static ContinuationReliability R(ContinuationReliabilityClass c, double low, double high) => new(c, low, high);
++        var p = new ContinuationProbabilities(1f, 1f, 0.97f, 0.73f, 0.04f);
++        ContinuationReliability[] mixed =
++        [
++            R(ContinuationReliabilityClass.Proven, 1, 1), R(ContinuationReliabilityClass.Settled, 0.99, 1), R(ContinuationReliabilityClass.Approximate, 0.94, 0.99),
++            R(ContinuationReliabilityClass.Rough, 0.55, 0.91), R(ContinuationReliabilityClass.Rough, 0, 0.2),
++        ];
++        var shown = ContinuationProbabilityPresentation.Create(Done(p) with { Reliability = mixed });
++        Equal("1.00 1.00 0.97 約0.7 約0.0", string.Join(' ', shown.Values));
++        Equal("1 1 0.65 0.65 0.65", string.Join(' ', Enumerable.Range(0, 5).Select(i => shown.Opacity(i).ToString(System.Globalization.CultureInfo.InvariantCulture))));
++        var lines = shown.ToolTip.Split(Environment.NewLine);
++        Check(lines.Contains("小数2桁まで信頼できる値: P1・P2") && lines.Contains("（P2 の 1.00 は証明ではなく、同じような局面を実際に打った結果が根拠です）") &&
++            lines.Contains("P3: 0.97 は目安（0.94〜0.99）") && lines.Contains("P4: 0.73 は大まかな値（0.55〜0.91）") && lines.Contains("P5: 0.04 は大まかな値（0.00〜0.20）") &&
++            lines.Any(l => l.StartsWith("範囲には、10局面のうち8〜9局面", StringComparison.Ordinal)), shown.ToolTip);
++
++        var all = ContinuationProbabilityPresentation.Create(Done(Same(1)) with { Reliability = Enumerable.Repeat(mixed[0], 5).ToArray() });
++        Check(all.ToolTip.Contains("小数2桁まで信頼できる値: P1・P2・P3・P4・P5", StringComparison.Ordinal) && !all.ToolTip.Contains("範囲", StringComparison.Ordinal) &&
++            !all.ToolTip.Contains("証明ではなく", StringComparison.Ordinal) && Enumerable.Range(0, 5).All(i => all.Opacity(i) == 1), all.ToolTip);
++        var none = ContinuationProbabilityPresentation.Create(Done(p));
++        Check(none.Values[3] == "0.73" && none.Sure.Count == 0 && none.Opacity(3) == 1 && !none.ToolTip.Contains("信頼", StringComparison.Ordinal), "no estimate: as before");
++        var hidden = ContinuationProbabilityPresentation.Create(Done(p, 3, Same(0.1f), Same(0.9f)) with { Reliability = mixed });
++        Check(hidden.Values.All(v => v == "—") && hidden.Opacity(0) == 0.45 && !hidden.ToolTip.Contains("信頼", StringComparison.Ordinal), "hidden values");
++    }
++
++    /// <summary>LoadEvaluator reads "reliability" of model.json, with and without a proof; a changed file is refused; a folder without it works as before.</summary>
++    private static void ReliabilityFromTheFolder()
++    {
++        var source = Path.Combine(RecordedFlowTests.Fixtures, "queue", "tiny-look");
++        var folder = Directory.CreateTempSubdirectory("reliability-app-").FullName;
++        try
++        {
++            foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
++            {
++                var to = Path.Combine(folder, Path.GetRelativePath(source, file));
++                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
++                File.Copy(file, to);
++            }
++            var trust = Path.Combine(RecordedFlowTests.Fixtures, "reliability");
++            File.Copy(Path.Combine(trust, "reliability.json"), Path.Combine(folder, "reliability.json"));
++            var manifest = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "model.json")))!;
++            manifest["reliability"] = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(trust, "model.json")))!["reliability"]!.DeepClone();
++            File.WriteAllText(Path.Combine(folder, "model.json"), manifest.ToJsonString());
++            var root = new ContinuationRootRequest(new ushort[40], 4, 7, false, [5, 0, 3, 1, 2], [127 & ~(1 << 4)]);
++            foreach (var prove in new[] { false, true })
++            {
++                var evaluator = ContinuationProbabilityFeature.LoadEvaluator(new(true, folder, Prove: prove));
++                try
++                {
++                    var value = evaluator.Evaluate(root, CancellationToken.None);
++                    Check(value.Reliability is { Count: 5 } r && Enumerable.Range(1, 5).All(n => r[n - 1].Low <= value.Mean[n] + 1e-6 && r[n - 1].High >= value.Mean[n] - 1e-6), "a range around every value");
++                    foreach (var n in value.Proven ?? []) Check(value.Reliability![n - 1].Class == ContinuationReliabilityClass.Proven, $"P{n} is proven");
++                    var telemetry = ContinuationProbabilityTelemetry.Completed(1, new(new BoardSnapshot(), CellKind.S, null, false, Queue, [111], 1, 1, 1, 1), 0, value, evaluator);
++                    Check(ContinuationProbabilityPresentation.Create(telemetry).ToolTip.Contains("小数2桁まで信頼できる値", StringComparison.Ordinal), "tooltip");
++                }
++                finally { (evaluator as IDisposable)?.Dispose(); }
++            }
++            File.AppendAllText(Path.Combine(folder, "reliability.json"), " ");
++            var refused = false;
++            try { ContinuationProbabilityFeature.LoadEvaluator(new(true, folder, Prove: false)); }
++            catch (InvalidDataException) { refused = true; }
++            Check(refused, "a changed file");
++            Check(ContinuationProbabilityFeature.LoadEvaluator(new(true, source, Prove: false)).Evaluate(root, CancellationToken.None).Reliability is null, "a folder without the estimate");
++        }
++        finally { Directory.Delete(folder, true); }
++    }
++
+     private static void NoValueStates()
+     {
+         void NoValues(ContinuationProbabilityTelemetry? telemetry, string status)
+diff --git a/tests/TetrioParity.Continuation.Tests/TetrioParity.Continuation.Tests.csproj b/tests/TetrioParity.Continuation.Tests/TetrioParity.Continuation.Tests.csproj
+index 38638f4..3463fee 100644
+--- a/tests/TetrioParity.Continuation.Tests/TetrioParity.Continuation.Tests.csproj
++++ b/tests/TetrioParity.Continuation.Tests/TetrioParity.Continuation.Tests.csproj
+@@ -14,6 +14,7 @@
+     <None Include="..\..\tools\ContinuationRuntime.Tests\Fixtures\queue\tiny-look\*" LinkBase="Fixtures\queue\tiny-look" CopyToOutputDirectory="PreserveNewest" />
+     <None Include="..\..\tools\ContinuationRuntime.Tests\Fixtures\queue\tiny-look\small\*" LinkBase="Fixtures\queue\tiny-look\small" CopyToOutputDirectory="PreserveNewest" />
+     <None Include="..\..\tools\ContinuationRuntime.Tests\Fixtures\queue\tiny-metrics\*" LinkBase="Fixtures\queue\tiny-look\metrics" CopyToOutputDirectory="PreserveNewest" />
++    <None Include="..\..\tools\ContinuationRuntime.Tests\Fixtures\reliability\*" LinkBase="Fixtures\reliability" CopyToOutputDirectory="PreserveNewest" />
+   </ItemGroup>
+   <ItemGroup>
+     <ProjectReference Include="..\..\src\TetrioParity.Desktop\TetrioParity.Desktop.csproj" />

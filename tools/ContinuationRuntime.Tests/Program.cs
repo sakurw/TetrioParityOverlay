@@ -87,6 +87,15 @@ internal static class Program
         Run("queue D3 search with a time limit", () => DeadlineTests.ResultInTime(look, Path.Combine(fixtures, "e1-states.bin")));
         Run("queue D5 P_2 from its own depth", () => DeadlineTests.PairDepthChangesOnlyP2(look, Path.Combine(fixtures, "queue", "tiny-metrics"), Path.Combine(fixtures, "e1-states.bin")));
         if (ContinuationProver.IsSupported) Run("queue D4 proof with a time limit", () => DeadlineTests.ProofInTime(look, Path.Combine(fixtures, "e1-states.bin")));
+        Run("queue V1 mixed shown value: formula, limits, refused entries", () => ShownValueTests.Formula());
+        Run("queue V2 mixed shown value in the search", () => ShownValueTests.InTheSearch(look, Path.Combine(fixtures, "e1-states.bin")));
+        var app = opts.GetValueOrDefault("app-model") ?? FindUp(Path.Combine("benchmarks", "results", "m2", "app-model"));
+        Run("queue V3 mixed shown value vs Python (200 positions)", () => ShownValueTests.MatchesPython(Path.Combine(fixtures, "queue", "shown-value.json"), app));
+        var trust = Path.Combine(fixtures, "reliability");
+        Run("queue R1 reliability vs the Python fit (300 searches)", () => ReliabilityTests.MatchesPython(trust));
+        Run("queue R2 reliability: cut, bags, HOLD, short NEXT, proof, dead end", () => ReliabilityTests.Cautious(trust));
+        Run("queue R3 reliability file: hash and contents", () => ReliabilityTests.LoadErrors(trust));
+        Run("queue R4 steps of a real search, time of the estimate", () => ReliabilityTests.OnARealSearch(trust, look, Path.Combine(fixtures, "e1-states.bin")));
         Run("queue Q16 T-spin counts vs the move generator", q.SpinCountsMatchGenerator);
         Run("queue Q13 small net with look-ahead, beam vs Python", () => q.BeamMatchesPython(Path.Combine(fixtures, "queue", "tiny-look"), "tiny-look"));
         var evals = Path.Combine(fixtures, "queue", "tiny-metrics");

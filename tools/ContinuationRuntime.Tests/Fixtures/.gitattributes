@@ -1,3 +1,4 @@
 *.f32 binary
 *.f64 binary
 *.bin binary
+reliability/*.json binary

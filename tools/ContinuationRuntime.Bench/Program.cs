@@ -11,6 +11,7 @@
 //   monotone <repo> <out.json> --model <queue model dir> [--threads N] [--deep-states N]   (MonotoneBench.cs)
 //   beams <repo> <out.json> --model <queue model dir> [--threads N]   (BeamBench.cs)
 //   prover-...   (ProverBench.cs)
+//   reliability-dump / reliability-check ...   inputs and check of the reliability estimate (ReliabilityDump.cs)
 //   search ...   value error against time of the queue-net searches (SearchBench.cs)
 // Round ids are mapped to integers in memory; no id or name is written.
 using System.Runtime.InteropServices;
@@ -29,6 +30,7 @@ internal static class Program
     {
         var cmd = args[0];
         if (cmd.StartsWith("prover", StringComparison.Ordinal)) return ProverBench.Run(args);
+        if (cmd is "reliability-dump" or "reliability-check") return ReliabilityDump.Run(args);
         var repo = args[1];
         var outPath = args[2];
         var threads = Opt(args, "--threads", 2);

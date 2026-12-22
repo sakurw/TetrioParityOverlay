@@ -31,7 +31,11 @@ public sealed record ContinuationHead(string Name, int Layers)
 /// </summary>
 public sealed record ContinuationQueueManifest(
     string ModelId, string RulesId, string Encoding, string Arch, int Width, int Depth, IReadOnlyList<ContinuationHead> Heads,
-    string OutputRule, string Source);
+    string OutputRule, string Source)
+{
+    /// <summary>Null (no "shownValue" in model.json): the search maximum is the value.</summary>
+    public ContinuationShownValue? ShownValue { get; init; }
+}
 
 public sealed class ContinuationQueueModel
 {
@@ -274,7 +278,7 @@ public sealed class ContinuationQueueModel
             if (I("formatVersion") != 1) throw new InvalidDataException($"model.json: formatVersion {I("formatVersion")}");
             var manifest = new ContinuationQueueManifest(S("modelId"), S("rulesId"), S("encoding"), S("arch"), I("width"), I("depth"),
                 Arr("heads").Select(h => new ContinuationHead((string)h!["name"]!, (int)h["layers"]!)).ToArray(),
-                S("outputRule"), (string?)j["source"] ?? "");
+                S("outputRule"), (string?)j["source"] ?? "") { ShownValue = ContinuationShownValue.Parse(j["shownValue"]) };
             TableFor(manifest.RulesId);
             var tensors = new Dictionary<string, (int[], float[])>();
             foreach (var n in Arr("tensors"))

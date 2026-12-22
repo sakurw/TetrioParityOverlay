@@ -76,6 +76,7 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
         if (!string.Equals(model.RulesId, _moves.RulesId, StringComparison.Ordinal))
             throw new InvalidOperationException($"model rules id '{model.RulesId}' does not match the move generator '{_moves.RulesId}'");
         _outputs = model.Outputs;
+        ShownValue = model.Manifest.ShownValue;
         if (small is null) return;
         if (small.RulesId != model.RulesId || !small.Manifest.Heads.SequenceEqual(model.Manifest.Heads)) throw new InvalidOperationException("the small net has other rules or heads");
         _smallModel = small;
@@ -147,6 +148,9 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
     /// twice the net evaluations.
     /// </summary>
     public bool MirrorAverage { get; init; }
+
+    /// <summary>"shownValue" of the model; null = the search maximum is the value.</summary>
+    public ContinuationShownValue? ShownValue { get; init; }
 
     /// <summary>See FixedBeam. Larger = more children valued.</summary>
     public float Slack { get; init; }
@@ -311,8 +315,15 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
         {
             if (publish is null) return BeamResult(depth, options.Beam, false);
             var steps = Steps(depth, options);
-            for (var i = 0; i < steps.Count - 1; i++) publish(BeamResult(steps[i].Depth, steps[i].Width, true));
-            return BeamResult(steps[^1].Depth, steps[^1].Width, false);
+            var done = new List<ContinuationSearchStep>();
+            for (var i = 0; ; i++)
+            {
+                var r = BeamResult(steps[i].Depth, steps[i].Width, i < steps.Count - 1);
+                done.Add(new ContinuationSearchStep(r.DepthUsed, r.Beam, r.Mean));
+                r = r with { Steps = done.ToArray() };
+                if (i == steps.Count - 1) return r;
+                publish(r);
+            }
         }
         var total = Zero();
         if (children.Count > 0)
@@ -396,6 +407,7 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
             var choice = new int[bags.Count][]; // [bag hypothesis][n - 1] = child chosen for P_n, -1 = none
             for (var h = 0; h < bags.Count; h++) Array.Fill(choice[h] = new int[MaxN], -1);
             var dead = SearchBeam(s, request, known, children, levels, options with { Beam = width }, values, choice);
+            if (options.Mix && ShownValue is { } mix && mix.Beam == width && mix.Depth == levels) MixIn(s, mix, request, known, children, values, choice);
             return Result(values, choice, levels, width, dead, cut);
         }
 
