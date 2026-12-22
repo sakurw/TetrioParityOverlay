@@ -18,7 +18,11 @@ Rules: spawn (3, 20), left / right / soft drop / CW / CCW / 180 with SRS+ (corre
 a line is dropped; T only as an all-mini+ T-spin that clears >= 1 line; a piece with a cell at row >= 20 is dropped.
 Children are distinct per job by (rows, kind, maxy), like the C#. Only the ORDER inside a job differs from the C# (its
 BFS order). Hold, bag and queue are the caller's: a hold swap is one more job with the held piece.
-The kernels run on torch's CUDA context and torch's current stream, directly on the tensors' memory.
+The kernels run on torch's CUDA context and torch's current stream, directly on the tensors' memory, so torch's caching
+allocator orders reuse correctly; tensors made on ANOTHER stream need the usual wait_stream / record_stream by the caller.
+Bad input (piece, board index, bits above column 9) raises ValueError; the kernels check every index before using it.
+"CUDA error: illegal memory access" can also come from another process: on this Windows PC, force-killing a python that
+runs CUDA work made other CUDA processes fail with it (driver event 153). The context is lost then: restart the process.
 """
 import ctypes
 import glob
@@ -31,8 +35,11 @@ import torch
 
 from . import tables
 
+_INTS = (torch.uint8, torch.int8, torch.int16, torch.int32, torch.int64)
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_OVERFLOW = 0x40000000
+_ERRORS = {1: "a board index is outside of rows", 2: "a row has bits above column 9 (values must be 0..1023)",
+           4: "a board has more than 40 distinct T-spin placements (slot buffer too small)",
+           8: "the job order was overwritten during the call", 16: "scratch memory changed between the count and the write kernel"}
 
 
 @dataclass
@@ -137,6 +144,7 @@ class GpuMoveGen:
         self.device = torch.device("cuda", self.index)
         self.max_jobs = max_jobs
         torch.zeros(1, device=self.device)   # makes sure torch's primary context exists
+        self._pending = None                 # error word of the last write kernels, looked at by the next call or check()
         self.cuda = ctypes.WinDLL("nvcuda.dll") if sys.platform == "win32" else ctypes.CDLL("libcuda.so.1")
 
     def _ok(self, code, what):
@@ -170,6 +178,19 @@ class GpuMoveGen:
         self._ok(self.cuda.cuLaunchKernel(fn, (threads + block - 1) // block, 1, 1, block, 1, 1, 0, stream, ptrs, None),
                  "cuLaunchKernel")
 
+    @staticmethod
+    def _raise(bits, where):
+        if bits:
+            text = "; ".join(t for b, t in _ERRORS.items() if bits & b)
+            raise (ValueError if bits & 3 else RuntimeError)(f"{where}: {text}")
+
+    def check(self):
+        """Waits for the last call's write kernels and raises if they found inconsistent scratch memory (every
+        expand() does this for the call before it, so this is only needed after the last one)."""
+        pending, self._pending = self._pending, None
+        if pending is not None:
+            self._raise(pending.item(), "the previous expand() call")
+
     @torch.no_grad()
     def expand(self, rows, piece, board=None, with_rows=True):
         if rows.dtype not in (torch.int16, torch.uint16) or rows.ndim != 2 or rows.shape[1] not in (20, 40):
@@ -181,18 +202,19 @@ class GpuMoveGen:
             raise ValueError(f"all tensors must be on {self.device}")
         if not rows.is_contiguous() or rows.data_ptr() % 8:
             rows = rows.clone(memory_format=torch.contiguous_format)
-        if jobs:
-            bad = (piece < 0).any() | (piece > 6).any()
-            if board is not None:
-                bad |= (board < 0).any() | (board >= len(rows)).any()
-            if bad.item():
-                raise ValueError("piece must be 0..6 and board a valid row index")
+        if piece.dtype not in _INTS or (board is not None and (board.dtype not in _INTS or board.ndim != 1)):
+            raise ValueError("piece and board must be 1-d int8/uint8/int16/int32/int64")
+        if len(rows) >= 2**31:
+            raise ValueError("too many boards")
         with torch.cuda.device(self.index):
             parts = []
             for at in range(0, max(jobs, 1), self.max_jobs):
                 part = slice(at, at + self.max_jobs)
                 sub = rows if board is not None else rows[part]
-                parts.append(self._chunk(sub, piece[part], None if board is None else board[part].to(torch.int32).contiguous(), with_rows))
+                index = None
+                if board is not None:         # clamp first: an int64 index must not wrap to a valid int32 one
+                    index = board[part].long().clamp(-1, len(rows)).to(torch.int32)
+                parts.append(self._chunk(sub, piece[part], index, with_rows))
                 parts[-1].owner.add_(at)
         if len(parts) == 1:
             return parts[0]
@@ -202,22 +224,28 @@ class GpuMoveGen:
     def _chunk(self, rows, piece, board, with_rows):
         dev, h, jobs = self.device, rows.shape[1], len(piece)
         count_k, emit_k = self._kernels(h)
-        order = torch.argsort(piece.to(torch.uint8), stable=True)
-        per_piece = torch.bincount(piece.long(), minlength=7).tolist()
+        code = torch.where((piece >= 0) & (piece < 7), piece, 7).to(torch.uint8)
+        order = torch.argsort(code, stable=True)
+        pending, self._pending = self._pending, None
+        *per_piece, bad, last = torch.cat([torch.bincount(code, minlength=8),
+                                           torch.zeros(1, dtype=torch.int64, device=dev) if pending is None else pending.long()]).tolist()
+        self._raise(last, "the previous expand() call")
+        if bad:
+            raise ValueError(f"{bad} of the pieces are not 0..6")
         slots = torch.empty((40, jobs), dtype=torch.int32, device=dev)
         count = torch.empty(jobs, dtype=torch.int32, device=dev)
+        error = torch.zeros(1, dtype=torch.int32, device=dev)
         groups, at = [], 0
         for p, n in enumerate(per_piece):
             if n:
                 groups.append((p, n, ctypes.c_longlong(at)))
                 at += n
-        n64 = ctypes.c_longlong(jobs)
+        n64, boards = ctypes.c_longlong(jobs), ctypes.c_longlong(len(rows))
         for p, n, first in groups:
-            self._launch(count_k[p], n, [rows, board, order, first, ctypes.c_int(n), n64, slots, count])
+            self._launch(count_k[p], n, [rows, boards, board, order, first, ctypes.c_int(n), n64, slots, count, error])
         ends = torch.cumsum(count, 0, dtype=torch.int64)
-        total, top = torch.stack([ends[-1], count.max().long()]).tolist() if jobs else (0, 0)
-        if top >= _OVERFLOW:
-            raise RuntimeError("a board has more than 40 distinct T-spin placements (slot buffer too small)")
+        total, bits = torch.cat([ends[-1:], error.long()]).tolist() if jobs else (0, 0)
+        self._raise(bits, "expand()")
         offset = ends - count
 
         def new(dtype, *shape):
@@ -227,6 +255,7 @@ class GpuMoveGen:
                        new(torch.uint8), new(torch.uint8), new(torch.int8), new(torch.uint16))
         if total:
             for p, n, first in groups:
-                self._launch(emit_k[p], n, [rows, board, order, first, ctypes.c_int(n), n64, slots, count, offset,
+                self._launch(emit_k[p], n, [rows, boards, board, order, first, ctypes.c_int(n), n64, slots, count, offset, ctypes.c_longlong(total), error,
                                             out.owner, out.rows, out.kind, out.maxy, out.lines, out.pose])
+            self._pending = error
         return out

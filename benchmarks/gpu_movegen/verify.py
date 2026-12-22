@@ -1,6 +1,7 @@
 """Compare GpuMoveGen with `EdgeVerify fullboard-expand` child by child, then measure throughput of both.
 
     python verify.py <EdgeVerify.exe> <tmp dir> <out.json> [--pool N] [--stress N] [--walk N] [--seed S] [--threads T]
+                     [--gb G] [--skip-throughput 1]      (GPU memory limit; the throughput part needs about 3 GB)
 
 EdgeVerify.exe must be a fresh build (corrected Core): dotnet build tools/EdgeVerify -c Release -o <scratch>.
 Every board is expanded for all 7 pieces (hold 7 = empty, bag 127; the C# "hold the piece" rows are dropped).
@@ -40,6 +41,8 @@ REC = np.dtype([("rows", "<u2", 40), ("hold", "i1"), ("bag", "<i2")])
 CH = np.dtype([("drawn", "u1"), ("action", "u1"), ("placed", "u1"), ("kind", "u1"), ("maxy", "i1"), ("hold", "i1"),
                ("bag", "<i2"), ("rows", "<u2", 40)])
 torch.set_num_threads(min(THREADS, 12))
+if "--gb" in args:
+    torch.cuda.set_per_process_memory_fraction(float(args[args.index("--gb") + 1]) * 2**30 / torch.cuda.get_device_properties(0).total_memory)
 dev = torch.device("cuda")
 t0 = time.time()
 
@@ -58,7 +61,9 @@ def csharp(boards, legacy=False):
     if legacy:
         env["EDGEVERIFY_IKICK_LEGACY"] = "1"
     t = time.time()
-    run = subprocess.run([EXE, "fullboard-expand", src, dst, str(THREADS)], check=True, capture_output=True, text=True, env=env)
+    run = subprocess.run([EXE, "fullboard-expand", src, dst, str(THREADS)], capture_output=True, text=True, env=env)
+    if run.returncode:
+        raise RuntimeError(f"EdgeVerify exit code {run.returncode}: {run.stderr[-500:]}")
     wall = time.time() - t
     data = np.fromfile(dst, np.uint8)
     os.remove(src), os.remove(dst)
@@ -282,7 +287,9 @@ def main():
     c = control["legacy_i_kicks"]
     res["control_legacy_i_kicks"] = {k: c[k] for k in ("boards", "board_pieces_mismatched", "mismatched_pieces")}
     res["control_ok"] = list(c["mismatched_pieces"]) == ["I"]
-    throughput(gen, pick, res)
+    if not opt("--skip-throughput", 0):
+        throughput(gen, pick, res)
+    gen.check()
     res["gpu_peak_allocated_mb"] = round(torch.cuda.max_memory_allocated() / 2**20)
     res["gpu_peak_reserved_mb"] = round(torch.cuda.max_memory_reserved() / 2**20)
     res["pass"] = not any(res["total_errors"].values()) and res["control_ok"]

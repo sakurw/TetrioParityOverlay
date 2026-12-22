@@ -15,7 +15,12 @@ typedef unsigned char u8;
 #define XA 2                       // columns that can be legal: x = -2..8
 #define XB 12
 #define SLOTS 40
-#define OVERFLOW_FLAG 0x40000000
+// error bits; a job with an error gets count 0 and nothing out of range is read or written
+#define ERR_BOARD 1                // board index outside [0, nBoards)
+#define ERR_ROWS 2                 // a row has bits above column 9
+#define ERR_SLOTS 4                // more than SLOTS distinct T-spin placements
+#define ERR_JOB 8                  // order[] holds something that is not a job (input or scratch changed during the call)
+#define ERR_EMIT 16                // counts, offsets and slots disagree (scratch changed between the two kernels)
 static constexpr u64 FIELD = ((1ull << 40) - 1) << 3;   // y = 39..0
 
 __device__ __forceinline__ u64 yshift(u64 v, int dy) { return dy >= 0 ? v >> dy : v << -dy; }  // y -> y + dy
@@ -106,18 +111,22 @@ __device__ bool sameAfter(const u16* b, u32 a, u32 c)
 
 // slots[s * nJobs + pos], pos = place of the job in the piece-sorted order (neighbour threads touch neighbour slots): non-T: lock mask of (orientation, leftmost column) (bits = y, see emit);
 // T: one code per spin: r | x+4 << 2 | y+4 << 6 | maxY << 12 | lines << 18 | full << 24
-template<int P> __device__ void countJob(const u16* b, u32* slots, int* count, long long nJobs, long long job, long long pos)
+template<int P> __device__ int countJob(const u16* b, u32* slots, int* count, long long nJobs, long long job, long long pos)
 {
     u64 occ[NX];                    // occupied (outside of the field = 1), bit b = 42 - y
 #pragma unroll
     for (int x = 0; x < NX; x++) occ[x] = 0;
+    u32 any = 0;
     for (int y = 0; y < H; y++) {
         const u32 v = b[y];
+        any |= v;
         if (!v) continue;
         const u64 bit = 1ull << (B0 - y);
 #pragma unroll
         for (int x = 0; x < 10; x++) if (v >> x & 1) occ[x + 4] |= bit;
     }
+    count[job] = 0;
+    if (any > 0x3FF) return ERR_ROWS;
     u64 fre[NX];
 #pragma unroll
     for (int x = 0; x < NX; x++) { fre[x] = x >= 4 && x < 14 ? FIELD & ~occ[x] : 0; occ[x] = ~fre[x]; }
@@ -127,7 +136,7 @@ template<int P> __device__ void countJob(const u16* b, u32* slots, int* count, l
     legalPlane<P, 0>(fre, L);
     if (Info<P>::states == 4) { legalPlane<P, 1>(fre, L); legalPlane<P, 2>(fre, L); legalPlane<P, 3>(fre, L); }
     const u64 start = 1ull << (B0 - 20);
-    if (!(L[0][3 + 4] & start)) { count[job] = 0; return; }
+    if (!(L[0][3 + 4] & start)) return 0;
     S[0][3 + 4] = start;
     u32 dirty = 1;
     while (dirty) {
@@ -150,7 +159,7 @@ template<int P> __device__ void countJob(const u16* b, u32* slots, int* count, l
     int n = 0;
 
     if (P != 5) {
-        if (hadFull) { count[job] = 0; return; }      // every placement "clears a line"
+        if (hadFull) return 0;      // every placement "clears a line"
         u64 lock[4][10];
         for (int r = 0; r < 4; r++) for (int c = 0; c < 10; c++) lock[r][c] = 0;
 #pragma unroll
@@ -176,7 +185,7 @@ template<int P> __device__ void countJob(const u16* b, u32* slots, int* count, l
                 slots[(long long)(r * 10 + c) * nJobs + pos] = w;
             }
         count[job] = n;
-        return;
+        return 0;
     }
 
     u64 rot[4][NX], upg[4][NX];
@@ -225,15 +234,19 @@ template<int P> __device__ void countJob(const u16* b, u32* slots, int* count, l
                 n++;
             }
         }
-    count[job] = over ? OVERFLOW_FLAG : n;
+    if (over) return ERR_SLOTS;
+    count[job] = n;
+    return 0;
 }
 
-template<int P> __device__ void emitJob(const u16* b, const u32* slots, long long nJobs, long long job, long long pos, int n, long long at,
+// writes children [at, at + n) only; returns false if the slots hold a different number of children
+template<int P> __device__ bool emitJob(const u16* b, const u32* slots, long long nJobs, long long job, long long pos, int n, long long at,
                                         int* owner, u16* rows, u8* kind, signed char* maxy, u8* lines, u16* pose)
 {
     u64 base[H / 4];
     if (rows) for (int w = 0; w < H / 4; w++) base[w] = ((const u64*)b)[w];
     if (P == 5) {
+        if (n > SLOTS) return false;
         for (int j = 0; j < n; j++, at++) {
             const u32 c = slots[(long long)j * nJobs + pos];
             const int ln = c >> 18 & 63;
@@ -245,13 +258,18 @@ template<int P> __device__ void emitJob(const u16* b, const u32* slots, long lon
                 for (int y = 0; y < H; y++) rows[at * H + y] = tmp[y];
             }
         }
-        return;
+        return true;
     }
+    int left = n;
 #pragma unroll
     for (int r = 0; r < Info<P>::orient; r++)
         for (int c = 0; c < 10; c++) {
-            u32 m = slots[(long long)(r * 10 + c) * nJobs + pos];
+            // only bits of poses inside of rows 0..19 (always true for what countJob stored)
+            u32 m = slots[(long long)(r * 10 + c) * nJobs + pos] & (((2u << (22 + minDy(P, r))) - 1) & (~0u << (3 + maxDy(P, r))));
+            if (c + maxDx(P, r) - minDx(P, r) > 9) m = 0;
             const int x = c - minDx(P, r);
+            left -= __popc(m);
+            if (left < 0) return false;
             while (m) {
                 const int y = B0 - 20 - (__ffs(m) - 1);
                 m &= m - 1;
@@ -271,24 +289,34 @@ template<int P> __device__ void emitJob(const u16* b, const u32* slots, long lon
                 at++;
             }
         }
+    return left == 0;
 }
 
 // order[first + i] = job processed by thread i (jobs of one piece per launch); board[job] = row index (null = job)
-template<int P> __global__ void countK(const u16* rows, const int* board, const long long* order, long long first, int nThreads, long long nJobs,
-                                       u32* slots, int* count)
+template<int P> __global__ void countK(const u16* rows, long long nBoards, const int* board, const long long* order, long long first,
+                                       int nThreads, long long nJobs, u32* slots, int* count, int* error)
 {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= nThreads) return;
     const long long job = order[first + i];
-    countJob<P>(rows + (board ? (long long)board[job] : job) * H, slots, count, nJobs, job, first + i);
+    if (job < 0 || job >= nJobs) { atomicOr(error, ERR_JOB); return; }
+    const long long k = board ? (long long)board[job] : job;
+    if (k < 0 || k >= nBoards) { count[job] = 0; atomicOr(error, ERR_BOARD); return; }
+    const int e = countJob<P>(rows + k * H, slots, count, nJobs, job, first + i);
+    if (e) atomicOr(error, e);
 }
-template<int P> __global__ void emitK(const u16* rows, const int* board, const long long* order, long long first, int nThreads, long long nJobs,
-                                      const u32* slots, const int* count, const long long* offset,
+template<int P> __global__ void emitK(const u16* rows, long long nBoards, const int* board, const long long* order, long long first,
+                                      int nThreads, long long nJobs, const u32* slots, const int* count, const long long* offset,
+                                      long long total, int* error,
                                       int* owner, u16* out, u8* kind, signed char* maxy, u8* lines, u16* pose)
 {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= nThreads) return;
     const long long job = order[first + i];
-    if (count[job]) emitJob<P>(rows + (board ? (long long)board[job] : job) * H, slots, nJobs, job, first + i, count[job], offset[job],
-                               owner, out, kind, maxy, lines, pose);
+    if (job < 0 || job >= nJobs) { atomicOr(error, ERR_JOB); return; }
+    const int n = count[job];
+    if (!n) return;
+    const long long k = board ? (long long)board[job] : job, at = offset[job];
+    if (k < 0 || k >= nBoards || n < 0 || at < 0 || at + n > total
+        || !emitJob<P>(rows + k * H, slots, nJobs, job, first + i, n, at, owner, out, kind, maxy, lines, pose)) atomicOr(error, ERR_EMIT);
 }

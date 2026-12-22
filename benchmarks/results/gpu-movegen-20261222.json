@@ -635,7 +635,8 @@
   "speedup_vs_csharp_with_files": 195.1,
   "csharp_expand_only_earlier_faster_run": 186170,
   "speedup_vs_earlier_faster_csharp_run": 120.0,
-  "load_note": "GPU shared with a running game and OBS; CPU load by other processes was not controlled, so C# varied between runs"
+  "load_note": "GPU shared with a running game and OBS; CPU load by other processes was not controlled, so C# varied between runs",
+  "note_version": "measured on the first kernel version (before the index checks)"
  },
  "gpu_peak_allocated_mb": 2580,
  "gpu_peak_reserved_mb": 2796,
@@ -645,5 +646,25 @@
   "default_equals_EDGEVERIFY_IKICK_FIX_1": "byte-identical fullboard-expand output on fullboard-states-100k.bin",
   "EDGEVERIFY_IKICK_LEGACY_1_equals_pre_fix_build": "byte-identical on the same file",
   "fastreach_diff_20000_boards_x_7_vs_core": "0 mismatches; its separate kick-table check reports 2 differences because its hard-coded copy still has the old swapped I rows"
+ },
+ "safety_20261222": {
+  "cause": "Force-killing a CUDA process is followed within about 1 s by nvlddmkm event 153 and within seconds by cudaErrorIllegalAddress in other CUDA processes. Time correlation; no kill was made to test it.",
+  "crashes_with_force_kill_in_45s_before": "18 of 22 crash logs (12-14: 6 of 6, chance 0.03 per crash; 12-22: 12 of 16, chance 0.25); 19 of 22 crashed programs do not use gpu_movegen",
+  "old_kernel_memcheck_errors": 0,
+  "positive_control_detected": true,
+  "final_kernel_verify": {
+   "total_board_pieces": 3640000,
+   "total_errors": {
+    "board_pieces_mismatched": 0,
+    "lines_errors": 0,
+    "pose_errors": 0,
+    "csharp_duplicates": 0,
+    "gpu_duplicates": 0
+   },
+   "control_ok": true,
+   "pass": true
+  },
+  "final_kernel_corrupted_scratch": "5 of 5 corruptions detected, 0 memcheck errors",
+  "checked_kernel_time_change": "16k jobs: within about 2% of the old kernel; 131k-262k jobs (check version before the last edit): 1-20% faster (one sync fewer)"
  }
 }
