@@ -1,0 +1,187 @@
+{
+ "time": "2026-12-23 07:26:38",
+ "names": [
+  "D",
+  "C",
+  "W"
+ ],
+ "rule": [
+  "Fixed before the first scoring of these folders on the 1,200 states of the FIRST acceptance sample.",
+  "error, judged wrong, beyond noise: as in candidates.py (population MAE against reference-first-set-20261223.npz; whole games resampled, 2,000 draws, 95%).",
+  "out: judged wrong higher than D beyond noise in a height band, or error at min height 0-5 higher than D beyond noise, or p95 above 100 ms, or more searches cut than",
+  "  D by more than 3 points (cut = the 24 wide search over 5 NEXT was not finished; a wider step without time left does not count, its share is reported).",
+  "winner: lowest error among the rest; a simpler one (order D, C, X, W, Y) wins when the interval of its difference to that one contains 0. So D stays unless another",
+  "  configuration is better beyond noise.",
+  "later net: run16 joins as X (24 wide) and Y (wider step), mixes fitted the same way on fit-cal-vote.pt, only if its own validation (m6_fit.py, best_J, lower is better) has gone",
+  "  below .0909, the best of run15, by 09:15 JST on 2026-12-23; this file is then frozen again before any scoring. Otherwise it is ignored. Nothing is scored before that is settled.",
+  "wider step: rule and numbers were set on the 8,949 fit states (undecided ones, 10 folds: Brier score .1684 -> .1639, difference -.0045 +- .0011) and timed on 375 tall",
+  "  states of the error anatomy, none of it on the 1,200.",
+  "Reported, not part of the decision: without the 14 states that also chose the averaged net; with the 64 wide run15 games (80 tall states, 32 games each) as one more player.",
+  "Known limits: these states chose among run9 - run11 and D before; the reference is a lower bound, its players are run9 - run11 and their mean (run10, the net of D, is",
+  "  one of them, run15 is not); no state of the mix fits is among the 1,200. The winner is a candidate for the next formal test, not accepted by this."
+ ],
+ "folders": {
+  "D": {
+   "model": "m6-run10-final",
+   "shownValue": {
+    "formula": "logit-mix-1",
+    "clip": 0.001,
+    "beam": 24,
+    "depth": 5,
+    "coefficients": [
+     [
+      0.098709337413311,
+      0.9986912608146667,
+      0.4888058602809906
+     ],
+     [
+      0.098709337413311,
+      0.9986912608146667,
+      0.4888058602809906
+     ],
+     [
+      0.098709337413311,
+      0.9986912608146667,
+      0.4888058602809906
+     ],
+     [
+      0.098709337413311,
+      0.9986912608146667,
+      0.4888058602809906
+     ],
+     [
+      0.098709337413311,
+      0.9986912608146667,
+      0.4888058602809906
+     ]
+    ]
+   },
+   "files": 52,
+   "sha256": "470b2e3311d786bc7bad50ef1616cf6a176cf61d95848451cbdd4ecc4205134d"
+  },
+  "C": {
+   "model": "m6-run15-best-30min",
+   "shownValue": {
+    "formula": "logit-mix-1",
+    "clip": 0.001,
+    "beam": 24,
+    "depth": 5,
+    "coefficients": [
+     [
+      0.5255603790283203,
+      0.8047168254852295,
+      0.4780365824699402
+     ],
+     [
+      0.5255603790283203,
+      0.8047168254852295,
+      0.4780365824699402
+     ],
+     [
+      0.5255603790283203,
+      0.8047168254852295,
+      0.4780365824699402
+     ],
+     [
+      0.5255603790283203,
+      0.8047168254852295,
+      0.4780365824699402
+     ],
+     [
+      0.5255603790283203,
+      0.8047168254852295,
+      0.4780365824699402
+     ]
+    ]
+   },
+   "files": 52,
+   "sha256": "a1148da991ec4d3fb902b4bff235bc3e2b535e34df3962bf7c548947490900a7"
+  },
+  "W": {
+   "model": "m6-run15-best-30min",
+   "shownValue": {
+    "formula": "logit-mix-1",
+    "clip": 0.001,
+    "beam": 24,
+    "depth": 5,
+    "coefficients": [
+     [
+      0.5255603790283203,
+      0.8047168254852295,
+      0.4780365824699402
+     ],
+     [
+      0.5255603790283203,
+      0.8047168254852295,
+      0.4780365824699402
+     ],
+     [
+      0.5255603790283203,
+      0.8047168254852295,
+      0.4780365824699402
+     ],
+     [
+      0.5255603790283203,
+      0.8047168254852295,
+      0.4780365824699402
+     ],
+     [
+      0.5255603790283203,
+      0.8047168254852295,
+      0.4780365824699402
+     ]
+    ],
+    "wide": {
+     "beam": 64,
+     "least_height": 6,
+     "low": 0.05,
+     "high": 0.95,
+     "coefficients": [
+      [
+       0.38123455891653235,
+       1.0140004155914257,
+       0.18320527305864096
+      ],
+      [
+       0.38123455891653235,
+       1.0140004155914257,
+       0.18320527305864096
+      ],
+      [
+       0.38123455891653235,
+       1.0140004155914257,
+       0.18320527305864096
+      ],
+      [
+       0.38123455891653235,
+       1.0140004155914257,
+       0.18320527305864096
+      ],
+      [
+       0.38123455891653235,
+       1.0140004155914257,
+       0.18320527305864096
+      ]
+     ]
+    }
+   },
+   "files": 52,
+   "sha256": "65d9eecfc295509313b9195a9dbdb0a32e1907c8188d85e9765d285e3ae91aac"
+  }
+ },
+ "program": "3b9b6745614b822243e6577275e69cc03e4472a0758819632789a8600baa5cc8",
+ "build": {
+  "head": "d3d33ae",
+  "runtime_sources": "6b19c3dd3f7b6b7b4066634b0992b3690ecb2afbec2afda87d880ca1d170c06a",
+  "time": "2026-12-23 07:18:11"
+ },
+ "reference": "b314571800559098521c75e2bc77ae7cedf5e9c1b373522a07e38eb42f09eebd",
+ "run15_games": "5017772327abfacec6467f5b6ab515909b9500d2665709d96b2dea430f10d9f7",
+ "sample": "5e8aad0760ce457aa9e16c35fe82a9f8766486f2f6604d1550d735a32387872e",
+ "scripts": {
+  "candidates_next.py": "ba4b72a387ea1735295c193a04e15b0c94c46ab6e1c3ecbe2045769b2ab13c55",
+  "candidates.py": "70ecb1c0d524d7e951551de858756ecad57e66b31cb20a1e7e1124b9d6fda1c9",
+  "acceptance.py": "7bef9f0ddcfba97fcde5f8f7031f298a1342fcb411c1467ed2808ae03b912dc8",
+  "acceptance_report.py": "4de1ce14da6deb2a15fa83af68eda8ec81f541aa4f707a985e16dca247d9c8a7"
+ }
+}
