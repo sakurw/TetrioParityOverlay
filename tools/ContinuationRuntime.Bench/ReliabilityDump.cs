@@ -41,7 +41,8 @@ internal static class ReliabilityDump
                 continue;
             }
             var bounds = (certified.LastProof ?? throw new InvalidOperationException("no proof", certified.LastError)).Bounds;
-            var steps = r.Steps.Count > 0 ? r.Steps : Enumerable.Repeat(new ContinuationSearchStep(0, 0, r.Mean), ContinuationQueueRootSearch.Steps(options.Depth, options).Count).ToArray(); // no placement: all 0
+            var steps = r.Steps.Count > 0 ? r.Steps : Enumerable.Repeat(new ContinuationSearchStep(0, 0, r.Mean), 3).ToArray(); // no placement: all 0
+            if (steps.Count == 4) steps = [steps[0], steps[1], steps[3]]; // the wider last step takes the place of the full one
             output.WriteLine(string.Join('\t', [$"{i}", .. steps.SelectMany(s => s.Mean.ToArray()).Select(v => v.ToString("R")), .. bounds.Select(b => b.Lo.ToString("R")), .. bounds.Select(b => b.Hi.ToString("R")), .. r.Mean.ToArray().Select(v => v.ToString("R"))]));
         }
         return 0;

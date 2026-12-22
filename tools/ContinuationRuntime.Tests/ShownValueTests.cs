@@ -94,6 +94,50 @@ internal static class ShownValueTests
         finally { foreach (var f in folders) if (Directory.Exists(f)) Directory.Delete(f, true); }
     }
 
+    /// <summary>"wide": the last step runs for the positions of the rule only, gives what a search of that width gives, and a result without it is complete.</summary>
+    public static void WideStep(string model, string starts)
+    {
+        const string Rule = "\"wide\": { \"beam\": 40, \"least_height\": 4, \"low\": 0.05, \"high\": 0.95, \"coefficients\": [[0.1, 0.9, 0.3], [0.1, 0.9, 0.3], [0.1, 0.9, 0.3], [0.1, 0.9, 0.3], [0.1, 0.9, 0.3]] }";
+        static string Full(string rule) => Entry(more: "\"clip\": 0.001, \"beam\": 24, \"depth\": 5, " + rule);
+        foreach (var bad in new[] { Rule.Replace("40", "24"), Rule.Replace("0.95", "0.01"), Rule.Replace("\"low\": 0.05, ", ""), Rule.Replace("[0.1, 0.9, 0.3]] }", "[0.1]] }") })
+            Assert.Throws<InvalidDataException>(() => ContinuationShownValue.Parse(JsonNode.Parse(Full(bad))), bad);
+        ContinuationShownValue P(string e) => ContinuationShownValue.Parse(JsonNode.Parse(e))!;
+        Assert.True(ContinuationShownValue.Same(P(Full(Rule)), P(Full(Rule))) && !ContinuationShownValue.Same(P(Full(Rule)), P(Entry())) && !ContinuationShownValue.Same(P(Full(Rule)), P(Full(Rule.Replace("0.9,", "0.8,"))))
+            && !ContinuationShownValue.Same(P(Full(Rule)), P(Full(Rule.Replace("least_height\": 4", "least_height\": 5")))), "same numbers");
+        var folders = new List<string>();
+        try
+        {
+            string Make(string entry, string name) { var f = With(model, entry, name); folders.Add(f); return f; }
+            var (narrow, wide) = (ContinuationQueueRootSearch.Load(Make(Entry(), "narrow")), ContinuationQueueRootSearch.Load(Make(Full(Rule), "wide")));
+            // the same numbers as an ordinary mix for that width
+            var alone = ContinuationQueueRootSearch.Load(Make(Entry("[0.1, 0.9, 0.3]", more: "\"clip\": 0.001, \"beam\": 40, \"depth\": 5"), "alone"));
+            var none = CancellationToken.None;
+            var o = wide.DisplayFor(1) with { Threads = 2, BudgetMilliseconds = 60_000 };
+            Assert.True(o.WidestBeam == 40 && narrow.DisplayFor(1).WidestBeam == 0 && wide.DisplayFor(2).WidestBeam == 0, "display settings");
+            var (widened, left, far) = (0, 0, 0.0);
+            foreach (var s in GoldenTests.ReadStarts(starts).Where((_, i) => i % 7 == 0))
+            {
+                var r = GoldenTests.ToRequest(s);
+                var (a, b) = (narrow.Evaluate(r, o with { WidestBeam = 0 }, none), wide.Evaluate(r, o, none));
+                if (b.IsDeadEnd) continue;
+                var lowest = Enumerable.Range(0, 10).Min(x => Enumerable.Range(0, 20).Where(y => (r.Rows[y] >> x & 1) != 0).Select(y => y + 1).DefaultIfEmpty(0).Max());
+                var needed = lowest >= 4 && Enumerable.Range(1, 5).Any(n => a.Mean[n] > 0.05 && a.Mean[n] < 0.95);
+                Assert.True(!b.IsCut && b.Beam == (needed ? 40 : 24) && b.Steps.Count == a.Steps.Count + (needed ? 1 : 0), $"rule: {b.Beam}, lowest column {lowest}");
+                if (!needed) { left++; Assert.True(b.Mean == a.Mean, "without the step nothing changes"); continue; }
+                widened++;
+                Assert.True(b.Steps[^2].Mean == a.Mean, "the step before");
+                var other = alone.Evaluate(r, o with { Beam = 40, WidestBeam = 0, BudgetMilliseconds = 0 }, none);
+                far = Math.Max(far, Enumerable.Range(1, 5).Max(n => Math.Abs((double)b.Mean[n] - other.Mean[n])));
+                // time for a part only: the result of the step before is complete, that of the small beam is not
+                var late = wide.Evaluate(r, o with { BudgetMilliseconds = 6 }, none);
+                Assert.True(late.IsCut == (late.DepthUsed < 5), $"mark {late.Beam}");
+            }
+            Program.Info($"{widened} positions with the wide step, {left} without; against a plain search of that width max|diff|={far:E1}");
+            Assert.True(widened > 5 && left > 5 && far <= 1e-6, "both kinds, same values");
+        }
+        finally { foreach (var f in folders) if (Directory.Exists(f)) Directory.Delete(f, true); }
+    }
+
     /// <summary>
     /// blend-vectors of the trainer (benchmarks/m6_fit.py shown_parts, combine) for m6-avg-9-10-11. The formula exactly; with that net at hand also the
     /// parts from the search. Python used bfloat16, so its parts are off by up to about 0.01.

@@ -105,7 +105,7 @@ public sealed class ContinuationReliabilityModel
             double raw = last.Mean[n];
             var step = _steps[kind];
             var group = n <= 2 ? 0 : 1;
-            var s = Spread(step.Weights, n, raw, kind == 0 ? null : steps[kind - 1].Mean[n], kind == 0 ? null : steps[0].Mean[n], free);
+            var s = Spread(step.Weights, n, raw, kind == 0 ? null : steps[kind - 1].Mean[n] /* not the full step before a wider one: as fitted */, kind == 0 ? null : steps[0].Mean[n], free);
             var low = Math.Clamp(Math.Min(least, shown) + step.Q05[group] * s, lo, Math.Max(lo, hi));
             var high = Math.Clamp(Math.Max(most, shown) + step.Q95[group] * s, lo, Math.Max(lo, hi));
             var kindOf = shown - lo <= HalfStep + 1e-9 && hi - shown <= HalfStep + 1e-9 ? ContinuationReliabilityClass.Proven
@@ -130,7 +130,7 @@ public sealed class ContinuationReliabilityModel
     }
 
     /// <summary>Height of the lowest column, and the cells above the columns up to row 20.</summary>
-    private static (int Lowest, int Free) Shape(ushort[] rows)
+    internal static (int Lowest, int Free) Shape(ushort[] rows)
     {
         var (lowest, free) = (20, 0);
         for (var x = 0; x < 10; x++)

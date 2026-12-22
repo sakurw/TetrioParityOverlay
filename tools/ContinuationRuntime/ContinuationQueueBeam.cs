@@ -150,7 +150,7 @@ public sealed partial class ContinuationQueueRootSearch
     /// ContinuationShownValue for P_1..P_5 of every bag hypothesis: at most 5 evaluations of the large net each, usually none, because a search in
     /// steps has valued most children of the root already. The chosen moves stay.
     /// </summary>
-    private void MixIn(Session s, ContinuationShownValue mix, ContinuationRootRequest request, int[] known, List<Child> children, float[][] total, int[][] choice)
+    private void MixIn(Session s, ContinuationShownValue mix, ContinuationRootRequest request, int[] known, List<Child> children, float[][] total, int[][] choice, bool wide)
     {
         int Piece(int i) => i < known.Length ? known[i] : ContinuationQueueModel.Hidden;
         var states = new List<State>();
@@ -171,7 +171,7 @@ public sealed partial class ContinuationQueueRootSearch
         {
             var (h, n) = of[i];
             var left = n - (children[choice[h][n - 1]].Kind != 0 ? 1 : 0); // T-spins still needed after the move
-            total[h][n - 1] = (float)mix.Mix(n, total[h][n - 1], left == 0 ? 1 : v[i * _outputs + left - 1]);
+            total[h][n - 1] = (float)mix.Mix(n, total[h][n - 1], left == 0 ? 1 : v[i * _outputs + left - 1], wide);
         }
     }
 

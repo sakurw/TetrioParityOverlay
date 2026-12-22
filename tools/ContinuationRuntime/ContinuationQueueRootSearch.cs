@@ -45,7 +45,8 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
     /// benchmarks/deadline_error.py): 8 wide with 3 NEXT pieces 0.0158, 24 with 5 0.0128, 48 with 5 0.0115.
     /// WidestBeam 48 is off although it is better: it takes about twice the processor time, and without the fast cores it was cut in
     /// 40 - 47% of the calls on a busy PC, so that the value depended on the load. PairDepth 3 is off: it makes the mean error of P_2 smaller
-    /// but more values of P_2 wrong in the 2 decimals shown (benchmarks/depth_choice.py).
+    /// but more values of P_2 wrong in the 2 decimals shown (benchmarks/depth_choice.py). A model with "wide" in its shownValue gets a wider last
+    /// step for undecided positions only, in the time that is left.
     /// </summary>
     public ContinuationSearchOptions DisplayFor(int bags)
     {
@@ -53,7 +54,7 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
         var beam = DisplayOptions with { Method = ContinuationQueueMethod.Beam, BudgetMilliseconds = DisplayBudgetMilliseconds };
         return _smallModel is null
             ? bags > 1 ? beam with { Beam = 4, Depth = 2 } : beam with { Beam = 8, Depth = 3 }
-            : bags > 1 ? beam with { Beam = 8, Depth = 3, Leaves = 16 } : beam with { Beam = 24, Depth = 5, Leaves = 32 };
+            : bags > 1 ? beam with { Beam = 8, Depth = 3, Leaves = 16 } : beam with { Beam = 24, Depth = 5, Leaves = 32, WidestBeam = ShownValue?.Wide?.Beam ?? 0 };
     }
 
     /// <summary>With fewer than 5 NEXT pieces the missing ones are averaged; more than this many missing is refused.</summary>
@@ -315,13 +316,14 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
         {
             if (publish is null) return BeamResult(depth, options.Beam, false);
             var steps = Steps(depth, options);
+            var wide = ShownValue?.Wide is { } w && w.Beam == options.WidestBeam && w.Beam > options.Beam ? w : null; // null: every step belongs to the result
             var done = new List<ContinuationSearchStep>();
             for (var i = 0; ; i++)
             {
-                var r = BeamResult(steps[i].Depth, steps[i].Width, i < steps.Count - 1);
+                var r = BeamResult(steps[i].Depth, steps[i].Width, i < steps.Count - (wide is null ? 1 : 2));
                 done.Add(new ContinuationSearchStep(r.DepthUsed, r.Beam, r.Mean));
                 r = r with { Steps = done.ToArray() };
-                if (i == steps.Count - 1) return r;
+                if (i == steps.Count - 1 || wide is not null && i == steps.Count - 2 && !wide.Needed(ContinuationReliabilityModel.Shape(request.Rows).Lowest, r.Mean)) return r;
                 publish(r);
             }
         }
@@ -407,7 +409,7 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
             var choice = new int[bags.Count][]; // [bag hypothesis][n - 1] = child chosen for P_n, -1 = none
             for (var h = 0; h < bags.Count; h++) Array.Fill(choice[h] = new int[MaxN], -1);
             var dead = SearchBeam(s, request, known, children, levels, options with { Beam = width }, values, choice);
-            if (options.Mix && ShownValue is { } mix && mix.Beam == width && mix.Depth == levels) MixIn(s, mix, request, known, children, values, choice);
+            if (options.Mix && ShownValue is { } mix && mix.Depth == levels && (mix.Beam == width || mix.Wide?.Beam == width)) MixIn(s, mix, request, known, children, values, choice, mix.Beam != width);
             return Result(values, choice, levels, width, dead, cut);
         }
 
