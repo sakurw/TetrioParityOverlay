@@ -1,8 +1,8 @@
 """Mean error of fixed search settings against the acceptance references (acceptance.py), by min height: which use of the time pays?
     deadline_error.py <bounds> <values.tsv> [<values.tsv> ...]
 bounds: name of a results/m2/acceptance/shown-<name>.tsv; its proven bounds of the app (lo, hi) are applied to every value file, so that only
-the search differs. A value file has the state number first and P_1..P_5 of the search alone in columns --column.. (default 6: a shown-*.tsv
-itself). The first value file is the base: the others also get the difference of the mean error with a 95% interval (games resampled whole).
+the search differs. A value file has the state number in column 0 and P_1..P_5 of the search alone from column --column on, counted from 0
+(default 6: a shown-*.tsv itself). The first value file is the base: the others also get the difference of the mean error with a 95% interval (games resampled whole).
 The reference of values without a proof is a played rate, a LOWER BOUND of the optimum."""
 import os
 import sys

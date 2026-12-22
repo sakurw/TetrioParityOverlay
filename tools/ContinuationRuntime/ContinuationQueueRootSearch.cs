@@ -41,10 +41,10 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
     /// <summary>
     /// Search of the display for this net. A net with the look-ahead inputs was trained with hidden queue pieces and is acted on by a
     /// beam, so it is searched the same way, within DisplayBudgetMilliseconds; the other nets keep DisplayOptions. Mean error of P_1..P_5
-    /// after the proven bounds, against the acceptance references of 358 replay positions with min height 10 and more
-    /// (benchmarks/deadline_error.py, m6 run9 final): 8 wide with 3 NEXT pieces 0.029, 24 with 5 0.0255, 48 with 5 0.025, and 0.023 with
-    /// PairDepth 3 (24 wide with PairDepth 3: 0.0245). WidestBeam stays off: 48 takes twice the processor time, and without the
-    /// fast cores it was cut in half of the calls on a busy PC, so that the value depended on the load. The rest is the error of the net.
+    /// after the proven bounds, against the acceptance references of 2026-12-22 23:40 for min height 6 and more (m6 run9 final,
+    /// benchmarks/deadline_error.py): 8 wide with 3 NEXT pieces 0.0158, 24 with 5 0.0128, 48 with 5 0.0115; PairDepth 3 makes it 0.0125 and
+    /// 0.0111 (at 24 wide within the uncertainty). WidestBeam 48 is off although it is better: it takes about twice the processor time, and
+    /// without the fast cores it was cut in 40 - 47% of the calls on a busy PC, so that the value depended on the load.
     /// </summary>
     public ContinuationSearchOptions DisplayFor(int bags)
     {
