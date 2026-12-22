@@ -30,9 +30,15 @@ def read(tag, name):
             lo[i, n], hi[i, n] = max(lo[i, n], float(x[2])), min(hi[i, n], float(x[3]))
             sec[i, n] += float(x[7])
             nodes[i, n] += int(x[4]) + int(x[5])
+    old = os.path.join(OUT, "unsound-20261222", f"{tag}.tsv")
+    if os.path.exists(old):                               # the room() bug never touched lower bounds: keep the proofs, nothing else
+        for line in open(old):
+            x = line.split("\t")
+            if x[1].strip() != "end":
+                lo[int(x[0]), int(x[1]) - 1] = max(lo[int(x[0]), int(x[1]) - 1], float(x[2]))
     # P_1 >= P_2 >= ... : carry bounds over
     lo = np.maximum.accumulate(lo[:, ::-1], 1)[:, ::-1]
-    hi = np.minimum.accumulate(hi, 1)
+    hi = np.maximum(np.minimum.accumulate(hi, 1), lo)
     pl = np.full((len(a), 6), -1)
     p = os.path.join(OUT, f"{tag}-play.tsv")
     if os.path.exists(p):

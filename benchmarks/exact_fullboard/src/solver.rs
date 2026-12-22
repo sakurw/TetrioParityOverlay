@@ -242,22 +242,30 @@ pub fn canonical(b: &Board) -> Board {
 /// Upper limit of the number of non-T pieces that can still be placed before the m-th T-spin (m = 1..=5), by cells:
 /// a row can never be completed without a T, so each row keeps one empty cell; a T-spin removes at most 3 rows.
 pub fn room(b: &Board) -> [i32; 5] {
-    let top = 32 - b.iter().fold(0, |a, c| a | c).leading_zeros() as i32;
-    if top <= 12 { return [18; 5] }             // >= 72 free cells: more than any test can use
-    let o = open_cells(b);
-    let (mut open, mut empty, mut dead) = (0, 0, 0);
-    for x in 0..10 {
-        let e = !b[x] & FULL20;
-        empty += e.count_ones() as i32;
-        open += o[x].count_ones() as i32;
-        dead |= e & !o[x];
-    }
+    let filled: i32 = b.iter().map(|c| c.count_ones() as i32).sum();
+    // m > 1: at any time at most 180 of the 200 cells are filled; m - 1 T-spins add 4 cells and remove at most 30 each.
+    // No constant may stand in for these: up to 6 non-T pieces per bag come before the m-th T (24 or more for m = 5).
     let mut r = [0; 5];
-    for (m, v) in r.iter_mut().enumerate() {
-        *v = if m == 0 { (open - (20 - dead.count_ones() as i32)) / 4 } else { (empty - 20 + 26 * m as i32) / 4 };
-    }
+    for (m, v) in r.iter_mut().enumerate() { *v = (180 - filled + 26 * m as i32) / 4 }
+    // m = 1: no clear yet, so only open cells count, and a row with a dead cell may be filled up around it.
+    let top = 32 - b.iter().fold(0, |a, c| a | c).leading_zeros() as i32;
+    r[0] = if top <= 12 {
+        // 8 empty rows alone take 72 cells = 18 pieces; at most 12 non-T pieces come before the first T
+        // (6 left in this bag, 6 in the next one), so the exact number is not needed.
+        const { assert!(FIRST_T_CAP >= 12 + 1) };
+        FIRST_T_CAP
+    } else {
+        let o = open_cells(b);
+        let (mut open, mut dead) = (0, 0);
+        for x in 0..10 {
+            open += o[x].count_ones() as i32;
+            dead |= !b[x] & FULL20 & !o[x];
+        }
+        (open - (20 - dead.count_ones() as i32)) / 4
+    };
     r
 }
+const FIRST_T_CAP: i32 = 18;
 /// Probability that the m-th T piece comes early enough for the room, minimum over m <= n: an upper bound of the value.
 /// Non-T pieces drawn before it have to be placed, except one that may stay in hold.
 fn supply(room: &[i8; 5], hold: u8, w: &[u8], bag: Option<u8>, n: u32) -> f64 {

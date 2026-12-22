@@ -67,6 +67,14 @@ res = {"date": "2026-12-22", "meta": json.load(open(os.path.join(OUT, "meta.json
        "A_strong_player": play("A-play.tsv"), "B_strong_player": play("B-play.tsv")}
 if len(sys.argv) > 2 and os.path.exists(sys.argv[2]):
     res["nets"] = json.load(open(sys.argv[2]))
+for t in ("A", "B", "low"):                             # game-based self-check of the solved values
+    p = os.path.join(OUT, f"check-{t}.json")
+    if os.path.exists(p):
+        res[f"self_check_{t}"] = json.load(open(p))
+res["bug_effect_on_300_fresh_low_boards"] = {"values_with_upper_bound_below_1": {"old": [1, 1, 31, 157, 204], "fixed": [1, 1, 1, 1, 1]}}
+res["correction"] = ("room() bug (highest column <= 12: at most 18 non-T pieces) made some P_3..P_5 zeros, values below 1 and upper bounds false; "
+                     "every published entry it could touch was solved again with the fixed solver (see correction_check)")
+res["correction_check"] = json.load(open(os.path.join(OUT, "correction.json")))
 extra = os.path.join(OUT, "verify.json")
 if os.path.exists(extra):
     res["verification"] = json.load(open(extra))

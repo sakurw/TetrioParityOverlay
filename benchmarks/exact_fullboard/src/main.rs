@@ -244,6 +244,69 @@ fn cmd_play(a: &[String]) {
     });
 }
 
+/// check <states> <jobs.txt: "index n lo hi" per line> <out.tsv> <games> <threads> <table MB> <seconds per decision>
+/// Self-check of solved values by real games (only the move generator and the reveal law are trusted):
+///   strong player (`strong_move`): its share of wins is a lower bound of the value, so it must not exceed hi; hi = 0
+///   means that it may never win. This tests the zeros and the upper bounds.
+///   optimal policy (every decision solved again): only for lo = hi > 0; must reach the value; value 1 may never be lost.
+/// Line: index n lo hi games strong_wins optimal_wins (-1 = not played) decisions_not_solved
+fn cmd_check(a: &[String]) {
+    use std::sync::{atomic::{AtomicUsize, Ordering}, Mutex};
+    let st = load_states(&a[0]);
+    let jobs: Vec<(usize, u32, f64, f64)> = std::fs::read_to_string(&a[1]).unwrap().lines().map(|l| {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        (f[0].parse().unwrap(), f[1].parse().unwrap(), f[2].parse().unwrap(), f[3].parse().unwrap())
+    }).collect();
+    let (games, threads, mb, secs): (u32, usize, usize, f64) = (a[3].parse().unwrap(), a[4].parse().unwrap(), a[5].parse().unwrap(), a[6].parse().unwrap());
+    let out = Mutex::new(std::fs::File::create(&a[2]).unwrap());
+    let feas = solver::Feas::new();
+    let net = std::env::var("ORDER_NET").ok().map(|p| net::Net::load(&p));
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|sc| {
+        for _ in 0..threads {
+            sc.spawn(|| {
+                let mut v = solver::Solver::new(mb, &feas, net.as_ref());
+                loop {
+                    let j = next.fetch_add(1, Ordering::Relaxed);
+                    if j >= jobs.len() { return }
+                    let (i, n0, lo, hi) = jobs[j];
+                    let exact = hi - lo <= 1e-4;
+                    let (mut wins, mut open) = ([0i64; 2], 0u32);
+                    for policy in 0..2 {
+                        if policy == 1 && !(exact && lo > 1e-4) { wins[1] = -1; continue }
+                        v.tt.clear();
+                        let mut rng = Rng(0xC4EC ^ (i as u64) << 32 ^ (n0 as u64) << 24 ^ (policy as u64) << 20);
+                        for _ in 0..games {
+                            let (mut s, mut n) = (st[i], n0);
+                            loop {
+                                let mv = if policy == 0 {
+                                    v.deadline = None;
+                                    v.strong_move(&s, n, 64, 20000, 2)
+                                } else {
+                                    v.deadline = Some(std::time::Instant::now() + std::time::Duration::from_secs_f64(secs));
+                                    let (l, h) = v.solve(&s, n);
+                                    if v.aborted { open += 1 }
+                                    v.aborted = false;
+                                    if h < 1e-6 { break }
+                                    if l > 1. - 1e-6 { v.proven_move(&s, n) } else { v.best_move(&s, n, if h - l < 1e-4 { l } else { h }) }
+                                };
+                                let Some((b, hold, m)) = mv else { break };
+                                if m == 0 { wins[policy] += 1; break }
+                                let p = rng.draw(s.bag);
+                                let mut w = [p; 6];
+                                w[..5].copy_from_slice(&s.w[1..]);
+                                s = solver::State { b, hold, w, bag: solver::bag_after(s.bag, p) };
+                                n = m;
+                            }
+                        }
+                    }
+                    writeln!(out.lock().unwrap(), "{i}\t{n0}\t{lo:.7}\t{hi:.7}\t{games}\t{}\t{}\t{open}", wins[0], wins[1]).unwrap();
+                }
+            });
+        }
+    });
+}
+
 /// time <states>: cost of the building blocks on the children of real states
 fn cmd_time(a: &[String]) {
     let st = load_states(&a[0]);
@@ -287,6 +350,7 @@ fn main() {
         Some("solve") => cmd_solve(&a[2..]),
         Some("mc") => cmd_mc(&a[2..]),
         Some("play") => cmd_play(&a[2..]),
+        Some("check") => cmd_check(&a[2..]),
         Some("time") => cmd_time(&a[2..]),
         Some("netcheck") => cmd_netcheck(&a[2..]),
         _ => eprintln!("commands: expand"),
