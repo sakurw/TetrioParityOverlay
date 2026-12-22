@@ -167,6 +167,7 @@ if (args[0] == "next-info")
         args.Length > 12 ? int.Parse(args[12]) : 20, args.Length > 13 ? int.Parse(args[13]) : 1, args.Length > 14 && args[14] != "-" ? args[14] : null, args.Length > 15 ? int.Parse(args[15]) : 0);
     return;
 }
+if (args[0] == "pilot-v5") { Pilot.PilotV5(args); return; }
 if (args[0] == "pilot-mc-la")
 {
     PilotMcLookaheadCommand.Run(args);
@@ -239,6 +240,7 @@ if (args[0] == "runtime-search-bag")
     else RuntimeSearchBag.Run(args[1], args[2], int.Parse(args[3]), int.Parse(args[4]));
     return;
 }
+if (args[0].StartsWith("ub-") && Pilot.UbDispatch(args)) return; // G5 upper bounds (UpperBound.cs)
 if (args[0] == "generate")
 {
     Generate(args[1], args[2], args[3], int.Parse(args[4]), int.Parse(args[5]),
