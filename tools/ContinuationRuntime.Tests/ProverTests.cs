@@ -131,16 +131,18 @@ internal sealed class ProverTests(string fixtures, string? truthPath, string? or
                         for (var i = 0; i < length; i++) rest |= (uint)pieces[rng.Next(6)] << 4 * i;
                         var hold = rng.Next(3) == 0 ? 7 : pieces[rng.Next(6)];
                         if (hold < 7 && rng.Next(4) == 0) hold += 8;
-                        if (!moves.Wait(ref start, hold, rest, length, bag, spins)) continue;
-                        games[spins]++;
-                        Play(start, moves.WaitFree, hold, rest, length, bag, spins, rng.Next(2) == 0);
+                        // half of the claims for one T-spin only cover a T that comes after at most `limit` pieces of the bag
+                        var limit = spins == 1 && trial == 1 ? rng.Next(7) : ProverParkingGame.NoLimit;
+                        if (!moves.Wait(ref start, hold, rest, length, bag, spins, limit)) continue;
+                        games[limit < ProverParkingGame.NoLimit ? 0 : spins]++;
+                        Play(start, moves.WaitFree, hold, rest, length, bag, spins, rng.Next(2) == 0, limit);
                     }
             }
         }
-        Program.Info($"{ready} boards with a T-spin ready; claims played out: {games[1]} for one T-spin, {games[2]} for two; {parked} pieces parked, {spun} T-spins");
-        Assert.True(games[1] > 1000 && games[2] > 500, "too few certificates to test");
+        Program.Info($"{ready} boards with a T-spin ready; claims played out: {games[1]} for one T-spin, {games[0]} for one when the T comes early enough, {games[2]} for two; {parked} pieces parked, {spun} T-spins");
+        Assert.True(games[1] > 1000 && games[0] > 1000 && games[2] > 500, "too few certificates to test");
 
-        void Play(ProverBoard b, int free, int hold, uint rest, int length, int bag, int spins, bool late)
+        void Play(ProverBoard b, int free, int hold, uint rest, int length, int bag, int spins, bool late, int limit)
         {
             while (spins > 0)
             {
@@ -151,6 +153,7 @@ internal sealed class ProverTests(string fixtures, string? truthPath, string? or
                     var set = Enumerable.Range(0, 7).Where(p => (bag >> p & 1) != 0 && (p != T || !late || bag == 1 << T)).ToArray();
                     piece = set[rng.Next(set.Length)];
                     bag = ContinuationQueueModel.BagAfter(bag, piece);
+                    if (piece != T && limit < ProverParkingGame.NoLimit && --limit < 0) return; // too late: nothing was claimed
                 }
                 var next = new List<(ProverBoard Board, int Hold)>();
                 var after = hold > 7 ? hold - 8 : hold;
@@ -170,7 +173,7 @@ internal sealed class ProverTests(string fixtures, string? truthPath, string? or
                 foreach (var (board, keep) in next.OrderBy(_ => rng.Next()))
                 {
                     var c = board;
-                    if (!moves.StillWaits(ref c, free, keep, rest, length, bag, spins)) continue;
+                    if (!moves.StillWaits(ref c, free, keep, rest, length, bag, spins, limit)) continue;
                     (b, hold, found) = (c, keep, true);
                     break;
                 }
@@ -228,6 +231,29 @@ internal sealed class ProverTests(string fixtures, string? truthPath, string? or
                 Assert.True(proof.Bounds[n].Lo <= s.P[n] + 2e-6 && s.P[n] <= proof.Bounds[n].Hi + 2e-6 && proof.Bounds[n].IsExact, $"4 threads: P_{n + 1} = {s.P[n]}, {proof.Bounds[n]}");
         }
         Program.Info($"{_small.Count} positions ({_small.Count(s => s.By == "brute")} by brute force, {_small.Count(s => s.Used)} with hold used, {_small.Count(s => s.Hold == 7)} with empty hold): {values} values solved, {middle} strictly between 0 and 1");
+    }
+
+    /// <summary>The bounds from the arrival of the T pieces alone, against the exact values, and inside the bounds of the Rust solver.</summary>
+    public void TimingBoundsHold()
+    {
+        var table = new ProverTable(64);
+        var w = new ProverWorker(table, _net, 3);
+        var (below, above, tight, count) = (0, 0, 0, 0);
+        void Check(ProverState s, int n, double lo, double hi)
+        {
+            var (early, late) = w.Timing(s, n, new ProverStop(Stopwatch.GetTimestamp() + 5 * Stopwatch.Frequency, CancellationToken.None));
+            Assert.True(late >= lo - 2e-6 && early <= hi + 2e-6 && early <= late, $"P_{n}: timing [{early}, {late}], value in [{lo}, {hi}]");
+            count++;
+            if (late < 1) below++;
+            if (early > 0) above++;
+            if (late < 1 && hi - lo < 1e-4 && late - hi < 1e-4) tight++;
+        }
+        foreach (var s in _small)
+            for (var n = 1; n <= s.P.Length; n++) Check(State(s.Rows, s.Hold, s.Used, s.W, s.Bag), n, s.P[n - 1], s.P[n - 1]);
+        foreach (var t in ReadTruth())
+            for (var n = 1; n <= 3; n++) Check(t.State, n, t.Lo[n - 1], t.Hi[n - 1]);
+        Program.Info($"{count} values: upper bound below 1 for {below} (equal to the exact value for {tight}), lower bound above 0 for {above}");
+        Assert.True(below > 100 && above > 100, "too few bounds to test");
     }
 
     /// <summary>Real boards against the Rust solver (its fixed version): the bounds never contradict each other.</summary>

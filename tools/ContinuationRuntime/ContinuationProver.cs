@@ -279,7 +279,7 @@ public sealed class ContinuationProver : IDisposable
                     if (job.Stop is null)
                     {
                         var now = Stopwatch.GetTimestamp();
-                        job.Stop = new ProverStop(now + (long)((searchEnd - now) * Share(jobs, j)), token);
+                        job.Stop = new ProverStop(now + (long)((searchEnd - now) * Share(jobs, j)), token, options.Threads);
                     }
                     stop = job.Stop;
                 }

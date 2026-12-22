@@ -119,8 +119,10 @@ internal sealed partial class ProverMoves
     /// Is a T-spin certain when the next T comes after the `length` known pieces of `rest` (none is a T) and then the pieces of the
     /// bag set `bag`? hold: piece in hold after the placement that led here (7 = none, + 8 = locked). spins = 2: two T-spins are ready
     /// one after the other, and the second one is certain with the T after the next (more than two: tried, not worth the time).
+    /// limit: the claim is only made for at most so many pieces
+    /// between `rest` and the T (one T-spin only).
     /// </summary>
-    public bool Wait(ref ProverBoard b, int hold, uint rest, int length, int bag, int spins)
+    public bool Wait(ref ProverBoard b, int hold, uint rest, int length, int bag, int spins, int limit = ProverParkingGame.NoLimit)
     {
         if (!MayClear(ref b)) return false;
         FreePlanes(ref b);
@@ -135,7 +137,7 @@ internal sealed partial class ProverMoves
             SpinPoses();
         }
         _legal.AsSpan().CopyTo(_base);
-        var pieces = length + ProverWorker.LongestWait(bag) + 6 * (spins - 1);
+        var pieces = length + Math.Min(limit, ProverWorker.LongestWait(bag) + 6 * (spins - 1));
         Span<int> heights = stackalloc int[10];
         for (var x = 0; x < 10; x++) heights[x] = 32 - BitOperations.LeadingZeroCount(ProverBoard.At(ref b, x));
         Span<ulong> poses = stackalloc ulong[10];
@@ -195,7 +197,7 @@ internal sealed partial class ProverMoves
                 cleared = Second(ref b, free);
                 ok = cleared > 0;
             }
-            ok = ok && (capacity >= pieces || _parking.Fits(ProverParkingGame.Surface(heights, free), hold, rest, length, bag, spins, cleared));
+            ok = ok && (capacity >= pieces || _parking.Fits(ProverParkingGame.Surface(heights, free), hold, rest, length, bag, spins, cleared, limit));
             if (ok) WaitFree = free;
             else if (spins > 1) // the planes of the first T-spin are needed again
             {
@@ -209,7 +211,7 @@ internal sealed partial class ProverMoves
     }
 
     /// <summary>Tests: Wait for one given set of free columns.</summary>
-    internal bool StillWaits(ref ProverBoard b, int free, int hold, uint rest, int length, int bag, int spins)
+    internal bool StillWaits(ref ProverBoard b, int free, int hold, uint rest, int length, int bag, int spins, int limit = ProverParkingGame.NoLimit)
     {
         Span<int> heights = stackalloc int[10];
         for (var x = 0; x < 10; x++) heights[x] = 32 - BitOperations.LeadingZeroCount(b[x]);
@@ -221,8 +223,8 @@ internal sealed partial class ProverMoves
         _legal.AsSpan().CopyTo(_base);
         if (!Reaches(ref b, free)) return false;
         var cleared = spins > 1 ? Second(ref b, free) : 0;
-        return (spins == 1 || cleared > 0) && (capacity >= length + ProverWorker.LongestWait(bag) + 6 * (spins - 1)
-            || _parking.Fits(ProverParkingGame.Surface(heights, free), hold, rest, length, bag, spins, cleared));
+        return (spins == 1 || cleared > 0) && (capacity >= length + Math.Min(limit, ProverWorker.LongestWait(bag) + 6 * (spins - 1))
+            || _parking.Fits(ProverParkingGame.Surface(heights, free), hold, rest, length, bag, spins, cleared, limit));
     }
 
     /// <summary>Is there a T-spin after which another one is there? SpinPoses has run for the board.</summary>
@@ -277,7 +279,7 @@ internal sealed partial class ProverMoves
     public int WaitFree { get; private set; }
 
     /// <summary>
-    /// After Reaches: rows cleared by a T-spin that leaves another one ready which stays reachable with the same parking columns; 0 = none.
+    /// After Reaches: most rows cleared by a T-spin that leaves another one ready which stays reachable with the same parking columns; 0 = none.
     /// The first one must clear the same rows on every board between b and b with full parking columns: then all boards after it lie
     /// between the two boards after it, and the argument for one T-spin applies again.
     /// </summary>
@@ -293,21 +295,24 @@ internal sealed partial class ProverMoves
                     var y = B0 - BitOperations.TrailingZeroCount(m);
                     var o = b;
                     for (var i = s * 4; i < s * 4 + 4; i++) o[x - 4 + CellX[i]] |= 1u << (y + CellY[i]);
-                    uint full = Full20, most = Full20;
+                    uint full = Full20, filled = Full20;
                     for (var c = 0; c < 10; c++)
                     {
                         full &= o[c];
-                        if ((free >> c & 1) != 0) most &= o[c];
+                        if ((free >> c & 1) != 0) filled &= o[c];
                     }
-                    if (full == 0 || full != most) continue;
+                    if (full == 0 || full != filled) continue;
                     for (var c = 0; c < 10; c++) o[c] = Bmi2.ParallelBitExtract(o[c], ~full);
                     _firsts.Add(o);
                 }
             }
         Span<int> heights = stackalloc int[10];
+        var most = 0;
         for (var i = 0; i < _firsts.Count; i++)
         {
             ref var o = ref _firsts.Items[i];
+            var rows = (ProverBoard.Cells(b) + 4 - ProverBoard.Cells(o)) / 10;
+            if (rows <= most) continue;
             if (!MayClear(ref o)) continue;
             for (var x = 0; x < 10; x++) heights[x] = 32 - BitOperations.LeadingZeroCount(o[x]);
             var same = free;
@@ -317,9 +322,9 @@ internal sealed partial class ProverMoves
             Legal(T);
             if (!SpinPoses()) continue;
             _legal.AsSpan().CopyTo(_base);
-            if (Reaches(ref o, free)) return (ProverBoard.Cells(b) + 4 - ProverBoard.Cells(o)) / 10;
+            if (Reaches(ref o, free)) most = rows;
         }
-        return 0;
+        return most;
     }
 
     private readonly ProverBoards _firsts = new();

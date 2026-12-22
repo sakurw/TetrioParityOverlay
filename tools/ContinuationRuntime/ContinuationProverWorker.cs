@@ -21,15 +21,47 @@ internal struct ProverState
 }
 
 /// <summary>A search shared by the threads: ends at the deadline, on cancellation, or when one thread has the answer.</summary>
-internal sealed class ProverStop(long deadline, CancellationToken token)
+internal sealed class ProverStop(long deadline, CancellationToken token, int threads = 1)
 {
+    private double _lo, _hi = 1;
     public volatile bool Done;
+
+    /// <summary>Threads that work on it.</summary>
+    public int Threads => threads;
+
+    /// <summary>Smallest upper bound of the value that a thread has found.</summary>
+    public double Hi => Volatile.Read(ref _hi);
+
+    /// <summary>Largest lower bound of the value that a thread has found.</summary>
+    public double Lo => Volatile.Read(ref _lo);
+
+    public void Raise(double lo)
+    {
+        for (var old = Lo; lo > old;)
+        {
+            var seen = Interlocked.CompareExchange(ref _lo, lo, old);
+            if (seen == old) return;
+            old = seen;
+        }
+    }
+
+    public void Lower(double hi)
+    {
+        for (var old = Hi; hi < old;)
+        {
+            var seen = Interlocked.CompareExchange(ref _hi, hi, old);
+            if (seen == old) return;
+            old = seen;
+        }
+    }
+
     public bool Expired => Done || token.IsCancellationRequested || Stopwatch.GetTimestamp() >= deadline;
 }
 
 internal sealed partial class ProverWorker
 {
     public const double Tolerance = 1e-6;
+    private const int NoLimit = ProverParkingGame.NoLimit;
     private const int T = ProverMoves.T, None = 7, Locked = 8, Full = 255, Generations = 1 << 10, NetFrom = 3;
     /// <summary>
     /// Attempts to prove "value = 1" per thread, as (ahead, budget): ahead 0 = Prove (whole window), else Lazy. The threads differ
@@ -53,6 +85,7 @@ internal sealed partial class ProverWorker
         public ProverBoard Board;
         public ProverRoom Room;
         public byte Hold, N;
+        public float Order; // TimingBound only
     }
 
     /// <summary>Children of (board, piece); merged by Canonical when only one more T-spin counts.</summary>
@@ -78,12 +111,15 @@ internal sealed partial class ProverWorker
     private int[] _pick = new int[256];
     private int _top;
     private ProverStop _stop = null!;
-    private bool _aborted;
+    private bool _aborted, _proving;
 
     public ProverWorker(ProverTable table, ContinuationProverOrderNet? net, int id) => (_table, _net, _id) = (table, net, id);
 
     /// <summary>Positions looked at since the start.</summary>
     public long Nodes { get; private set; }
+
+    /// <summary>Searches all moves at once instead of trying "value = 1" with few moves first.</summary>
+    public bool Refute { get; init; }
 
     /// <summary>Tests only: no pruning, no merging of equivalent boards.</summary>
     public bool Plain { get; init; }
@@ -97,7 +133,7 @@ internal sealed partial class ProverWorker
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void Tick()
     {
-        if ((++Nodes & 31) == 0 && _stop.Expired) _aborted = true;
+        if ((++Nodes & 31) == 0 && (_stop.Expired || _proving && _stop.Hi < 1 - 1e-5)) _aborted = true;
     }
 
     // ------------------------------------------------------------------ entry points
@@ -106,15 +142,39 @@ internal sealed partial class ProverWorker
     public (double Lo, double Hi) Solve(in ProverState s, int n, ProverStop stop)
     {
         Begin(stop);
-        foreach (var (ahead, budget) in Attempts[_id % Attempts.Length])
+        ref var board = ref Unsafe.AsRef(in s.Board);
+        // On a tall board one thread looks for an upper bound below 1 first. When it finds one, the others stop trying to prove 1.
+        var tall = Slack(ref board, s.Hold, n, s.Window, s.Bag) <= TallSlack;
+        if (Refute || tall && (_id % 4 == 3 || stop.Threads == 1))
+            foreach (var nodes in (ReadOnlySpan<int>)[300, RootNodes])
+            {
+                stop.Lower(TimingBound(ref board, s.Hold, n, s.Window, 6, s.Bag, ProverBounds.Room(ref board, false), nodes));
+                if (_aborted || stop.Hi < 1 - 1e-5) break;
+            }
+        if (tall && (Refute || _id % 4 == 3) && !_aborted) stop.Raise(EarlyT(ref board, s.Hold, n, s.Window, s.Bag, stop.Hi, WaitBudget, 12));
+        if (!Refute && !(tall && _id % 4 == 3))
         {
-            if (ahead == 0 ? Prove(s, n, budget, 0) : Lazy(ref Unsafe.AsRef(in s.Board), s.Hold, n, s.Window, 6, s.Bag, ahead, budget, 0)) return (1, 1);
-            if (_aborted) return (0, 1);
+            _proving = true;
+            foreach (var (ahead, budget) in Attempts[_id % Attempts.Length])
+            {
+                if (_aborted || stop.Hi < 1 - 1e-5) break;
+                if (ahead == 0 ? Prove(s, n, budget, 0) : Lazy(ref board, s.Hold, n, s.Window, 6, s.Bag, ahead, budget, 0)) return (1, 1);
+            }
+            _proving = false;
+            _aborted = stop.Expired;
+            _top = 0;
         }
-        var (lo, hi) = Decide(s, n, 0, 1, 1 - 1e-5, 1, 0);
-        if (_aborted || lo >= 1 - 1e-5) return (lo, hi);
-        var (lo2, hi2) = Decide(s, n, lo, hi, -1, 2, 0);
-        return (Math.Max(lo, lo2), Math.Min(hi, hi2));
+        if (_aborted) return (stop.Lo, stop.Hi);
+        var (lo, hi) = (stop.Lo, stop.Hi);
+        if (hi >= 1 - 1e-5)
+        {
+            (lo, hi) = Decide(s, n, lo, hi, 1 - 1e-5, 1, 0);
+            stop.Lower(hi);
+            if (_aborted || lo >= 1 - 1e-5) return (lo, stop.Hi);
+        }
+        var (lo2, hi2) = Decide(s, n, lo, stop.Hi, -1, 2, 0);
+        stop.Lower(hi2);
+        return (Math.Max(Math.Max(lo, lo2), stop.Lo), stop.Hi);
     }
 
     /// <summary>Best bounds that follow from the table: `depth` moves are looked ahead.</summary>
@@ -158,7 +218,7 @@ internal sealed partial class ProverWorker
 
     private void Begin(ProverStop stop)
     {
-        (_stop, _aborted, _top) = (stop, stop.Expired, 0);
+        (_stop, _aborted, _proving, _top) = (stop, stop.Expired, false, 0);
     }
 
     private (double Lo, double Hi) Look(in ProverState s, int n, int depth)
@@ -468,14 +528,15 @@ internal sealed partial class ProverWorker
     /// <summary>
     /// The visible pieces suffice for n T-spins whatever comes later (false with a limited budget: not found). With one or two T
     /// pieces too few among them the last T-spins have to be certain by ProverMoves.Wait; `bag` = set the pieces after the window come from.
+    /// limit: the T may be late, only cases with at most so many other pieces between the window and the T count.
     /// </summary>
-    private bool Visible(ref ProverBoard b, int hold, int n, uint window, int length, int bag, int budget)
+    private bool Visible(ref ProverBoard b, int hold, int n, uint window, int length, int bag, int budget, int limit = NoLimit)
     {
         if (n == 0) return true;
         var spins = (hold & 7) == T ? 1 : 0;
         for (var i = 0; i < length; i++) if ((window >> 4 * i & 7) == T) spins++;
         if (length == 0) return false;
-        if (spins < n) return spins >= n - MaxMissing && !Plain && VisibleWait(ref b, hold, n, window, length, bag, n - spins, Math.Min(budget, WaitBudget));
+        if (spins < n) return spins >= n - MaxMissing && !Plain && VisibleWait(ref b, hold, n, window, length, bag, n - spins, Math.Min(budget, WaitBudget), limit);
         var due = Due(window, length, hold, n);
         if (due >= 0) length = due + 1;
         if (length == 1) // last chance: only a T-spin now helps, and only one is possible
@@ -500,7 +561,7 @@ internal sealed partial class ProverWorker
             {
                 var m = _stack[from + i];
                 if (!Plain && ProverBounds.Supply(m.Room, m.Hold, window >> 4, length - 1, 0, m.N) == 0) continue;
-                r = Visible(ref m.Board, m.Hold, m.N, window >> 4, length - 1, bag, budget == Full ? Full : budget - i);
+                r = Visible(ref m.Board, m.Hold, m.N, window >> 4, length - 1, bag, budget == Full ? Full : budget - i, limit);
             }
             _top = from;
         }
@@ -509,13 +570,14 @@ internal sealed partial class ProverWorker
         return r;
     }
 
-    private static ProverKey VisibleKey(ref ProverBoard b, int hold, int n, uint window, int length, int bag) =>
-        ProverKey.Make(ref b, (uint)hold | (ulong)n << 4 | (ulong)(window + (0x111111u >> 4 * (6 - length))) << 7 | (ulong)bag << 31 | 1UL << 55);
+    private static ProverKey VisibleKey(ref ProverBoard b, int hold, int n, uint window, int length, int bag, int limit = 0) =>
+        ProverKey.Make(ref b, (uint)hold | (ulong)n << 4 | (ulong)(window + (0x111111u >> 4 * (6 - length))) << 7 | (ulong)bag << 31 | (ulong)limit << 38 | 1UL << 55);
 
     /// <summary>Part of Visible with `missing` T pieces too few: never proves that something is impossible.</summary>
-    private bool VisibleWait(ref ProverBoard b, int hold, int n, uint window, int length, int bag, int missing, int budget)
+    private bool VisibleWait(ref ProverBoard b, int hold, int n, uint window, int length, int bag, int missing, int budget, int limit)
     {
-        var key = VisibleKey(ref b, hold, n, window, length, bag);
+        if (missing > 1 && limit < NoLimit) return false;
+        var key = VisibleKey(ref b, hold, n, window, length, bag, limit);
         if (_table.Find(key, out var known) && (known.Lo(0) > 0.5 || known.Tried(0) > budget)) return known.Lo(0) > 0.5;
         Tick();
         if (_aborted) return false;
@@ -532,7 +594,7 @@ internal sealed partial class ProverWorker
             var g = Children(ref b, piece, false, true, false, null);
             for (var c = 0; c < g.Count && !r && !_aborted; c++)
             {
-                r = _moves.Wait(ref g.Children[c].Board, i == 1 ? current : hold >= Locked ? hold - Locked : hold, window >> 4, length - 1, bag, missing);
+                r = _moves.Wait(ref g.Children[c].Board, i == 1 ? current : hold >= Locked ? hold - Locked : hold, window >> 4, length - 1, bag, missing, limit);
                 // boards with several T-spins and new parking games can take a millisecond each
                 if (!r && ((c & 3) == 3 || _moves.GamesPlayed != games)) (games, _aborted) = (_moves.GamesPlayed, _stop.Expired);
             }
@@ -543,7 +605,7 @@ internal sealed partial class ProverWorker
             for (var i = 0; i < count && !r && !_aborted; i++)
             {
                 var m = _stack[from + i];
-                r = Visible(ref m.Board, m.Hold, m.N, window >> 4, length - 1, bag, budget - i);
+                r = Visible(ref m.Board, m.Hold, m.N, window >> 4, length - 1, bag, budget - i, limit);
             }
             _top = from;
         }
@@ -589,6 +651,14 @@ internal sealed partial class ProverWorker
             if (_aborted) return (lo0, hi0);
         }
         if (sure || !Possible(ref board, s.Hold, n, s.Window, FirstChances(s.Window, 6, s.Hold), 0)) return (0, 0);
+        if (ply < TimingPlies && Slack(ref board, s.Hold, n, s.Window, s.Bag) <= TallSlack)
+        {
+            hi0 = Math.Min(hi0, TimingBound(ref board, s.Hold, n, s.Window, 6, s.Bag, ProverBounds.Room(ref board, false), TimingNodes));
+            if (_aborted || hi0 <= Math.Max(a, lo0)) return (lo0, Math.Max(hi0, lo0));
+            // the same for the player: certain whenever the T comes early enough
+            lo0 = Math.Max(lo0, EarlyT(ref board, s.Hold, n, s.Window, s.Bag, hi0, 1, ply == 0 ? 12 : 1));
+            if (_aborted || lo0 >= hi0 - Tolerance) return (Math.Min(lo0, hi0), hi0);
+        }
         var (from, count) = Moves(ref board, s.Hold, n, s.Window, 6, s.Bag, Full);
         var (lo, hi) = (lo0, 0.0);
         for (var i = 0; i < count; i++)

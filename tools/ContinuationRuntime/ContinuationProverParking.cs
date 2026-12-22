@@ -10,6 +10,7 @@ namespace TetrioParity.ContinuationRuntime;
 internal sealed class ProverParkingGame
 {
     private const int Slots = 1 << 16, Closed = 31, NoPiece = 6, Locked = 8, NodeLimit = 1500;
+    public const int NoLimit = 15;
     private const int WideCount = 4;
 
     /// <summary>Orientation of a piece: lowest cell and height above the landing row per column.</summary>
@@ -26,7 +27,7 @@ internal sealed class ProverParkingGame
     }).DistinctBy(s => string.Join(",", s.Low) + "/" + string.Join(",", s.High)).ToArray()).ToArray();
 
     private readonly ulong[] _keys = new ulong[Slots];
-    private readonly byte[] _tags = new byte[Slots]; // bags that follow and what they take away
+    private readonly ushort[] _tags = new ushort[Slots]; // bags that follow, what they take away, and the limit
     private readonly bool[] _values = new bool[Slots];
     /// <summary>Calls of Fits that searched.</summary>
     public int Played { get; private set; }
@@ -36,20 +37,23 @@ internal sealed class ProverParkingGame
     /// <summary>
     /// surface: 5 bits per column, height 0..20, or Closed for a column that is not used. rest: `length` known pieces (4 bits each, no T)
     /// that come first (hold: 7 = none, + 8 = locked); then the non-T pieces of the bag set `bag` in any order and those of the next bags, up to the spins-th T.
+    /// limit: at most so many pieces come from the bags before the T.
     /// spins: 1 or 2; cleared: rows that the first of two T-spins takes away.
     /// </summary>
-    public bool Fits(ulong surface, int hold, uint rest, int length, int bag, int spins, int cleared)
+    public bool Fits(ulong surface, int hold, uint rest, int length, int bag, int spins, int cleared, int limit = NoLimit)
     {
         if ((hold & 7) == ProverMoves.T) return false;
         var left = 0;
         for (var p = 0; p < 7; p++) if (p != ProverMoves.T && (bag >> p & 1) != 0) left |= 1 << PieceIndex[p];
         var again = spins - 1 + ((bag >> ProverMoves.T & 1) == 0 ? 1 : 0); // whole bags that follow
-        var pieces = length + BitOperations.PopCount((uint)left) + 6 * again - (hold == 7 ? 1 : 0);
+        var unseen = BitOperations.PopCount((uint)left) + 6 * again;
+        if (limit >= unseen) limit = NoLimit;
+        var pieces = length + Math.Min(limit, unseen) - (hold == 7 ? 1 : 0);
         var room = 0;
         for (var x = 0; x < 10; x++) { var h = (int)(surface >> 5 * x & 31); if (h != Closed) room += 20 - h + cleared * (spins - 1); }
         if (room < 4 * pieces) return false;
         (_nodes, _cleared, _spins) = (0, spins > 1 ? cleared : 0, spins);
-        var r = Known(surface, hold == 7 ? NoPiece : PieceIndex[hold & 7] + (hold & 8), rest, length, left, again) && _nodes < NodeLimit;
+        var r = Known(surface, hold == 7 ? NoPiece : PieceIndex[hold & 7] + (hold & 8), rest, length, left, again, limit) && _nodes < NodeLimit;
         if (_nodes > 0) Played++;
         return r;
     }
@@ -62,15 +66,16 @@ internal sealed class ProverParkingGame
     }
 
     /// <summary>Pieces whose order is known.</summary>
-    private bool Known(ulong surface, int hold, uint rest, int length, int left, int again)
+    private bool Known(ulong surface, int hold, uint rest, int length, int left, int again, int limit)
     {
-        if (length == 0) return Any(surface, hold, left, again);
-        return Place(surface, hold, PieceIndex[rest & 7], left, again, rest >> 4, length - 1);
+        if (length == 0) return Any(surface, hold, left, again, limit);
+        return Place(surface, hold, PieceIndex[rest & 7], left, again, rest >> 4, length - 1, limit);
     }
 
     /// <summary>Every piece of `left` can come next.</summary>
-    private bool Any(ulong surface, int hold, int left, int again)
+    private bool Any(ulong surface, int hold, int left, int again, int limit)
     {
+        if (limit == 0) return true;
         if (left == 0)
         {
             if (again == 0) return true;
@@ -84,7 +89,7 @@ internal sealed class ProverParkingGame
                 }
         }
         var key = surface | (ulong)left << 50 | (ulong)hold << 56 | 1UL << 60;
-        var tag = (byte)(again | (again == 0 ? 0 : _cleared << 3 | (again == _spins ? 32 : 0)));
+        var tag = (ushort)(again | (again == 0 ? 0 : _cleared << 3 | (again == _spins ? 32 : 0)) | limit << 6);
         var slot = (int)(key * 0x9E37_79B9_7F4A_7C15 >> 48);
         if (_keys[slot] == key && _tags[slot] == tag) return _values[slot];
         if (++_nodes >= NodeLimit) return false;
@@ -92,7 +97,7 @@ internal sealed class ProverParkingGame
         // S and Z are the hardest to place, O and I follow
         foreach (var p in (ReadOnlySpan<int>)[4, 5, 3, 0, 1, 2])
         {
-            if ((left >> p & 1) == 0 || Place(surface, hold, p, left & ~(1 << p), again, 0, 0)) continue;
+            if ((left >> p & 1) == 0 || Place(surface, hold, p, left & ~(1 << p), again, 0, 0, limit == NoLimit ? limit : limit - 1)) continue;
             r = false;
             break;
         }
@@ -102,7 +107,7 @@ internal sealed class ProverParkingGame
     }
 
     /// <summary>Best placements of the piece that came, or of the held one.</summary>
-    private bool Place(ulong surface, int hold, int piece, int left, int again, uint rest, int length)
+    private bool Place(ulong surface, int hold, int piece, int left, int again, uint rest, int length, int limit)
     {
         if (_nodes >= NodeLimit) return false;
         Span<(int Score, ulong Surface, int Hold)> best = stackalloc (int, ulong, int)[WideCount];
@@ -111,8 +116,8 @@ internal sealed class ProverParkingGame
         var count = 0;
         Try(surface, heights, piece, hold >= Locked ? hold - Locked : hold, best, ref count);
         if (hold < NoPiece && hold != piece) Try(surface, heights, hold, piece, best, ref count);
-        if (hold == NoPiece && Known(surface, piece + Locked, rest, length, left, again)) return true; // the next piece has to be placed
-        for (var i = 0; i < count; i++) if (Known(best[i].Surface, best[i].Hold, rest, length, left, again)) return true;
+        if (hold == NoPiece && Known(surface, piece + Locked, rest, length, left, again, limit)) return true; // the next piece has to be placed
+        for (var i = 0; i < count; i++) if (Known(best[i].Surface, best[i].Hold, rest, length, left, again, limit)) return true;
         return false;
     }
 

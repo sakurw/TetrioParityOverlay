@@ -4,10 +4,13 @@
 //        --id: which thread of the prover (0 whole window, 1 / 3 lazy with 1 / 2 pieces known)
 //   prover-budget <states.bin> <out.json> [--budgets 20,60,100,300] [--threads 4] [--n 5] [--order <net.f32>] [--count N]
 //        ContinuationProver.Prove on an empty table: share of exact values, of proven 1 and 0, and mean width per budget and P_n
+//   prover-each <states.bin> <out.tsv> [--budgets 20,60,80] [--threads 4] [--n 5] [--order <net.f32>]
+//        the same calls, one line per state and budget: index ms, lo hi of P_1..P_3, nodes, elapsed ms
 //   prover-lemma <boards.bin> <out.tsv> [--ms 5000] [--n 3] [--threads 5] [--table <MB>] [--stages ahead:budget,...] [--order <net.f32>]
 //        proofs of "P_n = 1 for any queue"; records as above, bag = set before the first piece, pieces ignored.
 //        Lines: index n proven nodes seconds. prover-budget --lemmas <path without .bin / .tsv> puts them into the table first
 //   prover-net <states.bin> <values.tsv> <out.json> --model <queue model dir> [--budgets ...] [--threads 4] [--order <net.f32>]
+//        (--dump <path>: also the values; --app 0: without the last part, which uses the threads of both at once)
 //        display values of the net search (and the time of ContinuationCertifiedEvaluator) against the exact values of prover-solve, before and after clamping into the bounds
 //   prover-live <boards_full.jsonl> <out.json> [--rounds 40] [--turns 15] [--ms 60] [--threads 4] [--ponder 2] [--order <net.f32>]
 //        consecutive decisions of recorded rounds at their recorded pace: empty table, table kept, table kept + Ponder in between
@@ -47,6 +50,7 @@ internal static class ProverBench
     {
         "prover-solve" => Solve(a),
         "prover-budget" => Budget(a),
+        "prover-each" => Each(a),
         "prover-lemma" => Lemma(a),
         "prover-net" => Net(a),
         "prover-live" => Live(a),
@@ -69,7 +73,7 @@ internal static class ProverBench
         Task.WaitAll(Enumerable.Range(0, threads).Select(_ => Task.Factory.StartNew(() =>
         {
             var table = new ProverTable(int.Parse(Text(a, "--table") ?? "256"));
-            var w = new ProverWorker(table, net, id) { Plain = plain };
+            var w = new ProverWorker(table, net, id) { Plain = plain, Refute = Text(a, "--refute") == "1" };
             while (true)
             {
                 var i = Interlocked.Increment(ref next);
@@ -190,6 +194,7 @@ internal static class ProverBench
             }).ToList());
         // the call of the app: net search and proof at the same time
         prover.Clear();
+        if (Text(a, "--app") != "0")
         using (var app = new ContinuationCertifiedEvaluator(search, prover))
         {
             var time = new List<double>();
@@ -212,6 +217,8 @@ internal static class ProverBench
 
         void Add(string name, List<ContinuationProbabilities> v)
         {
+            if (Text(a, "--dump") is { } dump) // one line per position: P_1..P_5
+                File.WriteAllLines($"{dump}-{name.Replace(' ', '-')}.tsv", v.Select(x => string.Join("\t", x.ToArray().Select(y => y.ToString("F6", CultureInfo.InvariantCulture)))));
             var o = new JsonObject();
             for (var n = 1; n <= 5; n++)
             {
@@ -299,6 +306,23 @@ internal static class ProverBench
         return 0;
 
         static JsonArray Share(int[] v, int count) => new(v.Select(x => (JsonNode)Math.Round(x / (double)Math.Max(count, 1), 4)).ToArray());
+    }
+
+    private static int Each(string[] a)
+    {
+        var requests = ReadStates(a[1]).Select(x => Request(x)).ToList();
+        var (maxN, threads) = (int.Parse(Text(a, "--n") ?? "5"), int.Parse(Text(a, "--threads") ?? "4"));
+        using var prover = new ContinuationProver(Text(a, "--order") is { } p ? ContinuationProverOrderNet.Load(p) : null, int.Parse(Text(a, "--table") ?? "256"));
+        prover.WarmUp(threads);
+        using var to = new StreamWriter(a[2]);
+        foreach (var ms in (Text(a, "--budgets") ?? "20,60,80").Split(',').Select(x => double.Parse(x, CultureInfo.InvariantCulture)))
+            for (var i = 0; i < requests.Count; i++)
+            {
+                prover.Clear();
+                var r = prover.Prove(requests[i], new ContinuationProofOptions(ms, threads, maxN), CancellationToken.None);
+                to.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{i}\t{ms}\t{string.Join("\t", r.Bounds.Take(3).Select(b => string.Create(CultureInfo.InvariantCulture, $"{b.Lo:F7}\t{b.Hi:F7}")))}\t{r.Nodes}\t{r.Elapsed.TotalMilliseconds:F1}"));
+            }
+        return 0;
     }
 
     private static int Lemma(string[] a)
