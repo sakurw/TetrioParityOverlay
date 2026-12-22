@@ -30,13 +30,13 @@ internal static class MetricTests
             var v = ContinuationMetrics.Decode(z);
             for (var k = 0; k < v.Length; k++)
             {
-                maxRaw = Math.Max(maxRaw, Math.Abs(z[k] - expected[2 * i * v.Length + k]));
+                maxRaw = Math.Max(maxRaw, Math.Abs(z[k] - expected[2 * i * v.Length + k]) / Math.Max(1, Math.Abs(z[k]))); // relative: raw outputs reach +-20
                 var attack = k is >= 10 and < 20 ? 6 * (k - 9) : 1;
                 maxValue = Math.Max(maxValue, Math.Abs(v[k] - expected[(2 * i + 1) * v.Length + k]) / attack);
             }
         }
         Program.Info($"{states.Count} positions: max|diff| raw {maxRaw:E1}, decoded {maxValue:E1}");
-        Assert.True(states.Count == 500 && maxRaw <= 3e-5 && maxValue <= 3e-6, "outputs differ");
+        Assert.True(states.Count == 500 && maxRaw <= 1e-5 && maxValue <= 3e-6, "outputs differ");
     }
 
     /// <summary>prefix-roots.f32: values of the move that a beam of 8 over 3 NEXT pieces chooses for P_5.</summary>

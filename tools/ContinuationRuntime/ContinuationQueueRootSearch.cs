@@ -35,17 +35,22 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
     /// </summary>
     public const int DisplayThreadsManyBags = 6;
 
+    /// <summary>Time for one position on the display; a proof may take a little longer (ContinuationCertifiedOptions.ProofGraceMilliseconds). Room is left up to 100 ms for the rest of the way.</summary>
+    public const double DisplayBudgetMilliseconds = 80;
+
     /// <summary>
     /// Search of the display for this net. A net with the look-ahead inputs was trained with hidden queue pieces and is acted on by a
-    /// beam, so it is searched the same way; the other nets keep DisplayOptions. Chosen with "search" in ContinuationRuntime.Bench
-    /// (m6 run9 with its small net, 4 threads, against a beam of 64): one bag, 0.0021 mean error on replay positions at 67 ms p95
-    /// (one backup: 0.0049 at 35 - 53 ms); several bags, 0.0020 at 67 ms.
+    /// beam, so it is searched the same way, within DisplayBudgetMilliseconds; the other nets keep DisplayOptions. Mean error of P_1..P_5
+    /// after the proven bounds, against the acceptance references of 358 replay positions with min height 10 and more
+    /// (benchmarks/deadline_error.py, m6 run9 final): 8 wide with 3 NEXT pieces 0.029, 24 with 5 0.0255, 48 with 5 0.025, and 0.023 with
+    /// PairDepth 3 (24 wide with PairDepth 3: 0.0245). WidestBeam stays off: 48 takes twice the processor time, and without the
+    /// fast cores it was cut in half of the calls on a busy PC, so that the value depended on the load. The rest is the error of the net.
     /// </summary>
     public ContinuationSearchOptions DisplayFor(int bags)
     {
         if (!_model.HasLook) return bags > 1 ? DisplayOptions with { Threads = DisplayThreadsManyBags } : DisplayOptions;
-        var beam = DisplayOptions with { Method = ContinuationQueueMethod.Beam };
-        return _small is null
+        var beam = DisplayOptions with { Method = ContinuationQueueMethod.Beam, BudgetMilliseconds = DisplayBudgetMilliseconds, PairDepth = 3 };
+        return _smallModel is null
             ? bags > 1 ? beam with { Beam = 4, Depth = 2 } : beam with { Beam = 8, Depth = 3 }
             : bags > 1 ? beam with { Beam = 8, Depth = 3, Leaves = 16 } : beam with { Beam = 24, Depth = 5, Leaves = 32 };
     }
@@ -57,9 +62,7 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
     private readonly ContinuationQueueModel _model;
     private readonly ContinuationMoveGenerator _moves;
     private readonly int _outputs;
-    private readonly Runner _net;
-    private readonly Runner? _small;
-    private readonly System.Collections.Concurrent.ConcurrentBag<ContinuationLookAhead> _lookAheads = [];
+    private readonly ContinuationQueueModel? _smallModel;
 
     /// <summary>
     /// small: a cheaper net with the same rules and heads that ranks the positions of the Beam method; the model then values only the best
@@ -72,10 +75,9 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
         if (!string.Equals(model.RulesId, _moves.RulesId, StringComparison.Ordinal))
             throw new InvalidOperationException($"model rules id '{model.RulesId}' does not match the move generator '{_moves.RulesId}'");
         _outputs = model.Outputs;
-        _net = new Runner(model);
         if (small is null) return;
         if (small.RulesId != model.RulesId || !small.Manifest.Heads.SequenceEqual(model.Manifest.Heads)) throw new InvalidOperationException("the small net has other rules or heads");
-        _small = new Runner(small);
+        _smallModel = small;
     }
 
     /// <summary>The net in the folder and, when it has a subfolder "small", the small net in it; "metrics": see Metrics.</summary>
@@ -107,12 +109,14 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
     {
         ushort[] rows = [1007, 1007, 975, 967, 455, 387, 3, 1];
         var request = new ContinuationRootRequest([.. rows, .. new ushort[ContinuationValueConstants.RowCount - rows.Length]], 0, 1, false, [2, 3, 4, 6, 5], [0b1111100]);
-        for (var i = 0; i < 3; i++) Evaluate(request, DisplayFor(1), CancellationToken.None);
-        Evaluate(request, DisplayFor(2), CancellationToken.None);
+        // whole searches first: with the time limit the unfinished code would be cut before it has seen the wide beams
+        for (var i = 0; i < 3; i++) Evaluate(request, DisplayFor(1) with { BudgetMilliseconds = 0, Beam = Math.Max(DisplayFor(1).Beam, DisplayFor(1).WidestBeam) }, CancellationToken.None);
+        Evaluate(request, DisplayFor(2) with { BudgetMilliseconds = 0 }, CancellationToken.None);
+        for (var i = 0; i < 2; i++) Evaluate(request, DisplayFor(1), CancellationToken.None);
     }
 
     public string ModelId => _model.ModelId;
-    public bool HasSmallNet => _small is not null;
+    public bool HasSmallNet => _smallModel is not null;
     public string RulesId => _moves.RulesId;
     public ContinuationQueueManifest Manifest => _model.Manifest;
 
@@ -169,52 +173,86 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
     {
         public required bool Int8;
         public required int Threads, InnerBeam;
-        public required CancellationToken Token;
+        public required SearchTeam Team;
+        public required Runner Net;
+        public Runner? Small, Metrics;
         public readonly List<ContinuationStateKey> Boards = [];
         public readonly List<int> Parents = [];
         public readonly Dictionary<ContinuationStateKey, int> BoardIds = [];
-        /// <summary>T-spin counts of the boards, 8 each, computed when a net needs them.</summary>
-        public int[] Spins = [];
-        public bool[] SpinsKnown = [];
+        /// <summary>T-spin counts of the boards, a byte each (ProverMoves.Children).</summary>
+        public ulong[] Spins = new ulong[1024];
+        private bool[] _counted = new bool[1024];
         public readonly List<Context> Contexts = [];
         public readonly Dictionary<Context, int> ContextIds = [];
         public readonly Dictionary<(int Board, int Piece), (int Board, byte Kind)[]> Moves = [];
         public readonly Dictionary<int, int> Mirrors = [];
         public readonly Dictionary<LookKey, ContinuationLookAhead.Result> LookResults = [];
-        public required System.Collections.Concurrent.ConcurrentBag<ContinuationLookAhead> LookAheads;
+        /// <summary>Scratch of the leading thread.</summary>
+        public readonly ushort[] OwnRows = new ushort[ContinuationValueConstants.RowCount];
         public long NetEvaluations, MoveCalls, Children;
 
-        public void GrowSpins()
-        {
-            if (SpinsKnown.Length >= Boards.Count) return;
-            Array.Resize(ref SpinsKnown, 2 * Boards.Count);
-            Array.Resize(ref Spins, 8 * SpinsKnown.Length);
-        }
-
         /// <summary>Any T-spin possible now. The board must have been activated by a net with that input.</summary>
-        public bool HasSlot(int board) => (Spins[8 * board] | Spins[8 * board + 1] | Spins[8 * board + 2] | Spins[8 * board + 3]) != 0;
+        public bool HasSlot(int board) => (Spins[board] & 0xFFFFFFFF) != 0;
 
-        /// <summary>Runs the look-ahead for the keys that are not known yet.</summary>
-        public void Search(List<LookKey> keys)
+        public static void Unpack(ulong spins, Span<int> count)
         {
-            var open = keys.Where(k => !LookResults.ContainsKey(k)).ToArray();
-            var results = new ContinuationLookAhead.Result[open.Length];
-            Parallel.For(0, open.Length, ContinuationThreads.Options(Threads, Token),
-                () => LookAheads.TryTake(out var l) ? l : new ContinuationLookAhead(), (i, _, l) =>
-                {
-                    var k = open[i];
-                    Span<ushort> rows = stackalloc ushort[ContinuationValueConstants.RowCount];
-                    Boards[k.Board].Rows(rows);
-                    results[i] = l.Search(ProverBoard.FromRows(rows), k.Hold, [k.Pieces & 7, k.Pieces >> 3 & 7, k.Pieces >> 6 & 7], k.Pieces >> 9);
-                    return l;
-                }, LookAheads.Add);
-            for (var i = 0; i < open.Length; i++) LookResults.Add(open[i], results[i]);
+            for (var k = 0; k < 8; k++) count[k] = (int)(spins >> 8 * k & 255);
         }
 
-        public int Board(ContinuationStateKey key, int parent)
+        /// <summary>T-spin counts of the boards that did not come with them (GenerateMoves).</summary>
+        public void CountSpins(State[] states, ContinuationQueueModel model)
+        {
+            if (!model.HasSpinCounts) return;
+            var open = new List<int>();
+            void Need(int board)
+            {
+                if (_counted[board]) return;
+                _counted[board] = true;
+                open.Add(board);
+            }
+            Need(0);
+            foreach (var x in states) Need(x.Board);
+            var spins = Spins;
+            Team.For((open.Count + 15) / 16, Threads, (part, worker) =>
+            {
+                Span<int> count = stackalloc int[8];
+                for (var i = part * 16; i < Math.Min(open.Count, part * 16 + 16); i++)
+                {
+                    Boards[open[i]].Rows(worker.Rows);
+                    model.CountSpins(worker.Rows, count);
+                    var v = 0UL;
+                    for (var k = 0; k < 8; k++) v |= (ulong)Math.Min(count[k], 255) << 8 * k;
+                    spins[open[i]] = v;
+                }
+            });
+        }
+
+        /// <summary>Runs the look-ahead for these keys.</summary>
+        public void Search(List<LookKey> open)
+        {
+            var results = new ContinuationLookAhead.Result[open.Count];
+            Team.For(results.Length, Threads, (i, worker) =>
+            {
+                var k = open[i];
+                Boards[k.Board].Rows(worker.Rows);
+                results[i] = worker.Look!.Search(ProverBoard.FromRows(worker.Rows), k.Hold, [k.Pieces & 7, k.Pieces >> 3 & 7, k.Pieces >> 6 & 7], k.Pieces >> 9);
+            });
+            for (var i = 0; i < results.Length; i++) LookResults[open[i]] = results[i];
+        }
+
+        public int Board(ContinuationStateKey key, int parent, ulong? spins = null)
         {
             ref var id = ref CollectionsMarshal.GetValueRefOrAddDefault(BoardIds, key, out var exists);
-            if (!exists) { id = Boards.Count; Boards.Add(key); Parents.Add(parent); }
+            if (exists) return id;
+            id = Boards.Count;
+            Boards.Add(key);
+            Parents.Add(parent);
+            if (id == Spins.Length)
+            {
+                Array.Resize(ref Spins, 2 * id);
+                Array.Resize(ref _counted, 2 * id);
+            }
+            if (spins is { } known) (Spins[id], _counted[id]) = (known, true);
             return id;
         }
 
@@ -248,15 +286,17 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
             if (b is < 1 or > 127 || !ContinuationRootRequest.IsConsistent(b, known)) throw new ArgumentException("bag hypothesis inconsistent with Next");
         var beam = options.Method == ContinuationQueueMethod.Beam;
         var depth = Math.Clamp(options.Depth, 0, beam ? known.Length : MaxDepth);
-        var s = new Session
-        {
-            Int8 = _model.HasInt8 && (options.Precision == ContinuationNetPrecision.Int8 || options.Precision == ContinuationNetPrecision.Auto && (bags.Count > 1 || _model.Manifest.Arch != "mlp")),
-            Threads = Math.Clamp(options.Threads, 1, 8), InnerBeam = options.InnerBeam, Token = cancellationToken, LookAheads = _lookAheads,
-        };
-        _net.Reset();
-        _small?.Reset();
-        var total = new float[bags.Count][]; // [bag hypothesis][output]
-        for (var h = 0; h < bags.Count; h++) total[h] = new float[_outputs];
+        return beam && options.BudgetMilliseconds > 0
+            ? EvaluateInTime(request, known, depth, options, sw, cancellationToken)
+            : Alone(cancellationToken, (engine, stop) => Search(engine, stop, request, known, beam, depth, options, sw, null));
+    }
+
+    /// <summary>publish: null = one search with options.Beam; otherwise it gets the result of every finished step of Steps.</summary>
+    private ContinuationRootResult Search(Engine engine, SearchStop stop, ContinuationRootRequest request, int[] known, bool beam, int depth,
+        ContinuationSearchOptions options, Stopwatch sw, Action<ContinuationRootResult>? publish)
+    {
+        var bags = request.RemainingBagHypotheses;
+        var s = Start(engine, stop, options, _model.HasInt8 && (options.Precision == ContinuationNetPrecision.Int8 || options.Precision == ContinuationNetPrecision.Auto && (bags.Count > 1 || _model.Manifest.Arch != "mlp")));
 
         var children = new List<Child>();
         if (request.Rows.AsSpan(ContinuationValueConstants.Ceiling).IndexOfAnyExcept((ushort)0) < 0)
@@ -266,14 +306,15 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
                 ? [(root, request.Current)] : [(root, request.Current), (root, request.Hold)]);
             AddChildren(s, root, request.Hold, request.Current, !request.HoldUsed, children);
         }
-        long deadEnds = 0;
-        var choice = new int[bags.Count][]; // [bag hypothesis][n - 1] = child chosen for P_n, -1 = none
-        for (var h = 0; h < bags.Count; h++) Array.Fill(choice[h] = new int[MaxN], -1);
-        if (children.Count > 0 && beam)
+        if (beam && children.Count > 0)
         {
-            deadEnds = SearchBeam(s, request, known, children, depth, options, total, choice);
+            if (publish is null) return BeamResult(depth, options.Beam, false);
+            var steps = Steps(depth, options);
+            for (var i = 0; i < steps.Count - 1; i++) publish(BeamResult(steps[i].Depth, steps[i].Width, true));
+            return BeamResult(steps[^1].Depth, steps[^1].Width, false);
         }
-        else if (children.Count > 0)
+        var total = Zero();
+        if (children.Count > 0)
         {
             // contexts of the children: one per bag hypothesis and per completion of a short NEXT list
             var contexts = new List<(int Id, int Bag, double Weight)>();
@@ -344,212 +385,49 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
             }
         }
 
-        var (avg, min, max) = (new float[_outputs], new float[_outputs], new float[_outputs]);
-        foreach (var v in total) Monotone(v, options.RootMonotone);
-        for (var o = 0; o < _outputs; o++)
+        return Result(total, null, depth, options.Beam, 0, false);
+
+        float[][] Zero() => bags.Select(_ => new float[_outputs]).ToArray(); // [bag hypothesis][output]
+
+        ContinuationRootResult BeamResult(int levels, int width, bool cut)
         {
-            avg[o] = (float)(total.Sum(v => (double)v[o]) / bags.Count);
-            min[o] = total.Min(v => v[o]);
-            max[o] = total.Max(v => v[o]);
+            var values = Zero();
+            var choice = new int[bags.Count][]; // [bag hypothesis][n - 1] = child chosen for P_n, -1 = none
+            for (var h = 0; h < bags.Count; h++) Array.Fill(choice[h] = new int[MaxN], -1);
+            var dead = SearchBeam(s, request, known, children, levels, options with { Beam = width }, values, choice);
+            return Result(values, choice, levels, width, dead, cut);
         }
-        var extra = new Dictionary<string, float[]>();
-        var at = MaxN;
-        foreach (var head in _model.Manifest.Heads.Skip(1)) { extra[head.Name] = avg[at..(at + head.Layers)]; at += head.Layers; }
-        return new ContinuationRootResult(
-            ContinuationProbabilities.FromSpan(avg), ContinuationProbabilities.FromSpan(min), ContinuationProbabilities.FromSpan(max),
-            bags.Count, depth, options.Beam, s.Int8 ? ContinuationNetPrecision.Int8 : ContinuationNetPrecision.Fp32, children.Count == 0,
-            s.NetEvaluations, s.MoveCalls, s.Children, sw.Elapsed, ModelId, RulesId, deadEnds)
-        { ExtraHeads = extra, Metrics = beam ? EvaluateMetrics(s, request, known, children, Moves(total, choice)) : null };
+
+        ContinuationRootResult Result(float[][] total, int[][]? choice, int levels, int width, long deadEnds, bool cut)
+        {
+            var (avg, min, max) = (new float[_outputs], new float[_outputs], new float[_outputs]);
+            foreach (var v in total) Monotone(v, options.RootMonotone);
+            for (var o = 0; o < _outputs; o++)
+            {
+                avg[o] = (float)(total.Sum(v => (double)v[o]) / bags.Count);
+                min[o] = total.Min(v => v[o]);
+                max[o] = total.Max(v => v[o]);
+            }
+            var extra = new Dictionary<string, float[]>();
+            var at = MaxN;
+            foreach (var head in _model.Manifest.Heads.Skip(1)) { extra[head.Name] = avg[at..(at + head.Layers)]; at += head.Layers; }
+            return new ContinuationRootResult(
+                ContinuationProbabilities.FromSpan(avg), ContinuationProbabilities.FromSpan(min), ContinuationProbabilities.FromSpan(max),
+                bags.Count, levels, width, s.Int8 ? ContinuationNetPrecision.Int8 : ContinuationNetPrecision.Fp32, children.Count == 0,
+                s.NetEvaluations, s.MoveCalls, s.Children, sw.Elapsed, ModelId, RulesId, deadEnds)
+            { ExtraHeads = extra, Metrics = beam ? EvaluateMetrics(s, request, known, children, choice is null ? Array.ConvertAll(total, _ => -1) : Moves(total, choice)) : null, IsCut = cut };
+        }
     }
 
     /// <summary>For tests and measurements: afterstates (board, hold, g0, q1..q5) valued by the net (0) or by `backups` backups.</summary>
     internal float[] AfterstateValues(IReadOnlyList<(ushort[] Rows, int Hold, int G0, int[] Queue)> states, int backups, ContinuationSearchOptions options)
     {
-        var s = new Session
+        return Alone(CancellationToken.None, (engine, stop) =>
         {
-            Int8 = options.Precision == ContinuationNetPrecision.Int8, Threads = options.Threads, InnerBeam = options.InnerBeam, Token = CancellationToken.None, LookAheads = _lookAheads,
-        };
-        _net.Reset();
-        return Values(s, states.Select(x => new State(s.Board(ContinuationStateKey.Make(x.Rows, 0, 0), -1), x.Hold,
-            s.ContextId(new Context(x.G0, x.Queue[0], x.Queue[1], x.Queue[2], x.Queue[3], x.Queue[4])))).ToList(), backups);
-    }
-
-    // ------------------------------------------------------------------ beam over the visible pieces
-
-    /// <summary>A kept position; Rem = T-spins still needed.</summary>
-    private readonly record struct Node(int Board, int Hold, int Rem);
-
-    /// <summary>
-    /// total[bag hypothesis][output]. Every output has its own beam; net values, moves and look-ahead inputs are shared. Returns the
-    /// number of outputs whose beam died before the last piece (their value: options.ValueDefinition). choice[bag hypothesis][n - 1] = the
-    /// first move of the best line for P_n; when that beam died, of its last live piece (as m6_common.pick_beam).
-    /// </summary>
-    private long SearchBeam(Session s, ContinuationRootRequest request, int[] known, List<Child> rootChildren, int depth,
-        ContinuationSearchOptions options, float[][] total, int[][] choice)
-    {
-        var bags = request.RemainingBagHypotheses;
-        var heads = new List<(ContinuationHead Head, int At)>(); // of every output
-        foreach (var h in _model.Manifest.Heads) { var at = heads.Count; for (var n = 0; n < h.Layers; n++) heads.Add((h, at)); }
-        var beams = total.Select(_ => new List<Node>?[_outputs]).ToArray(); // null = finished
-        var context = new Context[bags.Count];
-        for (var h = 0; h < bags.Count; h++)
-        {
-            int Next(int i) => i < known.Length ? known[i] : ContinuationQueueModel.Hidden;
-            context[h] = new Context(bags[h], Next(0), Next(1), Next(2), Next(3), Next(4));
-            for (var o = 0; o < _outputs; o++) beams[h][o] = [new Node(-1, 0, o - heads[o].At + 1)];
-        }
-        long dead = 0;
-        var origin = bags.Select(_ => new Dictionary<Node, int>[MaxN]).ToArray(); // [bag hypothesis][n - 1]: kept position -> root child
-        var children = rootChildren;
-        // (board, hold) -> its children in `children`
-        var from = new Dictionary<(int, int), (int First, int Count)> { [(-1, 0)] = (0, children.Count) };
-        for (var k = 0; ; k++)
-        {
-            s.Token.ThrowIfCancellationRequested();
-            // the positions some beam needs a value of
-            var states = new List<State>();
-            var rows = new int[bags.Count][]; // [child] -> row in the values, -1 = not needed
-            var places = new Dictionary<(int, int), int>();
-            for (var h = 0; h < bags.Count; h++)
-            {
-                var row = rows[h] = new int[children.Count];
-                Array.Fill(row, -1);
-                places.Clear();
-                var id = s.ContextId(context[h]);
-                for (var o = 0; o < _outputs; o++)
-                {
-                    if (beams[h][o] is not { } beam) continue;
-                    foreach (var x in beam)
-                    {
-                        var (first, count) = from[(x.Board, x.Hold)];
-                        for (var i = first; i < first + count; i++)
-                        {
-                            if (row[i] >= 0 || x.Rem == 1 && heads[o].Head.Counts(children[i].Kind)) continue;
-                            ref var place = ref CollectionsMarshal.GetValueRefOrAddDefault(places, (children[i].Board, children[i].Hold), out var exists);
-                            if (!exists) { place = states.Count; states.Add(new State(children[i].Board, children[i].Hold, id)); }
-                            row[i] = place;
-                        }
-                    }
-                }
-            }
-            var v = Net(s, states, _small);
-            var final = k == depth && _small is not null ? Leaves(states, rows, v) : null; // null: v is the value
-
-            var open = false;
-            for (var h = 0; h < bags.Count; h++)
-                for (var o = 0; o < _outputs; o++)
-                {
-                    if (beams[h][o] is not { } beam) continue;
-                    var (head, at) = heads[o];
-                    var (found, best) = (false, 0f);
-                    var next = new Dictionary<Node, float>();
-                    var nextOrigin = new Dictionary<Node, int>();
-                    foreach (var x in beam)
-                    {
-                        var (first, count) = from[(x.Board, x.Hold)];
-                        for (var i = first; i < first + count; i++)
-                        {
-                            var rem = x.Rem - (head.Counts(children[i].Kind) ? 1 : 0);
-                            var score = rem == 0 ? 1f : v[rows[h][i] * _outputs + at + rem - 1];
-                            if (rem == 0)
-                            {
-                                (found, best) = (true, 1f);
-                                if (o < MaxN) choice[h][o] = k == 0 ? i : origin[h][o][x];
-                                goto Done;
-                            }
-                            if (final is not null) score = final[h][o].GetValueOrDefault((rows[h][i], rem), -1f);
-                            if (!found || score > best)
-                            {
-                                (found, best) = (true, score);
-                                if (o < MaxN) choice[h][o] = k == 0 ? i : origin[h][o][x];
-                            }
-                            if (k == depth) continue;
-                            var node = new Node(children[i].Board, children[i].Hold, rem);
-                            next[node] = score;
-                            if (o < MaxN) nextOrigin.TryAdd(node, k == 0 ? i : origin[h][o][x]);
-                        }
-                    }
-                Done:
-                    if (found) total[h][o] = best;
-                    else
-                    {
-                        dead++;
-                        if (options.ValueDefinition == ContinuationRootValueDefinition.DeadEndIsZero) total[h][o] = 0;
-                    }
-                    beams[h][o] = !found || best >= 1f || k == depth ? null : Best(next, options.Beam);
-                    if (o < MaxN) origin[h][o] = nextOrigin;
-                    open |= beams[h][o] is not null;
-                }
-            if (!open) return dead;
-
-            // play the next piece on every kept position
-            var piece = known[k];
-            var kept = new HashSet<(int Board, int Hold)>();
-            foreach (var beam in beams.SelectMany(b => b)) if (beam is not null) foreach (var x in beam) kept.Add((x.Board, x.Hold));
-            var need = new HashSet<(int, int)>();
-            foreach (var x in kept)
-            {
-                need.Add((x.Board, piece));
-                if (x.Hold < Empty && x.Hold != piece) need.Add((x.Board, x.Hold));
-            }
-            GenerateMoves(s, need.Where(j => !s.Moves.ContainsKey(j)).ToArray());
-            children = [];
-            from.Clear();
-            foreach (var x in kept)
-            {
-                var first = children.Count;
-                AddChildren(s, x.Board, x.Hold, piece, true, children);
-                from[x] = (first, children.Count - first);
-            }
-            for (var h = 0; h < bags.Count; h++) context[h] = context[h].Next(ContinuationQueueModel.Hidden);
-        }
-
-        // [bag hypothesis][output]: (row, spins still needed) -> value by the large net, for the best leaves by the small one
-        Dictionary<(int Row, int Rem), float>[][] Leaves(List<State> states, int[][] rows, float[] small)
-        {
-            var result = beams.Select(_ => new Dictionary<(int Row, int Rem), float>[_outputs]).ToArray();
-            var index = new Dictionary<int, int>();
-            var chosen = new List<State>();
-            for (var h = 0; h < bags.Count; h++)
-                for (var o = 0; o < _outputs; o++)
-                {
-                    result[h][o] = [];
-                    if (beams[h][o] is not { } beam) continue;
-                    var (head, at) = heads[o];
-                    var leaves = new Dictionary<(int Row, int Rem), float>();
-                    var hit = false;
-                    foreach (var x in beam)
-                    {
-                        var (first, count) = from[(x.Board, x.Hold)];
-                        for (var i = first; i < first + count; i++)
-                        {
-                            var rem = x.Rem - (head.Counts(children[i].Kind) ? 1 : 0);
-                            if (rem == 0) hit = true;
-                            else leaves[(rows[h][i], rem)] = small[rows[h][i] * _outputs + at + rem - 1];
-                        }
-                    }
-                    if (hit) continue; // the value is 1
-                    foreach (var x in leaves.Select((x, i) => (x, i)).OrderByDescending(x => x.x.Value).ThenBy(x => x.i).Take(options.Leaves))
-                    {
-                        var row = x.x.Key.Row;
-                        if (index.TryAdd(row, chosen.Count)) chosen.Add(states[row]);
-                        result[h][o][x.x.Key] = 0;
-                    }
-                }
-            var v = Net(s, chosen);
-            for (var h = 0; h < bags.Count; h++)
-                for (var o = 0; o < _outputs; o++)
-                    foreach (var x in result[h][o].Keys.ToArray()) result[h][o][x] = v[index[x.Row] * _outputs + heads[o].At + x.Rem - 1];
-            return result;
-        }
-
-        static List<Node> Best(Dictionary<Node, float> next, int width)
-        {
-            var nodes = next.ToArray();
-            // ties: the order in which the positions were found
-            if (nodes.Length > width) nodes = nodes.Select((x, i) => (x, i)).OrderByDescending(x => x.x.Value).ThenBy(x => x.i).Take(width).Select(x => x.x).ToArray();
-            return nodes.Select(x => x.Key).ToList();
-        }
+            var s = Start(engine, stop, options, options.Precision == ContinuationNetPrecision.Int8);
+            return Values(s, states.Select(x => new State(s.Board(ContinuationStateKey.Make(x.Rows, 0, 0), -1), x.Hold,
+                s.ContextId(new Context(x.G0, x.Queue[0], x.Queue[1], x.Queue[2], x.Queue[3], x.Queue[4])))).ToList(), backups);
+        });
     }
 
     // ------------------------------------------------------------------ backups
@@ -557,7 +435,7 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
     /// <summary>Values [states, outputs] after `backups` backups; equal states are computed once.</summary>
     private float[] Values(Session s, List<State> states, int backups)
     {
-        s.Token.ThrowIfCancellationRequested();
+        s.Team.Stop?.Check();
         var ids = new Dictionary<State, int>(states.Count);
         var unique = new List<State>(states.Count);
         var where = new int[states.Count];
@@ -710,24 +588,46 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
     private void GenerateMoves(Session s, (int Board, int Piece)[] jobs)
     {
         if (jobs.Length == 0) return;
-        var result = new ContinuationMove[jobs.Length][];
+        // the pieces of one board share the filter for the T-spin counts of the boards after them
+        var first = new List<int>();
+        for (var i = 0; i < jobs.Length; i++) if (i == 0 || jobs[i].Board != jobs[i - 1].Board) first.Add(i);
+        var result = new (ContinuationMove Move, ulong Spins)[jobs.Length][];
+        var counted = new bool[jobs.Length];
         var fast = ProverMoves.IsSupported && _moves.Table == ContinuationRulesTable.TetrioCorrected;
-        Parallel.For(0, jobs.Length, ContinuationThreads.Options(s.Threads, s.Token),
-            () => (Rows: new ushort[ContinuationValueConstants.RowCount], List: new List<ContinuationMove>(), Fast: fast ? new ProverMoves() : null), (i, _, t) =>
+        s.Team.For((first.Count + 3) / 4, s.Threads, (part, worker) =>
+        {
+            for (var g = part * 4; g < Math.Min(first.Count, part * 4 + 4); g++)
             {
-                s.Boards[jobs[i].Board].Rows(t.Rows);
-                t.List.Clear();
-                if (t.Fast is null || t.Rows.Contains((ushort)0x3FF)) _moves.Generate(t.Rows, jobs[i].Piece, t.List);
-                else
+                var (from, end) = (first[g], g + 1 < first.Count ? first[g + 1] : jobs.Length);
+                s.Boards[jobs[from].Board].Rows(worker.Rows);
+                if (!fast || worker.Rows.Contains((ushort)0x3FF))
                 {
-                    var board = ProverBoard.FromRows(t.Rows);
-                    t.Fast.Moves(ref board, jobs[i].Piece, t.List);
+                    for (var i = from; i < end; i++)
+                    {
+                        var plain = new List<ContinuationMove>();
+                        _moves.Generate(worker.Rows, jobs[i].Piece, plain);
+                        result[i] = plain.Select(m => (m, 0UL)).ToArray();
+                    }
+                    continue;
                 }
-                result[i] = t.List.ToArray();
-                return t;
-            }, _ => { });
+                var board = ProverBoard.FromRows(worker.Rows);
+                if (jobs.AsSpan(from, end - from).ContainsAnyExcept((jobs[from].Board, ProverMoves.T))) worker.Moves!.Filter(ref board, worker.Filter);
+                for (var i = from; i < end; i++)
+                {
+                    worker.Found.Clear();
+                    worker.Moves!.Children(ref board, jobs[i].Piece, worker.Filter, worker.Found);
+                    result[i] = worker.Found.ToArray();
+                    counted[i] = true;
+                }
+            }
+        });
         for (var i = 0; i < jobs.Length; i++)
-            s.Moves[jobs[i]] = result[i].Select(m => (s.Board(m.After, jobs[i].Board), m.Kind)).Distinct().ToArray();
+        {
+            var parent = jobs[i].Board;
+            var known = counted[i];
+            var moves = Array.ConvertAll(result[i], m => (Board: s.Board(m.Move.After, parent, known ? m.Spins : null), m.Move.Kind));
+            s.Moves[jobs[i]] = known && jobs[i].Piece != ProverMoves.T ? moves : moves.Distinct().ToArray(); // T-spins: the same board with another highest row
+        }
         s.MoveCalls += jobs.Length;
     }
 
@@ -754,8 +654,8 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
             states = [.. states];
             for (var i = 0; i < plain; i++) states.Add(Mirror(s, states[i]));
         }
-        var v = (net ?? _net).Evaluate(s, states);
-        s.NetEvaluations += net is null || net == _net ? states.Count : 0;
+        var v = (net ?? s.Net).Evaluate(s, states, out var computed);
+        s.NetEvaluations += net is null ? computed : 0;
         if (MirrorAverage)
         {
             for (var i = 0; i < plain * _outputs; i++) v[i] = (v[i] + v[plain * _outputs + i]) / 2;

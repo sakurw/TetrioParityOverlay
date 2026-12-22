@@ -103,8 +103,9 @@ internal sealed class QueueTests(string fixtures, int threads)
         // int8 and thread counts, with the settings of the display
         var display = ContinuationQueueRootSearch.Load(directory);
         Assert.True(display is { HasSmallNet: true } && display.DisplayFor(1) is { Method: ContinuationQueueMethod.Beam, Beam: 24, Depth: 5 }, "display settings");
-        var one = Run(display, Every(14), display.DisplayFor(1) with { Threads = 1 });
-        Assert.True(Run(display, Every(14), display.DisplayFor(1) with { Threads = Math.Min(4, threads) }).AsSpan().SequenceEqual(one), "threads change a value");
+        var whole = display.DisplayFor(1) with { BudgetMilliseconds = 60_000 }; // never cut, see DeadlineTests
+        var one = Run(display, Every(14), whole with { Threads = 1 });
+        Assert.True(Run(display, Every(14), whole with { Threads = Math.Min(4, threads) }).AsSpan().SequenceEqual(one), "threads change a value");
         for (var i = 0; i < one.Length; i++) Assert.True(i % (m.Outputs) is 0 or MaxN || one[i] <= one[i - 1], "P_n increases");
         var four = GoldenTests.ToRequest(_starts[3]);
         display.Evaluate(four with { Next = four.Next.Take(3).ToArray() }, display.DisplayFor(1), CancellationToken.None);

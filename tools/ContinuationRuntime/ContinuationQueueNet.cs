@@ -134,8 +134,8 @@ public sealed class ContinuationQueueModel
             });
         }
         HasInt8 = int8 && AvxVnni.IsSupported;
-        _mid = Enumerable.Range(0, manifest.Depth - 1)
-            .Select(k => new QueueNetLayer(w, w, Take($"mid.{k}.weight", w, w), Take($"mid.{k}.bias", w), HasInt8)).ToArray();
+        var mid = Enumerable.Range(0, manifest.Depth - 1).Select(k => (Weight: Take($"mid.{k}.weight", w, w), Bias: Take($"mid.{k}.bias", w))).ToArray();
+        _mid = mid.Select(l => new QueueNetLayer(w, w, l.Weight, l.Bias, HasInt8)).ToArray();
         _out = new QueueNetLayer(w, Outputs, Take("out.weight", Outputs, w), Take("out.bias", Outputs), false);
         _residual = manifest.Arch switch
         {
@@ -146,7 +146,9 @@ public sealed class ContinuationQueueModel
         if (manifest.Arch == "row" != emb > 0) throw new InvalidDataException("arch and encoding disagree about the row embeddings");
         if (_residual) _norm = Enumerable.Range(0, manifest.Depth).Select(k => (Take($"norm.{k}.weight", w), Take($"norm.{k}.bias", w))).ToArray();
         if (t.Count > 0) throw new InvalidDataException($"unused tensors: {string.Join(", ", t.Keys)}");
-        if (HasInt8) SortInputs();
+        if (!HasInt8) return;
+        SortInputs();
+        if (!_residual) SortUnits(mid);
     }
 
     /// <summary>
@@ -190,13 +192,43 @@ public sealed class ContinuationQueueModel
             var left = stream.Skip(at + 1).Take(7 - (at + 1) % 7).Aggregate(0, (g, p) => g | 1 << p); // rest of the bag of the next piece
             ContextActivation(left, CollectionsMarshal.AsSpan(stream).Slice(at + 1, QueueLength), context);
             var values = new float[n * Outputs];
-            Evaluate(boards, context, new float[HasLook ? Width : 0], Enumerable.Range(0, n).ToArray(), Enumerable.Range(0, n).Select(i => (byte)(i < kept ? hold : current)).ToArray(),
-                new int[n], new int[n], n, values, true, 1, CancellationToken.None);
+            var (part, look) = (new float[Block * Outputs], new float[HasLook ? Width : 0]);
+            for (var from = 0; from < n; from += Block)
+            {
+                var count = Math.Min(Block, n - from);
+                EvaluateBlock(boards, context, look, Enumerable.Range(from, count).ToArray(), Enumerable.Range(from, count).Select(i => (byte)(i < kept ? hold : current)).ToArray(),
+                    new int[count], new int[count], count, part, true);
+                part.AsSpan(0, count * Outputs).CopyTo(values.AsSpan(from * Outputs));
+            }
             var best = Enumerable.Range(0, n).MaxBy(i => values.AsSpan(i * Outputs, ContinuationValueConstants.MaxN).ToArray().Sum());
             moves[best].After.Rows(rows);
             if (best >= kept) hold = current;
         }
         foreach (var l in _mid) l.Reorder();
+    }
+
+    /// <summary>
+    /// Puts the units themselves into the order SortInputs found, so that no row has to be rearranged before a layer. Only without the
+    /// residual sums, which need the same order in every layer. The int8 sums stay the same.
+    /// </summary>
+    private void SortUnits((float[] Weight, float[] Bias)[] mid)
+    {
+        var w = Width;
+        if (mid.Length == 0) return;
+        var orders = _mid.Select(l => l.Order.ToArray()).Append(Enumerable.Range(0, w).ToArray()).ToArray(); // [layer][new place] = old unit
+        foreach (var units in new[] { _columns, _holds, _inputBias, _rowColumns })
+            Parallel.For(0, units.Length / w, new ParallelOptions { MaxDegreeOfParallelism = 4 }, () => new float[w], (r, _, old) =>
+            {
+                units.AsSpan(r * w, w).CopyTo(old);
+                for (var o = 0; o < w; o++) units[r * w + o] = old[orders[0][o]];
+                return old;
+            }, _ => { });
+        for (var k = 0; k < mid.Length; k++)
+        {
+            var (from, to, weight) = (orders[k], orders[k + 1], new float[w * w]);
+            for (var o = 0; o < w; o++) for (var i = 0; i < w; i++) weight[o * w + i] = mid[k].Weight[to[o] * w + from[i]];
+            _mid[k] = new QueueNetLayer(w, w, weight, Array.ConvertAll(to, o => mid[k].Bias[o]), true);
+        }
     }
 
     private readonly bool _fastSpins;
@@ -301,12 +333,38 @@ public sealed class ContinuationQueueModel
     /// <summary>Board part of the input. rows = 40 rows; spins: CountSpins (ignored without that input); f = BoardFeatures values.</summary>
     internal void EncodeBoard(ReadOnlySpan<ushort> rows, ReadOnlySpan<int> spins, Span<float> f)
     {
-        Span<float> a = stackalloc float[A];
-        ContinuationFeatureEncoder.Encode(rows, 0, 0, a);
-        a[..BoardA].CopyTo(f);
-        var at = BoardA;
+        // the first BoardA values of ContinuationFeatureEncoder.Encode
+        Span<int> height = stackalloc int[10];
+        height.Clear();
+        var filled = 0;
+        for (var y = 19; y >= 0; y--)
+            for (var top = rows[y] & ~filled; top != 0; top &= top - 1, filled = filled | rows[y]) height[BitOperations.TrailingZeroCount(top)] = y + 1;
+        Span<float> cells = stackalloc float[16];
+        cells.Clear();
+        ref var sum = ref MemoryMarshal.GetReference(cells);
+        ref var table = ref MemoryMarshal.GetArrayDataReference(RowCells);
+        for (var y = 0; y < 20; y++)
+        {
+            ref var row = ref Unsafe.Add(ref table, rows[y] * 10);
+            (Vector256.LoadUnsafe(ref sum) + Vector256.LoadUnsafe(ref row)).StoreUnsafe(ref sum);
+            (Vector128.LoadUnsafe(ref sum, 8) + Vector128.LoadUnsafe(ref row, 8)).StoreUnsafe(ref sum, 8);
+        }
+        var lowest = 20;
+        for (var x = 0; x < 10; x++)
+        {
+            lowest = Math.Min(lowest, height[x]);
+            f[x] = height[x] / 20f;
+            if (x < 9) f[10 + x] = (float)(height[x + 1] - height[x]) / 10f;
+            f[19 + x] = (height[x] - (int)cells[x]) / 20f;
+        }
+        for (var j = 0; j < 9; j++)
+        {
+            var y = lowest - 1 + j;
+            RowCells.AsSpan((y < 0 ? 0x3FF : y > 19 ? 0 : rows[y]) * 10, 10).CopyTo(f.Slice(29 + 10 * j, 10));
+        }
+        for (var i = 0; i < 20; i++) f[119 + i] = i == Math.Min(lowest, 19) ? 1f : 0f;
         if (_occAt >= 0)
-            for (var y = 0; y < 20; y++) for (var x = 0; x < 10; x++) f[at++] = rows[y] >> x & 1;
+            for (var y = 0; y < 20; y++) RowCells.AsSpan(rows[y] * 10, 10).CopyTo(f.Slice(BoardA + 10 * y, 10));
         if (_tCounts)
         {
             var t = f[^T24..];
@@ -319,7 +377,7 @@ public sealed class ContinuationQueueModel
         }
         if (_rowsAt < 0) return;
         var low = 0;
-        while (low < 19 && a[119 + low] == 0f) low++;   // lowest column (one-hot at 119, 20 is stored as 19)
+        while (low < 19 && f[119 + low] == 0f) low++;   // lowest column (one-hot at 119, 20 is stored as 19)
         if (low == 19 && rows[19] == 0x3FF) low = 20;
         for (var y = 0; y < 20; y++) f[_rowsAt + y] = rows[y];
         for (var k = 0; k < 10; k++)
@@ -328,6 +386,9 @@ public sealed class ContinuationQueueModel
             f[_rowsAt + 20 + k] = y < 0 ? 1023 : y > 19 ? 0 : rows[y];
         }
     }
+
+    /// <summary>[row pattern * 10 + x]: 1 = filled; a few values more, so that whole vectors can be read.</summary>
+    private static readonly float[] RowCells = [.. Enumerable.Range(0, 1024 * 10).Select(i => (float)(i / 10 >> i % 10 & 1)), .. new float[8]];
 
     private int BoardColumn(int feature) =>
         feature < BoardA ? feature
@@ -340,16 +401,34 @@ public sealed class ContinuationQueueModel
         Span<int> column = stackalloc int[f.Length + RowPatterns]; // row patterns: ~place in _rowColumns
         Span<float> scale = stackalloc float[f.Length + RowPatterns];
         var n = 0;
-        for (var i = 0; i < f.Length; i++)
+        for (var from = 0; from < f.Length; from += 8)
         {
-            var old = parentF.IsEmpty ? 0f : parentF[i];
-            if (_rowsAt >= 0 && i >= _rowsAt && i < _rowsAt + RowPatterns)
+            // the places that differ, eight at a time
+            uint differ;
+            if (from + 8 <= f.Length)
             {
-                if (!parentF.IsEmpty && f[i] == old) continue;
-                (column[n], scale[n++]) = (~((i - _rowsAt) * 1024 + (int)f[i]), 1f);
-                if (!parentF.IsEmpty) (column[n], scale[n++]) = (~((i - _rowsAt) * 1024 + (int)old), -1f);
+                var now = Vector256.LoadUnsafe(ref MemoryMarshal.GetReference(f), (nuint)from);
+                var before = parentF.IsEmpty ? Vector256<float>.Zero : Vector256.LoadUnsafe(ref MemoryMarshal.GetReference(parentF), (nuint)from);
+                differ = ~Vector256.Equals(now, before).ExtractMostSignificantBits() & 255;
             }
-            else if (f[i] != old) (column[n], scale[n++]) = (BoardColumn(i), f[i] - old);
+            else
+            {
+                differ = 0;
+                for (var i = from; i < f.Length; i++) if (f[i] != (parentF.IsEmpty ? 0f : parentF[i])) differ |= 1u << (i - from);
+            }
+            if (parentF.IsEmpty && _rowsAt >= 0) // a row pattern has a column even when it is 0
+                for (var i = Math.Max(from, _rowsAt); i < Math.Min(from + 8, _rowsAt + RowPatterns); i++) differ |= 1u << (i - from);
+            for (; differ != 0; differ &= differ - 1)
+            {
+                var i = from + BitOperations.TrailingZeroCount(differ);
+                var old = parentF.IsEmpty ? 0f : parentF[i];
+                if (_rowsAt >= 0 && i >= _rowsAt && i < _rowsAt + RowPatterns)
+                {
+                    (column[n], scale[n++]) = (~((i - _rowsAt) * 1024 + (int)f[i]), 1f);
+                    if (!parentF.IsEmpty) (column[n], scale[n++]) = (~((i - _rowsAt) * 1024 + (int)old), -1f);
+                }
+                else (column[n], scale[n++]) = (BoardColumn(i), f[i] - old);
+            }
         }
         // 64 values at a time through all columns: act is read and written once
         Span<Vector256<float>> sum = stackalloc Vector256<float>[8];
@@ -437,24 +516,18 @@ public sealed class ContinuationQueueModel
     // ------------------------------------------------------------------ forward
 
     /// <summary>
-    /// values[r * Outputs + n] = sigmoid outputs of state r = (board activation boards[r], hold holds[r], context contexts[r],
-    /// look-ahead activation looks[r]; lookAct is unused without that input).
+    /// values[r * Outputs + n] = outputs of row r = (board activation boards[r], hold holds[r], context contexts[r], look-ahead
+    /// activation looks[r]; lookAct is unused without that input). At most Block rows, on the calling thread.
     /// </summary>
-    internal void Evaluate(float[] boardAct, float[] contextAct, float[] lookAct, int[] boards, byte[] holds, int[] contexts, int[] looks, int count, float[] values,
-        bool int8, int threads, CancellationToken ct)
+    internal void EvaluateBlock(float[] boardAct, float[] contextAct, float[] lookAct, int[] boards, byte[] holds, int[] contexts, int[] looks, int count, float[] values, bool int8)
     {
         if (int8 && !HasInt8) throw new InvalidOperationException("int8 weights were not built");
-        var blocks = (count + Block - 1) / Block;
-        Parallel.For(0, blocks, ContinuationThreads.Options(threads, ct), b =>
-        {
-            if (!_scratch.TryTake(out var s)) s = new Scratch(Width, _out.OutPad);
-            var r0 = b * Block;
-            Forward(s, boardAct, contextAct, lookAct, boards, holds, contexts, looks, r0, Math.Min(Block, count - r0), values, int8);
-            _scratch.Add(s);
-        });
+        if (!_scratch.TryTake(out var s)) s = new Scratch(Width, _out.OutPad);
+        Forward(s, boardAct, contextAct, lookAct, boards, holds, contexts, looks, count, values, int8);
+        _scratch.Add(s);
     }
 
-    private void Forward(Scratch s, float[] boardAct, float[] contextAct, float[] lookAct, int[] boards, byte[] holds, int[] contexts, int[] looks, int r0, int n,
+    private void Forward(Scratch s, float[] boardAct, float[] contextAct, float[] lookAct, int[] boards, byte[] holds, int[] contexts, int[] looks, int n,
         float[] values, bool int8)
     {
         var w = Width;
@@ -462,11 +535,11 @@ public sealed class ContinuationQueueModel
         var rows = (n + QueueNetLayer.Rows - 1) / QueueNetLayer.Rows * QueueNetLayer.Rows;
         for (var r = 0; r < n; r++)
         {
-            ref var a = ref boardAct[boards[r0 + r] * w];
-            ref var h = ref _holds[holds[r0 + r] * w];
-            ref var c = ref contextAct[contexts[r0 + r] * w];
+            ref var a = ref boardAct[boards[r] * w];
+            ref var h = ref _holds[holds[r] * w];
+            ref var c = ref contextAct[contexts[r] * w];
             ref var d = ref x[r * w];
-            ref var k = ref HasLook ? ref lookAct[looks[r0 + r] * w] : ref Unsafe.NullRef<float>();
+            ref var k = ref HasLook ? ref lookAct[looks[r] * w] : ref Unsafe.NullRef<float>();
             for (nuint i = 0; i < (nuint)w; i += 8)
             {
                 var v = Vector256.LoadUnsafe(ref a, i) + Vector256.LoadUnsafe(ref h, i) + Vector256.LoadUnsafe(ref c, i);
@@ -501,7 +574,7 @@ public sealed class ContinuationQueueModel
         for (var r = 0; r < n; r++)
         {
             var z = y.AsSpan(r * _out.OutPad, Outputs);
-            var v = values.AsSpan((r0 + r) * Outputs, Outputs);
+            var v = values.AsSpan(r * Outputs, Outputs);
             var at = 0;
             if (Manifest.OutputRule == ContinuationMetrics.OutputRule) { z.CopyTo(v); continue; } // see ContinuationMetrics.Decode
             foreach (var head in Manifest.Heads)
@@ -564,7 +637,11 @@ internal sealed class QueueNetLayer
     private int[] _order = []; // place in the packed int8 weights -> input
     private long[]? _active;
 
+    private bool _sorted = true; // _order is the natural one
+
     public int OutPad { get; }
+
+    public ReadOnlySpan<int> Order => _order;
 
     public QueueNetLayer(int fin, int fout, float[] weight, float[] bias, bool int8)
     {
@@ -605,7 +682,7 @@ internal sealed class QueueNetLayer
         var q = new sbyte[_q.Length];
         for (var o = 0; o < OutPad; o++) for (var k = 0; k < by.Length; k++) q[At(o, k)] = _q[At(o, by[k])];
         _order = Array.ConvertAll(by, k => _order[k]);
-        (_q, _active) = (q, null);
+        (_q, _active, _sorted) = (q, null, _order.AsSpan().SequenceEqual(Enumerable.Range(0, _in).ToArray()));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -703,6 +780,7 @@ internal sealed class QueueNetLayer
         Span<byte> natural = stackalloc byte[fin];
         for (var r = 0; r < rows; r++)
         {
+            if (_sorted && _active is null) { scale[r] = QuantizeRow(src.AsSpan(r * fin, fin), q.AsSpan(r * fin, fin)); continue; }
             scale[r] = QuantizeRow(src.AsSpan(r * fin, fin), natural);
             ref var to = ref q[r * fin];
             ref var from = ref MemoryMarshal.GetReference(natural);

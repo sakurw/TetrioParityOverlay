@@ -2,7 +2,7 @@ namespace TetrioParity.ContinuationRuntime;
 
 public sealed partial class ContinuationQueueRootSearch
 {
-    private Runner? _metrics;
+    private readonly ContinuationQueueModel? _metricsModel;
 
     /// <summary>
     /// The second net (output rule "evals41"). With it, results of the Beam method carry Metrics for the move the search chose, see Moves.
@@ -10,13 +10,13 @@ public sealed partial class ContinuationQueueRootSearch
     /// </summary>
     public ContinuationQueueModel? Metrics
     {
-        get => _metrics?.Model;
+        get => _metricsModel;
         init
         {
             if (value is null) return;
             if (value.Manifest.OutputRule != ContinuationMetrics.OutputRule) throw new InvalidOperationException($"not a net of the other T-spin quantities: {value.Manifest.OutputRule}");
             if (value.RulesId != RulesId) throw new InvalidOperationException("the metrics net has other rules");
-            _metrics = new Runner(value);
+            _metricsModel = value;
         }
     }
 
@@ -33,7 +33,7 @@ public sealed partial class ContinuationQueueRootSearch
     /// <summary>choice[bag hypothesis]: the chosen root child, -1 = none. fp32: these are few positions.</summary>
     private ContinuationMetrics? EvaluateMetrics(Session s, ContinuationRootRequest request, int[] known, List<Child> children, int[] choice)
     {
-        if (_metrics is null) return null;
+        if (s.Metrics is not { } net) return null;
         const int t = ContinuationValueConstants.TIndex;
         // After HOLD the request does not say whether the piece in play was drawn on this turn (stored into an empty hold) or before (swap).
         var nextTKnown = !request.HoldUsed || request.Current != t && request.Hold != t;
@@ -46,8 +46,7 @@ public sealed partial class ContinuationQueueRootSearch
         {
             var int8 = s.Int8;
             s.Int8 = false;
-            _metrics.Reset();
-            var z = _metrics.Evaluate(s, states);
+            var z = net.Evaluate(s, states, out _);
             s.Int8 = int8;
             for (var i = 0; i < states.Count; i++)
             {

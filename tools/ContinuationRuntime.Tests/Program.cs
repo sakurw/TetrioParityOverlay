@@ -81,6 +81,11 @@ internal static class Program
         Run("queue Q1 small nets (mlp / res / row, T-spin counts, two heads, output rules) vs Python", q.TinyNetsMatchPython);
         Run("queue Q2 queue model load errors", q.LoadErrors);
         Run("queue Q12 T-spin counts and look-ahead inputs vs Python (2,000 states)", () => q.MoveFeaturesMatchPython(Path.Combine(fixtures, "queue", "look-states.bin")));
+        Run("queue D1 T-spin filter vs the full test", () => DeadlineTests.FilterLosesNoSpin(Path.Combine(fixtures, "queue", "look-states.bin")));
+        var look = Path.Combine(fixtures, "queue", "tiny-look");
+        Run("queue D2 a late thread is replaced, precise waits", DeadlineTests.LateHelperIsReplaced);
+        Run("queue D3 search with a time limit", () => DeadlineTests.ResultInTime(look, Path.Combine(fixtures, "e1-states.bin")));
+        if (ContinuationProver.IsSupported) Run("queue D4 proof with a time limit", () => DeadlineTests.ProofInTime(look, Path.Combine(fixtures, "e1-states.bin")));
         Run("queue Q16 T-spin counts vs the move generator", q.SpinCountsMatchGenerator);
         Run("queue Q13 small net with look-ahead, beam vs Python", () => q.BeamMatchesPython(Path.Combine(fixtures, "queue", "tiny-look"), "tiny-look"));
         var evals = Path.Combine(fixtures, "queue", "tiny-metrics");

@@ -1,0 +1,22 @@
+diff --git a/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs b/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
+index a55b2b2..6e10133 100644
+--- a/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
++++ b/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
+@@ -26,7 +26,7 @@ public sealed class QueueNetContinuationEvaluator(IContinuationRootEvaluator sea
+         if (search is not ContinuationCertifiedEvaluator certified) return Convert(search.Evaluate(root, used, cancellationToken), used);
+         var result = certified.Evaluate(root, used, unproven => first(Convert(unproven, used) with { IsProvisional = true }), cancellationToken);
+         var value = Convert(result, used, certified.LastProof);
+-        if (certified.LastProof is not { } proof) return value with { Detail = $"{value.Detail} · 証明に失敗（{certified.LastError?.GetType().Name}）" };
++        if (certified.LastProof is not { } proof) return value with { Detail = $"{value.Detail} · {(certified.LastError is TimeoutException ? "証明は時間切れ" : $"証明に失敗（{certified.LastError?.GetType().Name}）")}" };
+         // Several bag remainders: proven only when P_n is the same for all of them.
+         var proven = Enumerable.Range(1, proof.Bounds.Count).Where(proof.IsCertified).ToArray();
+         return value with { Proven = proven, SearchDeadEnds = Lost(result, proven) }; // a proven 0 is no guess
+@@ -39,7 +39,7 @@ public sealed class QueueNetContinuationEvaluator(IContinuationRootEvaluator sea
+         {
+             IsDeadEnd = result.IsDeadEnd,
+             SearchDeadEnds = Lost(result, []),
+-            Detail = $"{method} · {result.PrecisionUsed} · 評価 {result.NetEvaluations}",
++            Detail = $"{method} · {result.PrecisionUsed} · 評価 {result.NetEvaluations}{(result.IsCut ? " · 時間切れ（途中までの値）" : "")}",
+             MetricsNote = result.Metrics is null ? null : ContinuationMetricList.Note,
+             ExtraMetrics = result.Metrics is { } metrics ? ContinuationMetricList.Create(metrics, result.Mean, result.Max, proof) : result.ExtraHeads.SelectMany(head => head.Value.Select((value, n) =>
+                 new ContinuationMetric($"{head.Key.ToUpperInvariant()} {n + 1}回", value)

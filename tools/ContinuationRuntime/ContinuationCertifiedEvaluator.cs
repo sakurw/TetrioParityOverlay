@@ -1,10 +1,15 @@
 // Any root evaluator with its values moved into proven bounds (ContinuationProver).
+using System.Diagnostics;
+
 namespace TetrioParity.ContinuationRuntime;
 
 public sealed record ContinuationCertifiedOptions
 {
     /// <summary>Time for the proof. The inner evaluator runs at the same time, so the call takes the longer of the two.</summary>
     public ContinuationProofOptions Proof { get; init; } = new();
+
+    /// <summary>How long after the time limit of the search a proof is still waited for: it corrects more than a wider search.</summary>
+    public double ProofGraceMilliseconds { get; init; } = 12;
 
     /// <summary>Threads that go on with the position after Evaluate has returned, until the next Evaluate; 0 = none.</summary>
     public int PonderThreads { get; init; }
@@ -15,7 +20,9 @@ public sealed record ContinuationCertifiedOptions
 
 /// <summary>
 /// Mean, Min and Max of the inner result are clamped into [lo, hi] and made non-increasing in n; everything else is passed on. One
-/// instance = one caller at a time. Does not dispose the inner evaluator or the prover.
+/// instance = one caller at a time. Does not dispose the inner evaluator or the prover. ContinuationSearchOptions.BudgetMilliseconds
+/// limits the whole call, plus ProofGraceMilliseconds: a proof that is not ready by then (its own budget is shorter, but its threads may get no processor time) is
+/// given up, and the inner result is returned as it is.
 /// </summary>
 public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator inner, ContinuationProver prover, ContinuationCertifiedOptions? options = null)
     : IContinuationRootEvaluator, IDisposable
@@ -23,6 +30,7 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
     private readonly ContinuationCertifiedOptions _options = options ?? new ContinuationCertifiedOptions();
     private CancellationTokenSource? _ponder;
     private Task _pondering = Task.CompletedTask;
+    private readonly Alarm _alarm = new();
 
     public IContinuationRootEvaluator Inner => inner;
     public string ModelId => inner.ModelId;
@@ -31,7 +39,7 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
     /// <summary>Bounds behind the last result. Null: the proof failed (LastError) and the result is the inner one.</summary>
     public ContinuationProof? LastProof { get; private set; }
 
-    /// <summary>Why there is no LastProof. A broken proof must not take the value of the inner evaluator away.</summary>
+    /// <summary>Why there is no LastProof (TimeoutException: not ready in time). A broken proof must not take the value of the inner evaluator away.</summary>
     public Exception? LastError { get; private set; }
 
     public ContinuationRootResult Evaluate(ContinuationRootRequest request, ContinuationSearchOptions options, CancellationToken cancellationToken) =>
@@ -43,25 +51,38 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
     {
         StopPondering();
         (LastProof, LastError) = (null, null);
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var proving = Task.Run(() => prover.Prove(request, _options.Proof, stop.Token), CancellationToken.None);
+        var end = options.BudgetMilliseconds > 0 ? Stopwatch.GetTimestamp() + (long)((options.BudgetMilliseconds + _options.ProofGraceMilliseconds) / 1000 * Stopwatch.Frequency) : long.MaxValue;
+        var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var ready = new ManualResetEvent(false);
+        ContinuationProof? found = null;
+        Exception? failed = null;
+        var proving = Task.Run(() =>
+        {
+            try { found = prover.Prove(request, _options.Proof, stop.Token); }
+            catch (Exception e) { failed = e; }
+            ready.Set();
+        }, CancellationToken.None);
         ContinuationRootResult result;
         try
         {
             result = inner.Evaluate(request, options, cancellationToken);
-            if (!proving.IsCompleted) unproven?.Invoke(result);
+            if (!ready.WaitOne(0))
+            {
+                unproven?.Invoke(result);
+                _alarm.Wait(end, ready, cancellationToken.WaitHandle);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
         }
-        catch
+        finally
         {
+            // also ends a proof that nobody waits for any more
             stop.Cancel();
-            try { proving.Wait(CancellationToken.None); } catch (AggregateException) { }
-            throw;
+            proving.ContinueWith(_ => { stop.Dispose(); ready.Dispose(); }, TaskScheduler.Default);
         }
-        ContinuationProof proof;
-        try { proof = proving.GetAwaiter().GetResult(); }
-        catch (Exception e) when (e is not OperationCanceledException)
+        if (failed is OperationCanceledException && cancellationToken.IsCancellationRequested) throw failed;
+        if (found is not { } proof)
         {
-            LastError = e;
+            LastError = failed is null or OperationCanceledException ? new TimeoutException("the proof was not ready in time") : failed;
             return result;
         }
         LastProof = proof;
@@ -93,5 +114,9 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
         }
     }
 
-    public void Dispose() => StopPondering();
+    public void Dispose()
+    {
+        StopPondering();
+        _alarm.Dispose();
+    }
 }

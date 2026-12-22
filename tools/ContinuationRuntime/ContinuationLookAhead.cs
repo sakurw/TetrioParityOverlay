@@ -31,6 +31,7 @@ internal sealed class ContinuationLookAhead
 
     private readonly ProverMoves _moves = new();
     private readonly ProverBoards _children = new();
+    private readonly SpinFilter[] _filters = Enumerable.Range(0, MaxBoards).Select(_ => new SpinFilter()).ToArray();
     private readonly int[] _ends = new int[2 * MaxBoards]; // end of the children of every (kind of play, board)
     private ProverBoard[] _boards = new ProverBoard[MaxBoards], _next = new ProverBoard[MaxBoards];
     private int[] _holds = new int[MaxBoards], _nextHolds = new int[MaxBoards];
@@ -47,25 +48,33 @@ internal sealed class ContinuationLookAhead
         {
             var current = pieces[k];
             _children.Count = 0;
+            var last = k == d - 2; // only the number of boards with a slot matters: pieces that can not make one are not played
             // plays: the current piece on every board, then the held piece on every board; then the current piece into an empty hold
             for (var b = 0; b < count; b++)
             {
-                if (current != T) _moves.Expand(ref _boards[b], current, _children); // T: there is no slot
+                var h = _holds[b];
+                if (current != T || h < Empty && h != T) _moves.Filter(ref _boards[b], _filters[b]);
+                if (current != T && (!last || _filters[b].Possible(current))) _moves.Expand(ref _boards[b], current, _children); // T: there is no slot
                 _ends[b] = _children.Count;
             }
             var stores = 0;
             for (var b = 0; b < count; b++)
             {
                 var h = _holds[b];
-                if (h < Empty && h != current && h != T) _moves.Expand(ref _boards[b], h, _children);
+                if (h < Empty && h != current && h != T && (!last || _filters[b].Possible(h))) _moves.Expand(ref _boards[b], h, _children);
                 _ends[count + b] = _children.Count;
                 if (h == Empty) stores++;
             }
             var hits = 0;
-            for (var i = 0; i < _children.Count; i++) if (_moves.HasSpin(ref _children.Items[i])) hits++;
+            for (int i = 0, from = 0; i < _children.Count; i++)
+            {
+                while (_ends[from] <= i) from++;
+                ref var child = ref _children.Items[i];
+                if (_moves.HasSpin(ref child, _filters[from < count ? from : from - count])) hits++;
+            }
             log[k] = Log[Math.Min(hits, Log.Length - 1)];
             if (hits > 0) return new Result(k, log[0], log[1], log[2]);
-            if (k == d - 2) break;
+            if (last) break;
 
             var total = _children.Count + stores;
             var kept = 0;

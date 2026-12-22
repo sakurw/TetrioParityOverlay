@@ -215,6 +215,11 @@ public enum ContinuationQueueMethod
 /// ContinuationQueueRootSearch: exact backups below the best children, Beam per P_n at a time (0 = net value of the children);
 /// InnerBeam = placements kept per revealed piece from the second backup on; Leaves: final positions of a beam, per P_n, that the large net
 /// values when a small one ranks. RootMonotone acts on the values of each bag hypothesis.
+/// BudgetMilliseconds (Beam method only; 0 = none): Evaluate returns after this time with the best result finished until then, whatever the
+/// load of the PC. It searches in steps, see ContinuationQueueRootSearch.Steps, the last one WidestBeam wide (0 = Beam). A result is the
+/// same every time unless it is cut (ContinuationRootResult.IsCut).
+/// PairDepth (Beam method only; 0 = Depth): NEXT pieces for P_2. Its error grows with the depth, because the best of many lines is taken as
+/// if every later piece were known when it is chosen.
 /// </summary>
 public sealed record ContinuationSearchOptions(
     int Beam = 8,
@@ -226,9 +231,12 @@ public sealed record ContinuationSearchOptions(
     ContinuationMonotone RootMonotone = ContinuationMonotone.Raise,
     int InnerBeam = 3,
     ContinuationQueueMethod Method = ContinuationQueueMethod.Backup,
-    int Leaves = 32);
+    int Leaves = 32,
+    double BudgetMilliseconds = 0,
+    int WidestBeam = 0,
+    int PairDepth = 0);
 
-/// <summary>BeamDeadEndTargets: (hypothesis, n) pairs that were beam dead ends (see ContinuationSearchCounters).</summary>
+/// <summary>Beam and DepthUsed: of the search that gave the values. BeamDeadEndTargets: (hypothesis, n) pairs that were beam dead ends (see ContinuationSearchCounters).</summary>
 public sealed record ContinuationRootResult(
     ContinuationProbabilities Mean,
     ContinuationProbabilities Min,
@@ -251,6 +259,9 @@ public sealed record ContinuationRootResult(
 
     /// <summary>Other T-spin quantities under the play that aims at P_5; null without that net (ContinuationQueueRootSearch.Metrics).</summary>
     public ContinuationMetrics? Metrics { get; init; }
+
+    /// <summary>The time was up before the last step of a search with BudgetMilliseconds: a rougher value (Beam, DepthUsed) that another run may refine.</summary>
+    public bool IsCut { get; init; }
 }
 
 /// <summary>Seam for the coordinator tests (fake evaluator).</summary>
