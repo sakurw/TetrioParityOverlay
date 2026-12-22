@@ -268,7 +268,7 @@ pub fn room(b: &Board) -> [i32; 5] {
 const FIRST_T_CAP: i32 = 18;
 /// Probability that the m-th T piece comes early enough for the room, minimum over m <= n: an upper bound of the value.
 /// Non-T pieces drawn before it have to be placed, except one that may stay in hold.
-fn supply(room: &[i8; 5], hold: u8, w: &[u8], bag: Option<u8>, n: u32) -> f64 {
+pub fn supply(room: &[i8; 5], hold: u8, w: &[u8], bag: Option<u8>, n: u32) -> f64 {
     let hold = hold & 7;
     let base = if hold == T { 1 } else { 0 };
     let extra = if hold != T && hold != NONE { 1 } else { 0 };
@@ -1081,6 +1081,23 @@ impl<'a> Solver<'a> {
             self.ubm.insert(kk, (b as f32 + 1e-7, false));
             b
         }
+    }
+
+    /// Root matrix for the targeted refutation: children (move, reveal) of the root as states, with the T-spin count left.
+    pub fn root_children(&mut self, s: &State, n: u32) -> Vec<(Board, u8, u32, Vec<(u8, State)>)> {
+        let wd = std::mem::replace(&mut self.width, FULL);
+        let mv = self.moves(&s.b, s.hold, n, s.w[0], &s.w[1..], s.bag);
+        self.width = wd;
+        mv.iter().map(|m| {
+            let mut kids = Vec::new();
+            for p in 0..7u8 {
+                if s.bag >> p & 1 == 0 { continue }
+                let mut w = [p; 6];
+                w[..5].copy_from_slice(&s.w[1..]);
+                kids.push((p, State { b: m.b, hold: m.h, w, bag: bag_after(s.bag, p) }));
+            }
+            (m.b, m.h, m.n, kids)
+        }).collect()
     }
 
     /// Bounds with a target width: value-1 proof first, then interval search with widths 0.5, 0.2, ... down to

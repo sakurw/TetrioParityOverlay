@@ -5,6 +5,7 @@ mod relax;
 mod net;
 mod solver;
 mod tables;
+mod wild;
 use movegen::*;
 use std::io::{Read, Write};
 
@@ -731,6 +732,85 @@ fn cmd_ivl(a: &[String]) {
     });
 }
 
+/// killer <states> <index> <n> <seconds per child>: the root matrix (move x reveal) solved child by child with the old solver.
+fn cmd_killer(a: &[String]) {
+    let st = load_states(&a[0]);
+    let i: usize = a[1].parse().unwrap();
+    let n: u32 = a[2].parse().unwrap();
+    let secs: f64 = a[3].parse().unwrap();
+    let feas = solver::Feas::new();
+    let net = std::env::var("ORDER_NET").ok().map(|p| net::Net::load(&p));
+    let mut v = solver::Solver::new(1024, &feas, net.as_ref());
+    let ch = v.root_children(&st[i], n);
+    println!("state {i} moves {}", ch.len());
+    let t0 = std::time::Instant::now();
+    let mut rows: Vec<Vec<(f64, f64, f64)>> = Vec::new();
+    for (_, _, mn, kids) in &ch {
+        let mut r = Vec::new();
+        for (_, c) in kids {
+            let t = std::time::Instant::now();
+            let (l, h) = if *mn == 0 { (1., 1.) } else {
+                v.deadline = Some(t + std::time::Duration::from_secs_f64(secs));
+                v.solve(c, *mn)
+            };
+            r.push((l, h, t.elapsed().as_secs_f64()));
+        }
+        rows.push(r);
+    }
+    let k = rows[0].len();
+    for (j, r) in rows.iter().enumerate() {
+        println!("m{j:02} n{} lo {:.3} hi {:.3} | {}", ch[j].2, r.iter().map(|x| x.0).sum::<f64>() / k as f64, r.iter().map(|x| x.1).sum::<f64>() / k as f64,
+            r.iter().map(|x| if x.1 - x.0 < 1e-4 { format!("{:.2}", x.0) } else { format!("{:.1}-{:.1}", x.0, x.1) }).collect::<Vec<_>>().join(" "));
+    }
+    for c in 0..k {
+        println!("reveal {}: max hi {:.3} zeros {} ones {} open {} seconds {:.1}", ch[0].3[c].0, rows.iter().map(|r| r[c].1).fold(0., f64::max), rows.iter().filter(|r| r[c].1 < 1e-4).count(),
+            rows.iter().filter(|r| r[c].0 > 1. - 1e-4).count(), rows.iter().filter(|r| r[c].1 - r[c].0 > 1e-4).count(), rows.iter().map(|r| r[c].2).sum::<f64>());
+    }
+    println!("root: lo {:.4} hi {:.4} total {:.1}s", rows.iter().map(|r| r.iter().map(|x| x.0).sum::<f64>() / k as f64).fold(0., f64::max),
+        rows.iter().map(|r| r.iter().map(|x| x.1).sum::<f64>() / k as f64).fold(0., f64::max), t0.elapsed().as_secs_f64());
+}
+
+/// wildub <states> <out.tsv> <n> <budgets> <index file>: upper bound by the T-timing relaxation, deepened until each budget.
+/// Line (ivl format): index n budget 0 hi seconds depth
+fn cmd_wildub(a: &[String]) {
+    use std::io::Write;
+    let st = load_states(&a[0]);
+    let n: u32 = a[2].parse().unwrap();
+    let budgets: Vec<f64> = a[3].split(',').map(|x| x.parse().unwrap()).collect();
+    let idx: Vec<usize> = std::fs::read_to_string(&a[4]).unwrap().split_whitespace().map(|x| x.parse().unwrap()).collect();
+    let mut out = std::fs::File::create(&a[1]).unwrap();
+    // optional lower bounds (lines: index n lo ...): the search only has to show "not above lo + 0.004"
+    let los: std::collections::HashMap<(usize, u32), f64> = a.get(5).map_or(Default::default(), |p| std::fs::read_to_string(p).unwrap().lines()
+        .map(|l| { let f: Vec<&str> = l.split('\t').collect(); ((f[0].parse().unwrap(), f[1].parse().unwrap()), f[2].parse().unwrap()) }).collect());
+    for &i in &idx {
+        let alpha = los.get(&(i, n)).map_or(-1., |l| l + 0.004);
+        let mut w = wild::Wild::new();
+        let t = std::time::Instant::now();
+        let (mut hi, mut d) = (1f64, std::env::var("WILD_D0").ok().map_or(0u32, |x| x.parse().unwrap()));
+        for &b in &budgets {
+            w.deadline = Some(t + std::time::Duration::from_secs_f64(b));
+            while d <= 60 && hi > 0. {
+                match w.upper(&st[i], n, d, alpha) { Some(h) => { hi = hi.min(h); d += 1 } None => break }
+            }
+            writeln!(out, "{i}\t{n}\t{b}\t0.0000000\t{hi:.7}\t{:.3}\t{d}", t.elapsed().as_secs_f64()).unwrap();
+        }
+        writeln!(out, "{i}\tend").unwrap();
+    }
+}
+
+/// longest <states> <index file> <cap> <nodes>: geometric room (non-T pieces placeable without a T-spin) against the cell count
+fn cmd_longest(a: &[String]) {
+    let st = load_states(&a[0]);
+    let idx: Vec<usize> = std::fs::read_to_string(&a[1]).unwrap().split_whitespace().map(|x| x.parse().unwrap()).collect();
+    let (cap, budget): (u8, u64) = (a[2].parse().unwrap(), a[3].parse().unwrap());
+    for &i in &idx {
+        let t = std::time::Instant::now();
+        let mut l = wild::Longest::new();
+        let m = l.run(&st[i].b, cap, budget);
+        println!("{i} cell room {:?} longest {:?} nodes {} {:.2}s", solver::room(&st[i].b), m, l.nodes, t.elapsed().as_secs_f64());
+    }
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     match a.get(1).map(|s| s.as_str()) {
@@ -749,6 +829,9 @@ fn main() {
         Some("freeub") => cmd_freeub(&a[2..]),
         Some("relaxub") => cmd_relaxub(&a[2..]),
         Some("ivl") => cmd_ivl(&a[2..]),
+        Some("killer") => cmd_killer(&a[2..]),
+        Some("wildub") => cmd_wildub(&a[2..]),
+        Some("longest") => cmd_longest(&a[2..]),
         Some("mirrorcheck") => cmd_mirrorcheck(&a[2..]),
         Some("tablebuild") => cmd_tablebuild(&a[2..]),
         Some("tableexport") => cmd_tableexport(&a[2..]),

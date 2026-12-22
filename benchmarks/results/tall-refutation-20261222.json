@@ -1,0 +1,24 @@
+{
+ "task": "targeted refutation of the killing reveal for tall P_2 values of the 4/5, 5/6, 6/7 type (time box about 2 hours)",
+ "outcome": "no clear gain; stopped",
+ "test_states": "the 19 acceptance states whose P_2 was open after 60 s of the old solver (benchmarks/results/m2/tall-intervals/hard19.txt); state 62 has the exact value 0.8333 (old solver, 65 s)",
+ "root_matrix_probe": {
+  "tool": "killer <states> <index> <n> <seconds per child>: every (root move, reveal) child solved by the old solver",
+  "finding": "there is no single killing reveal at the root. The T reveal gives 1 for most moves; every non-T reveal gives a child that is again of the same type (child values 0.2, 0.25, 0.4, 0.8 = 1/5, 1/4, 2/5, 4/5), nearly equal across the non-T reveals. The value is a probability about when T arrives, nested over several reveals.",
+  "states": {"541": "22 moves, 0.5 s per child: reveal T: 18 ones; the other 5 reveals: 18 children open each", "62": "21 moves, 0.3 s: best rows 0.40 0.40 0.40 0.40 1.00 0.35", "1069": "26 moves, 0.3 s: best rows 0.20 0.20 0.20 0.20 1.00 0.20"}
+ },
+ "t_timing_relaxation": {
+  "definition": "visible pieces keep kind and order; each later piece is T with the true probability or a wild piece whose kind the player chooses; sound upper bound because the kinds of non-T pieces are independent of the position of T in the bag (src/wild.rs)",
+  "state_62": {"exact": 0.8333333, "bound_depth_first_deepening": "0.8333338 after 50 s (depth 13)", "bound_full_depth": "0.8333337 after 34 s", "old_solver_exact": "65 s"},
+  "states_541_1069": "bound 1 after 50 s (both variants)",
+  "all_19_states_5s": "below 1 only where the plain depth-limited bound already was (36: 0.667, 851: 0.571, 918: 0.184, 943: 0.857)",
+  "null_window_with_no_T_branch_first": "worse: none of 5 test states (62, 541, 1069, 36, 851) bounded in 34 s; with lower bounds as alpha, 0 of 19 in 8 s"
+ },
+ "geometric_room": {
+  "definition": "largest number of non-T pieces of any kind and order that fit without a T-spin (wild.rs Longest), against the cell-count room of the old solver",
+  "result": "state 62: 6 = cell count 6 (no gain, 11 s); 5 other very tall states not decided in 2,000,000 nodes (25 s); 3 lower states reach the cap 14 at once"
+ },
+ "share_of_open_states_settled": {"1s": 0, "10s": 0, "60s": "1 of 19 by the T-timing relaxation with the known lower bound (state 62), which the old solver also solves in 65 s"},
+ "fits_60ms_x_4_threads": "nothing new",
+ "soundness": "the new bounds were only compared on these states: T-timing bound >= exact value on state 62 and >= all known lower bounds on the 19 states; no brute-force or self_check run was made because nothing is proposed for use"
+}
