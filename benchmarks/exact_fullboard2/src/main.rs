@@ -811,6 +811,133 @@ fn cmd_longest(a: &[String]) {
     }
 }
 
+/// label <states> <out.tsv> <threads>: exact / interval labels P_1..P_3 of each state (max form, full visible queue).
+/// Old solver 2 / 6 / 20 s, then a plan certificate (8 / 15 s) for the lower bound of an open P_2 / P_3.
+/// Line: index n lo hi seconds; "index end" closes a state. Resumes from the file; stops when a file STOP exists.
+fn cmd_label(a: &[String]) {
+    use std::sync::{atomic::{AtomicUsize, Ordering}, Mutex};
+    let st = load_states(&a[0]);
+    let threads: usize = a[2].parse().unwrap();
+    let done: std::collections::HashSet<usize> = std::fs::read_to_string(&a[1]).unwrap_or_default().lines().filter(|l| l.ends_with("end")).map(|l| l.split('\t').next().unwrap().parse().unwrap()).collect();
+    let out = Mutex::new(std::fs::OpenOptions::new().create(true).append(true).open(&a[1]).unwrap());
+    let feas = solver::Feas::new();
+    let net = std::env::var("ORDER_NET").ok().map(|p| net::Net::load(&p));
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|sc| {
+        for _ in 0..threads {
+            sc.spawn(|| {
+                let mut v = solver::Solver::new(384, &feas, net.as_ref());
+                v.lt = solver::Lt::new(128);
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    if i >= st.len() || std::path::Path::new("STOP").exists() { return }
+                    if done.contains(&i) { continue }
+                    v.tt.clear();
+                    let mut text = String::new();
+                    let mut cap = 1f64;
+                    let mut res = [(0f64, 1f64, 0f64); 3];
+                    for n in 1..=3u32 {
+                        let t = std::time::Instant::now();
+                        v.st = solver::Stats { nodes: 0, det: 0, cut: 0, leaf: 0, gen: 0, won: 0, stage: 0, etc: 0 };
+                        // tall boards (lowest column >= 12) are where values below 1 are: longer for P_1 and P_2 there
+                        let lowc = st[i].b.iter().map(|c| 32 - c.leading_zeros()).min().unwrap();
+                        let secs = if lowc >= 12 { [10., 60., 20.] } else { [2., 6., 20.] };
+                        v.deadline = Some(t + std::time::Duration::from_secs_f64(secs[n as usize - 1]));
+                        let (l, h) = v.solve(&st[i], n);
+                        cap = cap.min(h);
+                        res[n as usize - 1] = (l, cap, 0.);
+                        v.aborted = false;
+                        v.deadline = None;
+                        if cap - l > 1e-5 && n >= 2 {
+                            v.lt.clear();
+                            let mut g = bag::Bag::new(&mut v);
+                            g.lazy_nodes = [50_000, 100_000, 0, 0, 0];
+                            g.deadline = Some(std::time::Instant::now() + std::time::Duration::from_secs_f64(if n == 2 { 8. } else { 15. }));
+                            let (lo, _) = g.root(&st[i], n, 3);
+                            if lo > res[n as usize - 1].0 { res[n as usize - 1].0 = lo.min(cap) }
+                        }
+                        v.aborted = false;
+                        v.deadline = None;
+                        res[n as usize - 1].2 = t.elapsed().as_secs_f64();
+                    }
+                    // P_n >= P_(n+1)
+                    for n in (0..2).rev() { if res[n + 1].0 > res[n].0 { res[n].0 = res[n + 1].0 } }
+                    for n in 0..3 { text += &format!("{i}\t{}\t{:.7}\t{:.7}\t{:.2}\n", n + 1, res[n].0, res[n].1, res[n].2) }
+                    text += &format!("{i}\tend\n");
+                    out.lock().unwrap().write_all(text.as_bytes()).unwrap();
+                }
+            });
+        }
+    });
+}
+
+/// labelw <states> <out.tsv> <threads>: W-form labels. Record: rows, hold (+8 = lock), queue of 5 in the first five queue
+/// bytes (the 6th byte is ignored), bag byte = set the 6th piece is drawn from. W_n = mean over that piece r of P_n of the
+/// state with queue [q1..q5, r]; all reveals share one table. Per reveal: old solver 1 / 3 / 8 s, plan certificate 5 s for an
+/// open P_2 / P_3. Line: index n lo hi seconds then "r:lo:hi" per reveal; "index end" closes a state. Resumes; STOPW stops.
+fn cmd_labelw(a: &[String]) {
+    use std::sync::{atomic::{AtomicUsize, Ordering}, Mutex};
+    let st = load_states(&a[0]);
+    let threads: usize = a[2].parse().unwrap();
+    let done: std::collections::HashSet<usize> = std::fs::read_to_string(&a[1]).unwrap_or_default().lines().filter(|l| l.ends_with("end")).map(|l| l.split('\t').next().unwrap().parse().unwrap()).collect();
+    let out = Mutex::new(std::fs::OpenOptions::new().create(true).append(true).open(&a[1]).unwrap());
+    let feas = solver::Feas::new();
+    let net = std::env::var("ORDER_NET").ok().map(|p| net::Net::load(&p));
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|sc| {
+        for _ in 0..threads {
+            sc.spawn(|| {
+                let mut v = solver::Solver::new(384, &feas, net.as_ref());
+                v.lt = solver::Lt::new(128);
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    if i >= st.len() || std::path::Path::new("STOPW").exists() { return }
+                    if done.contains(&i) { continue }
+                    let s0 = st[i];
+                    if s0.bag == 0 || s0.bag > 127 || s0.w[..5].iter().any(|p| *p > 6) { continue }
+                    v.tt.clear();
+                    let mut text = String::new();
+                    let mut cap = [1f64; 7];
+                    for n in 1..=3u32 {
+                        let t = std::time::Instant::now();
+                        let (mut slo, mut shi) = (0f64, 0f64);
+                        let mut per = String::new();
+                        for r in 0..7u8 {
+                            if s0.bag >> r & 1 == 0 { continue }
+                            let mut w = s0.w;
+                            w[5] = r;
+                            let s = solver::State { b: s0.b, hold: s0.hold, w, bag: solver::bag_after(s0.bag, r) };
+                            v.deadline = Some(std::time::Instant::now() + std::time::Duration::from_secs_f64([1., 3., 8.][n as usize - 1]));
+                            let (mut l, h) = v.solve(&s, n);
+                            let h = h.min(cap[r as usize]);
+                            cap[r as usize] = h;
+                            v.aborted = false;
+                            v.deadline = None;
+                            if h - l > 1e-5 && n >= 2 {
+                                v.lt.clear();
+                                let mut g = bag::Bag::new(&mut v);
+                                g.lazy_nodes = [50_000, 100_000, 0, 0, 0];
+                                g.deadline = Some(std::time::Instant::now() + std::time::Duration::from_secs_f64(5.));
+                                let (lo, _) = g.root(&s, n, 3);
+                                if lo > l { l = lo.min(h) }
+                            }
+                            v.aborted = false;
+                            v.deadline = None;
+                            slo += l;
+                            shi += h;
+                            per += &format!("\t{r}:{l:.6}:{h:.6}");
+                        }
+                        let k = s0.bag.count_ones() as f64;
+                        text += &format!("{i}\t{n}\t{:.7}\t{:.7}\t{:.2}{per}\n", slo / k, shi / k, t.elapsed().as_secs_f64());
+                    }
+                    text += &format!("{i}\tend\n");
+                    out.lock().unwrap().write_all(text.as_bytes()).unwrap();
+                }
+            });
+        }
+    });
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     match a.get(1).map(|s| s.as_str()) {
@@ -829,6 +956,8 @@ fn main() {
         Some("freeub") => cmd_freeub(&a[2..]),
         Some("relaxub") => cmd_relaxub(&a[2..]),
         Some("ivl") => cmd_ivl(&a[2..]),
+        Some("label") => cmd_label(&a[2..]),
+        Some("labelw") => cmd_labelw(&a[2..]),
         Some("killer") => cmd_killer(&a[2..]),
         Some("wildub") => cmd_wildub(&a[2..]),
         Some("longest") => cmd_longest(&a[2..]),

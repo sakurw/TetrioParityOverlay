@@ -560,11 +560,32 @@ impl<'a, 'b> Bag<'a, 'b> {
     /// sequence (several candidates); then the next bag starts with the orders that agree with the visible queue.
     pub fn root(&mut self, s: &State, n: u32, cands: usize) -> (f64, Option<RootCert>) {
         let r = s.bag.count_ones() as usize;
-        let a = if s.bag == 127 { 6 } else { r - 1 };
-        let known = &s.w[a..];
+        let distinct = |v: &[u8]| v.iter().enumerate().all(|(i, p)| !v[..i].contains(p) && s.bag >> p & 1 == 0);
+        // Pieces to place before the next bag starts, and the pieces of that bag that are already visible.
+        // Normal case: the visible queue is a run of the piece stream, so with r pieces left in the bag the last 7 - r
+        // visible pieces open that bag. After a hold swap the current piece w[0] comes from the hold instead; the same
+        // rule still holds for r >= 2. With r = 1 the queue then shows pieces 2..6 of the bag (its first piece is the
+        // one that went into hold), the 7th is known, and the next bag starts only after all of them.
+        let mut seq: Vec<u8> = Vec::new();
+        let known: Vec<u8>;
+        if s.bag == 127 {
+            seq.extend_from_slice(&s.w);
+            known = Vec::new();
+        } else if distinct(&s.w[r - 1..]) {
+            seq.extend_from_slice(&s.w[..r - 1]);
+            known = s.w[r - 1..].to_vec();
+        } else if r == 1 && distinct(&s.w[1..]) {
+            seq.extend_from_slice(&s.w);
+            seq.push(s.bag.trailing_zeros() as u8);
+            known = Vec::new();
+        } else {
+            // a queue this code has no model for: no claim
+            return (0., None);
+        }
+        let a = seq.len();
         let mut sub = [0u64; NW];
         for (i, p) in self.perms.iter().enumerate() {
-            if p[..known.len()] == *known { sub[i >> 6] |= 1 << (i & 63) }
+            if p[..known.len()] == known[..] { sub[i >> 6] |= 1 << (i & 63) }
         }
         // beam over the prefix
         #[derive(Clone)]
@@ -579,7 +600,7 @@ impl<'a, 'b> Bag<'a, 'b> {
             let mut dup = std::collections::HashSet::new();
             for nd in &cur {
                 if nd.n == 0 { next.push(nd.clone()); continue }
-                for m in self.sv.moves(&nd.b, nd.h, nd.n, s.w[j], &s.w[j + 1..], s.bag) {
+                for m in self.sv.moves(&nd.b, nd.h, nd.n, seq[j], &seq[j + 1..(j + 6).min(a)], s.bag) {
                     if dup.insert((m.b, m.h, m.n)) {
                         let mut path = nd.path.clone();
                         path.push((m.b, m.h, m.n));
@@ -943,6 +964,7 @@ impl<'a, 'b> Bag<'a, 'b> {
         let r = s.bag.count_ones() as usize;
         let a = if s.bag == 127 { 6 } else { r - 1 };
         let known = &s.w[a..];
+        if s.bag != 127 && !known.iter().enumerate().all(|(i, p)| !known[..i].contains(p) && s.bag >> p & 1 == 0) { return (0., None, 0) }
         let sub: Vec<usize> = (0..NP).filter(|&i| self.perms[i][..known.len()] == *known).collect();
         #[derive(Clone)]
         struct Node { b: Board, h: u8, n: u32, s: f32, path: Vec<(Board, u8, u32)> }

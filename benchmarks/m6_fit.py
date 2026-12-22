@@ -6,6 +6,13 @@ Label of W(s) (state before the reveal) at the aimed layer (idea and measurement
     L_t = M_t + lam (Y_t - U_t),  M_t = mean over EVERY reveal of the best next move by the net, U_t = the same value for the piece that
     came, Y_t = L_(t+1) of the state after the player's move (1 after the last T-spin, 0 after a dead end).
 E[U_t] = M_t, so for lam = 1 the label is unbiased for the player's true rate; the luck of the pieces is subtracted move by move.
+Leaves (--leaf): the search shows the net value of the leaf it picks, and the net overrates exactly such positions (m6_leaf_test.py: +.076
+at P_5, against -.037 on positions the player really reaches). So a share of the games starts from the leaves of the display search
+(24:5 of the net being trained: the picked leaf and two of the next seven) with new pieces, or from the position after its chosen
+move; these games stop after --leaf-moves moves. Their first positions have their own memory and --leaf-batch of every batch.
+Proofs (--proof): certified bounds of P_1..P_3 (exact-labels/labels.tsv): every move of a proven state must not exceed hi, the best move
+must reach lo; violations of the present net get their own memory and 10% of every batch.
+Shown value: sigmoid(a + b logit(search maximum) + c logit(net value of the chosen move)), fitted on games from training states only.
 Held-out check in the process: every --val-min minutes the shown value (24:5 search) is scored on validation states from games that are
 never used as starts; best.pt = lowest error; two bad checks in a row -> back to best.pt with half the learning rate; 3 times -> end.
 
@@ -50,7 +57,83 @@ def search(pl, net, prox, r, h, g, w, n, spec, chunk=256):
                       for i in torch.arange(len(r), device=dev).split(chunk)]).float()
 
 
-def score(T, pl, net, prox):
+def shown_parts(pl, net, prox, r, h, g, w, n, chunk=256):
+    """(maximum of the 24:5 search, net value of the chosen move) for P_n."""
+    pl.fast[id(net)], pl.fast[id(prox)] = m6_fast.Frozen(C, net), m6_fast.Frozen(C, prox)
+    af, V, W = bags(g, w), [], []
+    for i in torch.arange(len(r), device=dev).split(chunk):
+        b, (cr, ch, kd), v = C.pick_spec(net, r[i], h[i], torch.full((len(i),), n, device=dev), w[i], af[i], "24:5", inner=prox)
+        j = b.clamp(min=0)
+        q = C.child_values(net, torch.arange(len(i), device=dev), cr[j], ch[j], af[i][:, 0], w[i][:, 1:6])
+        V.append(v); W.append(torch.where(kd[j] != 0, q[:, n - 2], q[:, n - 1]) * (b >= 0))
+    return torch.cat(V).float(), torch.cat(W).float()
+
+
+def combine(co, v, w):
+    lg = lambda x: torch.logit(x.clamp(1e-3, 1 - 1e-3))  # noqa: E731
+    p = torch.sigmoid(co[0] + co[1] * lg(v) + co[2] * lg(w))
+    return torch.where(v <= 1e-3, 0.0, p)
+
+
+def fit_shown(K, pl, net, prox):
+    """a, b, c by Newton steps on labels in [0, 1]-ish (luck-removed results of single games)."""
+    v, w = shown_parts(pl, net, prox, K["rows"], K["hold"], K["g0"], K["win"], 5)
+    lg = lambda x: torch.logit(x.clamp(1e-3, 1 - 1e-3)).double()  # noqa: E731
+    A, y = torch.stack([torch.ones_like(v).double(), lg(v), lg(w)], 1), K["label"].double()
+    co, pr = torch.tensor([0., .5, .5], device=dev).double(), torch.tensor([0., .5, .5], device=dev).double()
+    for _ in range(25):
+        p = torch.sigmoid(A @ co)
+        co = co + torch.linalg.solve((A * (p * (1 - p))[:, None]).T @ A + 3 * torch.eye(3, device=dev).double(), A.T @ (y - p) - 3 * (co - pr))
+    return co.float()
+
+
+def make_cal():
+    """m6/exact/fit-cal.pt: undecided training states (no reserved game) with the luck-removed result of one game of run9 (error_anatomy.py)."""
+    E, z, sp = os.path.join(C.M2, "error-anatomy"), np.load(os.path.join(C.M2, "m6-netstudy", "real.npz")), np.load(SPLIT)
+    keep = np.ones(len(z["train_rows"]), bool)
+    keep[sp["held_games_rows"]] = False
+    keep[np.load(os.path.join(C.M2, "acceptance-final", "final-games-real-npz-train-rows.npz"))["rows"]] = False
+    key = lambda f, p: np.concatenate([f[p + "rows"].astype(np.int32), f[p + "hold"][:, None].astype(np.int32), f[p + "win"].astype(np.int32)], 1)  # noqa: E731
+    bad = {x.tobytes() for x in key(z, "train_")[~keep]}
+    t = np.load(os.path.join(E, "train-states.npz"))
+    ok = np.array([x.tobytes() not in bad for x in key(t, "")])
+    ids, lab = [], []
+    for f in sorted(os.listdir(E)):
+        if f.startswith("train-1-") and f.endswith(".npz") and "tmp" not in f:
+            q = np.load(f_ := os.path.join(E, f))
+            n, n2, gm = q["p_need"].astype(int), q["p_need2"].astype(int), q["p_game"]
+            ar = np.arange(len(n))
+            m = np.where(n2 <= 0, 1.0, q["p_M"][ar, np.maximum(n2, 1) - 1])
+            # result - sum of (U of the next position - M after the move); the last position of a game has no next one
+            order = np.lexsort((q["p_t"], gm))
+            g, u, m = gm[order], q["p_U"][ar, n - 1][order].astype(float), m[order].astype(float)
+            nxt = np.r_[g[1:] == g[:-1], False]
+            luck = np.where(nxt, np.r_[u[1:], 0] - m, 0.0)
+            ids.append(q["state"]); lab.append(q["y"][:, 4] - np.bincount(g, luck, minlength=len(q["y"])) - 0.0)
+    ids, lab = np.concatenate(ids), np.concatenate(lab)
+    k = ok[ids]
+    ids, lab = ids[k], lab[k]
+    torch.save({**{q: torch.from_numpy(t[q][ids].astype(np.int64 if q != "rows" else np.int16)) for q in ("rows", "hold", "g0", "win")}, "label": torch.from_numpy(lab).float()}, os.path.join(X, "fit-cal.pt"))
+    print("states", len(ids), "mean label", lab.mean(), "sd", lab.std())
+
+
+def score(T, pl, net, prox, K=None):
+    """Errors of the plain search maximum; with K also of the fitted shown value ("shown", the criterion J)."""
+    out = _score(T, pl, net, prox)
+    if K is not None:
+        co, low, Js = fit_shown(K, pl, net, prox), M.lowest_column(T["rows"]), []
+        for n in (4, 5):
+            y = T["wins"][n].to(dev)
+            e = combine(co, *shown_parts(pl, net, prox, T["rows"], T["hold"], T["g0"], T["win"], n)) - y.mean(1)
+            nz = y.var(1) / y.shape[1]
+            f = lambda q: round(max((e[q].square().mean() - nz[q].mean()).item(), 0) ** 0.5, 4)  # noqa: E731
+            out[f"shown P{n}"] = {"gap": round(e.mean().item(), 4), "rmse": f(low >= 0), "mae": round(e.abs().mean().item(), 4), "rmse_10+": f(low >= 10), "rmse_6-9": f(low < 10)}
+            Js.append(out[f"shown P{n}"]["rmse"])
+        out["coef"], out["J_max"], out["J"] = [round(x, 3) for x in co.tolist()], out["J"], round(sum(Js) / 2, 5)
+    return out
+
+
+def _score(T, pl, net, prox):
     low, out = M.lowest_column(T["rows"]), {}
     for n in (4, 5):
         y = T["wins"][n].to(dev)
@@ -159,6 +242,8 @@ def train():
     ap.add_argument("--ring", type=int, default=1 << 21); ap.add_argument("--batch", type=int, default=16384); ap.add_argument("--reuse", type=float, default=3.0)
     ap.add_argument("--lr", type=float, default=1.5e-4); ap.add_argument("--lr-end", type=float, default=0.01); ap.add_argument("--ema", type=float, default=0.9995)
     ap.add_argument("--hard", type=float, default=0.3); ap.add_argument("--anchor", type=float, default=0.1, help="weight of the start net's values on the layers without a label")
+    ap.add_argument("--leaf", type=float, default=0.0, help="share of the restarts that begin at a leaf of the display search or after its chosen move")
+    ap.add_argument("--leaf-moves", type=int, default=5); ap.add_argument("--leaf-batch", type=float, default=0.2); ap.add_argument("--leaf-roots", type=int, default=192); ap.add_argument("--proof", type=int, default=0)
     ap.add_argument("--val-min", type=float, default=30.0); ap.add_argument("--save-min", type=float, default=3.0); ap.add_argument("--gpu-gb", type=float, default=6.0)
     A = ap.parse_args(sys.argv[2:])
     torch.cuda.set_per_process_memory_fraction(A.gpu_gb / 16)
@@ -193,6 +278,7 @@ def train():
     json.dump({**vars(A), "init": os.path.basename(A.init), "actor": A.actor.replace("\\", "/").split("results/m2/m6/")[-1], "val": os.path.basename(A.val)}, open(os.path.join(D, "config.json"), "w"), indent=1)
     T0, spent0 = time.time(), s["spent"]
     V = torch.load(A.val, map_location=dev)
+    KAL = torch.load(os.path.join(X, "fit-cal.pt"), map_location=dev)
 
     def emit(r):
         r = {"min": round((spent0 + time.time() - T0) / 60, 1), **r}
@@ -211,6 +297,8 @@ def train():
     z, sp = np.load(os.path.join(C.M2, "m6-netstudy", "real.npz")), np.load(SPLIT)
     keep = np.ones(len(z["train_rows"]), bool)
     keep[sp["held_games_rows"]] = False
+    fin = os.path.join(C.M2, "acceptance-final", "final-games-real-npz-train-rows.npz")        # games of the frozen final sample
+    keep[np.load(fin)["rows"]] = False                             # (stops with an error when the list is missing, on purpose)
     pack = lambda f, k: [torch.from_numpy(f[p + q][k].astype(np.int16 if q == "rows" else np.uint8)).to(dev) for p, q in ((k_, q_) for k_ in [pre] for q_ in ("rows", "hold", "g0", "win"))]  # noqa: E731
     pre = "train_"
     R = pack(z, keep)
@@ -230,6 +318,40 @@ def train():
     HM = 1 << 16
     H, hn, hp = [torch.zeros(HM, 20, dtype=torch.int16, device=dev), torch.zeros(HM, dtype=u8, device=dev), torch.zeros(HM, dtype=u8, device=dev), torch.zeros(HM, 5, dtype=u8, device=dev)], 0, 0
 
+    LP = [torch.zeros(HM, 20, dtype=torch.int16, device=dev), torch.zeros(HM, dtype=u8, device=dev), torch.zeros(HM, dtype=u8, device=dev), torch.zeros(HM, 5, dtype=u8, device=dev),
+          torch.zeros(HM, dtype=torch.long, device=dev), torch.zeros(HM, dtype=torch.bool, device=dev)]        # rows, hold, bag, queue, aim, queue still unknown
+    ln = lp_ = 0
+
+    def note_leaves(r, h, g, q, x6, need, und):
+        """Display search from some undecided positions: the picked leaf, two of the next seven, and the position after the chosen move."""
+        nonlocal ln, lp_
+        k = torch.nonzero(und).squeeze(1)
+        k = k[torch.randperm(len(k), device=dev)[:A.leaf_roots]]
+        if not len(k):
+            return
+        r, h, g, need, sq = r[k], h[k].long(), g[k].long(), need[k], torch.cat([q[k], x6[k, None]], 1).long()
+        pl.fast[id(ema)], pl.fast[id(pema)] = m6_fast.Frozen(C, ema), m6_fast.Frozen(C, pema)
+        af, lv = bags(g, sq), {}
+        b, (cr, ch, kd), _v = C.pick_beam(ema, r, h, need, sq, af, 5, 24, inner=pema, leaves=lv)
+        j = b.clamp(min=0)
+        n2 = need - (kd[j] != 0).long()
+        z = torch.nonzero((b >= 0) & (n2 > 0)).squeeze(1)
+        new = [[cr[j[z]], ch[j[z]], af[z, 0], sq[z, 1:], n2[z], torch.zeros(len(z), dtype=torch.bool, device=dev)]]
+        if lv and len(lv["root"]):
+            c = torch.bincount(lv["root"], minlength=len(k))
+            first = torch.cumsum(c, 0) - c
+            t = torch.nonzero(c > 0).squeeze(1)
+            for o in (0, 1, 1):
+                at = first[t] + (torch.zeros(len(t), device=dev) if o == 0 else 1 + torch.rand(len(t), device=dev) * (c[t] - 1).clamp(max=7)).long().minimum(c[t] - 1)
+                m = lv["need"][at] > 0
+                at, u = at[m], t[m]
+                new.append([lv["rows"][at], lv["hold"][at], af[u, 5], torch.full((len(u), 5), 7, dtype=torch.long, device=dev), lv["need"][at], torch.ones(len(u), dtype=torch.bool, device=dev)])
+        new = [torch.cat([x[i] for x in new])[:HM] for i in range(6)]
+        at = (lp_ + torch.arange(len(new[4]), device=dev)) % HM
+        for a, b in zip(LP, new):
+            a[at] = b.to(a.dtype)
+        lp_, ln = (lp_ + len(at)) % HM, min(HM, ln + len(at))
+
     def fresh(n):
         """50% undecided replay states, 50% any replay state (own hold and queue, new pieces after it); --hard of all: earlier undecided states of the games."""
         x = []
@@ -244,13 +366,67 @@ def train():
             for a, b in zip(x, H):
                 a[m] = b[c]
         need = torch.where(torch.rand(n, device=dev) < 0.6, NL, torch.randint(1, NL + 1, (n,), device=dev))
-        return [*x, need, torch.zeros(n, dtype=torch.long, device=dev)]
+        age, first = torch.zeros(n, dtype=torch.long, device=dev), torch.zeros(n, dtype=u8, device=dev)
+        if A.leaf and ln:
+            m = torch.nonzero(torch.rand(n, device=dev) < A.leaf).squeeze(1)
+            c = torch.randint(ln, (len(m),), device=dev)
+            x[0][m], x[1][m], x[2][m] = LP[0][c], LP[1][c], LP[2][c]
+            x[3][m] = torch.where(LP[5][c][:, None], C.draw_queue(LP[2][c].long()).to(u8), LP[3][c])
+            need[m], age[m] = LP[4][c], A.max_moves - A.leaf_moves
+            first[m] = 1 + LP[5][c].to(u8)                         # 1 after the chosen move (queue known), 2 leaf
+        return [*x, need, age, first]
 
     E = fresh(A.envs)
     ring = [torch.zeros(A.ring, 20, dtype=torch.int16, device=dev), torch.zeros(A.ring, dtype=u8, device=dev), torch.zeros(A.ring, dtype=u8, device=dev),
             torch.zeros(A.ring, 5, dtype=u8, device=dev), torch.zeros(A.ring, dtype=u8, device=dev), torch.zeros(A.ring, device=dev)]
     rp = rn = 0
-    st = torch.zeros(10, dtype=torch.float64, device=dev)
+    lring = [torch.zeros(1 << 19, *a.shape[1:], dtype=a.dtype, device=dev) for a in ring] + [torch.zeros(1 << 19, dtype=u8, device=dev)]        # first positions of the leaf games
+    lrp = lrn = 0
+    PF, PG, PV = None, 0, ""
+
+    def load_proofs():
+        """Newest exact-labels/labels-v*.npz: certified bounds of P_1..P_3 for replay states (before the move); reserved games dropped again here."""
+        nonlocal PF, PV
+        d = os.path.join(C.M2, "exact-labels")
+        f = sorted((x for x in os.listdir(d) if x.startswith("labels-v") and x.endswith(".npz")), key=lambda x: int(x[8:-4]))
+        if not f or f[-1] == PV:
+            return
+        q = np.load(os.path.join(d, f[-1]))
+        u = (q["row"] >= 0) & ~np.isin(q["row"], np.nonzero(~keep)[0])
+        PV = f[-1]
+        PF = {k: torch.from_numpy(q[k][u].astype(np.int16 if k == "rows" else np.int64)).to(dev) for k in ("rows", "hold", "win", "g0")} | {k: torch.from_numpy(q[k][u]).to(dev) for k in ("lo", "hi")}
+        emit({"proofs": PV, "states": int(u.sum()), "dropped": int((~u).sum()), "upper bounds < .999": int((q["hi"][u] < .999).sum()), "proven 1": int((q["lo"][u] > .99999).sum())})
+
+    if A.proof:
+        load_proofs()
+    PR = None
+
+    @torch.no_grad()
+    def proofs():
+        """Moves of the proven states on which the present net breaks a bound: [rows, hold, bag, queue, layer, target]."""
+        out, broken = [], 0
+        f = m6_fast.Frozen(C, ema)
+        for i in torch.arange(len(PF["rows"]), device=dev).split(1024):
+            r, h, w, g = PF["rows"][i], PF["hold"][i], PF["win"][i], PF["g0"][i]
+            o, cr, ch, kd, ln_ = C.children(r, h, w[:, 0])
+            g1 = C.bag_after(g, w[:, 0])
+            v = C.child_values(ema, o, cr, ch, g1, w[:, 1:6])
+            for n in range(1, 4):
+                nn_ = n - (kd != 0).long()
+                x = torch.where(nn_ > 0, v[torch.arange(len(o), device=dev), (nn_ - 1).clamp(min=0)], 1.0)
+                hi_, lo_ = PF["hi"][i, n - 1], PF["lo"][i, n - 1]
+                top = C.argbest(o, x, len(i))
+                q = [torch.nonzero((x > hi_[o] + .01) & (nn_ > 0)).squeeze(1)]
+                t = [hi_[o[q[0]]]]
+                z = torch.nonzero((top >= 0) & (lo_ > 0)).squeeze(1)
+                z = z[(x[top[z]] < lo_[z] - .01) & (nn_[top[z]] > 0)]
+                q.append(top[z]); t.append(lo_[z])
+                q, t = torch.cat(q), torch.cat(t)
+                broken += len(q)
+                out.append([cr[q], ch[q].to(u8), g1[o[q]].to(u8), w[o[q], 1:6].to(u8), nn_[q].to(u8), t])
+        return [torch.cat([x[i] for x in out]) for i in range(6)], broken
+
+    st = torch.zeros(12, dtype=torch.float64, device=dev)
 
     def w_values(f, r, h, g, q):
         n = len(r)
@@ -269,11 +445,11 @@ def train():
     @torch.no_grad()
     def segment(ix):
         nonlocal hn, hp
-        r, h, g, q, need, age = (x[ix].contiguous() for x in E)
+        r, h, g, q, need, age, fl = (x[ix].contiguous() for x in E)
         n, f, p = len(ix), m6_fast.Frozen(C, ema), m6_fast.Frozen(C, pema)
         ar, S_, tr = torch.arange(n, device=dev), [], []
         for _ in range(A.seg):
-            S_.append((r, h, g, q, need))
+            S_.append((r, h, g, q, need, fl))
             nl = need - 1
             Mt = m6_fast.deep_values(f, p, r, h, g, q, A.topk, 1, NL)
             x6 = C.draw(C.tail(g.long(), q.long())).to(u8)
@@ -300,12 +476,14 @@ def train():
             for a, b in zip(H, (r, h, g, q)):
                 a[at] = b[m]
             hp, hn = (hp + len(m)) % HM, min(HM, hn + len(m))
+            if A.leaf and _ % 4 == 0:
+                note_leaves(r, h, g, q, x6, need, (Mt[ar, nl] > .03) & (Mt[ar, nl] < .97) & (fl == 0))
             st[0] += n; st[1] += len(m); st[2] += (Ut[ar, nl] - Mt[ar, nl]).sum(); st[3] += (Ut[ar, nl] - Mt[ar, nl]).square().sum(); st[4] += (~ok).sum()
-            r, h, g, q, need = r2, h2, g2, q2, n2
+            r, h, g, q, need, fl = r2, h2, g2, q2, n2, torch.zeros_like(fl)
             k = torch.nonzero(end | cut).squeeze(1)
             if len(k):
-                r, h, g, q, need, age = (a.index_copy(0, k, b.to(a.dtype)) for a, b in zip((r, h, g, q, need, age), fresh(len(k))))
-        for a, b in zip(E, (r, h, g, q, need, age)):
+                r, h, g, q, need, age, fl = (a.index_copy(0, k, b.to(a.dtype)) for a, b in zip((r, h, g, q, need, age, fl), fresh(len(k))))
+        for a, b in zip(E, (r, h, g, q, need, age, fl)):
             a[ix] = b
         L, nxt = [None] * A.seg, None
         for t in range(A.seg - 1, -1, -1):
@@ -315,10 +493,15 @@ def train():
             nxt = L[t] = Mt + A.lam * (y - Ut)
         L = torch.cat(L)
         st[5] += (L - torch.cat([x[0] for x in tr])).square().sum()
-        return [torch.cat([x[i] for x in S_]) for i in range(5)] + [L.clamp(-.5, 1.5)]
+        fl_ = torch.cat([x[5] for x in S_])
+        d_ = L - torch.cat([x[0] for x in tr])
+        for w_ in (1, 2):
+            z_ = fl_ == w_
+            st[4 + 2 * w_] += z_.sum(); st[5 + 2 * w_] += d_[z_].sum()
+        return [torch.cat([x[i] for x in S_]) for i in range(5)] + [L.clamp(-.5, 1.5), fl_]
 
     def validate():
-        r = score(V, pl, ema, pema)
+        r = score(V, pl, ema, pema, KAL)
         b = s["best"]
         good = b is None or r["J"] < b
         act = "best" if good else ""
@@ -351,29 +534,57 @@ def train():
             save(CK)
         if order is None or s["iters"] % len(order) == 0:
             order = torch.randperm(A.envs, device=dev).view(-1, A.group)
-        *x, L = segment(order[s["iters"] % len(order)])
+        *x, L, fl = segment(order[s["iters"] % len(order)])
         s["iters"] += 1
         k = ~C.held_out(x[0]) | (x[0] == 0).all(1)
         i = (rp + torch.arange(int(k.sum()), device=dev)) % A.ring
         for a, b in zip(ring, [*x, L]):
             a[i] = b[k].to(a.dtype)
+        z = torch.nonzero(k & (fl > 0)).squeeze(1)
+        at = (lrp + torch.arange(len(z), device=dev)) % len(lring[0])
+        for a, b in zip(lring, [*x, L, fl]):
+            a[at] = b[z].to(a.dtype)
+        lrp, lrn = (lrp + len(z)) % len(lring[0]), min(len(lring[0]), lrn + len(z))
+        if PF is not None and (PR is None or s["iters"] % 60 == 0):
+            load_proofs()
+            PR, PG = proofs()
         rp, rn = (rp + len(i)) % A.ring, min(A.ring, rn + len(i))
         s["samples"] += len(i)
         debt = min(debt + len(i) * A.reuse / A.batch, 60.0)
-        if rn >= 400_000:
+        if rn >= min(400_000, A.ring):
             lr = A.lr * s["scale"] * min(1.0, (s["updates"] + 1) / 200) * (A.lr_end + (1 - A.lr_end) * 0.5 * (1 + math.cos(math.pi * min(prog, 1.0))))
             while debt >= 1:
                 i = torch.randint(rn, (A.batch,), device=dev)
-                b, h, g, q, nl, y = (a[i] for a in ring)
+                parts, hide = [[a[i] for a in ring]], torch.rand(A.batch, device=dev) < 0.4
+                n1 = int(A.leaf_batch * A.batch) if lrn > 5000 else 0
+                n2 = int(.1 * A.batch) if PR is not None and len(PR[5]) > 50 else 0
+                if n1:
+                    c1 = torch.randint(lrn, (n1,), device=dev)
+                    parts.append([a[c1] for a in lring[:6]])
+                if n2:
+                    c = torch.randint(len(PR[5]), (n2,), device=dev)
+                    parts.append([a[c] for a in PR])
+                parts[0] = [a[:A.batch - n1 - n2] for a in parts[0]]
+                b, h, g, q, nl, y = (torch.cat([z[j] for z in parts]) for j in range(6))
+                kind_ = torch.zeros(A.batch, dtype=torch.long, device=dev)
+                if n1:
+                    at = slice(A.batch - n1 - n2, A.batch - n2)
+                    kind_[at] = lring[6][c1].long()
+                if n2:
+                    kind_[A.batch - n2:] = 3
+                mix = torch.randperm(A.batch, device=dev)
+                b, h, g, q, nl, y, kind_ = (a[mix] for a in (b, h, g, q, nl, y, kind_))
                 h, g, q, nl = h.long(), g.long(), q.long(), nl.long() - 1
-                vis = torch.where(torch.rand(A.batch, device=dev) < 0.4, torch.randint(0, 5, (A.batch,), device=dev), 5)
+                # leaves are read with no visible piece: hide everything for most of them; proofs and chosen moves keep their queue
+                vis = torch.where(hide, torch.randint(0, 5, (A.batch,), device=dev), 5)
+                vis = torch.where(kind_ == 2, torch.where(torch.rand(A.batch, device=dev) < .8, 0, vis), torch.where((kind_ == 1) | (kind_ == 3), 5, vis))
                 q = torch.where(torch.arange(5, device=dev) < vis[:, None], q, 7)
                 j = A.batch // 2
                 b, h, g, q = (torch.cat([u[:j], w]) for u, w in zip((b, h, g, q), C.mirror(b[j:], h[j:], g[j:], q[j:])))
                 mf = m6_fast.move_feats(b, h, q, 1)
                 with torch.no_grad():
                     t = torch.sigmoid(start(b, h, g, q, mf=mf))
-                w = torch.full_like(t, A.anchor)
+                w = torch.where(kind_ > 0, .1 * A.anchor, A.anchor)[:, None].expand_as(t)     # the start net is wrong on leaves: almost no anchor
                 hit = torch.arange(NL, device=dev)[None] == nl[:, None]
                 t, w = torch.where(hit, y[:, None], t), torch.where(hit, 1.0, w)
                 loss = [(w * F.binary_cross_entropy_with_logits(m(b, h, g, q, mf=mf), t, reduction="none")).sum(1).mean() for m in (net, prox)]
@@ -394,7 +605,7 @@ def train():
             m6_fast.check()
             emit({"samples_M": round(s["samples"] / 1e6, 2), "updates": s["updates"], "samples_s": round((s["samples"] - mark[0]) / dt), "loss": [round(z / du, 4) for z in ls.tolist()],
                   "undecided": round(v[1] / v[0], 3), "luck_mean": round(v[2] / v[0], 5), "luck_sd": round((v[3] / v[0]) ** .5, 4), "label_minus_net_sd": round((v[5] / v[0]) ** .5, 4),
-                  "dead": round(v[4] / v[0], 4), "gpu_gb": round(torch.cuda.max_memory_reserved() / 2 ** 30, 2)})
+                  "dead": round(v[4] / v[0], 4), "leaf games": int(v[8]), "leaf label - net": round(v[9] / max(v[8], 1), 4), "chosen-move games": int(v[6]), "chosen label - net": round(v[7] / max(v[6], 1), 4), "leaf memory": lrn, "broken proofs": PG, "gpu_gb": round(torch.cuda.max_memory_reserved() / 2 ** 30, 2)})
             st.zero_(); ls.zero_()
             mark, tl = (s["samples"], s["updates"], time.time()), time.time()
         if time.time() - ts > A.save_min * 60:
@@ -406,5 +617,15 @@ def train():
     emit({"end": "stop file" if os.path.exists(STOP) else "rollbacks" if s["rollbacks"] >= 3 else "time", "best_J": s["best"]})
 
 
+def score_nets():
+    """score <net.pt> ...   with fit-val-vote.pt"""
+    torch.cuda.set_per_process_memory_fraction(2 / 16)
+    T, K = (torch.load(os.path.join(X, f), map_location=dev) for f in ("fit-val-vote.pt", "fit-cal.pt"))
+    for p in sys.argv[2:]:
+        pl, ck = M.Player(p, SPEC), torch.load(p, map_location=dev)
+        r = score(T, pl, pl.net, pl.prox, K)
+        print("/".join(p.replace("\\", "/").split("/")[-2:]), json.dumps(r), flush=True)
+
+
 if __name__ == "__main__":
-    {"train": train, "val": make_val, "wins": make_wins}[sys.argv[1]]()
+    {"train": train, "val": make_val, "wins": make_wins, "cal": make_cal, "score": score_nets}[sys.argv[1]]()

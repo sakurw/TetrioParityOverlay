@@ -518,10 +518,11 @@ _HW = torch.from_numpy(np.random.default_rng(7).integers(1, 2 ** 62, 22, dtype=n
 
 
 @torch.no_grad()
-def pick_beam(net, rows, hold, need, sq, af, depth, beam, sym=False, inner=None, top=32):
+def pick_beam(net, rows, hold, need, sq, af, depth, beam, sym=False, inner=None, top=32, leaves=None):
     """Beam search over the visible pieces: bBdD of m5c_mc_lookahead_deep.decide. OldNet: the old policy (leaf value of a
     player without preview). Net: leaves see the part of the queue that is still visible, later pieces are masked, so
     unrevealed pieces are never looked at; the leaf value is the expectation over them.
+    leaves: a dict that receives the positions after the last ply valued by `net` (searches decided earlier have none).
     inner: a small net that ranks every ply; `net` then values only the `top` best leaves of the last ply per state."""
     n = len(rows)
     fr, fh, froot, frem, ffirst = rows, hold, torch.arange(n, device=dev), need, None
@@ -553,6 +554,11 @@ def pick_beam(net, rows, hold, need, sq, af, depth, beam, sym=False, inner=None,
             w = torch.where(crem[z] <= 0, 1.0, w.gather(1, (crem[z] - 1).clamp(min=0)[:, None]).squeeze(1))
             sc = torch.full_like(sc, -1.0)
             sc[z] = w
+            if leaves is not None:                                 # the leaves of the last ply that `net` valued, best first per state
+                y = torch.argsort(w, descending=True, stable=True)
+                y = y[torch.argsort(root[z[y]], stable=True)]
+                y = y[~done[root[z[y]]]]
+                leaves.update(root=root[z[y]], rows=cr[z[y]], hold=ch[z[y]], need=crem[z[y]], value=w[y])
         if k == 0:
             c0, first = (cr, ch, kd), torch.arange(len(o), device=dev)
         else:
