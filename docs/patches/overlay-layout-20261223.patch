@@ -1,0 +1,239 @@
+diff --git a/src/TetrioParity.Desktop/App.xaml b/src/TetrioParity.Desktop/App.xaml
+index afc1ba6..f545a3b 100644
+--- a/src/TetrioParity.Desktop/App.xaml
++++ b/src/TetrioParity.Desktop/App.xaml
+@@ -19,6 +19,14 @@
+             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+         </Style>
+ 
++        <!-- The style above also reaches the text inside a tooltip: its light text needs a dark tooltip. -->
++        <Style TargetType="ToolTip">
++            <Setter Property="Background" Value="{StaticResource PanelAltBrush}" />
++            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
++            <Setter Property="BorderBrush" Value="#526EF2C6" />
++            <Setter Property="Padding" Value="10,7" />
++        </Style>
++
+         <Style TargetType="Button">
+             <Setter Property="FontFamily" Value="Segoe UI Semibold" />
+             <Setter Property="FontSize" Value="13" />
+diff --git a/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs b/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
+index edc2099..be0d99c 100644
+--- a/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
++++ b/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
+@@ -17,6 +17,7 @@ internal sealed record ContinuationProbabilityPresentation(
+     public const string BagAmbiguousMark = "袋?";
+     public const string DeadEndMark = "行き止まり";
+     public const string SearchDeadEndMark = "読みの中で行き止まり";
++    public const string CutMark = "時間切れ";
+ 
+     /// <summary>Largest max − min over the bag hypotheses (any P_n) for which the average is still shown.</summary>
+     public const double MaxShownBagSpread = 0.02;
+@@ -30,7 +31,7 @@ internal sealed record ContinuationProbabilityPresentation(
+     public IReadOnlyList<bool> Sure { get; init; } = [];
+ 
+     /// <summary>Of the text of P_(index + 1).</summary>
+-    public double Opacity(int index) => IsDimmed ? 0.45 : index < Sure.Count && !Sure[index] ? 0.65 : 1.0;
++    public double Opacity(int index) => IsDimmed ? 0.5 : index < Sure.Count && !Sure[index] ? 0.65 : 1.0;
+ 
+     /// <summary>One decimal for a value whose second one says nothing: "約0.7".</summary>
+     private static string FormatRough(float probability) => float.IsFinite(probability)
+@@ -96,7 +97,7 @@ internal sealed record ContinuationProbabilityPresentation(
+                 ? $"7種1巡の位置の候補が {telemetry.BagHypotheses} 個あり、値の幅が 0.02 を超えるので出していません"
+                 : $"7種1巡の位置の候補 {telemetry.BagHypotheses} 個の平均です");
+             if (telemetry.PMin is { } min && telemetry.PMax is { } max)
+-                for (var n = 1; n <= 5; n++) tip.Add($"P{n}: {FormatValue(min[n])}〜{FormatValue(max[n])}");
++                tip.Add($"候補ごとの値の幅: {string.Join("、", Enumerable.Range(1, 5).Select(n => $"P{n}: {FormatValue(min[n])}〜{FormatValue(max[n])}"))}");
+         }
+ 
+         if (telemetry.IsDeadEnd)
+@@ -124,7 +125,7 @@ internal sealed record ContinuationProbabilityPresentation(
+ 
+         return new(
+             hidden ? Placeholders : Enumerable.Range(1, 5).Select(n => Shown(p[n], reliability?[n - 1])).ToArray(),
+-            marks.Count == 0 ? "完了" : string.Join(" · ", marks),
++            marks.Count == 0 ? telemetry.IsCut ? CutMark : "完了" : string.Join(" · ", marks),
+             string.Join(Environment.NewLine, tip),
+             hidden)
+         {
+diff --git a/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs b/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
+index 801c0f7..0457978 100644
+--- a/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
++++ b/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
+@@ -97,7 +97,7 @@ public sealed class LiveDecisionSearchBridge
+         flow.UnresolvedHoldTransactions.Count > 0 ? "HOLD確認待ち / 入力意図を画像・ロックと照合中" :
+         flow.Current is null ? "CURRENT確認待ち" :
+         flow.AwaitingNext ? "配置後のNEXT・確定ロック待ち" :
+-        flow.EpochPhase is GameEpochPhase.OutsideGame or GameEpochPhase.Recovering ? "新epochの初期画像待ち" : null;
++        flow.EpochPhase is GameEpochPhase.OutsideGame or GameEpochPhase.Recovering ? "新しいゲームの画面待ち" : null;
+ 
+     internal static string? GetBoardSynchronizationWaitReason(
+         int pendingCount,
+@@ -267,8 +267,8 @@ public sealed class LiveDecisionSearchBridge
+         int maxBagHypotheses, out IReadOnlyList<int> hypotheses)
+     {
+         hypotheses = Array.Empty<int>();
+-        if (flow is null) return "出せない（ピースの流れなし）";
+-        if (flow.EpochPhase != GameEpochPhase.Playing) return "新epochの初期画像待ち";
++        if (flow is null) return "ミノの順番を確認中";
++        if (flow.EpochPhase != GameEpochPhase.Playing) return "新しいゲームの画面待ち";
+         if (flow.Current is null) return "CURRENT確認待ち";
+         if (flow.HoldUnknown || !flow.HoldAvailabilityKnown) return "HOLD確認待ち";
+         if (bags is null || bags.HypothesisCount == 0 || bags.HypothesisCount > maxBagHypotheses) return "袋の位置を確認中";
+diff --git a/src/TetrioParity.Desktop/OverlayWindow.xaml b/src/TetrioParity.Desktop/OverlayWindow.xaml
+index 42ccd7d..6c891ff 100644
+--- a/src/TetrioParity.Desktop/OverlayWindow.xaml
++++ b/src/TetrioParity.Desktop/OverlayWindow.xaml
+@@ -98,43 +98,44 @@
+             </Border>
+             <Border x:Name="OverlayContinuationSection" Grid.Row="3" BorderBrush="#344055" BorderThickness="0,1,0,0"
+                     Height="36" Background="Transparent" Visibility="Collapsed">
++                <!-- Fixed widths: P1..P5 must not move when the values, the metrics or the status change. -->
+                 <Grid Margin="6,4,6,4">
+                     <Grid.ColumnDefinitions>
+                         <ColumnDefinition Width="Auto" />
+-                        <ColumnDefinition Width="*" />
+-                        <ColumnDefinition Width="*" />
+-                        <ColumnDefinition Width="*" />
+-                        <ColumnDefinition Width="*" />
+-                        <ColumnDefinition Width="*" />
++                        <ColumnDefinition Width="73" />
++                        <ColumnDefinition Width="73" />
++                        <ColumnDefinition Width="73" />
++                        <ColumnDefinition Width="73" />
++                        <ColumnDefinition Width="73" />
+                         <ColumnDefinition Width="Auto" />
+-                        <ColumnDefinition Width="2.6*" />
++                        <ColumnDefinition Width="*" />
+                     </Grid.ColumnDefinitions>
+                     <TextBlock x:Name="OverlayContinuationHeading" Text="T-spin 継続確率" FontSize="12" FontWeight="SemiBold"
+-                               Foreground="#AAB5C6" VerticalAlignment="Center" Margin="0,0,12,0" />
+-                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+-                        <TextBlock Text="P1 " FontSize="11" Foreground="#96A1B3" VerticalAlignment="Bottom" />
++                               Foreground="#AAB5C6" VerticalAlignment="Center" Margin="0,0,8,0" />
++                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
++                        <TextBlock Text="P1 " FontSize="11" Foreground="#96A1B3" VerticalAlignment="Bottom" Margin="0,0,0,2" />
+                         <TextBlock x:Name="OverlayContinuationP1" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="17" FontWeight="Bold" Foreground="#F4F7FB" />
+                     </StackPanel>
+-                    <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+-                        <TextBlock Text="P2 " FontSize="11" Foreground="#96A1B3" VerticalAlignment="Bottom" />
++                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
++                        <TextBlock Text="P2 " FontSize="11" Foreground="#96A1B3" VerticalAlignment="Bottom" Margin="0,0,0,2" />
+                         <TextBlock x:Name="OverlayContinuationP2" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="17" FontWeight="Bold" Foreground="#F4F7FB" />
+                     </StackPanel>
+-                    <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+-                        <TextBlock Text="P3 " FontSize="11" Foreground="#96A1B3" VerticalAlignment="Bottom" />
++                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
++                        <TextBlock Text="P3 " FontSize="11" Foreground="#96A1B3" VerticalAlignment="Bottom" Margin="0,0,0,2" />
+                         <TextBlock x:Name="OverlayContinuationP3" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="17" FontWeight="Bold" Foreground="#F4F7FB" />
+                     </StackPanel>
+-                    <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+-                        <TextBlock Text="P4 " FontSize="11" Foreground="#96A1B3" VerticalAlignment="Bottom" />
++                    <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
++                        <TextBlock Text="P4 " FontSize="11" Foreground="#96A1B3" VerticalAlignment="Bottom" Margin="0,0,0,2" />
+                         <TextBlock x:Name="OverlayContinuationP4" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="17" FontWeight="Bold" Foreground="#F4F7FB" />
+                     </StackPanel>
+-                    <StackPanel Grid.Column="5" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+-                        <TextBlock Text="P5 " FontSize="11" Foreground="#96A1B3" VerticalAlignment="Bottom" />
++                    <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
++                        <TextBlock Text="P5 " FontSize="11" Foreground="#96A1B3" VerticalAlignment="Bottom" Margin="0,0,0,2" />
+                         <TextBlock x:Name="OverlayContinuationP5" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="17" FontWeight="Bold" Foreground="#F4F7FB" />
+                     </StackPanel>
+-                    <TextBlock x:Name="OverlayContinuationExtra" Grid.Column="6" MaxWidth="220" Margin="8,0,0,0"
++                    <TextBlock x:Name="OverlayContinuationExtra" Grid.Column="6" MaxWidth="220" Margin="6,0,0,0"
+                                FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="13" Foreground="#B7C2D2"
+                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+-                    <TextBlock x:Name="OverlayContinuationStatus" Grid.Column="7" Margin="8,0,0,0" Text="待機" FontSize="12" FontWeight="Bold"
++                    <TextBlock x:Name="OverlayContinuationStatus" Grid.Column="7" Margin="6,0,0,0" Text="待機" FontSize="12" FontWeight="Bold"
+                                Foreground="#E8B968" VerticalAlignment="Center" HorizontalAlignment="Right"
+                                TextTrimming="CharacterEllipsis" />
+                 </Grid>
+diff --git a/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs b/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
+index f133080..f24f1fa 100644
+--- a/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
++++ b/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
+@@ -94,6 +94,8 @@ public sealed record ContinuationProbabilityTelemetry(
+     /// <summary>ContinuationEvaluation.Proven and IsProvisional.</summary>
+     public IReadOnlyList<int>? Proven { get; init; }
+     public bool IsProvisional { get; init; }
++    /// <summary>ContinuationEvaluation.IsCut.</summary>
++    public bool IsCut { get; init; }
+     /// <summary>ContinuationEvaluation.Reliability.</summary>
+     public IReadOnlyList<ContinuationReliability>? Reliability { get; init; }
+     public TimeSpan Elapsed { get; init; }
+@@ -133,6 +135,7 @@ public sealed record ContinuationProbabilityTelemetry(
+             MetricsNote = result.MetricsNote,
+             Proven = result.Proven,
+             IsProvisional = result.IsProvisional,
++            IsCut = result.IsCut,
+             Reliability = result.Reliability,
+             Elapsed = result.Elapsed,
+             Detail = result.Detail,
+diff --git a/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs b/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
+index a37422d..9bc68be 100644
+--- a/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
++++ b/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
+@@ -54,6 +54,9 @@ public sealed record ContinuationEvaluation(
+     /// <summary>The proof is still running: the final value follows and may differ a little.</summary>
+     public bool IsProvisional { get; init; }
+ 
++    /// <summary>The search ran out of time: the values are those of its last finished step.</summary>
++    public bool IsCut { get; init; }
++
+     /// <summary>Free text for the tooltip and the log, e.g. "b8d1 · Fp32 · 評価 210".</summary>
+     public string Detail { get; init; } = "";
+ 
+diff --git a/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs b/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
+index 751c1d1..e7bd50b 100644
+--- a/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
++++ b/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
+@@ -16,7 +16,7 @@ public sealed class QueueNetContinuationEvaluator(IContinuationRootEvaluator sea
+ 
+     public string ModelId => search.ModelId;
+     public string RulesId => search.RulesId;
+-    public string Definition => "最適に打ったときの確率（推定）: T-spin を n 回以上できる確率";
++    public string Definition => "最適に打ったときの確率（推定）: T-spin を n 回以上できる確率（P1〜P5 の数字が n）";
+     public int MaxBagHypotheses => options(1).MaxBagHypotheses;
+     public int MinNext => ContinuationValueConstants.MaxN - ContinuationQueueRootSearch.MaxMissingNext;
+ 
+@@ -40,6 +40,7 @@ public sealed class QueueNetContinuationEvaluator(IContinuationRootEvaluator sea
+         return new ContinuationEvaluation(result.Mean, result.Min, result.Max, result.Elapsed)
+         {
+             IsDeadEnd = result.IsDeadEnd,
++            IsCut = result.IsCut,
+             Reliability = reliability?.Estimate(root, result, proof),
+             SearchDeadEnds = Lost(result, []),
+             Detail = $"{method} · {result.PrecisionUsed} · 評価 {result.NetEvaluations}{(result.IsCut ? " · 時間切れ（途中までの値）" : "")}",
+diff --git a/tests/TetrioParity.Continuation.Tests/Program.cs b/tests/TetrioParity.Continuation.Tests/Program.cs
+index d710b3c..a942f6d 100644
+--- a/tests/TetrioParity.Continuation.Tests/Program.cs
++++ b/tests/TetrioParity.Continuation.Tests/Program.cs
+@@ -125,7 +125,7 @@ internal static class Program
+         var none = ContinuationProbabilityPresentation.Create(Done(p));
+         Check(none.Values[3] == "0.73" && none.Sure.Count == 0 && none.Opacity(3) == 1 && !none.ToolTip.Contains("信頼", StringComparison.Ordinal), "no estimate: as before");
+         var hidden = ContinuationProbabilityPresentation.Create(Done(p, 3, Same(0.1f), Same(0.9f)) with { Reliability = mixed });
+-        Check(hidden.Values.All(v => v == "—") && hidden.Opacity(0) == 0.45 && !hidden.ToolTip.Contains("信頼", StringComparison.Ordinal), "hidden values");
++        Check(hidden.Values.All(v => v == "—") && hidden.Opacity(0) == 0.5 && !hidden.ToolTip.Contains("信頼", StringComparison.Ordinal), "hidden values");
+     }
+ 
+     /// <summary>LoadEvaluator reads "reliability" of model.json, with and without a proof; a changed file is refused; a folder without it works as before.</summary>
+@@ -219,6 +219,7 @@ internal static class Program
+ 
+         var search = ContinuationProbabilityPresentation.Create(Done(new(0.4f, 0, 0, 0, 0)) with { SearchDeadEnds = 4 });
+         Equal("読みの中で行き止まり", search.StatusText);
++        Equal("時間切れ", ContinuationProbabilityPresentation.Create(Done(Same(0.5f)) with { IsCut = true }).StatusText);
+         Equal("0.40 0.00", $"{search.Values[0]} {search.Values[1]}");
+         Check(search.ToolTip.Contains("読んだ範囲で続く手がなくなり", StringComparison.Ordinal), "search dead end reason");
+     }
+@@ -259,9 +260,9 @@ internal static class Program
+         Equal(null, Reason(Flow(), bags));
+         LiveDecisionSearchBridge.GetContinuationWaitReason(Flow(), bags, 8, out var hypotheses);
+         Check(hypotheses.SequenceEqual([111]), "hypotheses are passed on");
+-        Equal("出せない（ピースの流れなし）", Reason(null, bags));
++        Equal("ミノの順番を確認中", Reason(null, bags));
+         foreach (var phase in new[] { GameEpochPhase.AwaitingInitialVisualState, GameEpochPhase.Recovering, GameEpochPhase.OutsideGame })
+-            Equal("新epochの初期画像待ち", Reason(Flow() with { EpochPhase = phase }, bags));
++            Equal("新しいゲームの画面待ち", Reason(Flow() with { EpochPhase = phase }, bags));
+         Equal("CURRENT確認待ち", Reason(Flow() with { Current = null }, bags));
+         Equal("HOLD確認待ち", Reason(Flow() with { HoldUnknown = true }, bags));
+         Equal("HOLD確認待ち", Reason(Flow() with { HoldAvailabilityKnown = false }, bags));
