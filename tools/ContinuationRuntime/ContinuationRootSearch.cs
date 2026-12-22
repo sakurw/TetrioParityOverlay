@@ -279,6 +279,7 @@ public sealed class ContinuationRootSearch : IContinuationRootEvaluator
 
     public string ModelId => _model.ModelId;
     public string RulesId => _moves.RulesId;
+    public ContinuationModelManifest Manifest => _model.Manifest;
 
     private readonly record struct Node(ContinuationStateKey Board, int Hold, int Rem);
 

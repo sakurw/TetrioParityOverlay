@@ -197,6 +197,67 @@ internal sealed class QueueTests(string fixtures, int threads)
         Assert.True(two.PrecisionUsed == (m.HasInt8 ? ContinuationNetPrecision.Int8 : ContinuationNetPrecision.Fp32), "auto, two bags");
     }
 
+    /// <summary>Skipping zero groups, sorting the inputs and the row order change no bit against the plain integer sums.</summary>
+    public void Int8KernelIsExact()
+    {
+        if (!System.Runtime.Intrinsics.X86.AvxVnni.IsSupported) { Program.Info("AVX-VNNI not available"); return; }
+        var rng = new Random(5);
+        foreach (var width in new[] { 16, 32, 48, 256 })
+        {
+            float[] Uniform(int n) => Enumerable.Range(0, n).Select(_ => (float)(rng.NextDouble() * 2 - 1)).ToArray();
+            var (weight, bias) = (Uniform(width * width), Uniform(width));
+            var layer = new QueueNetLayer(width, width, weight, bias, true);
+            const int rows = 18;
+            var used = Enumerable.Range(0, width).Select(_ => rng.NextDouble() * rng.NextDouble()).ToArray(); // some inputs are rarely used
+            var src = Enumerable.Range(0, rows * width).Select(i => i / width == 3 || rng.NextDouble() > used[i % width] ? 0f : (float)rng.NextDouble()).ToArray();
+            var expected = new float[rows * width];
+            for (var r = 0; r < rows; r++)
+            {
+                var max = src.AsSpan(r * width, width).ToArray().Max();
+                for (var o = 0; o < width; o++)
+                {
+                    var scale = weight.AsSpan(o * width, width).ToArray().Max(Math.Abs) / 127f;
+                    var sum = 0;
+                    for (var i = 0; i < width && max > 0; i++)
+                        sum += (int)(src[r * width + i] * (255f / max) + 0.5f) * Math.Clamp((int)MathF.Round(weight[o * width + i] / scale), -127, 127);
+                    expected[r * width + o] = Math.Max(sum * (scale * (max / 255f)) + bias[o], 0f);
+                }
+            }
+            float[] Multiply()
+            {
+                var dst = new float[rows * width];
+                layer.MultiplyInt8(src, new byte[rows * width], new float[rows], new int[rows / QueueNetLayer.Rows * width / 4], dst, rows, true);
+                return dst;
+            }
+            Assert.True(Multiply().AsSpan().SequenceEqual(expected), $"width {width}: inputs in their own order");
+            layer.StartCounting();
+            Multiply();
+            layer.Reorder();
+            Assert.True(Multiply().AsSpan().SequenceEqual(expected), $"width {width}: sorted inputs");
+        }
+    }
+
+    /// <summary>The state right after joining a game: every remainder that fits the 5 NEXT pieces, as the display computes it.</summary>
+    public void ManyBagsMatchSingleBags(ContinuationQueueModel m)
+    {
+        var search = new ContinuationQueueRootSearch(m);
+        var o = ContinuationQueueRootSearch.DisplayOptions with { Threads = Math.Min(threads, ContinuationQueueRootSearch.DisplayThreadsManyBags), Precision = m.HasInt8 ? ContinuationNetPrecision.Int8 : ContinuationNetPrecision.Fp32 };
+        var (max, values, most) = (0.0, 0, 0);
+        foreach (var s in Every(9))
+        {
+            var bags = Bags(s).ToArray();
+            most = Math.Max(most, bags.Length);
+            var request = GoldenTests.ToRequest(s);
+            var multi = search.Evaluate(request with { RemainingBagHypotheses = bags }, o, CancellationToken.None);
+            var single = bags.Select(b => search.Evaluate(request with { RemainingBagHypotheses = [b] }, o, CancellationToken.None).Mean).ToArray();
+            for (var n = 1; n <= MaxN; n++)
+                foreach (var d in new[] { multi.Mean[n] - single.Average(v => (double)v[n]), multi.Min[n] - single.Min(v => v[n]), multi.Max[n] - single.Max(v => v[n]) })
+                { max = Math.Max(max, Math.Abs(d)); values++; }
+        }
+        Program.Info($"{values} values, up to {most} bags, max|diff|={max:E2}");
+        Assert.True(most == 8 && max <= 1e-6, $"max diff {max:E2}, at most {most} bags");
+    }
+
     public void ThreadsDoNotChangeValues(ContinuationQueueModel m)
     {
         foreach (var precision in m.HasInt8 ? new[] { ContinuationNetPrecision.Fp32, ContinuationNetPrecision.Int8 } : [ContinuationNetPrecision.Fp32])
@@ -340,10 +401,10 @@ internal sealed class QueueTests(string fixtures, int threads)
         foreach (var s in _starts)
         {
             var r = search.Evaluate(GoldenTests.ToRequest(s) with { RemainingBagHypotheses = Bags(s).Take(8).ToArray() },
-                Options(1, 4, ContinuationNetPrecision.Auto) with { Threads = Math.Min(4, maxThreads) }, CancellationToken.None);
+                ContinuationQueueRootSearch.DisplayOptions with { Threads = Math.Min(ContinuationQueueRootSearch.DisplayThreadsManyBags, maxThreads) }, CancellationToken.None);
             many.Add(r.Elapsed.TotalMilliseconds);
         }
-        Print("auto (int8), up to 8 bags, depth 1", many);
+        Print($"DisplayOptions, up to 8 bags, {Math.Min(ContinuationQueueRootSearch.DisplayThreadsManyBags, maxThreads)} threads", many);
         var evals = _starts.Select(s => (double)search.Evaluate(GoldenTests.ToRequest(s), Options(1, 4), CancellationToken.None).NetEvaluations).Order().ToArray();
         Program.Info($"net evaluations, depth 1: median {evals[evals.Length / 2]}, max {evals[^1]}");
 

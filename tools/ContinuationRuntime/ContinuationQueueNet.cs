@@ -36,7 +36,7 @@ public sealed record ContinuationQueueManifest(
 public sealed class ContinuationQueueModel
 {
     internal const int A = ContinuationValueConstants.FeatureCount, BoardA = 139, QueueLength = 5, Q43 = 43, T24 = 24;
-    internal const int Block = 48;
+    internal const int Block = 24;
     /// <summary>
     /// hold = HoldLocked + piece: this piece was just stored from an empty hold, so the next piece must be placed. A net without
     /// the "L1" input sees it as a normal hold.
@@ -61,6 +61,7 @@ public sealed class ContinuationQueueModel
     {
         public readonly float[] X = new float[Block * width], Y = new float[Block * width];
         public readonly byte[] Q = new byte[Block * width];
+        public readonly int[] Groups = new int[Block / QueueNetLayer.Rows * (width / 4)];
         public readonly float[] Scale = new float[Block];
         public readonly int[] Index = new int[Block * width];
     }
@@ -138,6 +139,55 @@ public sealed class ContinuationQueueModel
         if (manifest.Arch == "row" != emb > 0) throw new InvalidDataException("arch and encoding disagree about the row embeddings");
         if (_residual) _norm = Enumerable.Range(0, manifest.Depth).Select(k => (Take($"norm.{k}.weight", w), Take($"norm.{k}.bias", w))).ToArray();
         if (t.Count > 0) throw new InvalidDataException($"unused tensors: {string.Join(", ", t.Keys)}");
+        if (HasInt8) SortInputs();
+    }
+
+    /// <summary>
+    /// Sorts the inputs of the int8 layers by how often they are used while the net plays 60 pieces for itself (fixed
+    /// pieces, best net value). Only the speed depends on it, see QueueNetLayer.
+    /// </summary>
+    private void SortInputs()
+    {
+        const int pieces = 60;
+        foreach (var l in _mid) l.StartCounting();
+        var random = new Random(1);
+        var stream = new List<int>();
+        while (stream.Count < pieces + 14)
+        {
+            int[] bag = [0, 1, 2, 3, 4, 5, 6];
+            random.Shuffle(bag);
+            stream.AddRange(bag);
+        }
+        var context = new float[Width];
+        var moves = new List<ContinuationMove>();
+        var rows = new ushort[ContinuationValueConstants.RowCount];
+        var hold = stream[0];
+        for (var at = 1; at <= pieces; at++)
+        {
+            var current = stream[at];
+            moves.Clear();
+            _moves.Generate(rows, current, moves);
+            var kept = moves.Count; // the first ones keep the hold piece
+            if (hold != current) _moves.Generate(rows, hold, moves);
+            if (moves.Count == 0) { Array.Clear(rows); continue; }
+            var n = moves.Count;
+            var (boards, features) = (new float[n * Width], new float[BoardFeatures]);
+            for (var i = 0; i < n; i++)
+            {
+                moves[i].After.Rows(rows);
+                EncodeBoard(rows, features);
+                BoardActivation(features, default, default, boards.AsSpan(i * Width, Width));
+            }
+            var left = stream.Skip(at + 1).Take(7 - (at + 1) % 7).Aggregate(0, (g, p) => g | 1 << p); // rest of the bag of the next piece
+            ContextActivation(left, CollectionsMarshal.AsSpan(stream).Slice(at + 1, QueueLength), context);
+            var values = new float[n * Outputs];
+            Evaluate(boards, context, Enumerable.Range(0, n).ToArray(), Enumerable.Range(0, n).Select(i => (byte)(i < kept ? hold : current)).ToArray(),
+                new int[n], n, values, true, 1, CancellationToken.None);
+            var best = Enumerable.Range(0, n).MaxBy(i => values.AsSpan(i * Outputs, ContinuationValueConstants.MaxN).ToArray().Sum());
+            moves[best].After.Rows(rows);
+            if (best >= kept) hold = current;
+        }
+        foreach (var l in _mid) l.Reorder();
     }
 
     private static (bool Occ, bool HoldLock, int Emb, bool TCounts) ParseEncoding(string encoding)
@@ -398,7 +448,7 @@ public sealed class ContinuationQueueModel
 
         void Multiply(QueueNetLayer l, float[] src, float[] dst, bool relu)
         {
-            if (int8) l.MultiplyInt8(src, s.Q, s.Scale, dst, rows, relu);
+            if (int8) l.MultiplyInt8(src, s.Q, s.Scale, s.Groups, dst, rows, relu);
             else l.Multiply(src, s.Index, dst, n, relu);
         }
     }
@@ -424,30 +474,36 @@ public sealed class ContinuationQueueModel
 
 /// <summary>
 /// Linear layer whose input is a relu output. fp32 skips the zero inputs (in the trained nets 70 - 95% of them), which gives
-/// exactly the dense result; int8 is dense, 6 rows x 16 outputs as in Int8ValueNet.
+/// exactly the dense result. int8 works on 6 rows x 16 outputs as in Int8ValueNet and takes the inputs four at a time; a group
+/// of four that is zero in all 6 rows is skipped. The inputs are sorted by how often they are not zero (Reorder), so
+/// the zeros fall into the same groups. The sums are integers: neither the order nor the skipping changes a bit of the result.
 /// </summary>
 internal sealed class QueueNetLayer
 {
     internal const int Rows = 6, OB = 16;
-    private const int Panel = 64; // outputs per fp32 panel: 8 registers
-    private readonly int _in, _panels;
+    private const int Panel = 64; // outputs per fp32 panel: 8 registers. A layer with at most 16 outputs has one panel of 16, see MultiplySmall
+    private readonly int _in, _outputs, _panels;
     private readonly float[] _packed, _bias, _outScale = [];
-    private readonly sbyte[] _q = [];
+    private sbyte[] _q = [];
+    private int[] _order = []; // place in the packed int8 weights -> input
+    private long[]? _active;
 
     public int OutPad { get; }
 
     public QueueNetLayer(int fin, int fout, float[] weight, float[] bias, bool int8)
     {
-        _in = fin;
+        (_in, _outputs) = (fin, fout);
         OutPad = (fout + OB - 1) / OB * OB;
         _panels = (fout + Panel - 1) / Panel;
-        _packed = new float[_panels * Panel * fin];
+        var panel = OutPad <= OB ? OB : Panel;
+        _packed = new float[_panels * panel * fin];
         for (var o = 0; o < fout; o++)
-            for (var i = 0; i < fin; i++) _packed[(o / Panel * fin + i) * Panel + o % Panel] = weight[o * fin + i];
+            for (var i = 0; i < fin; i++) _packed[(o / panel * fin + i) * panel + o % panel] = weight[o * fin + i];
         _bias = new float[_panels * Panel];
         bias.CopyTo(_bias, 0);
         if (!int8) return;
         _q = new sbyte[OutPad * fin];
+        _order = Enumerable.Range(0, fin).ToArray();
         _outScale = new float[OutPad];
         for (var o = 0; o < OutPad; o++)
         {
@@ -456,8 +512,24 @@ internal sealed class QueueNetLayer
             var sc = _outScale[o] = mx > 0 ? mx / 127f : 1f;
             if (o < fout)
                 for (var i = 0; i < fin; i++)
-                    _q[((o / OB * (fin / 4) + i / 4) * OB + o % OB) * 4 + i % 4] = (sbyte)Math.Clamp((int)MathF.Round(weight[o * fin + i] / sc), -127, 127);
+                    _q[At(o, i)] = (sbyte)Math.Clamp((int)MathF.Round(weight[o * fin + i] / sc), -127, 127);
         }
+    }
+
+    private int At(int o, int place) => ((o / OB * (_in / 4) + place / 4) * OB + o % OB) * 4 + place % 4;
+
+    /// <summary>From here to Reorder the int8 calls count how often every input is not zero.</summary>
+    public void StartCounting() => _active = new long[_in];
+
+    /// <summary>Most often used inputs first. Not while another thread uses the layer.</summary>
+    public void Reorder()
+    {
+        if (_active is not { } active) return;
+        var by = Enumerable.Range(0, _in).OrderByDescending(k => active[_order[k]]).ToArray(); // new place -> old place
+        var q = new sbyte[_q.Length];
+        for (var o = 0; o < OutPad; o++) for (var k = 0; k < by.Length; k++) q[At(o, k)] = _q[At(o, by[k])];
+        _order = Array.ConvertAll(by, k => _order[k]);
+        (_q, _active) = (q, null);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -467,6 +539,7 @@ internal sealed class QueueNetLayer
     /// <summary>dst[r, o] = src[r] . W[o] + b[o]; src stride = in, dst stride = OutPad. index: scratch of rows * in.</summary>
     public void Multiply(float[] src, int[] index, float[] dst, int rows, bool relu)
     {
+        if (OutPad <= OB) { MultiplySmall(src, dst, rows, relu); return; }
         Span<int> count = stackalloc int[rows];
         for (var r = 0; r < rows; r++)
         {
@@ -512,15 +585,73 @@ internal sealed class QueueNetLayer
         }
     }
 
-    /// <summary>src >= 0 (after relu) is scaled to u8 per row; weights are s8 per output.</summary>
-    public void MultiplyInt8(float[] src, byte[] q, float[] scale, float[] dst, int rows, bool relu)
+    /// <summary>At most 16 outputs: dense, four rows at a time. Same result as adding only the inputs that are not zero.</summary>
+    private void MultiplySmall(float[] src, float[] dst, int rows, bool relu)
+    {
+        var floor = Vector256.Create(relu ? 0f : float.NegativeInfinity);
+        for (var half = 0; half < OB; half += 8)
+        {
+            var b = Vector256.LoadUnsafe(ref _bias[half]);
+            for (var r = 0; r < rows; r += 4)
+            {
+                // the last rows are repeated when fewer than four are left
+                var (r1, r2, r3) = (Math.Min(r + 1, rows - 1), Math.Min(r + 2, rows - 1), Math.Min(r + 3, rows - 1));
+                ref var x0 = ref src[r * _in];
+                ref var x1 = ref src[r1 * _in];
+                ref var x2 = ref src[r2 * _in];
+                ref var x3 = ref src[r3 * _in];
+                ref var w = ref _packed[half];
+                var (a0, a1, a2, a3) = (b, b, b, b);
+                for (nint i = 0; i < _in; i++)
+                {
+                    var v = Vector256.LoadUnsafe(ref Unsafe.Add(ref w, i * OB));
+                    a0 = Mad(v, Vector256.Create(Unsafe.Add(ref x0, i)), a0);
+                    a1 = Mad(v, Vector256.Create(Unsafe.Add(ref x1, i)), a1);
+                    a2 = Mad(v, Vector256.Create(Unsafe.Add(ref x2, i)), a2);
+                    a3 = Mad(v, Vector256.Create(Unsafe.Add(ref x3, i)), a3);
+                }
+                Vector256.Max(a0, floor).StoreUnsafe(ref dst[r * OutPad + half]);
+                Vector256.Max(a1, floor).StoreUnsafe(ref dst[r1 * OutPad + half]);
+                Vector256.Max(a2, floor).StoreUnsafe(ref dst[r2 * OutPad + half]);
+                Vector256.Max(a3, floor).StoreUnsafe(ref dst[r3 * OutPad + half]);
+            }
+            if (_outputs <= 8) break; // the second half is padding
+        }
+    }
+
+    /// <summary>src >= 0 (after relu) is scaled to u8 per row; weights are s8 per output. q, scale, groups: scratch.</summary>
+    public void MultiplyInt8(float[] src, byte[] q, float[] scale, int[] groups, float[] dst, int rows, bool relu)
     {
         var fin = _in;
         var k4 = fin / 4;
-        for (var r = 0; r < rows; r++) scale[r] = QuantizeRow(src.AsSpan(r * fin, fin), q.AsSpan(r * fin, fin));
+        Span<byte> natural = stackalloc byte[fin];
+        for (var r = 0; r < rows; r++)
+        {
+            scale[r] = QuantizeRow(src.AsSpan(r * fin, fin), natural);
+            ref var to = ref q[r * fin];
+            ref var from = ref MemoryMarshal.GetReference(natural);
+            ref var order = ref MemoryMarshal.GetArrayDataReference(_order);
+            for (nint i = 0; i < fin; i++) Unsafe.Add(ref to, i) = Unsafe.Add(ref from, (nint)(uint)Unsafe.Add(ref order, i));
+            if (_active is { } active)
+                for (var i = 0; i < natural.Length; i++) if (natural[i] != 0) Interlocked.Increment(ref active[i]);
+        }
         ref var xs = ref MemoryMarshal.GetArrayDataReference(q);
         ref var ys = ref MemoryMarshal.GetArrayDataReference(dst);
         var floor = Vector256.Create(relu ? 0f : float.NegativeInfinity);
+        Span<int> count = stackalloc int[rows / Rows]; // groups[r / Rows * k4 ..]: input places of the groups to use, one list per 6 rows
+        for (var r = 0; r < rows; r += Rows)
+        {
+            ref var x = ref Unsafe.Add(ref xs, r * fin);
+            var (n, at) = (0, r / Rows * k4);
+            for (var i = 0; i < k4; i += 4)
+            {
+                var any = Vector128<byte>.Zero;
+                for (var j = 0; j < Rows; j++) any |= Vector128.LoadUnsafe(ref x, (nuint)(j * fin + i * 4));
+                for (var mask = ~Vector128.Equals(any.AsInt32(), Vector128<int>.Zero).ExtractMostSignificantBits() & 15; mask != 0; mask &= mask - 1)
+                    groups[at + n++] = (i + BitOperations.TrailingZeroCount(mask)) * 4;
+            }
+            count[r / Rows] = n;
+        }
         for (var ob = 0; ob < OutPad / OB; ob++)
         {
             var b0 = Vector256.Create(_bias, ob * OB);
@@ -533,21 +664,24 @@ internal sealed class QueueNetLayer
                 Vector256<int> a00 = default, a01 = default, a10 = default, a11 = default, a20 = default, a21 = default,
                     a30 = default, a31 = default, a40 = default, a41 = default, a50 = default, a51 = default;
                 ref var x0 = ref Unsafe.Add(ref xs, r * fin);
-                for (var i = 0; i < k4; i++)
+                foreach (var g in groups.AsSpan(r / Rows * k4, count[r / Rows]))
                 {
-                    var w0 = Vector256.LoadUnsafe(ref wb, (nuint)(i * 64));
-                    var w1 = Vector256.LoadUnsafe(ref wb, (nuint)(i * 64 + 32));
-                    var v = Load4(ref x0, i * 4);
+                    var i = (nint)g;
+                    ref var x = ref Unsafe.Add(ref x0, i);
+                    ref var w = ref Unsafe.Add(ref wb, i * 16);
+                    var w0 = Vector256.LoadUnsafe(ref w);
+                    var w1 = Vector256.LoadUnsafe(ref w, 32);
+                    var v = Load4(ref x);
                     a00 = AvxVnni.MultiplyWideningAndAdd(a00, v, w0); a01 = AvxVnni.MultiplyWideningAndAdd(a01, v, w1);
-                    v = Load4(ref x0, fin + i * 4);
+                    v = Load4(ref Unsafe.Add(ref x, fin));
                     a10 = AvxVnni.MultiplyWideningAndAdd(a10, v, w0); a11 = AvxVnni.MultiplyWideningAndAdd(a11, v, w1);
-                    v = Load4(ref x0, 2 * fin + i * 4);
+                    v = Load4(ref Unsafe.Add(ref x, 2 * fin));
                     a20 = AvxVnni.MultiplyWideningAndAdd(a20, v, w0); a21 = AvxVnni.MultiplyWideningAndAdd(a21, v, w1);
-                    v = Load4(ref x0, 3 * fin + i * 4);
+                    v = Load4(ref Unsafe.Add(ref x, 3 * fin));
                     a30 = AvxVnni.MultiplyWideningAndAdd(a30, v, w0); a31 = AvxVnni.MultiplyWideningAndAdd(a31, v, w1);
-                    v = Load4(ref x0, 4 * fin + i * 4);
+                    v = Load4(ref Unsafe.Add(ref x, 4 * fin));
                     a40 = AvxVnni.MultiplyWideningAndAdd(a40, v, w0); a41 = AvxVnni.MultiplyWideningAndAdd(a41, v, w1);
-                    v = Load4(ref x0, 5 * fin + i * 4);
+                    v = Load4(ref Unsafe.Add(ref x, 5 * fin));
                     a50 = AvxVnni.MultiplyWideningAndAdd(a50, v, w0); a51 = AvxVnni.MultiplyWideningAndAdd(a51, v, w1);
                 }
                 var o = r * OutPad + ob * OB;
@@ -571,7 +705,7 @@ internal sealed class QueueNetLayer
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Vector256<byte> Load4(ref byte x, int at) => Vector256.Create(Unsafe.ReadUnaligned<int>(ref Unsafe.Add(ref x, at))).AsByte();
+    private static Vector256<byte> Load4(ref byte x) => Vector256.Create(Unsafe.ReadUnaligned<int>(ref x)).AsByte();
 
     private static float QuantizeRow(ReadOnlySpan<float> a, Span<byte> q)
     {
@@ -581,16 +715,20 @@ internal sealed class QueueNetLayer
         for (var i = 0; i < 8; i++) m = Math.Max(m, mx.GetElement(i));
         if (m <= 0) { q.Clear(); return 0f; }
         var inv = Vector256.Create(255f / m);
-        var half = Vector256.Create(0.5f);
         ref var s = ref MemoryMarshal.GetReference(a);
         ref var d = ref MemoryMarshal.GetReference(q);
         var at = 0;
         for (; at + 32 <= a.Length; at += 32)
         {
-            Vector256<uint> C(ref float x, int k) => Vector256.ConvertToInt32(Vector256.LoadUnsafe(ref x, (nuint)k) * inv + half).AsUInt32();
-            Vector256.Narrow(Vector256.Narrow(C(ref s, at), C(ref s, at + 8)), Vector256.Narrow(C(ref s, at + 16), C(ref s, at + 24))).StoreUnsafe(ref d, (nuint)at);
+            var low = Vector256.Narrow(Units(ref s, at, inv), Units(ref s, at + 8, inv));
+            var high = Vector256.Narrow(Units(ref s, at + 16, inv), Units(ref s, at + 24, inv));
+            Vector256.Narrow(low, high).StoreUnsafe(ref d, (nuint)at);
         }
         for (; at < a.Length; at++) q[at] = (byte)Math.Min(255, (int)(a[at] * (255f / m) + 0.5f));
         return m / 255f;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static Vector256<uint> Units(ref float x, int at, Vector256<float> inv) =>
+            Avx.ConvertToVector256Int32WithTruncation(Vector256.LoadUnsafe(ref x, (nuint)at) * inv + Vector256.Create(0.5f)).AsUInt32();
     }
 }

@@ -28,6 +28,12 @@ public sealed class ContinuationQueueRootSearch : IContinuationRootEvaluator
     /// <summary>For the display. The defaults of ContinuationSearchOptions (beam 8) value about twice as many children.</summary>
     public static ContinuationSearchOptions DisplayOptions { get; } = new(Beam: 4, Depth: 1, Threads: 4);
 
+    /// <summary>
+    /// Threads for the display while several bag remainders are possible (about seven times the net evaluations of a known bag,
+    /// for the first turns after joining a game).
+    /// </summary>
+    public const int DisplayThreadsManyBags = 6;
+
     /// <summary>With fewer than 5 NEXT pieces the missing ones are averaged; more than this many missing is refused.</summary>
     public const int MaxMissingNext = 2;
 
@@ -49,6 +55,7 @@ public sealed class ContinuationQueueRootSearch : IContinuationRootEvaluator
 
     public string ModelId => _model.ModelId;
     public string RulesId => _moves.RulesId;
+    public ContinuationQueueManifest Manifest => _model.Manifest;
 
     /// <summary>
     /// Correction of the raw net outputs (every state the net is asked about). Average had the smallest mean error of the four
@@ -464,9 +471,21 @@ public sealed class ContinuationQueueRootSearch : IContinuationRootEvaluator
         }
         Activate(s);
         var (boards, holds, contexts) = (new int[states.Count], new byte[states.Count], new int[states.Count]);
-        for (var i = 0; i < boards.Length; i++) (boards[i], holds[i], contexts[i]) = (states[i].Board, (byte)states[i].Hold, states[i].Context);
-        var v = new float[boards.Length * _outputs];
-        _model.Evaluate(_boardAct, _contextAct, boards, holds, contexts, boards.Length, v, s.Int8, s.Threads, s.Token);
+        // The bag hypotheses ask for the same boards with other bags and queues. The int8 layers skip what is zero in a whole
+        // group of rows, and rows of one board have more zeros in common, so int8 rows are sorted by board. A row's value does not depend on it.
+        var place = new int[boards.Length];
+        for (var i = 0; i < place.Length; i++) place[i] = i;
+        if (s.Int8)
+            Array.Sort(Array.ConvertAll(place, i => (long)states[i].Board << 32 | (long)states[i].Hold << 28 | (long)states[i].Context), place);
+        for (var i = 0; i < place.Length; i++)
+        {
+            var x = states[place[i]];
+            (boards[i], holds[i], contexts[i]) = (x.Board, (byte)x.Hold, x.Context);
+        }
+        var sorted = new float[boards.Length * _outputs];
+        _model.Evaluate(_boardAct, _contextAct, boards, holds, contexts, boards.Length, sorted, s.Int8, s.Threads, s.Token);
+        var v = new float[sorted.Length];
+        for (var i = 0; i < place.Length; i++) sorted.AsSpan(i * _outputs, _outputs).CopyTo(v.AsSpan(place[i] * _outputs));
         s.NetEvaluations += boards.Length;
         if (MirrorAverage)
         {
