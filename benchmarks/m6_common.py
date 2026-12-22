@@ -584,6 +584,43 @@ def pick_beam(net, rows, hold, need, sq, af, depth, beam, sym=False, inner=None,
 
 
 @torch.no_grad()
+def pick_spec(net, rows, hold, need, sq, af, spec, inner=None, top=32, lo=-1.0, hi=0.99, load=16000, stat=None):
+    """Beam search with a width that follows the need: spec "4:3>16:5" (or 4:3+16:5: cmd.exe eats the >) = width 4, depth 3 for every state, then width 16, depth 5
+    for the states whose value is still between lo and hi (default: everything that is not almost sure; a state that looks lost
+    to the narrow search is often not: measured -0.067 at P_2 on tall boards with lo = 0.02). One stage = pick_beam. Same result as pick_beam (move, children, value).
+    load: states x width per call of pick_beam (memory). stat: list that receives the number of states of every stage."""
+    st = [tuple(map(int, x.split(":"))) for x in spec.replace("+", ">").split(">")]
+    if len(st) == 1:
+        return pick_beam(net, rows, hold, need, sq, af, st[0][1], st[0][0], inner=inner, top=top)
+    n = len(rows)
+    o, cr, ch, kd, _ = children(rows, hold, sq[:, 0])
+    by = torch.argsort(o, stable=True)                            # k-th child of a state -> index
+    cnt = torch.bincount(o, minlength=n)
+    first = torch.cumsum(cnt, 0) - cnt
+    b, v = torch.full((n,), -1, dtype=torch.long, device=dev), torch.zeros(n, device=dev)
+    idx = torch.arange(n, device=dev)
+    for w, d in st:
+        if stat is not None:
+            stat.append(len(idx))
+        for k in idx.split(max(load // w, 1)):
+            j, c, x = pick_beam(net, rows[k], hold[k], need[k], sq[k], af[k], d, w, inner=inner, top=top)
+            v[k] = x
+            if c is None:
+                continue
+            o2 = children(rows[k], hold[k], sq[k, 0])[0]
+            pos = torch.empty_like(o2)                            # rank of every child inside its state
+            by2 = torch.argsort(o2, stable=True)
+            c2 = cnt[k]
+            pos[by2] = torch.arange(len(o2), device=dev) - (torch.cumsum(c2, 0) - c2)[o2[by2]]
+            ok = j >= 0
+            b[k[ok]] = by[first[k[ok]] + pos[j[ok]]]
+        idx = torch.nonzero((v > lo) & (v < hi)).squeeze(1)
+        if len(idx) == 0:
+            break
+    return b, (cr, ch, kd), v
+
+
+@torch.no_grad()
 def play(pick, rows, hold, need, seq, aft, cap=300, block=32768):
     """Plays every episode to `need` T-spins (1), a dead end or `cap` moves (0). pick(rows, hold, need, sq, af).
     Returns success [E], value of the first decision [E], moves [E], cap share."""

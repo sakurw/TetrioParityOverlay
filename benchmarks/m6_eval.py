@@ -33,12 +33,26 @@ if a[0] == "run":
     if m := re.fullmatch(r"b(\d+)d(\d+)", kind):
         net = C.load_net(path) if path else C.OldNet(os.path.join(C.M2, "m5c2-models", "A_m5c2_final_seed0.pt"))
         inner = None
+        if not path:                                               # the old net with the fused layers
+            T, u8 = C.torch, C.torch.uint8
+            fr, zero = m6_fast.Frozen(C, net.n), T.zeros(1, 43, dtype=T.bfloat16, device=C.dev)
+
+            def value(r, h, g):
+                C.EVALS += len(r)
+                return fr(r.contiguous(), h.to(u8), g.to(u8), zero, None, None, None, None, own=T.zeros(len(r), dtype=T.int32, device=C.dev))
+            net.value = value
         if path and opt("--top", 32):                              # the proxy ranks the plies, the net values the best leaves
             ck = C.torch.load(path, map_location=C.dev)
             inner = C.Net(**ck["pcfg"]).to(C.dev).eval()
             inner.load_state_dict(ck["proxy"])
         pick = lambda *x: C.pick_beam(net, *x, int(m[2]), int(m[1]), sym=opt("--sym", 0), inner=inner, top=opt("--top", 32))  # noqa: E731
         block = (20000 if path else 60000) // (1 + int(m[1])) + 256
+    elif kind.startswith("spec="):                                 # spec=4:3>16:5 : staged beam (path after |)
+        kind, _, path = policy.partition("|")
+        from m6_evals import Player
+        who = Player(path)                                          # fused layers: same values up to bfloat16 rounding, faster
+        pick = lambda *x: C.pick_spec(who.net, *x, kind[5:], inner=who.prox, top=opt("--top", 32))  # noqa: E731
+        block = 1024
     else:
         net = C.load_net(path)
         k = 0 if kind == "greedy" else int(kind[4:])

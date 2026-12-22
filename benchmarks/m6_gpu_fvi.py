@@ -40,7 +40,11 @@ ap.add_argument("--deep-k", type=int, default=4); ap.add_argument("--deep-margin
 ap.add_argument("--beam", type=float, default=0.35, help="share of the games played by a beam search over the visible queue; their target is "
                 "the value of that policy (own move, lambda return, no max over the net's other moves)")
 ap.add_argument("--beam-net", default="", help="old m5c2 net for the beam (default: the target net itself, needs --mask > 0)")
-ap.add_argument("--beam-spec", default="8:4", help="width:depth"); ap.add_argument("--beam-top", type=int, default=32, help="leaves valued by the target net; the proxy ranks the rest")
+ap.add_argument("--beam-spec", default="8:4", help="width:depth, or stages 4:3>16:5 (C.pick_spec)"); ap.add_argument("--beam-top", type=int, default=32, help="leaves valued by the target net; the proxy ranks the rest")
+ap.add_argument("--need5", type=float, default=0.0, help="share of the games that start aiming at 5 T-spins (the rest: uniform 1..5)")
+ap.add_argument("--hard", type=float, default=0.0, help="share of the restarts that continue from an earlier state with an undecided P_5 (new pieces)")
+ap.add_argument("--off-layer", type=float, default=1.0, help="weight of the targets of the layers the player did not aim at (these are one-step maxima, "
+                "not outcomes of the player); the rest of their target is the net's present value")
 ap.add_argument("--fast", type=int, default=1, help="move features by one kernel (m6_fast.py)")
 ap.add_argument("--look", type=int, default=1, help="deadline inputs (C.look_feat)")
 ap.add_argument("--init-proxy", default="", help="pretrained proxy net (m6_arch_bench.py fit mlp:384:3 --save)")
@@ -154,7 +158,30 @@ def fresh(n):
     g0 = torch.randint(1, 128, (n,), device=dev)
     hold = torch.where(torch.rand(n, device=dev) < 0.1, EMPTY, torch.randint(0, 8, (n,), device=dev))
     z = torch.zeros(n, dtype=torch.long, device=dev)
-    return fresh_boards(n), hold, g0, C.draw_queue(g0), torch.randint(1, NL + 1, (n,), device=dev), z, z.clone()
+    need = torch.where(torch.rand(n, device=dev) < A.need5, NL, torch.randint(1, NL + 1, (n,), device=dev))
+    x = [fresh_boards(n), hold, g0, C.draw_queue(g0), need, z, z.clone()]
+    if A.hard and HN[0]:
+        h = torch.nonzero(torch.rand(n, device=dev) < A.hard).squeeze(1)
+        j = torch.randint(HN[0], (len(h),), device=dev)
+        for a, b in zip(x, H):
+            a[h] = b[j].to(a.dtype)
+        x[4][h] = NL
+    return x
+
+
+HMAX, HN = 1 << 16, [0, 0]                                          # undecided states: filled, write position
+H = [torch.zeros(HMAX, 20, dtype=torch.int16, device=dev), torch.zeros(HMAX, dtype=torch.uint8, device=dev), torch.zeros(HMAX, dtype=torch.uint8, device=dev),
+     torch.zeros(HMAX, 5, dtype=torch.uint8, device=dev)] if A.hard else []
+
+
+def note_hard(rows, hold, g0, q, y):
+    """Keeps states with an undecided P_5 for later restarts."""
+    k = torch.nonzero((y[:, NL - 1] > 0.05) & (y[:, NL - 1] < 0.95)).squeeze(1)[:HMAX]
+    i = (HN[1] + torch.arange(len(k), device=dev)) % HMAX
+    for a, b in zip(H, (rows, hold, g0, q)):
+        a[i] = b[k].to(a.dtype)
+    HN[0], HN[1] = min(HMAX, HN[0] + len(k)), (HN[1] + len(k)) % HMAX
+    S["hard"] += len(k)
 
 
 # ------------------------------------------------ self-play ------------------------------------------------
@@ -167,7 +194,7 @@ R = {"rows": torch.zeros(A.ring, 20, dtype=torch.int16, device=dev), "hold": tor
      "y": torch.zeros(A.ring, NOUT, device=dev)}
 rp, rn = 0, 0
 kept = [0, 0]
-S = {k: torch.zeros((), device=dev, dtype=torch.float64) for k in ("n", "dead", "won", "reset", "cut", "loss", "mean1", "mean5", "adj", "ploss", "miss", "miss_n", "deep_n", "deep_gain", "beam_n", "beam_loss", "beam_bad")}
+S = {k: torch.zeros((), device=dev, dtype=torch.float64) for k in ("n", "dead", "won", "reset", "cut", "loss", "mean1", "mean5", "adj", "ploss", "miss", "miss_n", "deep_n", "deep_gain", "beam_n", "beam_loss", "beam_bad", "hard")}
 
 
 @torch.no_grad()
@@ -204,8 +231,10 @@ def segment(ix):
     rows, hold, g0, q, need, done, age = (x[ix] for x in E)
     ar = torch.arange(n, device=dev)
     st, ms, cs, vs, ks = [], [], [], [], []
+    aims = []
     for t in range(A.seg):
         st.append((rows, hold, g0, q))
+        aims.append(need)
         q1 = q[:, 0]
         p = C.draw(C.tail(g0, q))
         q2 = torch.cat([q[:, 1:], p[:, None]], 1)
@@ -219,8 +248,7 @@ def segment(ix):
             for k in range(6):
                 a_ = C.bag_after(a_, sq[:, k])
                 af.append(a_)
-            w_, d_ = map(int, A.beam_spec.split(":"))
-            pick = C.pick_beam(BEAM or ema, rows[bi], hold[bi], need[bi], sq, torch.stack(af, 1), d_, w_, inner=None if BEAM else prox, top=A.beam_top)[0]
+            pick = C.pick_spec(BEAM or ema, rows[bi], hold[bi], need[bi], sq, torch.stack(af, 1), A.beam_spec, inner=None if BEAM else prox, top=A.beam_top)[0]
             inb = torch.zeros(n, dtype=torch.bool, device=dev); inb[bi] = True
             bi = bi[pick >= 0]
             bz = torch.nonzero(inb[o]).squeeze(1)[pick[pick >= 0]]   # children() keeps the order of the states
@@ -304,6 +332,7 @@ def segment(ix):
             y = (ms[t] + A.lam * cs[t] * (C.shift(y, *ks[t], HEADS) - vs[t])).clamp(0, 1)
         ys[t] = y
     ys = torch.cat(ys)
+    globals()["AIMS"] = torch.cat(aims)
     S["adj"] += (ys - torch.cat(ms))[:, :NL].mean().double() * len(ys)
     S["mean1"] += ys[:, 0].sum(); S["mean5"] += ys[:, NL - 1].sum()
     return [torch.cat([s[i] for s in st]) for i in range(4)] + [ys]
@@ -396,7 +425,15 @@ while True:
         break
     if iters % len(order) == 0:
         order = torch.randperm(A.envs, device=dev).view(-1, A.group)
-    k = store(*segment(order[iters % len(order)]))
+    sg = segment(order[iters % len(order)])
+    if A.off_layer < 1:
+        with torch.no_grad():
+            now_v = torch.cat([torch.sigmoid(ema(sg[0][i], sg[1][i].long(), sg[2][i].long(), sg[3][i].long())) for i in torch.arange(len(sg[4]), device=dev).split(16384)])
+            aim = torch.arange(NL, device=dev)[None] == AIMS.long()[:, None] - 1
+            sg[4] = torch.where(aim, sg[4], now_v + A.off_layer * (sg[4] - now_v))
+    if A.hard:
+        note_hard(*sg)
+    k = store(*sg)
     iters += 1
     samples += k
     debt += k * A.reuse / A.batch
@@ -419,7 +456,7 @@ while True:
             bk = C.backup_full(ema, *PB, HEADS, sym=A.sym)[:, :NL]
         emit({"samples_M": round(samples / 1e6, 1), "updates": updates, "samples_s": round((samples - mark[0]) / dt), "evals_M_s": round((C.EVALS - mark[2]) / dt / 1e6, 2),
               "loss": round(s["loss"] / du, 5), "ploss": round(s["ploss"] / du, 5), "miss": round(s["miss"] / max(s["miss_n"], 1), 5), "dead": round(s["dead"] / s["n"], 4), "won": round(s["won"] / s["n"], 4), "cut": round(s["cut"] / s["n"], 3),
-              "deep_n": round(s["deep_n"] / s["n"], 2), "deep_gain": round(s["deep_gain"] / max(s["deep_n"], 1), 5), "beam_loss": round(s["beam_loss"] / max(s["beam_n"], 1), 5), "beam_bad": s["beam_bad"], "y1": round(s["mean1"] / s["n"], 4), "y5": round(s["mean5"] / s["n"], 4), "adj": round(s["adj"] / s["n"], 5),
+              "deep_n": round(s["deep_n"] / s["n"], 2), "deep_gain": round(s["deep_gain"] / max(s["deep_n"], 1), 5), "beam_loss": round(s["beam_loss"] / max(s["beam_n"], 1), 5), "beam_bad": s["beam_bad"], "hard": round(s["hard"] / s["n"], 3), "y1": round(s["mean1"] / s["n"], 4), "y5": round(s["mean5"] / s["n"], 4), "adj": round(s["adj"] / s["n"], 5),
               "probe_mean": [round(x, 4) for x in pv.mean(0).tolist()], "probe_res": [round(x, 4) for x in (bk - pv).mean(0).tolist()],
               "probe_abs": [round(x, 4) for x in (bk - pv).abs().mean(0).tolist()], "min_height_ge10": round((((R["rows"][:rn:16].int()[:, :, None] >> C.BITS & 1) * C.YS[None, :, None]).amax(1).amin(1) >= 10).float().mean().item(), 3), "kept": round(kept[0] / max(kept[1], 1), 2),
               "mono": {k: round(v, 5) for k, v in C.violations(pv).items()}, "y_mono": {k: round(v, 5) for k, v in C.violations(R["y"][:rn]).items()},

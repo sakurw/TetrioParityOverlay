@@ -340,7 +340,7 @@ def set_grads(net, x, e, qf, y, first):
 
 
 # ------------------------------------------------ the trainer's functions ------------------------------------------------
-KNOWN = set("""tag hours wall init init_ckpt arch width depth heads deep deep_k deep_margin deep_topk beam beam_net beam_spec beam_top fast look init_proxy topk sym mask
+KNOWN = set("""tag hours wall init init_ckpt arch width depth heads deep deep_k deep_margin deep_topk beam beam_net beam_spec beam_top need5 hard off_layer fast look init_proxy topk sym mask
 max_moves proxy mono tfeat mirror envs group seg lam tol eps_soft eps_uni tau reset ring reuse batch lr lr_end wd ema save_min log_min eval_min eval_eps
 snap_min gpu_gb seed""".split())
 
@@ -406,9 +406,10 @@ def install(g):
         used = torch.zeros(1, dtype=torch.long, device=dev)
         M, W, CC = (torch.empty(seg, n, NOUT, device=dev) for _ in range(3))
         KB, LB = (torch.empty(seg, n, dtype=u8, device=dev) for _ in range(2))
-        stat, st = torch.zeros(4, dtype=torch.int32, device=dev), []
+        stat, st, aims = torch.zeros(4, dtype=torch.int32, device=dev), [], []
         for t in range(seg):
             st.append((rows, hold, g0, q))
+            aims.append(need.clone())
             q1 = q[:, 0].contiguous()
             g1, q2, qf = queue_step(g0, q, torch.rand(n, device=dev))
             start, cnt, o, cr, ch, kd, ln = children(rows, hold, q1)
@@ -419,8 +420,7 @@ def install(g):
                 for k in range(6):
                     a = C.bag_after(a, sq[:, k])
                     af.append(a)
-                w, d = map(int, A.beam_spec.split(":"))
-                pick = C.pick_beam(g["BEAM"] or g["ema"], rows[bi], hold[bi].long(), need[bi].long(), sq, torch.stack(af, 1), d, w, inner=None if g["BEAM"] else g["prox"], top=A.beam_top)[0]
+                pick = C.pick_spec(g["BEAM"] or g["ema"], rows[bi], hold[bi].long(), need[bi].long(), sq, torch.stack(af, 1), A.beam_spec, inner=None if g["BEAM"] else g["prox"], top=A.beam_top)[0]
                 sub = cnt[bi].long()                                     # pick counts through the children of all beam states
                 bz = start[bi] + pick - (torch.cumsum(sub, 0) - sub)
                 bi, bz = bi[pick >= 0], bz[pick >= 0]
@@ -488,6 +488,7 @@ def install(g):
         for k, x in zip(("dead", "won", "reset", "cut"), stat.unbind()):
             S[k] += x
         ys, ms = Y.view(-1, NOUT), M.view(-1, NOUT)
+        g["AIMS"] = torch.cat(aims)                                      # layer the player aimed at, per returned state
         S["adj"] += (ys - ms)[:, :NL].mean().double() * len(ys)
         S["mean1"] += ys[:, 0].sum(); S["mean5"] += ys[:, NL - 1].sum()
         return [torch.cat([s[i] for s in st]) for i in range(4)] + [ys]
