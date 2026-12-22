@@ -273,6 +273,7 @@ def play(net, kw, S, eps, states, rest, target=5):
             break
         nxt = []
         for a in act.split(block):
+            guard()
             if os.path.exists(STOP):
                 torch.cuda.synchronize()
                 print("stopped", flush=True)
@@ -296,6 +297,21 @@ def play(net, kw, S, eps, states, rest, target=5):
     d["rows"], d["child_rows"] = d["rows"].astype(np.uint16), d["child_rows"].astype(np.uint16)
     d["value"] = d["value"].astype(np.float32)
     return target - need.cpu().numpy(), d
+
+
+OVER = [0.0]
+
+
+def guard():
+    """Pauses the whole queue (STOP file) when the shared card has been above --card-gb for 20 seconds."""
+    free, total = torch.cuda.mem_get_info()
+    if total - free < opt("--card-gb", 14.5) * 2 ** 30:
+        OVER[0] = 0.0
+    elif OVER[0] == 0:
+        OVER[0] = time.time()
+    elif time.time() - OVER[0] > 20:
+        open(STOP, "w").write(f"card memory {(total - free) / 2 ** 30:.1f} GB at {time.strftime('%H:%M')}")
+        print("card is full, pausing", flush=True)
 
 
 def opt(name, default):

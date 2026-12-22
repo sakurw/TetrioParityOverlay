@@ -157,6 +157,11 @@ if __name__ == "__main__" and a[0] == "report-export":
     export()
 
 
+def aim(c):
+    m = re.search(r"-t(\d)$", c)
+    return int(m[1]) if m else 5
+
+
 def boot(d, n=4000):
     """Standard error of the mean over starts (starts are resampled, their episodes stay together)."""
     r = np.random.default_rng(0)
@@ -175,8 +180,9 @@ def summary():
         z = np.load(fn("eval", c, e[0]))
         J["configs"][c] = {"episodes_per_start": len(e), "evals_per_move": round(float(z["evals"]) / len(z["m_t"])),
                            **{f"P{n}": {"played": round(float((t >= n).mean()), 4), "se": round(boot((t >= n).mean(1)), 4),
-                                        "real": round(float((t[group == 0] >= n).mean()), 4), "pool_high": round(float((t[group == 1] >= n).mean()), 4)} for n in range(1, 6)}}
-    for name, steps in {"m6 width": ["m6s2_run9-b16d5", "m6s2_run9-b64d5", "m6s2_run9-b256d5", "m6s2_run9-b1024d5", "m6s2_run9-b4096d5"], "v2 width": ["v2-b16d5", "v2-b64d5", "v2-b256d5", "v2-b1024d5"], "m5f width": ["m5f-b16d5", "m5f-b64d5", "m5f-b256d5", "m5f-b1024d5"]}.items():
+                                        "real": round(float((t[group == 0] >= n).mean()), 4), "pool_high": round(float((t[group == 1] >= n).mean()), 4)} for n in range(1, aim(c) + 1)}}
+    for name, steps in {"m6 width": ["m6s2_run9-b16d5", "m6s2_run9-b64d5", "m6s2_run9-b256d5", "m6s2_run9-b1024d5", "m6s2_run9-b4096d5"], **{f"m6 width, aim {x}": [f"m6s2_run9-b{b}d5-t{x}" for b in (16, 64, 256, 1024)] for x in (3, 4)},
+                        "newest m6 width": [f"m6s2_run9m171-b{b}d5" for b in (16, 64, 256, 1024)], "v2 width": ["v2-b16d5", "v2-b64d5", "v2-b256d5", "v2-b1024d5"], "m5f width": ["m5f-b16d5", "m5f-b64d5", "m5f-b256d5", "m5f-b1024d5"]}.items():
         steps = [c for c in steps if c in cs]
         e = sorted(set.intersection(*[set(cs[c]) for c in steps])) if steps else []
         if len(steps) < 3 or not e:
@@ -184,7 +190,7 @@ def summary():
         T = np.stack([table(c, e) for c in steps])                                    # [step, start, episode]
         L = {"steps": steps, "episodes_per_start": len(e)}
         rng = np.random.default_rng(1)
-        for n in range(1, 6):
+        for n in range(1, aim(steps[0]) + 1):
             m = (T >= n).mean(2)                                                       # [step, start]
             r = m.mean(1)
             d = np.diff(m, axis=0)
@@ -212,7 +218,7 @@ def summary():
         for p in pf:
             b = np.where(p["status"] == 0, np.minimum(b, p["best"]), b)
         w = np.max([np.load(f)["best"] for f in glob.glob(glob.escape(EPD) + f"/eval__clair*__e{x}.npz")] + [np.full(N, -1)]
-                   + [np.load(fn("eval", c, x))["spins"] for c in allv if x in cs[c]] + [np.where(p["status"] >= 0, p["best"], -1) for p in pf], 0)
+                   + [np.load(fn("eval", c, x))["spins"] for c in cs if x in cs[c]] + [np.where(p["status"] >= 0, p["best"], -1) for p in pf], 0)
         assert (w <= b).all()                                                          # nobody ever beat a proof
         imp_best[x], wit[x] = b, w
     for c, e in allv.items():
@@ -257,6 +263,19 @@ def summary():
             k = len(e)
             J["configs"][c]["starts_by_rate"] = {f"P{n}": {"0": int((x == 0).sum()), "0-0.05": int(((x > 0) & (x <= .05)).sum()), "0.05-0.95": int(((x > .05) & (x < .95)).sum()),
                                                                  "0.95-1": int(((x >= .95) & (x < 1)).sum()), "1": int((x == 1).sum())} for n in range(1, 6) for x in [(t >= n).mean(1)]}
+    J["pairs"] = {}
+    for x, y in [(f"m6s2_run9-b{b}d5-t{t}", f"m6s2_run9-b{b}d5") for t in (3, 4) for b in (16, 64, 256)] + [(f"m6s2_run9m171-b{b}d5", f"m6s2_run9-b{b}d5") for b in (16, 64, 256)] \
+            + [(f"m6s2_run9-b256d5-t{t}", "m6s2_run9-b1024d5") for t in (3, 4)] + [("m6s2_run9m171-b256d5", "m6s2_run9-b1024d5")] \
+            + [(f"m6s2_run9-b256d5-t{t}", f"m6s2_run9-b16d5-t{t}") for t in (3, 4)] + [("m6s2_run9m171-b256d5", "m6s2_run9m171-b16d5")]:
+        if x in cs and y in cs:
+            e = sorted(set(cs[x]) & set(cs[y]))
+            u, v = table(x, e), table(y, e)
+            J["pairs"][f"{x} minus {y}"] = {f"P{n}": [round(float((u >= n).mean() - (v >= n).mean()), 4), round(boot(((u >= n).astype(float) - (v >= n)).mean(1)), 4)] for n in range(1, min(aim(x), aim(y)) + 1)}
+    J["optimum_range"] = {}
+    for n in range(1, 6):                                                              # best player per n (4 common episodes) .. mean of the exact upper limits
+        b = {c: float((table(c, e[:4]) >= n).mean()) for c, e in cs.items() if len(e) >= 4 and aim(c) >= n}
+        c = max(b, key=b.get)
+        J["optimum_range"][f"P{n}"] = {"played_best": round(b[c], 4), "player": c, "upper": round(float(hi[:, n - 1].mean()), 4)}
     J["exact"] = [x.strip() for f in glob.glob(os.path.join(D, "exact*.log")) for x in open(f) if x.startswith("exact n=")]
     out = os.path.join(HERE, "results", "strong-play-20261222.json")
     json.dump(J, open(out, "w"), indent=1)
