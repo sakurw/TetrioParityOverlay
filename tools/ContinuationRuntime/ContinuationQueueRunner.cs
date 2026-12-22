@@ -78,7 +78,7 @@ public sealed partial class ContinuationQueueRootSearch
             Grow(ref _boardAct, _boards * w, from * w);
             s.GrowSpins();
             var (features, act, slots, open) = (_features, _boardAct, _slots, _new);
-            Parallel.For(0, (open.Count + 15) / 16, new ParallelOptions { MaxDegreeOfParallelism = s.Threads },
+            Parallel.For(0, (open.Count + 15) / 16, ContinuationThreads.Options(s.Threads, CancellationToken.None),
                 () => new ushort[ContinuationValueConstants.RowCount], (c, _, rows) =>
                 {
                     for (var i = c * 16; i < Math.Min(open.Count, (c + 1) * 16); i++)

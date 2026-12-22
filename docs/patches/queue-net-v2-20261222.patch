@@ -1,0 +1,1218 @@
+diff --git a/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs b/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
+index ba0f992..911f30d 100644
+--- a/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
++++ b/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
+@@ -55,6 +55,10 @@ internal sealed record ContinuationProbabilityPresentation(
+         var marks = new List<string>();
+         var tip = new List<string>();
+         if (telemetry.Definition is { Length: > 0 } definition) tip.Add(definition);
++        if (telemetry.ModelId is not null) tip.Add($"ネット {telemetry.ModelId}（規則 {telemetry.RulesId}）");
++        if (telemetry.IsProvisional) tip.Add("証明を計算中です（値が少し変わることがあります）");
++        else if (telemetry.Proven is { } proven)
++            tip.Add(proven.Count == 0 ? "証明済みの値はありません" : $"証明済み: {string.Join("・", proven.Select(n => $"P{n}"))}");
+         if (ambiguous)
+         {
+             marks.Add(BagAmbiguousMark);
+@@ -84,7 +88,6 @@ internal sealed record ContinuationProbabilityPresentation(
+                 tip.Add($"{metric.Name}: {FormatMetric(metric)}{(string.IsNullOrWhiteSpace(metric.Description) ? "" : $"（{metric.Description}）")}");
+         var elapsed = $"{telemetry.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture)}ms";
+         tip.Add(telemetry.Detail.Length == 0 ? elapsed : $"{telemetry.Detail} · {elapsed}");
+-        if (telemetry.ModelId is not null) tip.Add($"model {telemetry.ModelId} / {telemetry.RulesId}");
+ 
+         return new(
+             hidden ? Placeholders : [FormatValue(p.P1), FormatValue(p.P2), FormatValue(p.P3), FormatValue(p.P4), FormatValue(p.P5)],
+diff --git a/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs b/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
+index acd6fbb..6ca2e39 100644
+--- a/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
++++ b/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
+@@ -9,18 +9,23 @@ namespace TetrioParity.Desktop.Live;
+ /// <summary>
+ /// D1 settings (spec 5.3, 6, 8). The display is experimental and off by default. It is turned on only by the
+ /// environment (nothing is committed): TETRIO_D1_CONTINUATION=1 (model in assets/models/m5c2-seed0 next to the exe) or
+-/// TETRIO_D1_MODEL_DIR=&lt;folder with model.json or the research mlp.json + layer*.f32&gt;.
+-/// Optional: TETRIO_D1_THREADS (1..8, default 4), TETRIO_D1_PRECISION (auto | fp32 | int8, default auto).
++/// TETRIO_D1_MODEL_DIR=&lt;folder with a queue-aware net (benchmarks/export_queue_net.py), or with the older net: model.json
++/// or the research mlp.json + layer*.f32&gt;. The folder decides which value is shown, see LoadEvaluator.
++/// Optional: TETRIO_D1_THREADS (1..8, default 4; a queue-aware net without look-ahead inputs takes 6 while
++/// the bag position is ambiguous), TETRIO_D1_PRECISION (auto | fp32 | int8, default auto), TETRIO_D1_PROOF (0 = no proven bounds;
++/// by default a queue-aware net with the TETR.IO rules is searched next to ContinuationProver, which takes half as many threads again).
+ /// </summary>
+-internal sealed record ContinuationProbabilitySettings(bool Enabled, string? ModelDirectory, ContinuationSearchOptions Options)
++internal sealed record ContinuationProbabilitySettings(bool Enabled, string? ModelDirectory, int? Threads = null,
++    ContinuationNetPrecision Precision = ContinuationNetPrecision.Auto, bool Prove = true)
+ {
+     public const string EnableVariable = "TETRIO_D1_CONTINUATION";
+     public const string ModelDirectoryVariable = "TETRIO_D1_MODEL_DIR";
+     public const string ThreadsVariable = "TETRIO_D1_THREADS";
+     public const string PrecisionVariable = "TETRIO_D1_PRECISION";
++    public const string ProofVariable = "TETRIO_D1_PROOF";
+     public static readonly string DefaultModelSubdirectory = Path.Combine("assets", "models", "m5c2-seed0");
+ 
+-    public static ContinuationProbabilitySettings Disabled { get; } = new(false, null, new ContinuationSearchOptions());
++    public static ContinuationProbabilitySettings Disabled { get; } = new(false, null);
+ 
+     public static ContinuationProbabilitySettings FromEnvironment() =>
+         Create(Environment.GetEnvironmentVariable, AppContext.BaseDirectory);
+@@ -37,14 +42,14 @@ internal sealed record ContinuationProbabilitySettings(bool Enabled, string? Mod
+         var directory = string.IsNullOrWhiteSpace(explicitDirectory)
+             ? Path.Combine(baseDirectory, DefaultModelSubdirectory)
+             : explicitDirectory.Trim().Trim('"');
+-        var threads = int.TryParse(environment(ThreadsVariable), out var parsedThreads) ? Math.Clamp(parsedThreads, 1, 8) : 4;
++        var threads = int.TryParse(environment(ThreadsVariable), out var parsedThreads) ? Math.Clamp(parsedThreads, 1, 8) : (int?)null;
+         var precision = environment(PrecisionVariable)?.Trim().ToLowerInvariant() switch
+         {
+             "fp32" => ContinuationNetPrecision.Fp32,
+             "int8" => ContinuationNetPrecision.Int8,
+             _ => ContinuationNetPrecision.Auto,
+         };
+-        return new(true, directory, new ContinuationSearchOptions(Beam: 8, Depth: 1, Threads: threads, Precision: precision, MaxBagHypotheses: 8));
++        return new(true, directory, threads, precision, environment(ProofVariable)?.Trim() != "0");
+     }
+ }
+ 
+@@ -105,7 +110,7 @@ internal sealed class ContinuationProbabilityFeature : IAsyncDisposable
+                 created = new ContinuationProbabilityCoordinator(evaluator);
+                 Volatile.Write(ref _owned, created);
+                 DiagnosticLog.Info($"CONTINUATION model loaded dir={Settings.ModelDirectory} model={evaluator.ModelId} " +
+-                    $"rules={evaluator.RulesId} threads={Settings.Options.Threads} precision={Settings.Options.Precision}");
++                    $"rules={evaluator.RulesId} threads={Settings.Threads?.ToString() ?? "auto"} precision={Settings.Precision} proof={Settings.Prove}");
+             }
+             catch (Exception error)
+             {
+@@ -134,18 +139,39 @@ internal sealed class ContinuationProbabilityFeature : IAsyncDisposable
+     }
+ 
+     /// <summary>
+-    /// The one place that chooses the value source. To replace b8d1, return another IContinuationProbabilityEvaluator.
++    /// The one place that chooses the value source, from the kind of net in the model folder. Every tensor of a queue-aware net
++    /// is checked against its SHA-256 by the loader; the older weights may come without hashes.
+     /// </summary>
+-    private static IContinuationProbabilityEvaluator LoadEvaluator(ContinuationProbabilitySettings settings)
++    internal static IContinuationProbabilityEvaluator LoadEvaluator(ContinuationProbabilitySettings settings)
+     {
+         var directory = settings.ModelDirectory!;
+-        if (!ContinuationValueModel.Exists(directory))
++        if (!File.Exists(Path.Combine(directory, "model.json")) && !ContinuationValueModel.Exists(directory))
+             throw new FileNotFoundException("continuation model folder is missing or incomplete", directory);
+-        var model = ContinuationValueModel.Load(directory);
+-        if (DescribeUnverified(directory, model.Manifest) is { } warning)
+-            DiagnosticLog.Info($"CONTINUATION model WARNING {warning}");
+-        return new BeamContinuationEvaluator(
+-            new ContinuationRootSearch(model, new ContinuationMoveGenerator(ContinuationRulesTable.AsTrainedM5c2)), settings.Options);
++        switch (ContinuationEvaluatorFactory.Load(directory))
++        {
++            case ContinuationQueueRootSearch queueNet:
++                queueNet.WarmUp();
++                ContinuationSearchOptions Options(int bags) => queueNet.DisplayFor(bags) is var o
++                    ? o with { Threads = settings.Threads ?? o.Threads, Precision = settings.Precision } : o;
++                // The bounds hold for the TETR.IO rules and for a player who always sees 5 NEXT pieces: what these nets estimate.
++                if (!settings.Prove || !ContinuationProver.IsSupported || queueNet.RulesId != ContinuationProver.RulesId)
++                    return new QueueNetContinuationEvaluator(queueNet, Options);
++                var orderNet = ContinuationQueueRootSearch.LoadOrderNet(directory);
++                if (orderNet is null) DiagnosticLog.Info("CONTINUATION model has no order net for the prover: fewer values will be proven");
++                var prover = new ContinuationProver(orderNet);
++                // Next to the 4 threads of the search. One thread less costs the prover 1 - 2 points, and the search decides the time.
++                var proof = new ContinuationProofOptions(BudgetMilliseconds: 60, Threads: Math.Max(1, (settings.Threads ?? 4) / 2));
++                prover.WarmUp(proof.Threads);
++                var certified = new ContinuationCertifiedEvaluator(queueNet, prover, new ContinuationCertifiedOptions { Proof = proof });
++                return new QueueNetContinuationEvaluator(certified, Options, () => { certified.Dispose(); prover.Dispose(); });
++            case ContinuationRootSearch beam:
++                if (DescribeUnverified(directory, beam.Manifest) is { } warning)
++                    DiagnosticLog.Info($"CONTINUATION model WARNING {warning}");
++                return new BeamContinuationEvaluator(beam, new ContinuationSearchOptions(Beam: 8, Depth: 1, Threads: settings.Threads ?? 4,
++                    Precision: settings.Precision, MaxBagHypotheses: 8));
++            case var other:
++                throw new NotSupportedException($"no display for {other.GetType().Name}");
++        }
+     }
+ 
+     /// <summary>What the loader could not check: missing SHA-256 values, and a rules id that was assumed. Null = all checked.</summary>
+diff --git a/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs b/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
+index cfebc44..c9204f9 100644
+--- a/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
++++ b/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
+@@ -90,6 +90,9 @@ public sealed record ContinuationProbabilityTelemetry(
+     /// <summary>Values counted as 0 because every line kept by the search died; the root itself had a placement.</summary>
+     public long SearchDeadEnds { get; init; }
+     public IReadOnlyList<ContinuationMetric> ExtraMetrics { get; init; } = [];
++    /// <summary>ContinuationEvaluation.Proven and IsProvisional.</summary>
++    public IReadOnlyList<int>? Proven { get; init; }
++    public bool IsProvisional { get; init; }
+     public TimeSpan Elapsed { get; init; }
+     /// <summary>Evaluator detail for the tooltip and the log.</summary>
+     public string Detail { get; init; } = "";
+@@ -124,6 +127,8 @@ public sealed record ContinuationProbabilityTelemetry(
+             IsDeadEnd = result.IsDeadEnd,
+             SearchDeadEnds = result.SearchDeadEnds,
+             ExtraMetrics = result.ExtraMetrics,
++            Proven = result.Proven,
++            IsProvisional = result.IsProvisional,
+             Elapsed = result.Elapsed,
+             Detail = result.Detail,
+             Definition = evaluator.Definition,
+diff --git a/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs b/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
+index cab1a90..18ae336 100644
+--- a/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
++++ b/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
+@@ -3,8 +3,8 @@ using TetrioParity.ContinuationRuntime;
+ namespace TetrioParity.Engine.Ports;
+ 
+ /// <summary>
+-/// Replaceable source of the P_1..P_5 display. The coordinator, the bridge and the overlay only know this interface; a
+-/// new source (for example a queue-aware net) is plugged in at ContinuationProbabilityFeature.LoadEvaluator.
++/// Replaceable source of the P_1..P_5 display. The coordinator, the bridge and the overlay only know this interface; the
++/// source is chosen from the model folder in ContinuationProbabilityFeature.LoadEvaluator.
+ /// Input (ContinuationRootRequest): 40 board rows, current, hold (7 = empty), hold already used, up to 5 NEXT pieces and
+ /// every bag remainder that is still possible just before Next[0]. An evaluator may ignore parts of it.
+ /// Called from one worker thread, one call at a time. Throw OperationCanceledException when cancelled.
+@@ -20,7 +20,16 @@ public interface IContinuationProbabilityEvaluator
+     /// <summary>More bag hypotheses than this are not submitted.</summary>
+     int MaxBagHypotheses { get; }
+ 
++    /// <summary>Roots with fewer visible NEXT pieces than this are not submitted.</summary>
++    int MinNext => 0;
++
+     ContinuationEvaluation Evaluate(ContinuationRootRequest root, CancellationToken cancellationToken);
++
++    /// <summary>
++    /// first: may be called once, on the calling thread, with a value (IsProvisional) that can be shown before the final one is ready.
++    /// </summary>
++    ContinuationEvaluation Evaluate(ContinuationRootRequest root, Action<ContinuationEvaluation> first, CancellationToken cancellationToken) =>
++        Evaluate(root, cancellationToken);
+ }
+ 
+ /// <summary>Mean / Min / Max run over the bag hypotheses of the request (all equal when there is one).</summary>
+@@ -36,6 +45,12 @@ public sealed record ContinuationEvaluation(
+     /// <summary>Number of values that are 0 only because every line kept by the search died (0 for a plain net).</summary>
+     public long SearchDeadEnds { get; init; }
+ 
++    /// <summary>The n of the P_n whose value is proven (see ContinuationProver). Null: nothing was tried or the proof is not ready.</summary>
++    public IReadOnlyList<int>? Proven { get; init; }
++
++    /// <summary>The proof is still running: the final value follows and may differ a little.</summary>
++    public bool IsProvisional { get; init; }
++
+     /// <summary>Free text for the tooltip and the log, e.g. "b8d1 · Fp32 · 評価 210".</summary>
+     public string Detail { get; init; } = "";
+ 
+diff --git a/src/TetrioParity.Engine/Realtime/BeamContinuationEvaluator.cs b/src/TetrioParity.Engine/Realtime/BeamContinuationEvaluator.cs
+index 115bb25..ea63329 100644
+--- a/src/TetrioParity.Engine/Realtime/BeamContinuationEvaluator.cs
++++ b/src/TetrioParity.Engine/Realtime/BeamContinuationEvaluator.cs
+@@ -3,13 +3,13 @@ using TetrioParity.Engine.Ports;
+ 
+ namespace TetrioParity.Engine.Realtime;
+ 
+-/// <summary>Today's value source: the beam root value (b8d1) of tools/ContinuationRuntime behind the replaceable interface.</summary>
++/// <summary>Value source of the nets without queue inputs: the beam root value (b8d1) of tools/ContinuationRuntime.</summary>
+ public sealed class BeamContinuationEvaluator(IContinuationRootEvaluator search, ContinuationSearchOptions options)
+     : IContinuationProbabilityEvaluator
+ {
+     public string ModelId => search.ModelId;
+     public string RulesId => search.RulesId;
+-    public string Definition => $"このツールの読み（ビーム{options.Beam}・ネクスト{options.Depth}個）で打ったときに、T-spin を n 回以上できる確率";
++    public string Definition => $"この読みで届く確率: ビーム{options.Beam}・ネクスト{options.Depth}個の読みで打って、T-spin を n 回以上できる確率";
+     public int MaxBagHypotheses => options.MaxBagHypotheses;
+ 
+     public ContinuationEvaluation Evaluate(ContinuationRootRequest root, CancellationToken cancellationToken)
+diff --git a/src/TetrioParity.Engine/Realtime/ContinuationProbabilityCoordinator.cs b/src/TetrioParity.Engine/Realtime/ContinuationProbabilityCoordinator.cs
+index c81ac41..b9f3495 100644
+--- a/src/TetrioParity.Engine/Realtime/ContinuationProbabilityCoordinator.cs
++++ b/src/TetrioParity.Engine/Realtime/ContinuationProbabilityCoordinator.cs
+@@ -114,9 +114,11 @@ public sealed class ContinuationProbabilityCoordinator : IAsyncDisposable
+                     return existing;
+             }
+ 
+-            if (!request.TryCreateRoot(_evaluator.MaxBagHypotheses, out var root, out var boardHeight, out var reason))
++            if (!request.TryCreateRoot(_evaluator.MaxBagHypotheses, out var root, out var boardHeight, out var reason) ||
++                root!.Next.Count < _evaluator.MinNext)
+             {
+-                var unavailable = InvalidateUnderSubmissionGate(request.SourceBoardRevision, request.SourceTimestampTicks, reason ?? "出せない");
++                var unavailable = InvalidateUnderSubmissionGate(request.SourceBoardRevision, request.SourceTimestampTicks,
++                    reason ?? $"NEXT が {_evaluator.MinNext} 個見えるのを待機中");
+                 return unavailable;
+             }
+ 
+@@ -129,7 +131,7 @@ public sealed class ContinuationProbabilityCoordinator : IAsyncDisposable
+                 _latestTelemetry = computing;
+                 _latestFingerprint = fingerprint;
+             }
+-            _work.Writer.TryWrite(new WorkItem(contextId, request, root!, boardHeight));
++            _work.Writer.TryWrite(new WorkItem(contextId, request, root, boardHeight));
+             return computing;
+         }
+     }
+@@ -179,7 +181,8 @@ public sealed class ContinuationProbabilityCoordinator : IAsyncDisposable
+             ContinuationProbabilityTelemetry publication;
+             try
+             {
+-                var result = _evaluator.Evaluate(item.Root, active.Token);
++                var result = _evaluator.Evaluate(item.Root, first => PublishLatest(
++                    ContinuationProbabilityTelemetry.Completed(item.ContextId, item.Request, item.BoardHeight, first, _evaluator)), active.Token);
+                 Interlocked.Increment(ref _evaluations);
+                 publication = ContinuationProbabilityTelemetry.Completed(item.ContextId, item.Request, item.BoardHeight, result, _evaluator);
+             }
+@@ -198,13 +201,18 @@ public sealed class ContinuationProbabilityCoordinator : IAsyncDisposable
+                     if (ReferenceEquals(_activeCancellation, active)) _activeCancellation = null;
+             }
+ 
+-            lock (_stateGate)
+-            {
+-                if (item.ContextId != LatestContextId) continue;
+-                _latestTelemetry = publication;
+-            }
+-            Publish(publication);
++            PublishLatest(publication);
++        }
++    }
++
++    private void PublishLatest(ContinuationProbabilityTelemetry publication)
++    {
++        lock (_stateGate)
++        {
++            if (publication.ContextId != LatestContextId) return;
++            _latestTelemetry = publication;
+         }
++        Publish(publication);
+     }
+ 
+     private void Publish(ContinuationProbabilityTelemetry publication)
+@@ -248,6 +256,7 @@ public sealed class ContinuationProbabilityCoordinator : IAsyncDisposable
+         try { await _worker.ConfigureAwait(false); }
+         catch (OperationCanceledException) { }
+         _lifetimeCancellation.Dispose();
++        (_evaluator as IDisposable)?.Dispose(); // the worker has ended
+     }
+ 
+     private readonly record struct Fingerprint(string Board, CellKind Current, CellKind? Held, bool HoldUsed, string Next, string Bags)
+diff --git a/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs b/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
+new file mode 100644
+index 0000000..3c6dd87
+--- /dev/null
++++ b/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
+@@ -0,0 +1,57 @@
++using TetrioParity.ContinuationRuntime;
++using TetrioParity.Engine.Ports;
++
++namespace TetrioParity.Engine.Realtime;
++
++/// <summary>
++/// Value source of the queue-aware nets: ContinuationQueueRootSearch, alone or inside ContinuationCertifiedEvaluator, which moves its
++/// values into proven bounds. options: by the number of possible bag remainders. dispose: run once with the evaluator.
++/// </summary>
++public sealed class QueueNetContinuationEvaluator(IContinuationRootEvaluator search, Func<int, ContinuationSearchOptions> options, Action? dispose = null)
++    : IContinuationProbabilityEvaluator, IDisposable
++{
++    private Action? _dispose = dispose;
++
++    public string ModelId => search.ModelId;
++    public string RulesId => search.RulesId;
++    public string Definition => "最適に打ったときの確率（推定）: T-spin を n 回以上できる確率";
++    public int MaxBagHypotheses => options(1).MaxBagHypotheses;
++    public int MinNext => ContinuationValueConstants.MaxN - ContinuationQueueRootSearch.MaxMissingNext;
++
++    public ContinuationEvaluation Evaluate(ContinuationRootRequest root, CancellationToken cancellationToken) => Evaluate(root, _ => { }, cancellationToken);
++
++    public ContinuationEvaluation Evaluate(ContinuationRootRequest root, Action<ContinuationEvaluation> first, CancellationToken cancellationToken)
++    {
++        var used = options(root.RemainingBagHypotheses.Count);
++        if (search is not ContinuationCertifiedEvaluator certified) return Convert(search.Evaluate(root, used, cancellationToken), used);
++        var result = certified.Evaluate(root, used, unproven => first(Convert(unproven, used) with { IsProvisional = true }), cancellationToken);
++        var value = Convert(result, used);
++        if (certified.LastProof is not { } proof) return value with { Detail = $"{value.Detail} · 証明に失敗（{certified.LastError?.GetType().Name}）" };
++        // Several bag remainders: proven only when P_n is the same for all of them.
++        var proven = Enumerable.Range(1, proof.Bounds.Count).Where(proof.IsCertified).ToArray();
++        return value with { Proven = proven, SearchDeadEnds = Lost(result, proven) }; // a proven 0 is no guess
++    }
++
++    private static ContinuationEvaluation Convert(ContinuationRootResult result, ContinuationSearchOptions used)
++    {
++        var method = used.Method == ContinuationQueueMethod.Beam ? $"ビーム{result.Beam}・ネクスト{result.DepthUsed}個" : $"候補{result.Beam}ずつ・先読み{result.DepthUsed}";
++        return new ContinuationEvaluation(result.Mean, result.Min, result.Max, result.Elapsed)
++        {
++            IsDeadEnd = result.IsDeadEnd,
++            SearchDeadEnds = Lost(result, []),
++            Detail = $"{method} · {result.PrecisionUsed} · 評価 {result.NetEvaluations}",
++            ExtraMetrics = result.ExtraHeads.SelectMany(head => head.Value.Select((value, n) =>
++                new ContinuationMetric($"{head.Key.ToUpperInvariant()} {n + 1}回", value)
++                {
++                    ShowInRow = false,
++                    Description = head.Key == "tsd" ? "2列か3列を消す T-spin（mini 以外）を数えた確率" : null,
++                })).ToArray(),
++        };
++    }
++
++    /// <summary>How many of P_1..P_5 are 0 for a bag remainder only because the search lost every line (a net value is never 0).</summary>
++    private static int Lost(ContinuationRootResult result, int[] proven) => result.BeamDeadEndTargets == 0 ? 0
++        : Enumerable.Range(1, ContinuationValueConstants.MaxN).Count(n => result.Min[n] == 0 && !proven.Contains(n));
++
++    public void Dispose() => Interlocked.Exchange(ref _dispose, null)?.Invoke();
++}
+diff --git a/tests/TetrioParity.Continuation.Tests/Fixtures/recorded-flow-python.json b/tests/TetrioParity.Continuation.Tests/Fixtures/recorded-flow-python.json
+new file mode 100644
+index 0000000..408ffc4
+--- /dev/null
++++ b/tests/TetrioParity.Continuation.Tests/Fixtures/recorded-flow-python.json
+@@ -0,0 +1 @@
++{"nets":{"tiny-res":[{"known":[0.7146978974342346,0.5093209147453308,0.8251499533653259,0.7692280411720276,0.49003997445106506],"mean":[0.721600353717804,0.5673387050628662,0.8524726629257202,0.8083975315093994,0.5611234903335571],"min":[0.6885568499565125,0.4851910471916199,0.8102452158927917,0.7548661231994629,0.3266260325908661],"max":[0.776949405670166,0.6514697074890137,0.888073205947876,0.868889570236206,0.7098949551582336],"bags":8},{"known":[0.576945424079895,0.5665538907051086,0.8659874200820923,0.618909478187561,0.8620642423629761],"mean":[0.6475976705551147,0.6124199628829956,0.908828616142273,0.6826654672622681,0.90965735912323],"min":[0.524354875087738,0.471426784992218,0.8659874200820923,0.5783565044403076,0.7894582152366638],"max":[0.7552564740180969,0.7282836437225342,0.9357746839523315,0.7597397565841675,0.9688621163368225],"bags":8},{"known":[0.492727667093277,0.4266577959060669,0.9045388102531433,0.7953641414642334,0.7148527503013611],"mean":[0.5143841505050659,0.4714774191379547,0.9094623923301697,0.8197023272514343,0.7761850953102112],"min":[0.492727667093277,0.4266577959060669,0.9015156030654907,0.7953641414642334,0.7148527503013611],"max":[0.5295233726501465,0.5128824710845947,0.9223327040672302,0.8559683561325073,0.8487363457679749],"bags":3},{"known":[0.7563567757606506,0.21176612377166748,0.8881080746650696,0.5894283056259155,0.7371679544448853],"mean":[0.7462129592895508,0.2749675214290619,0.890626847743988,0.5844532251358032,0.7774462699890137],"min":[0.6781082153320312,0.21176612377166748,0.8824645280838013,0.5434074401855469,0.7371679544448853],"max":[0.8041739463806152,0.34934887290000916,0.9013078212738037,0.6205239295959473,0.8271784782409668],"bags":3},{"known":[0.7563567757606506,0.21176612377166748,0.8881080746650696,0.5894283056259155,0.7371679544448853],"mean":[0.7462129592895508,0.2749675214290619,0.890626847743988,0.5844532251358032,0.7774462699890137],"min":[0.6781082153320312,0.21176612377166748,0.8824645280838013,0.5434074401855469,0.7371679544448853],"max":[0.8041739463806152,0.34934887290000916,0.9013078212738037,0.6205239295959473,0.8271784782409668],"bags":3},{"known":[0.7980583906173706,0.8373862504959106,0.7364174127578735,0.5426409244537354,0.8183091878890991],"mean":[0.7637901902198792,0.8051482439041138,0.7212170958518982,0.5211106538772583,0.8109575510025024],"min":[0.6812055110931396,0.7473604083061218,0.6801614165306091,0.4563659131526947,0.7963351607322693],"max":[0.8096141815185547,0.8373862504959106,0.7554003596305847,0.5655286312103271,0.8259499669075012],"bags":4},{"known":[0.5528990626335144,0.521892786026001,0.8073031902313232,0.6238765120506287,0.8028709888458252],"mean":[0.5865590572357178,0.45807334780693054,0.7913433313369751,0.6160435676574707,0.7163332104682922],"min":[0.4755447506904602,0.36492323875427246,0.7255175709724426,0.5202474594116211,0.5726979970932007],"max":[0.6812900304794312,0.5753376483917236,0.8292103409767151,0.6876260638237,0.8486512899398804],"bags":8},{"known":[0.0,0.0,0.0,0.0,0.0],"mean":[0.0,0.0,0.0,0.0,0.0],"min":[0.0,0.0,0.0,0.0,0.0],"max":[0.0,0.0,0.0,0.0,0.0],"bags":8},{"known":[0.6998965740203857,0.8114631772041321,0.9131389856338501,0.9047756195068359,0.8570389747619629],"mean":[0.7535775899887085,0.7773128747940063,0.798094630241394,0.835195004940033,0.68878573179245],"min":[0.6998965740203857,0.703691303730011,0.7215045094490051,0.7686724066734314,0.5512003302574158],"max":[0.8063915371894836,0.8307651877403259,0.9131389856338501,0.9047756195068359,0.8570389747619629],"bags":8},{"known":[0.6998965740203857,0.7867576479911804,0.9131389856338501,0.9047756195068359,0.8430197238922119],"mean":[0.7535775899887085,0.7261691093444824,0.7804173231124878,0.835195004940033,0.6751344203948975],"min":[0.6998965740203857,0.6429665684700012,0.7181879281997681,0.7686724066734314,0.5276283621788025],"max":[0.8063915371894836,0.7971992492675781,0.9131389856338501,0.9047756195068359,0.8430197238922119],"bags":8},{"known":[0.5626333951950073,0.560222327709198,0.8435267806053162,0.6850833892822266,0.6287210583686829],"mean":[0.6074973344802856,0.5693859457969666,0.8046020269393921,0.7613354921340942,0.5700039863586426],"min":[0.511004626750946,0.44324496388435364,0.714067280292511,0.6850833892822266,0.47445395588874817],"max":[0.7013604640960693,0.6283810138702393,0.8455392718315125,0.8288002014160156,0.6609083414077759],"bags":8},{"known":[0.6476972699165344,0.6281139254570007,0.8760619759559631,0.8211780786514282,0.6715268492698669],"mean":[0.6496347188949585,0.5941277742385864,0.9057883620262146,0.8468979597091675,0.7049438953399658],"min":[0.593500554561615,0.4708082973957062,0.8222872614860535,0.7658393979072571,0.5453713536262512],"max":[0.7292766571044922,0.6740483045578003,0.9390031099319458,0.8953612446784973,0.8325251340866089],"bags":8},{"known":[1.0,0.7790165543556213,0.6759279370307922,0.7574297785758972,0.6629347205162048],"mean":[1.0,0.7637253403663635,0.6587194800376892,0.7674912214279175,0.6311429738998413],"min":[1.0,0.6387764811515808,0.5265436768531799,0.703257143497467,0.5314141511917114],"max":[1.0,0.8383180499076843,0.7639943361282349,0.844232976436615,0.7321822643280029],"bags":8},{"known":[1.0,0.7790165543556213,0.6759279370307922,0.7538769245147705,0.6406778693199158],"mean":[1.0,0.7626111507415771,0.6587194800376892,0.7616859674453735,0.6275545358657837],"min":[1.0,0.6387764811515808,0.5265436768531799,0.703257143497467,0.5314141511917114],"max":[1.0,0.8383180499076843,0.7639943361282349,0.8251843452453613,0.7321822643280029],"bags":8},{"known":[0.7940852046012878,0.7292799949645996,0.44171395897865295,0.6514424085617065,0.7044690847396851],"mean":[0.7482272386550903,0.6957709789276123,0.5128580927848816,0.6518798470497131,0.7149996161460876],"min":[0.680391252040863,0.6771886348724365,0.44171395897865295,0.6026600003242493,0.697554349899292],"max":[0.7940852046012878,0.7292799949645996,0.5870764851570129,0.6838972568511963,0.7515143156051636],"bags":4},{"known":[0.7940852046012878,0.7292799949645996,0.44171395897865295,0.6514424085617065,0.7044690847396851],"mean":[0.7482272386550903,0.6957709789276123,0.5128580927848816,0.6518798470497131,0.7149996161460876],"min":[0.680391252040863,0.6771886348724365,0.44171395897865295,0.6026600003242493,0.697554349899292],"max":[0.7940852046012878,0.7292799949645996,0.5870764851570129,0.6838972568511963,0.7515143156051636],"bags":4},{"known":[0.5734171271324158,0.49538183212280273,0.8656249642372131,0.7595034837722778,0.5222139358520508],"mean":[0.47164008021354675,0.395992636680603,0.8906166553497314,0.7098112106323242,0.5963705778121948],"min":[0.4003848135471344,0.2819436192512512,0.8557899594306946,0.660288393497467,0.5162402391433716],"max":[0.5734171271324158,0.49538183212280273,0.9342500567436218,0.7595034837722778,0.714319109916687],"bags":8},{"known":[0.7346131205558777,0.5004251003265381,0.9221241474151611,0.7539669871330261,0.5549541711807251],"mean":[0.7251623272895813,0.46913355588912964,0.913165807723999,0.7406506538391113,0.5884698629379272],"min":[0.6252349019050598,0.32582738995552063,0.8861212730407715,0.709126353263855,0.4765549302101135],"max":[0.7743889093399048,0.591824471950531,0.9596487283706665,0.7783725261688232,0.6891331672668457],"bags":8},{"known":[1.0,0.7295576333999634,0.7750334739685059,0.6935375928878784,0.662304162979126],"mean":[1.0,0.6536057591438293,0.6628374457359314,0.6112427711486816,0.589647650718689],"min":[1.0,0.5056431889533997,0.5474878549575806,0.5614315271377563,0.4984701871871948],"max":[1.0,0.7295576333999634,0.7750334739685059,0.6935375928878784,0.6742579936981201],"bags":8},{"known":[1.0,0.5849087238311768,0.755449116230011,0.9067302942276001,0.7623674869537354],"mean":[1.0,0.5757391452789307,0.7328951954841614,0.8968713879585266,0.7721704244613647],"min":[1.0,0.4700073301792145,0.6740293502807617,0.8530389666557312,0.7119956612586975],"max":[1.0,0.6292862892150879,0.7639050483703613,0.921471118927002,0.8244838118553162],"bags":8},{"known":[1.0,0.5410988926887512,0.8020936250686646,0.8399834036827087,0.7008599638938904],"mean":[1.0,0.6340351104736328,0.8513433337211609,0.8779836893081665,0.7742286920547485],"min":[1.0,0.5321901440620422,0.687430202960968,0.7650147676467896,0.6024259328842163],"max":[1.0,0.735783576965332,0.9229016304016113,0.9216327667236328,0.8975076675415039],"bags":8},{"known":[1.0,0.5410988926887512,0.2330562025308609,0.8399834036827087,0.7008599638938904],"mean":[1.0,0.6325631141662598,0.21515655517578125,0.8779836893081665,0.7508820295333862],"min":[1.0,0.5321901440620422,0.12898196280002594,0.7650147676467896,0.6024259328842163],"max":[1.0,0.735247015953064,0.28678619861602783,0.9216327667236328,0.8975076675415039],"bags":8},{"known":[0.84287029504776,0.37882450222969055,0.7016453742980957,0.8426091074943542,0.732868492603302],"mean":[0.8423779606819153,0.3680324852466583,0.7322354316711426,0.8214473724365234,0.7704431414604187],"min":[0.793665885925293,0.29241880774497986,0.5994822382926941,0.711797297000885,0.7247518301010132],"max":[0.8751763701438904,0.44684740900993347,0.8405649662017822,0.9075102210044861,0.8594008088111877],"bags":8},{"known":[0.8125863075256348,0.48907652497291565,0.7073445320129395,0.7447311282157898,0.4113558828830719],"mean":[0.7947584986686707,0.4104205071926117,0.7143180966377258,0.697626531124115,0.3786959648132324],"min":[0.7708583474159241,0.3193102180957794,0.5826292037963867,0.5834286212921143,0.20142871141433716],"max":[0.8125863075256348,0.48907652497291565,0.8013830184936523,0.780940055847168,0.5549465417861938],"bags":8},{"known":[0.8125863075256348,0.48907652497291565,0.7073445320129395,0.7447311282157898,0.4113558828830719],"mean":[0.7947584986686707,0.4104205071926117,0.7143180966377258,0.697626531124115,0.3786959648132324],"min":[0.7708583474159241,0.3193102180957794,0.5826292037963867,0.5834286212921143,0.20142871141433716],"max":[0.8125863075256348,0.48907652497291565,0.8013830184936523,0.780940055847168,0.5549465417861938],"bags":8},{"known":[1.0,0.37064987421035767,0.8919694423675537,0.7473948001861572,0.6989912986755371],"mean":[1.0,0.3229263126850128,0.8837053775787354,0.7554893493652344,0.6677396893501282],"min":[1.0,0.26573294401168823,0.8712517619132996,0.7454257011413574,0.6465770602226257],"max":[1.0,0.37064987421035767,0.8919694423675537,0.7736474871635437,0.6989912986755371],"bags":3},{"known":[1.0,0.7654778361320496,0.7131061553955078,0.7140377163887024,0.5419887900352478],"mean":[1.0,0.756098747253418,0.7030689120292664,0.6994954943656921,0.5582870841026306],"min":[1.0,0.745417594909668,0.6856070756912231,0.6687977313995361,0.5419887900352478],"max":[1.0,0.7654778361320496,0.7131061553955078,0.7156509160995483,0.583989143371582],"bags":3},{"known":[1.0,0.7654778361320496,0.7131061553955078,0.24542205035686493,0.5419887900352478],"mean":[1.0,0.756098747253418,0.7030689120292664,0.244340181350708,0.5506005883216858],"min":[1.0,0.745417594909668,0.6856070756912231,0.2028101682662964,0.5419887900352478],"max":[1.0,0.7654778361320496,0.7131061553955078,0.2847883403301239,0.5671212077140808],"bags":3},{"known":[0.8000811338424683,0.5673838257789612,0.627060055732727,0.9026437401771545,0.42176926136016846],"mean":[0.7531940340995789,0.4769199788570404,0.5165452361106873,0.8483116626739502,0.4058692455291748],"min":[0.7200298309326172,0.3652113378047943,0.43484044075012207,0.7614369988441467,0.2820577323436737],"max":[0.8000811338424683,0.5673838257789612,0.6289880871772766,0.9026437401771545,0.5442368388175964],"bags":8},{"known":[0.7091982364654541,0.46649134159088135,0.8180967569351196,0.6940767765045166,0.4478594958782196],"mean":[0.6420548558235168,0.4162624776363373,0.8524777889251709,0.7142214775085449,0.5990111231803894],"min":[0.5424832701683044,0.29072892665863037,0.8157092928886414,0.5396478772163391,0.4478594958782196],"max":[0.7091982364654541,0.5133935213088989,0.911899209022522,0.8303456902503967,0.7820999026298523],"bags":8},{"known":[0.7721034288406372,0.4981444180011749,0.7778313755989075,0.798540472984314,0.3916783034801483],"mean":[0.7740788459777832,0.5272021889686584,0.822683572769165,0.8076139688491821,0.499035120010376],"min":[0.720581591129303,0.413335919380188,0.7723915576934814,0.7189152240753174,0.21590101718902588],"max":[0.8253208994865417,0.5860666632652283,0.875023603439331,0.8497324585914612,0.7316279411315918],"bags":8},{"known":[0.7721034288406372,0.4981444180011749,0.7733956575393677,0.798540472984314,0.3899048864841461],"mean":[0.7740616798400879,0.5272021889686584,0.8158119916915894,0.8076139688491821,0.4877174496650696],"min":[0.720581591129303,0.413335919380188,0.7581344842910767,0.7189152240753174,0.198499858379364],"max":[0.8253208994865417,0.5860666632652283,0.875023603439331,0.8497324585914612,0.7057084441184998],"bags":8},{"known":[0.651118814945221,0.39003786444664,0.9140008091926575,0.7942976355552673,0.5204065442085266],"mean":[0.6352308988571167,0.4279590845108032,0.9085922837257385,0.809158444404602,0.5671049952507019],"min":[0.5441681146621704,0.33514657616615295,0.8843128085136414,0.7909069657325745,0.419789582490921],"max":[0.7021985650062561,0.5311166048049927,0.9314660429954529,0.832024872303009,0.7000285983085632],"bags":8},{"known":[0.651118814945221,0.37130650877952576,0.9031875729560852,0.7499728798866272,0.5204065442085266],"mean":[0.6323197484016418,0.412655770778656,0.9045434594154358,0.7665919661521912,0.5523768067359924],"min":[0.5402061939239502,0.33514657616615295,0.8752231597900391,0.699274480342865,0.3502691686153412],"max":[0.7021985650062561,0.5311166048049927,0.9292529225349426,0.797505259513855,0.7000285983085632],"bags":8},{"known":[0.5708746910095215,0.44540366530418396,0.8316925168037415,0.6858850717544556,0.6168651580810547],"mean":[0.5980122089385986,0.41402244567871094,0.8393208980560303,0.6918973922729492,0.7020176649093628],"min":[0.56601482629776,0.28807273507118225,0.8046541213989258,0.627784788608551,0.5888420939445496],"max":[0.6294763088226318,0.536949872970581,0.8876468539237976,0.7955361604690552,0.810185432434082],"bags":8},{"known":[1.0,0.8196917772293091,0.6795645356178284,0.6316605806350708,0.762823760509491],"mean":[1.0,0.7477809190750122,0.6912026405334473,0.5696367025375366,0.8030601143836975],"min":[1.0,0.6222352385520935,0.6263065934181213,0.4829367697238922,0.7116061449050903],"max":[1.0,0.8218779563903809,0.7568895816802979,0.6316605806350708,0.8891288042068481],"bags":8},{"known":[1.0,0.7861459255218506,0.6795645356178284,0.6289710402488708,0.7520103454589844],"mean":[1.0,0.7276183366775513,0.689828634262085,0.5629100799560547,0.798771858215332],"min":[1.0,0.6216195225715637,0.6154056191444397,0.4829367697238922,0.7116061449050903],"max":[1.0,0.7930812835693359,0.7568895816802979,0.6289710402488708,0.88184654712677],"bags":8},{"known":[1.0,0.5939316153526306,0.7216885685920715,0.8619797825813293,0.7034786343574524],"mean":[1.0,0.6342868208885193,0.6951494216918945,0.7997875809669495,0.6670699119567871],"min":[1.0,0.5526532530784607,0.6429430842399597,0.6562079191207886,0.5578311681747437],"max":[1.0,0.7225634455680847,0.7660642862319946,0.8929632902145386,0.7526850700378418],"bags":8}],"tiny-row":[{"known":[0.9268989562988281,0.3788653016090393,0.3788653016090393,0.2531302571296692,0.1666300892829895,0.9278338551521301,0.37615489959716797,0.37615489959716797],"mean":[0.8783760666847229,0.5246950387954712,0.4825470447540283,0.27034494280815125,0.24301022291183472,0.918211042881012,0.46780771017074585,0.45643994212150574],"min":[0.8250828981399536,0.34012335538864136,0.3399577736854553,0.20785531401634216,0.1666300892829895,0.8530498743057251,0.37615489959716797,0.37615489959716797],"max":[0.9268989562988281,0.7674570679664612,0.6980974078178406,0.3595084249973297,0.32235750555992126,0.9460688233375549,0.603239893913269,0.5871465802192688],"bags":8},{"known":[0.8797279000282288,0.3246603012084961,0.3246603012084961,0.14026568830013275,0.08379027992486954,0.9402797818183899,0.38603129982948303,0.3708372116088867],"mean":[0.9005861878395081,0.3837040066719055,0.37013331055641174,0.14984069764614105,0.10497796535491943,0.9405792355537415,0.42255932092666626,0.36853885650634766],"min":[0.8508498072624207,0.2881162762641907,0.2881162762641907,0.12447301298379898,0.07840421050786972,0.9343219995498657,0.336895614862442,0.312155157327652],"max":[0.9530080556869507,0.5747131109237671,0.5253233909606934,0.2085156887769699,0.138942688703537,0.9544708728790283,0.553428590297699,0.4288384020328522],"bags":8},{"known":[0.7630565762519836,0.48575684428215027,0.48575684428215027,0.140181303024292,0.0901273861527443,0.9469919800758362,0.21062690019607544,0.21062690019607544],"mean":[0.7559265494346619,0.49553218483924866,0.49553218483924866,0.12117481231689453,0.08846630901098251,0.9508371949195862,0.31532976031303406,0.29657766222953796],"min":[0.721943199634552,0.48575684428215027,0.48575684428215027,0.1111796647310257,0.0849694237112999,0.9464646577835083,0.21062690019607544,0.21062690019607544],"max":[0.78277987241745,0.5148049592971802,0.5148049592971802,0.140181303024292,0.09030212461948395,0.9590550661087036,0.40687063336372375,0.35608652234077454],"bags":3},{"known":[0.891434371471405,0.567258894443512,0.5565282106399536,0.22508279979228973,0.20791561901569366,0.9112988710403442,0.3406737744808197,0.3406737744808197],"mean":[0.8804253935813904,0.6712629199028015,0.6556797623634338,0.24694742262363434,0.2197108119726181,0.8666763305664062,0.40174365043640137,0.37615421414375305],"min":[0.8360202312469482,0.567258894443512,0.5565282106399536,0.22508279979228973,0.20791561901569366,0.7943494319915771,0.3406737744808197,0.3406737744808197],"max":[0.9138214588165283,0.7972114682197571,0.7611925005912781,0.278739333152771,0.2278493344783783,0.9112988710403442,0.46086788177490234,0.4118425250053406],"bags":3},{"known":[0.891434371471405,0.567258894443512,0.5565282106399536,0.22508279979228973,0.20791561901569366,0.9112988710403442,0.3406737744808197,0.3406737744808197],"mean":[0.8804253935813904,0.6712629199028015,0.6556797623634338,0.24694742262363434,0.2197108119726181,0.8666763305664062,0.40174365043640137,0.37615421414375305],"min":[0.8360202312469482,0.567258894443512,0.5565282106399536,0.22508279979228973,0.20791561901569366,0.7943494319915771,0.3406737744808197,0.3406737744808197],"max":[0.9138214588165283,0.7972114682197571,0.7611925005912781,0.278739333152771,0.2278493344783783,0.9112988710403442,0.46086788177490234,0.4118425250053406],"bags":3},{"known":[0.8976560831069946,0.4030183255672455,0.4030183255672455,0.1121162474155426,0.10701119899749756,0.9185051918029785,0.3648548126220703,0.3067379593849182],"mean":[0.8933190107345581,0.42404666543006897,0.42404666543006897,0.09458348155021667,0.09323646873235703,0.9042761921882629,0.3411549925804138,0.29794996976852417],"min":[0.8771387338638306,0.3622993528842926,0.3622993528842926,0.06758663058280945,0.06758663058280945,0.8904023766517639,0.20844334363937378,0.20844334363937378],"max":[0.9143757820129395,0.5580993294715881,0.5580993294715881,0.1136101484298706,0.1136101484298706,0.9185051918029785,0.4954625368118286,0.396980881690979],"bags":4},{"known":[0.9377886652946472,0.7060325741767883,0.6921277046203613,0.12064852565526962,0.12064852565526962,0.8412296772003174,0.29486986994743347,0.17339210212230682],"mean":[0.8903598785400391,0.6226539015769958,0.6159642338752747,0.1503932625055313,0.14963467419147491,0.8760108947753906,0.23793114721775055,0.1799359917640686],"min":[0.8650330901145935,0.5140885710716248,0.5140885710716248,0.08850423991680145,0.08850423991680145,0.8371342420578003,0.16842320561408997,0.14399519562721252],"max":[0.9377886652946472,0.7462671399116516,0.7116582989692688,0.2449733316898346,0.2449733316898346,0.9086079001426697,0.42137396335601807,0.23399809002876282],"bags":8},{"known":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"mean":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"min":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"max":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"bags":8},{"known":[0.9775954484939575,0.8510929942131042,0.7780635356903076,0.36152586340904236,0.36152586340904236,0.829407274723053,0.4201386272907257,0.4201386272907257],"mean":[0.9208275079727173,0.6625468134880066,0.6418297290802002,0.2345808893442154,0.2140691727399826,0.9147633910179138,0.3185613453388214,0.3185613453388214],"min":[0.8756304979324341,0.5635640025138855,0.5615628957748413,0.15985365211963654,0.13778871297836304,0.829407274723053,0.20950977504253387,0.20950977504253387],"max":[0.9775954484939575,0.8510929942131042,0.7780635356903076,0.36152586340904236,0.36152586340904236,0.9560034275054932,0.4201386272907257,0.4201386272907257],"bags":8},{"known":[0.9775954484939575,0.8404735326766968,0.7474446296691895,0.36152586340904236,0.36152586340904236,0.8294073343276978,0.3061230182647705,0.28264349699020386],"mean":[0.9180663824081421,0.6480216979980469,0.6183332800865173,0.2345808893442154,0.2111576944589615,0.9140298366546631,0.24240398406982422,0.23292067646980286],"min":[0.8699604272842407,0.5356686115264893,0.5331663489341736,0.15985365211963654,0.11449688673019409,0.8294073343276978,0.20950977504253387,0.20950977504253387],"max":[0.9775954484939575,0.8404735326766968,0.7474446296691895,0.36152586340904236,0.36152586340904236,0.951653003692627,0.3061230182647705,0.28264349699020386],"bags":8},{"known":[0.901511013507843,0.42093291878700256,0.42093291878700256,0.24892647564411163,0.23069149255752563,0.9338402152061462,0.29755574464797974,0.29755574464797974],"mean":[0.9049690961837769,0.492737352848053,0.492737352848053,0.18730159103870392,0.1752103865146637,0.945297122001648,0.42992469668388367,0.40009230375289917],"min":[0.8623487949371338,0.26406314969062805,0.26406314969062805,0.15415219962596893,0.1414727121591568,0.9229655265808105,0.29694390296936035,0.29694390296936035],"max":[0.9531839489936829,0.6940227746963501,0.6940227746963501,0.24892647564411163,0.23069149255752563,0.9638266563415527,0.556658923625946,0.4966767728328705],"bags":8},{"known":[0.9300578832626343,0.5001572966575623,0.4667913019657135,0.1529582291841507,0.12828679382801056,0.9561727643013,0.48870477080345154,0.48870477080345154],"mean":[0.9382491111755371,0.5668826103210449,0.5317572951316833,0.13091915845870972,0.11490978300571442,0.9599391222000122,0.5460814833641052,0.530279278755188],"min":[0.9183778166770935,0.38763347268104553,0.38763347268104553,0.10887572169303894,0.10266627371311188,0.9556492567062378,0.41143280267715454,0.41143280267715454],"max":[0.9737442135810852,0.7643554210662842,0.6761534214019775,0.16835495829582214,0.12828679382801056,0.9716389775276184,0.7519472241401672,0.6385327577590942],"bags":8},{"known":[1.0,0.8850290179252625,0.3991597890853882,0.39175668358802795,0.18244929611682892,0.9272897243499756,0.28928637504577637,0.28928637504577637],"mean":[1.0,0.8737573027610779,0.4797520637512207,0.4449799656867981,0.22278094291687012,0.9163289070129395,0.23335102200508118,0.23335102200508118],"min":[1.0,0.8269243836402893,0.3376948833465576,0.3376948833465576,0.15716040134429932,0.8737464547157288,0.14629802107810974,0.14629802107810974],"max":[1.0,0.9078927636146545,0.698782205581665,0.6150993704795837,0.301433265209198,0.9442402720451355,0.34624215960502625,0.34624215960502625],"bags":8},{"known":[1.0,0.8850290179252625,0.3991597890853882,0.39175668358802795,0.17681269347667694,0.9272510409355164,0.26670387387275696,0.26670387387275696],"mean":[1.0,0.8737573027610779,0.4797520637512207,0.4449799656867981,0.215898796916008,0.9131261110305786,0.22356684505939484,0.22356684505939484],"min":[1.0,0.8269243836402893,0.3376948833465576,0.3376948833465576,0.15114353597164154,0.8665355443954468,0.14328806102275848,0.14328806102275848],"max":[1.0,0.9078927636146545,0.698782205581665,0.6150993704795837,0.301433265209198,0.9442402720451355,0.34624215960502625,0.34624215960502625],"bags":8},{"known":[0.8407184481620789,0.3448740243911743,0.3315778076648712,0.09444812685251236,0.08124390989542007,0.9175457954406738,0.6721844673156738,0.5768393278121948],"mean":[0.8474946022033691,0.3269931674003601,0.3204582631587982,0.11111678928136826,0.08869007974863052,0.9082651138305664,0.6187015175819397,0.5713706016540527],"min":[0.8350135087966919,0.2550491392612457,0.2550491392612457,0.07761908322572708,0.07587090134620667,0.9014573693275452,0.5355870127677917,0.5188543200492859],"max":[0.8645622134208679,0.3570212423801422,0.3510282039642334,0.14208567142486572,0.10920163989067078,0.9175457954406738,0.6721844673156738,0.6426700353622437],"bags":4},{"known":[0.8407184481620789,0.3448740243911743,0.3315778076648712,0.09444812685251236,0.08124390989542007,0.9175457954406738,0.6721844673156738,0.5768393278121948],"mean":[0.8474946022033691,0.3269931674003601,0.3204582631587982,0.11111678928136826,0.08869007974863052,0.9082651138305664,0.6187015175819397,0.5713706016540527],"min":[0.8350135087966919,0.2550491392612457,0.2550491392612457,0.07761908322572708,0.07587090134620667,0.9014573693275452,0.5355870127677917,0.5188543200492859],"max":[0.8645622134208679,0.3570212423801422,0.3510282039642334,0.14208567142486572,0.10920163989067078,0.9175457954406738,0.6721844673156738,0.6426700353622437],"bags":4},{"known":[0.7559338808059692,0.7544817328453064,0.7113599181175232,0.06834536790847778,0.05636419355869293,0.8400986194610596,0.7515571117401123,0.7273803353309631],"mean":[0.759810745716095,0.6583704352378845,0.6321168541908264,0.06501974165439606,0.05593979358673096,0.850201427936554,0.6684348583221436,0.6616180539131165],"min":[0.6847602128982544,0.47430726885795593,0.47430726885795593,0.03494798392057419,0.031650349497795105,0.805474579334259,0.566003680229187,0.566003680229187],"max":[0.8285151124000549,0.7585759162902832,0.7242884039878845,0.10041549801826477,0.09962017089128494,0.9278809428215027,0.7756443619728088,0.7471641302108765],"bags":8},{"known":[0.7491967678070068,0.5715930461883545,0.4223170578479767,0.08234009891748428,0.06779282540082932,0.9697635769844055,0.7375705242156982,0.7003620266914368],"mean":[0.6871725916862488,0.3991374373435974,0.35161590576171875,0.09418424963951111,0.06887129694223404,0.9732581973075867,0.6288670301437378,0.6226986646652222],"min":[0.527967095375061,0.23273541033267975,0.23273541033267975,0.06481486558914185,0.04743056744337082,0.9678171277046204,0.5464232563972473,0.5464232563972473],"max":[0.8034022450447083,0.6143262386322021,0.5165731906890869,0.127718985080719,0.08215054869651794,0.9801129102706909,0.7375705242156982,0.7303046584129333],"bags":8},{"known":[1.0,0.7546490430831909,0.5901972651481628,0.40366679430007935,0.10520832240581512,0.9034068584442139,0.534618616104126,0.33231210708618164],"mean":[1.0,0.746515691280365,0.46574118733406067,0.2818710207939148,0.1051153689622879,0.9232332706451416,0.43928149342536926,0.3576189875602722],"min":[1.0,0.671743631362915,0.38313278555870056,0.18762795627117157,0.07909007370471954,0.8940603733062744,0.3398562967777252,0.3026423752307892],"max":[1.0,0.8617825508117676,0.5901972651481628,0.40366679430007935,0.14249996840953827,0.9446970224380493,0.534618616104126,0.41127464175224304],"bags":8},{"known":[1.0,0.835695743560791,0.564984142780304,0.35078325867652893,0.22059638798236847,0.9246460199356079,0.22549057006835938,0.22549057006835938],"mean":[1.0,0.8227545022964478,0.632571816444397,0.3727429211139679,0.14840734004974365,0.908349335193634,0.3675868511199951,0.32759952545166016],"min":[1.0,0.7764190435409546,0.529896080493927,0.2676222026348114,0.11028192192316055,0.8578779101371765,0.22549057006835938,0.22549057006835938],"max":[1.0,0.8846828937530518,0.7931512594223022,0.5449844002723694,0.22059638798236847,0.9275385141372681,0.48040828108787537,0.3914448618888855],"bags":8},{"known":[1.0,0.8983933329582214,0.5030549168586731,0.47410932183265686,0.2677648961544037,0.9322472810745239,0.3981945812702179,0.3213598132133484],"mean":[1.0,0.9079921245574951,0.5812427401542664,0.5172488689422607,0.26969408988952637,0.9159345626831055,0.44401437044143677,0.32645726203918457],"min":[1.0,0.8606206178665161,0.4506654739379883,0.4336683452129364,0.18778645992279053,0.8900414109230042,0.3579605221748352,0.27223315834999084],"max":[1.0,0.9401232004165649,0.6955560445785522,0.5745207071304321,0.3140864372253418,0.9329680800437927,0.5885217189788818,0.40567776560783386],"bags":8},{"known":[1.0,0.8983933329582214,0.5030549168586731,0.47410932183265686,0.2677648961544037,0.9095833897590637,0.32786232233047485,0.3119594156742096],"mean":[1.0,0.9079921245574951,0.5796767473220825,0.5172488689422607,0.2670925557613373,0.8712431788444519,0.3544185161590576,0.3227367401123047],"min":[1.0,0.8606206178665161,0.4381375014781952,0.4336683452129364,0.18778645992279053,0.8094843626022339,0.30944085121154785,0.27223315834999084],"max":[1.0,0.9401232004165649,0.6955560445785522,0.5745207071304321,0.2932742238044739,0.9119346737861633,0.4495183825492859,0.40567776560783386],"bags":8},{"known":[0.8780012726783752,0.25213858485221863,0.24292461574077606,0.18417958915233612,0.0879063680768013,0.9512868523597717,0.6360312700271606,0.6360312700271606],"mean":[0.8837742209434509,0.3068200349807739,0.3006548583507538,0.20396637916564941,0.11663246154785156,0.9388557076454163,0.5828104019165039,0.5744421482086182],"min":[0.8549098372459412,0.22107167541980743,0.22107167541980743,0.1579541563987732,0.05437952280044556,0.9226593971252441,0.3432943820953369,0.3432943820953369],"max":[0.9068546295166016,0.4230339825153351,0.41705653071403503,0.26380664110183716,0.2083013355731964,0.9524824023246765,0.6783334016799927,0.6783334016799927],"bags":8},{"known":[0.892513632774353,0.5690746903419495,0.5158919095993042,0.09761868417263031,0.06016917899250984,0.8779023289680481,0.7189065217971802,0.6600531339645386],"mean":[0.9140634536743164,0.4718000590801239,0.4515843987464905,0.08418260514736176,0.061313237994909286,0.8564562797546387,0.6448426246643066,0.6170878410339355],"min":[0.8752090930938721,0.4317397475242615,0.4053155779838562,0.04780060797929764,0.04103443771600723,0.8023607134819031,0.5475909113883972,0.5459305047988892],"max":[0.9421345591545105,0.5690746903419495,0.5158919095993042,0.14202480018138885,0.08292095363140106,0.8891463279724121,0.7701914310455322,0.7150696516036987],"bags":8},{"known":[0.892513632774353,0.5690746903419495,0.5158919095993042,0.09761868417263031,0.06016917899250984,0.8779023289680481,0.7189065217971802,0.6600531339645386],"mean":[0.9140634536743164,0.4718000590801239,0.4515843987464905,0.08418260514736176,0.061313237994909286,0.8564562797546387,0.6448426246643066,0.6170878410339355],"min":[0.8752090930938721,0.4317397475242615,0.4053155779838562,0.04780060797929764,0.04103443771600723,0.8023607134819031,0.5475909113883972,0.5459305047988892],"max":[0.9421345591545105,0.5690746903419495,0.5158919095993042,0.14202480018138885,0.08292095363140106,0.8891463279724121,0.7701914310455322,0.7150696516036987],"bags":8},{"known":[1.0,0.7200435996055603,0.4809548258781433,0.39249658584594727,0.03803355246782303,0.9192811250686646,0.8470662832260132,0.6483541131019592],"mean":[1.0,0.6851056218147278,0.5156651735305786,0.4473397433757782,0.050406377762556076,0.9067542552947998,0.7748351097106934,0.6360400319099426],"min":[1.0,0.6364434957504272,0.4809548258781433,0.39249658584594727,0.03803355246782303,0.8992144465446472,0.6886937022209167,0.6216725707054138],"max":[1.0,0.7200435996055603,0.5480928421020508,0.49300822615623474,0.059000104665756226,0.9192811250686646,0.8470662832260132,0.6483541131019592],"bags":3},{"known":[1.0,0.8260469436645508,0.5366597175598145,0.49460461735725403,0.12259017676115036,0.9361121654510498,0.47151342034339905,0.3321317732334137],"mean":[1.0,0.7779922485351562,0.472436785697937,0.45276257395744324,0.15337447822093964,0.9463492035865784,0.38905540108680725,0.2917836606502533],"min":[1.0,0.7495421171188354,0.42164984345436096,0.4046822190284729,0.12259017676115036,0.9361121654510498,0.2930143475532532,0.2564467787742615],"max":[1.0,0.8260469436645508,0.5366597175598145,0.49460461735725403,0.16936439275741577,0.95894455909729,0.47151342034339905,0.3321317732334137],"bags":3},{"known":[1.0,0.8260469436645508,0.5366597175598145,0.49460461735725403,0.07882776856422424,0.8954277038574219,0.37665820121765137,0.3321317732334137],"mean":[1.0,0.7779922485351562,0.4667809009552002,0.45276257395744324,0.1148611381649971,0.9149155020713806,0.28499311208724976,0.2647415101528168],"min":[1.0,0.7495421171188354,0.4046822190284729,0.4046822190284729,0.07882776856422424,0.8954277038574219,0.195692777633667,0.19404098391532898],"max":[1.0,0.8260469436645508,0.5366597175598145,0.49460461735725403,0.1471915990114212,0.9276525974273682,0.37665820121765137,0.3321317732334137],"bags":3},{"known":[0.955429196357727,0.7836525440216064,0.7385631203651428,0.0554703027009964,0.0554703027009964,0.8703011870384216,0.6521260738372803,0.38746702671051025],"mean":[0.9374587535858154,0.6413780450820923,0.6187774538993835,0.08422677963972092,0.0771765261888504,0.8912575840950012,0.5656253099441528,0.4452659487724304],"min":[0.9224689602851868,0.5455756783485413,0.5382830500602722,0.0554703027009964,0.0554703027009964,0.8686398863792419,0.4920971095561981,0.38746702671051025],"max":[0.955429196357727,0.7836525440216064,0.7385631203651428,0.10747814178466797,0.09357284009456635,0.9150208234786987,0.6521260738372803,0.5224962830543518],"bags":8},{"known":[0.91912442445755,0.5619827508926392,0.5619827508926392,0.2024744749069214,0.16323959827423096,0.8622307181358337,0.21083256602287292,0.21083256602287292],"mean":[0.9162725806236267,0.6080852150917053,0.5662209987640381,0.16869385540485382,0.15234674513339996,0.8637514710426331,0.2268882840871811,0.2268882840871811],"min":[0.892072319984436,0.5469762682914734,0.51291424036026,0.15300683677196503,0.11991550773382187,0.7996135950088501,0.18576502799987793,0.18576502799987793],"max":[0.9459452033042908,0.7848743200302124,0.6467487215995789,0.2024744749069214,0.18448475003242493,0.8990136981010437,0.2607389986515045,0.2607389986515045],"bags":8},{"known":[0.8521050810813904,0.2400902956724167,0.2400902956724167,0.0963699221611023,0.060827095061540604,0.9373823404312134,0.34388241171836853,0.3408374786376953],"mean":[0.8503599166870117,0.30847305059432983,0.2931172549724579,0.10829353332519531,0.08483672142028809,0.9274263978004456,0.35509711503982544,0.35143643617630005],"min":[0.7965378165245056,0.15926440060138702,0.15926440060138702,0.09131226688623428,0.05502474680542946,0.8855552673339844,0.2422260046005249,0.2422260046005249],"max":[0.9149805903434753,0.48724937438964844,0.4490295350551605,0.12723153829574585,0.1219678670167923,0.9513646960258484,0.4482569098472595,0.4482569098472595],"bags":8},{"known":[0.8521050810813904,0.2400902956724167,0.2400902956724167,0.0963699221611023,0.060827095061540604,0.9373823404312134,0.3258168399333954,0.3258168399333954],"mean":[0.8503599166870117,0.30847305059432983,0.2923513352870941,0.10761266946792603,0.08483671396970749,0.9274263978004456,0.34549659490585327,0.34387052059173584],"min":[0.7965378165245056,0.15926440060138702,0.15926440060138702,0.09131226688623428,0.05502474680542946,0.8855552673339844,0.23850800096988678,0.23850800096988678],"max":[0.9149805903434753,0.48724937438964844,0.4490295350551605,0.12723153829574585,0.1219678670167923,0.9513646960258484,0.4482569098472595,0.4482569098472595],"bags":8},{"known":[0.9569252133369446,0.4501884877681732,0.4501884877681732,0.192832350730896,0.15380679070949554,0.9211061000823975,0.40850427746772766,0.40177345275878906],"mean":[0.9588652849197388,0.49133795499801636,0.48391300439834595,0.1883687824010849,0.1628905087709427,0.8917452096939087,0.44443947076797485,0.4199533760547638],"min":[0.9466060400009155,0.3637225329875946,0.3637225329875946,0.1493636965751648,0.13953499495983124,0.8224887847900391,0.24699394404888153,0.24699394404888153],"max":[0.9761064052581787,0.6402193307876587,0.6071673631668091,0.2417154163122177,0.21370640397071838,0.9445573687553406,0.6143291592597961,0.5799643993377686],"bags":8},{"known":[0.9509761929512024,0.4501884877681732,0.4501884877681732,0.18271136283874512,0.14939753711223602,0.912923276424408,0.40850427746772766,0.40177345275878906],"mean":[0.9548014402389526,0.49133795499801636,0.48391300439834595,0.17889732122421265,0.14693976938724518,0.8844820261001587,0.44443947076797485,0.40695562958717346],"min":[0.9433092474937439,0.3637225329875946,0.3637225329875946,0.14021897315979004,0.12189050763845444,0.8223297595977783,0.24699394404888153,0.24699394404888153],"max":[0.9736055731773376,0.6402193307876587,0.6071673631668091,0.2366095632314682,0.18353858590126038,0.9368983507156372,0.6143291592597961,0.5592661499977112],"bags":8},{"known":[0.9820300936698914,0.8223881721496582,0.48212677240371704,0.34297654032707214,0.21685990691184998,0.9384928941726685,0.7821381092071533,0.7550790309906006],"mean":[0.9776751399040222,0.7791591286659241,0.49961984157562256,0.3235032260417938,0.23194274306297302,0.90843665599823,0.7066377401351929,0.6698957085609436],"min":[0.9658702611923218,0.6380949020385742,0.3808697462081909,0.2306750863790512,0.1560424119234085,0.7826941609382629,0.6123707890510559,0.5958720445632935],"max":[0.9890198111534119,0.9207425713539124,0.6536074876785278,0.4370638430118561,0.2972034513950348,0.941511332988739,0.8310217261314392,0.7889237999916077],"bags":8},{"known":[1.0,0.8986323475837708,0.4660900831222534,0.2917589545249939,0.10075989365577698,0.9223284125328064,0.7712578773498535,0.6778789162635803],"mean":[1.0,0.8816986680030823,0.4396202564239502,0.29118722677230835,0.1085599809885025,0.9135439395904541,0.6576555967330933,0.5867809057235718],"min":[1.0,0.8067663311958313,0.35190486907958984,0.20206665992736816,0.07571307569742203,0.9043589234352112,0.509965181350708,0.509965181350708],"max":[1.0,0.9359197616577148,0.5881651043891907,0.4680047631263733,0.15706834197044373,0.9223284125328064,0.803642749786377,0.6795210242271423],"bags":8},{"known":[1.0,0.8660558462142944,0.4638436436653137,0.2530079483985901,0.10075989365577698,0.920644998550415,0.7712578773498535,0.6525453925132751],"mean":[1.0,0.8632975816726685,0.4371159076690674,0.28342142701148987,0.10724633932113647,0.9126461148262024,0.6493179798126221,0.5694767236709595],"min":[1.0,0.7856937646865845,0.35190486907958984,0.19766134023666382,0.07571307569742203,0.9043589234352112,0.5028824806213379,0.48316287994384766],"max":[1.0,0.9298090934753418,0.5819203853607178,0.4680047631263733,0.15706834197044373,0.9223172068595886,0.803642749786377,0.6795210242271423],"bags":8},{"known":[1.0,0.927092969417572,0.7539498805999756,0.6715900301933289,0.07671929150819778,0.7931694984436035,0.4386068284511566,0.3583890497684479],"mean":[1.0,0.8853870630264282,0.6461126208305359,0.5280497670173645,0.10096464306116104,0.8437061309814453,0.3911032974720001,0.3545118570327759],"min":[1.0,0.8506595492362976,0.5714369416236877,0.4401773512363434,0.07149987667798996,0.7784606218338013,0.2870473563671112,0.2870473563671112],"max":[1.0,0.927092969417572,0.7644446492195129,0.7444373369216919,0.1690945327281952,0.8810132145881653,0.5324037075042725,0.40569090843200684],"bags":8}]},"roots":[{"record":0,"holdUsed":false,"current":0,"hold":7,"next":[6,2,5,3,4],"bag":126},{"record":1,"holdUsed":false,"current":6,"hold":7,"next":[2,5,3,4,1],"bag":62},{"record":1,"holdUsed":true,"current":2,"hold":6,"next":[5,3,4,1,3],"bag":58},{"record":2,"holdUsed":false,"current":5,"hold":6,"next":[3,4,1,3,0],"bag":26},{"record":2,"holdUsed":true,"current":6,"hold":5,"next":[3,4,1,3,0],"bag":26},{"record":3,"holdUsed":false,"current":3,"hold":5,"next":[4,1,3,0,4],"bag":18},{"record":4,"holdUsed":false,"current":4,"hold":5,"next":[1,3,0,4,5],"bag":2},{"record":4,"holdUsed":true,"current":5,"hold":4,"next":[1,3,0,4,5],"bag":2},{"record":5,"holdUsed":false,"current":1,"hold":4,"next":[3,0,4,5,2],"bag":127},{"record":5,"holdUsed":true,"current":4,"hold":1,"next":[3,0,4,5,2],"bag":127},{"record":6,"holdUsed":false,"current":3,"hold":1,"next":[0,4,5,2,1],"bag":119},{"record":7,"holdUsed":false,"current":0,"hold":1,"next":[4,5,2,1,6],"bag":118},{"record":8,"holdUsed":false,"current":4,"hold":1,"next":[5,2,1,6,0],"bag":102},{"record":8,"holdUsed":true,"current":1,"hold":4,"next":[5,2,1,6,0],"bag":102},{"record":9,"holdUsed":false,"current":5,"hold":4,"next":[2,1,6,0,2],"bag":70},{"record":9,"holdUsed":true,"current":4,"hold":5,"next":[2,1,6,0,2],"bag":70},{"record":10,"holdUsed":false,"current":2,"hold":5,"next":[1,6,0,2,3],"bag":66},{"record":11,"holdUsed":false,"current":1,"hold":5,"next":[6,0,2,3,5],"bag":64},{"record":12,"holdUsed":false,"current":6,"hold":5,"next":[0,2,3,5,1],"bag":127},{"record":13,"holdUsed":false,"current":0,"hold":5,"next":[2,3,5,1,4],"bag":126},{"record":14,"holdUsed":false,"current":2,"hold":5,"next":[3,5,1,4,6],"bag":122},{"record":14,"holdUsed":true,"current":5,"hold":2,"next":[3,5,1,4,6],"bag":122},{"record":15,"holdUsed":false,"current":3,"hold":2,"next":[5,1,4,6,0],"bag":114},{"record":16,"holdUsed":false,"current":5,"hold":2,"next":[1,4,6,0,3],"bag":82},{"record":16,"holdUsed":true,"current":2,"hold":5,"next":[1,4,6,0,3],"bag":82},{"record":17,"holdUsed":false,"current":1,"hold":5,"next":[4,6,0,3,6],"bag":80},{"record":18,"holdUsed":false,"current":4,"hold":5,"next":[6,0,3,6,2],"bag":64},{"record":18,"holdUsed":true,"current":5,"hold":4,"next":[6,0,3,6,2],"bag":64},{"record":19,"holdUsed":false,"current":6,"hold":4,"next":[0,3,6,2,4],"bag":127},{"record":20,"holdUsed":false,"current":0,"hold":4,"next":[3,6,2,4,5],"bag":126},{"record":21,"holdUsed":false,"current":3,"hold":4,"next":[6,2,4,5,1],"bag":118},{"record":21,"holdUsed":true,"current":4,"hold":3,"next":[6,2,4,5,1],"bag":118},{"record":22,"holdUsed":false,"current":6,"hold":3,"next":[2,4,5,1,3],"bag":54},{"record":22,"holdUsed":true,"current":3,"hold":6,"next":[2,4,5,1,3],"bag":54},{"record":23,"holdUsed":false,"current":2,"hold":6,"next":[4,5,1,3,2],"bag":50},{"record":24,"holdUsed":false,"current":4,"hold":6,"next":[5,1,3,2,0],"bag":34},{"record":24,"holdUsed":true,"current":6,"hold":4,"next":[5,1,3,2,0],"bag":34},{"record":25,"holdUsed":false,"current":5,"hold":4,"next":[1,3,2,0,4],"bag":2}]}
+\ No newline at end of file
+diff --git a/tests/TetrioParity.Continuation.Tests/Fixtures/recorded-flow.json b/tests/TetrioParity.Continuation.Tests/Fixtures/recorded-flow.json
+new file mode 100644
+index 0000000..f59ac43
+--- /dev/null
++++ b/tests/TetrioParity.Continuation.Tests/Fixtures/recorded-flow.json
+@@ -0,0 +1,28 @@
++[
++{"rows":[],"cur":"i","hold":null,"next":"zltos","bag_rem":"jlostz","hold_used":false,"placed":"i","hold_after":null,"spin":"none","lines":0},
++{"rows":[1,1,1,1],"cur":"z","hold":null,"next":"ltosj","bag_rem":"jlost","hold_used":true,"placed":"l","hold_after":"z","spin":"none","lines":0},
++{"rows":[7,3,3,1],"cur":"t","hold":"z","next":"osjoi","bag_rem":"jos","hold_used":true,"placed":"z","hold_after":"t","spin":"none","lines":0},
++{"rows":[31,15,3,1],"cur":"o","hold":"t","next":"sjois","bag_rem":"js","hold_used":false,"placed":"o","hold_after":"t","spin":"none","lines":0},
++{"rows":[799,783,3,1],"cur":"s","hold":"t","next":"joist","bag_rem":"j","hold_used":true,"placed":"t","hold_after":"s","spin":"none","lines":0},
++{"rows":[799,783,7,15],"cur":"j","hold":"s","next":"oistl","bag_rem":"","hold_used":true,"placed":"s","hold_after":"j","spin":"none","lines":0},
++{"rows":[799,783,31,63],"cur":"o","hold":"j","next":"istlj","bag_rem":"ijlstz","hold_used":false,"placed":"o","hold_after":"j","spin":"none","lines":0},
++{"rows":[799,783,799,831],"cur":"i","hold":"j","next":"stljz","bag_rem":"jlstz","hold_used":false,"placed":"i","hold_after":"j","spin":"mini","lines":1},
++{"rows":[799,799,831],"cur":"s","hold":"j","next":"tljzi","bag_rem":"jltz","hold_used":true,"placed":"j","hold_after":"s","spin":"mini","lines":1},
++{"rows":[927,831],"cur":"t","hold":"s","next":"ljzil","bag_rem":"jlz","hold_used":true,"placed":"s","hold_after":"t","spin":"mini","lines":2},
++{"rows":[],"cur":"l","hold":"t","next":"jzilo","bag_rem":"jz","hold_used":false,"placed":"l","hold_after":"t","spin":"none","lines":0},
++{"rows":[7,4],"cur":"j","hold":"t","next":"zilot","bag_rem":"z","hold_used":false,"placed":"j","hold_after":"t","spin":"none","lines":0},
++{"rows":[775,516,512],"cur":"z","hold":"t","next":"ilotj","bag_rem":"","hold_used":false,"placed":"z","hold_after":"t","spin":"none","lines":0},
++{"rows":[775,516,768,768,512],"cur":"i","hold":"t","next":"lotjs","bag_rem":"jlostz","hold_used":false,"placed":"i","hold_after":"t","spin":"none","lines":0},
++{"rows":[895,516,768,768,512],"cur":"l","hold":"t","next":"otjsz","bag_rem":"jostz","hold_used":true,"placed":"t","hold_after":"l","spin":"normal","lines":1},
++{"rows":[900,896,768,512],"cur":"o","hold":"l","next":"tjszi","bag_rem":"jstz","hold_used":false,"placed":"o","hold_after":"l","spin":"none","lines":0},
++{"rows":[903,899,768,512],"cur":"t","hold":"l","next":"jszio","bag_rem":"jsz","hold_used":true,"placed":"l","hold_after":"t","spin":"none","lines":0},
++{"rows":[1015,963,768,512],"cur":"j","hold":"t","next":"szioz","bag_rem":"sz","hold_used":false,"placed":"j","hold_after":"t","spin":"none","lines":0},
++{"rows":[1015,963,775,513],"cur":"s","hold":"t","next":"ziozl","bag_rem":"z","hold_used":true,"placed":"t","hold_after":"s","spin":"normal","lines":1},
++{"rows":[975,783,513],"cur":"z","hold":"s","next":"iozls","bag_rem":"","hold_used":false,"placed":"z","hold_after":"s","spin":"none","lines":0},
++{"rows":[975,783,897,192],"cur":"i","hold":"s","next":"ozlst","bag_rem":"jlostz","hold_used":false,"placed":"i","hold_after":"s","spin":"mini","lines":1},
++{"rows":[975,897,192],"cur":"o","hold":"s","next":"zlstj","bag_rem":"jlstz","hold_used":true,"placed":"s","hold_after":"o","spin":"mini","lines":1},
++{"rows":[993,192],"cur":"z","hold":"o","next":"lstjo","bag_rem":"jlst","hold_used":true,"placed":"o","hold_after":"z","spin":"none","lines":0},
++{"rows":[993,960,768],"cur":"l","hold":"z","next":"stjol","bag_rem":"jst","hold_used":false,"placed":"l","hold_after":"z","spin":"none","lines":0},
++{"rows":[995,974,768],"cur":"s","hold":"z","next":"tjoli","bag_rem":"jt","hold_used":true,"placed":"z","hold_after":"s","spin":"none","lines":0},
++{"rows":[995,1022,792],"cur":"t","hold":"s","next":"jolis","bag_rem":"j","hold_used":false,"placed":"t","hold_after":"s","spin":"mini","lines":1}
++]
+diff --git a/tests/TetrioParity.Continuation.Tests/Fixtures/recorded_flow_reference.py b/tests/TetrioParity.Continuation.Tests/Fixtures/recorded_flow_reference.py
+new file mode 100644
+index 0000000..14de095
+--- /dev/null
++++ b/tests/TetrioParity.Continuation.Tests/Fixtures/recorded_flow_reference.py
+@@ -0,0 +1,153 @@
++"""Reference values for RecordedFlowTests: P_1..P_5 of every root the live display passes through in recorded-flow.json (the first
++26 placements of one recorded game: boards and pieces only, no names or ids). Computed on the CPU by the Python training code
++(benchmarks/m6_common.py, fp32): all root children, one exact backup each. The moves come from EdgeVerify fullboard-expand
++instead of the GPU, so the C# runtime under test is not used anywhere.
++
++Usage: <venv python> recorded_flow_reference.py <repo> <EdgeVerify.exe built with the corrected TETR.IO I kicks> <out.json> <checkpoint.pt or exported tiny net dir>...
++Every root is valued with the recorded bag and, as right after joining a game, with every bag that fits the 5 NEXT pieces."""
++import contextlib
++import json
++import os
++import subprocess
++import sys
++import tempfile
++import types
++
++import numpy as np
++import torch
++
++HERE = os.path.dirname(os.path.abspath(__file__))
++PIECES = "ijlostz"
++THREADS = 4
++REC = np.dtype([("rows", "<u2", 40), ("hold", "i1"), ("bag", "<i2")])
++CH = np.dtype([("drawn", "u1"), ("action", "u1"), ("placed", "u1"), ("kind", "u1"), ("maxy", "i1"), ("hold", "i1"), ("bag", "<i2"), ("rows", "<u2", 40)])
++
++
++class Moves:
++    """GpuMoveGen.expand on the CPU."""
++
++    def __init__(self, exe):
++        self.exe, self.tmp = exe, tempfile.mkdtemp()
++
++    def expand(self, rows, piece, board=None, with_rows=True):
++        r = (rows if board is None else rows[board]).numpy()
++        rec = np.zeros(len(piece), REC)
++        rec["rows"][:, :20], rec["hold"], rec["bag"] = r, 7, 1 << piece.numpy()
++        a, b = os.path.join(self.tmp, "in.bin"), os.path.join(self.tmp, "out.bin")
++        rec.tofile(a)
++        subprocess.run([self.exe, "fullboard-expand", a, b, str(THREADS)], check=True, capture_output=True)
++        d = np.fromfile(b, np.uint8)
++        at, owner, part = 16, [], []
++        for k in range(len(rec)):
++            i, n = np.frombuffer(d[at:at + 8].tobytes(), "<i4")
++            assert i == k
++            c = d[at + 8:at + 8 + 88 * n].view(CH)
++            c = c[c["action"] == 0]
++            owner.append(np.full(len(c), k)); part.append(c)
++            at += 8 + 88 * n
++        assert at == len(d)
++        o, c = np.concatenate(owner), np.concatenate(part)
++        cells = lambda x: np.bitwise_count(x[:, :20].astype(np.uint16)).sum(1).astype(int)  # noqa: E731
++        lines = (cells(rec["rows"])[o] + 4 - cells(c["rows"])) // 10
++        t = lambda x, d: torch.from_numpy(np.ascontiguousarray(x).astype(d))  # noqa: E731
++        return types.SimpleNamespace(owner=t(o, np.int64), rows=t(c["rows"][:, :20], np.int16), kind=t(c["kind"], np.uint8), lines=t(lines, np.uint8),
++                                     maxy=t(c["maxy"], np.int64), count=torch.bincount(t(o, np.int64), minlength=len(rec)))
++
++
++def load_common(repo, exe):
++    src = open(os.path.join(repo, "benchmarks", "m6_common.py"), encoding="utf-8").read()
++    for a, b in (('dev = torch.device("cuda")', 'dev = torch.device("cpu")'), ("from gpu_movegen import GpuMoveGen", "GpuMoveGen = None")):
++        assert src.count(a) == 1, a
++        src = src.replace(a, b)
++    C = types.ModuleType("m6_common_cpu")
++    C.__file__ = os.path.join(repo, "benchmarks", "m6_common.py")
++    exec(compile(src, C.__file__, "exec"), C.__dict__)
++    torch.autocast = lambda *a, **k: contextlib.nullcontext()          # plain fp32, as queue_runtime_fixtures.py m6
++    for k in ("ROWBITS", "YB", "EYE8", "EYE20", "BAGF"):
++        setattr(C, k, getattr(C, k).float())
++    C.BAGF = torch.cat([C.BAGF[:, :7], C.POP[:, None] / 7], 1)
++    t_feat = C.t_feat
++    C.t_feat = lambda rows: t_feat(rows).float()
++    C._gen = Moves(exe)
++    return C
++
++
++def load_exported(C, path):
++    """The tiny nets exist only as exports: back to the training layout."""
++    m = json.load(open(os.path.join(path, "model.json"), encoding="utf-8"))
++    t = {e["name"]: torch.from_numpy(np.fromfile(os.path.join(path, e["file"]), "<f4").reshape(e["shape"])) for e in m["tensors"]}
++    w = t.pop("input.weight")
++    sd = {"inb.weight": torch.cat([w[:, :356], w[:, 399:]], 1), "inq.weight": w[:, 356:399], "inb.bias": t.pop("input.bias")}
++    for a, b in (("emb.abs", "abs.weight"), ("emb.rel", "rel.weight")):
++        if a in t:
++            sd[b] = t.pop(a)
++    sd.update(t)
++    net = C.Net(m["arch"], m["width"], m["depth"], [h["name"] for h in m["heads"]], emb=sd["abs.weight"].shape[1] if "abs.weight" in sd else 2,
++                mono=m["outputRule"], tfeat=int("T24" in m["encoding"]))
++    net.load_state_dict(sd)
++    return net.eval()
++
++
++def after(g, p):
++    return g & ~(1 << p) or 127
++
++
++def fits(g, q):
++    for p in q:
++        if not g >> p & 1:
++            return False
++        g = after(g, p)
++    return True
++
++
++def roots(flow):
++    """(record index, hold used, rows, current, hold, next, bag before next[0]) as the display sees them."""
++    ix = PIECES.index
++    for i, r in enumerate(flow):
++        rows = r["rows"] + [0] * (20 - len(r["rows"]))
++        cur, hold, nxt = ix(r["cur"]), 7 if r["hold"] is None else ix(r["hold"]), [ix(c) for c in r["next"]]
++        bag = sum(1 << ix(c) for c in r["bag_rem"]) or 127
++        yield i, False, rows, cur, hold, nxt, bag
++        if r["hold_used"]:
++            if hold == 7:                                                # stored: the next piece must be placed now
++                yield i, True, rows, nxt[0], cur, nxt[1:] + [ix(flow[i + 1]["next"][3])], after(bag, nxt[0])
++            else:
++                yield i, True, rows, hold, cur, nxt, bag
++
++
++@torch.no_grad()
++def value(C, net, rows, cur, hold, nxt, bags):
++    n = len(bags)
++    t = lambda x: torch.tensor(x, dtype=torch.long)  # noqa: E731
++    r = torch.tensor([rows] * n, dtype=torch.int16)
++    o, cr, ch, kd, ln = C.children(r, t([hold] * n), t([cur] * n))
++    if len(o) == 0:
++        return np.zeros((n, net.out.out_features))
++    q, g = t([nxt] * n), t(bags)
++    w = torch.cat([C.backup_full(net, cr[i], ch[i], g[o[i]], q[o[i]], net.heads, 512) for i in torch.arange(len(o)).split(512)])
++    return C.rowmax(o, C.shift(w, kd, ln, net.heads), n).numpy()
++
++
++def main(repo, exe, out, *nets):
++    torch.set_num_threads(THREADS)
++    C = load_common(repo, exe)
++    flow = json.load(open(os.path.join(HERE, "recorded-flow.json")))
++    result = {"nets": {}, "roots": [dict(record=i, holdUsed=u, current=c, hold=h, next=n, bag=b) for i, u, _, c, h, n, b in roots(flow)]}
++    for path in nets:
++        exported = os.path.isdir(path)
++        net = load_exported(C, path) if exported else C.load_net(path)
++        name = os.path.basename(os.path.normpath(path)) if exported else "m6-" + os.path.basename(os.path.dirname(os.path.abspath(path)))
++        rows = []
++        for i, used, board, cur, hold, nxt, bag in roots(flow):
++            bags = [g for g in range(1, 128) if fits(g, nxt)]
++            assert bag in bags
++            v = value(C, net, board, cur, hold + 8 if used else hold, nxt, bags)    # 8 + piece: no swap, the hold is free after the placement
++            rows.append(dict(known=v[bags.index(bag)].tolist(), mean=v.mean(0).tolist(), min=v.min(0).tolist(), max=v.max(0).tolist(), bags=len(bags)))
++            print(name, i, used, len(bags), np.round(rows[-1]["known"], 3).tolist(), flush=True)
++        result["nets"][name] = rows
++    with open(out, "w", newline="\n") as f:
++        json.dump(result, f, separators=(",", ":"))
++
++
++if __name__ == "__main__":
++    main(*sys.argv[1:])
+diff --git a/tests/TetrioParity.Continuation.Tests/LatencyBench.cs b/tests/TetrioParity.Continuation.Tests/LatencyBench.cs
+index 58adc8e..8a68b90 100644
+--- a/tests/TetrioParity.Continuation.Tests/LatencyBench.cs
++++ b/tests/TetrioParity.Continuation.Tests/LatencyBench.cs
+@@ -3,16 +3,18 @@ using System.Runtime.InteropServices;
+ using TetrioParity.ContinuationRuntime;
+ using TetrioParity.Core.Domain;
+ using TetrioParity.Desktop;
++using TetrioParity.Desktop.Live;
+ using TetrioParity.Engine.Models;
+ using TetrioParity.Engine.Realtime;
+ 
+ namespace TetrioParity.Continuation.Tests;
+ 
+ /// <summary>
+-/// --latency --model &lt;weights dir&gt; --states &lt;e1-states.bin&gt; [--threads 4] [--period-ms 400] [--count 200]
+-/// Times the b8d1 evaluator through the coordinator (submit to publication) on the 546 E1 starts, process priority
+-/// BelowNormal. "full" = the next request follows at once; "paced" = one request per period, about one per placed piece.
+-/// "known" = one bag hypothesis (fp32); "mid-game" = every hypothesis left after seeing only the 5 NEXT pieces (int8).
++/// --latency --model &lt;weights dir&gt; --states &lt;e1-states.bin&gt; [--threads N] [--period-ms 400] [--count 200] [--normal] [--no-proof]
++/// Times the evaluator the app would load from the folder, through the coordinator (submit to publication) on the 546 E1
++/// starts, process priority BelowNormal (--normal: as in the app, where only the worker itself is below normal). "full" = the next request follows at once; "paced" = one request per period, about
++/// one per placed piece. "known" = one bag hypothesis; "mid-game" = every hypothesis left after seeing only the 5 NEXT pieces.
++/// Without --threads: the defaults of the app.
+ /// </summary>
+ internal static class LatencyBench
+ {
+@@ -20,19 +22,16 @@ internal static class LatencyBench
+     {
+         string Text(string name) => args[Array.IndexOf(args, name) is >= 0 and var i ? i + 1 : throw new ArgumentException($"{name} is required")];
+         int Number(string name, int fallback) => Array.IndexOf(args, name) is >= 0 and var i ? int.Parse(args[i + 1]) : fallback;
+-        var threads = Math.Clamp(Number("--threads", 4), 1, 8);
++        int? threads = Array.IndexOf(args, "--threads") >= 0 ? Math.Clamp(Number("--threads", 4), 1, 8) : null;
+         var period = Number("--period-ms", 400);
+         var count = Number("--count", 200);
+-        Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.BelowNormal;
+-        ThreadPool.SetMinThreads(threads, 1);
++        if (!args.Contains("--normal")) Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.BelowNormal;
++        ThreadPool.SetMinThreads(threads ?? 6, 1);
+ 
+         var watch = Stopwatch.StartNew();
+         var workingSet = Environment.WorkingSet;
+-        var model = ContinuationValueModel.Load(Text("--model"));
+-        Console.WriteLine($"model {model.ModelId} loaded in {watch.ElapsedMilliseconds} ms, +{(Environment.WorkingSet - workingSet) / 1048576} MiB, int8={model.Int8 is not null}, threads={threads}, logical CPUs={Environment.ProcessorCount}");
+-        var evaluator = new BeamContinuationEvaluator(
+-            new ContinuationRootSearch(model, new ContinuationMoveGenerator(ContinuationRulesTable.AsTrainedM5c2)),
+-            new ContinuationSearchOptions(Threads: threads));
++        var evaluator = ContinuationProbabilityFeature.LoadEvaluator(new(true, Text("--model"), threads, Prove: !args.Contains("--no-proof")));
++        Console.WriteLine($"{evaluator.GetType().Name} {evaluator.ModelId} loaded in {watch.ElapsedMilliseconds} ms, +{(Environment.WorkingSet - workingSet) / 1048576} MiB, threads={threads?.ToString() ?? "auto"}, logical CPUs={Environment.ProcessorCount}");
+         var starts = ReadStarts(Text("--states"));
+ 
+         var idle = SystemTimes();
+@@ -60,7 +59,15 @@ internal static class LatencyBench
+     {
+         using var published = new AutoResetEvent(false);
+         ContinuationProbabilityTelemetry? latest = null;
+-        void Handler(object? sender, ContinuationProbabilityTelemetry telemetry) { latest = telemetry; published.Set(); }
++        var clock = new Stopwatch();
++        var first = new List<double>();
++        var proven = new int[6];
++        void Handler(object? sender, ContinuationProbabilityTelemetry telemetry)
++        {
++            if (telemetry.IsProvisional) { first.Add(clock.Elapsed.TotalMilliseconds); return; }
++            latest = telemetry;
++            published.Set();
++        }
+         coordinator.Updated += Handler;
+         var total = new List<double>();
+         var evaluate = new List<double>();
+@@ -71,7 +78,7 @@ internal static class LatencyBench
+         var wall = Stopwatch.StartNew();
+         foreach (var request in requests)
+         {
+-            var one = Stopwatch.StartNew();
++            var one = clock = Stopwatch.StartNew();
+             var submitted = coordinator.Submit(request);
+             if (submitted.State == ContinuationProbabilityState.Computing)
+             {
+@@ -80,6 +87,8 @@ internal static class LatencyBench
+                 total.Add(one.Elapsed.TotalMilliseconds);
+                 evaluate.Add(done.Elapsed.TotalMilliseconds);
+                 bags += done.BagHypotheses;
++                foreach (var n in done.Proven ?? []) proven[n]++;
++                while (first.Count < total.Count) first.Add(total[^1]); // the proof was ready before the search
+                 if (done.BagHypotheses > 1) ambiguous++;
+                 if (!ContinuationProbabilityPresentation.Create(done).IsDimmed) shown++;
+             }
+@@ -90,7 +99,7 @@ internal static class LatencyBench
+         process.Refresh();
+         var cores = (process.TotalProcessorTime - cpu).TotalSeconds / seconds;
+         coordinator.Updated -= Handler;
+-        Console.WriteLine($"{name}: n={total.Count} bags/request={(double)bags / total.Count:F1} | submit→result {Summary(total)} | evaluator {Summary(evaluate)} | " +
++        Console.WriteLine($"{name}: n={total.Count} bags/request={(double)bags / total.Count:F1} | submit→first value {Summary(first)} | submit→result {Summary(total)} | proven % {string.Join("/", proven.Skip(1).Select(c => 100 * c / total.Count))} | evaluator {Summary(evaluate)} | " +
+             $"bench CPU {cores:F2} cores = {100 * cores / Environment.ProcessorCount:F1}% of the machine, machine load {Load(system, SystemTimes()):F1}% | " +
+             $"values shown {shown}/{total.Count} (ambiguous {ambiguous})");
+     }
+diff --git a/tests/TetrioParity.Continuation.Tests/Program.cs b/tests/TetrioParity.Continuation.Tests/Program.cs
+index f11b06c..423f999 100644
+--- a/tests/TetrioParity.Continuation.Tests/Program.cs
++++ b/tests/TetrioParity.Continuation.Tests/Program.cs
+@@ -17,12 +17,12 @@ namespace TetrioParity.Continuation.Tests;
+ 
+ /// <summary>
+ /// D1 display logic (spec 9.2 T13, review 2026-12-15 findings 1-3, 5-11). Console only: no window is created.
+-/// "--latency" runs the evaluator bench instead (see LatencyBench).
++/// "--latency" runs the evaluator bench instead (see LatencyBench), "--recorded" compares a real net with Python (see RecordedFlowTests).
+ /// </summary>
+ internal static class Program
+ {
+     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
+-    private static readonly ContinuationProbabilitySettings On = new(true, "unused", new ContinuationSearchOptions());
++    private static readonly ContinuationProbabilitySettings On = new(true, "unused");
+ 
+     private static int Main(string[] args)
+     {
+@@ -30,7 +30,7 @@ internal static class Program
+         DiagnosticLog.Initialize(logs);
+         try
+         {
+-            return args.Contains("--latency") ? LatencyBench.Run(args) : RunTests();
++            return args.Contains("--latency") ? LatencyBench.Run(args) : args.Contains("--recorded") ? RecordedFlowTests.Run(args) : RunTests();
+         }
+         finally
+         {
+@@ -61,6 +61,13 @@ internal static class Program
+             ("NEXT refresh after a late model load keeps the value", NextRefreshAfterLateLoad),
+             ("a piece held before the first image does not seed a wrong bag", HeldBeforeFirstImage),
+             ("a NEXT that shares only one piece restarts the tracker", OnePieceOverlap),
++            ("the model folder decides the value and the tooltip", ModelFolderDecides),
++            ("proven bounds around the net value", ProvenBounds),
++            ("several bags: proven only when all agree; a failed proof keeps the net value", ProvenForAllBags),
++            ("two-stage publications under fast play and dispose", TwoStagesUnderFastPlay),
++            ("a net with queue inputs waits for three NEXT pieces", MinNext),
++            ("recorded game through the live wiring vs Python", RecordedFlowTests.ThroughTheLiveWiring),
++            ("recorded game, all bags vs Python", RecordedFlowTests.AllBags),
+         };
+         var failed = 0;
+         foreach (var (name, body) in tests)
+@@ -221,9 +228,227 @@ internal static class Program
+         Check(!From(("TETRIO_D1_CONTINUATION", "0"), ("TETRIO_D1_THREADS", "4")).Enabled, "off with 0");
+         var on = From(("TETRIO_D1_CONTINUATION", "1"));
+         Check(on.Enabled && on.ModelDirectory == "C:\\app\\assets\\models\\m5c2-seed0", "default folder");
+-        Check(on.Options is { Beam: 8, Depth: 1, Threads: 4, Precision: ContinuationNetPrecision.Auto }, "defaults");
++        Check(on is { Threads: null, Precision: ContinuationNetPrecision.Auto }, "defaults");
+         var custom = From(("TETRIO_D1_MODEL_DIR", "\"D:\\m\""), ("TETRIO_D1_THREADS", "99"), ("TETRIO_D1_PRECISION", "int8"));
+-        Check(custom is { Enabled: true, ModelDirectory: "D:\\m", Options: { Threads: 8, Precision: ContinuationNetPrecision.Int8 } }, "custom");
++        Check(custom is { Enabled: true, ModelDirectory: "D:\\m", Threads: 8, Precision: ContinuationNetPrecision.Int8 }, "custom");
++    }
++
++    private static void ModelFolderDecides()
++    {
++        var folder = Path.Combine(RecordedFlowTests.Fixtures, "queue", "tiny-row");
++        var queueNet = ContinuationProbabilityFeature.LoadEvaluator(new(true, folder, Prove: false));
++        Check(queueNet is QueueNetContinuationEvaluator { ModelId: "tiny-row", RulesId: ContinuationValueConstants.RulesIdTetrioCorrected, MinNext: 3, MaxBagHypotheses: 8 }, "queue net");
++        var root = new ContinuationRootRequest(new ushort[40], 4, 7, false, [5, 0, 3, 1, 2], [127 & ~(1 << 4)]);
++        var value = queueNet.Evaluate(root, CancellationToken.None);
++        Check(value.Detail.StartsWith("候補4ずつ・先読み1", StringComparison.Ordinal), $"display options: {value.Detail}");
++        Check(value.ExtraMetrics.Count == 3 && value.ExtraMetrics.All(m => !m.ShowInRow), "further heads only in the tooltip");
++        string Tip(IContinuationProbabilityEvaluator e, ContinuationEvaluation v) => ContinuationProbabilityPresentation.Create(
++            ContinuationProbabilityTelemetry.Completed(1, new(new BoardSnapshot(), CellKind.S, null, false, Queue, [111], 1, 1, 1, 1), 0, v, e)).ToolTip;
++        var tip = Tip(queueNet, value).Split(Environment.NewLine);
++        Check(tip[0].StartsWith("最適に打ったときの確率（推定）", StringComparison.Ordinal) && tip[1].StartsWith("ネット tiny-row（", StringComparison.Ordinal), string.Join(" | ", tip));
++
++        // the older kind of net: 155 inputs, no queue, zero weights
++        var directory = Directory.CreateTempSubdirectory("tetrio-continuation-old-net-").FullName;
++        try
++        {
++            foreach (var (name, values) in new[] { ("w0", 155 * 16), ("b0", 16), ("w1", 16 * 5), ("b1", 5) })
++                File.WriteAllBytes(Path.Combine(directory, name + ".f32"), new byte[4 * values]);
++            File.WriteAllText(Path.Combine(directory, "model.json"), $$"""
++                {"modelId":"old-net","rulesId":"{{ContinuationValueConstants.RulesIdAsTrainedM5c2}}","encoding":"A155","source":"test",
++                 "layers":[{"in":155,"out":16,"weight":"w0.f32","bias":"b0.f32"},{"in":16,"out":5,"weight":"w1.f32","bias":"b1.f32"}]}
++                """);
++            var old = ContinuationProbabilityFeature.LoadEvaluator(new(true, directory));
++            Check(old is BeamContinuationEvaluator { ModelId: "old-net", MaxBagHypotheses: 8 }, "older net");
++            var oldValue = old.Evaluate(root, CancellationToken.None);
++            Check(oldValue.Detail.StartsWith("b8d1", StringComparison.Ordinal), oldValue.Detail);
++            tip = Tip(old, oldValue).Split(Environment.NewLine);
++            Check(tip[0].StartsWith("この読みで届く確率", StringComparison.Ordinal) && tip[1].StartsWith("ネット old-net（", StringComparison.Ordinal), string.Join(" | ", tip));
++            File.WriteAllText(Path.Combine(directory, "model.json"), """{"formatVersion":1,"modelId":"x","rulesId":"x","encoding":"A155O200L1Q43D27"}""");
++            Throws<InvalidDataException>(() => ContinuationProbabilityFeature.LoadEvaluator(new(true, directory)));
++            File.Delete(Path.Combine(directory, "model.json"));
++            Throws<FileNotFoundException>(() => ContinuationProbabilityFeature.LoadEvaluator(new(true, directory)));
++        }
++        finally { Directory.Delete(directory, recursive: true); }
++
++        static void Throws<T>(Action action) where T : Exception
++        {
++            try { action(); }
++            catch (T) { return; }
++            throw new InvalidOperationException($"no {typeof(T).Name}");
++        }
++    }
++
++    private static void ProvenBounds()
++    {
++        var folder = Path.Combine(RecordedFlowTests.Fixtures, "queue", "tiny-row");
++        var root = new ContinuationRootRequest(new ushort[40], 4, 7, false, [5, 0, 3, 1, 2], [127 & ~(1 << 4)]);
++        var plain = ContinuationProbabilityFeature.LoadEvaluator(new(true, folder, Prove: false));
++        var proven = ContinuationProbabilityFeature.LoadEvaluator(new(true, folder));
++        var coordinator = new ContinuationProbabilityCoordinator(proven);
++        try
++        {
++            var before = plain.Evaluate(root, CancellationToken.None);
++            var published = new ConcurrentQueue<ContinuationProbabilityTelemetry>();
++            coordinator.Updated += (_, t) => published.Enqueue(t);
++            var flat = new BoardSnapshot();
++            for (var x = 0; x < 9; x++) flat = flat.WithCell(x, 0, CellKind.Garbage);
++            coordinator.Submit(new(flat, CellKind.S, null, false, Queue, [111], 1, 1, 1, 1));
++            Check(SpinWait.SpinUntil(() => published.Any(t => !t.IsProvisional), Wait), "final value");
++            var final = published.Last();
++            Check(before.Proven is null && final.Proven is not null && published.Count <= 2, $"{published.Count} publications");
++            for (var n = 1; n < 5; n++) Check(final.P!.Value[n] >= final.P.Value[n + 1], "order");
++            var tip = ContinuationProbabilityPresentation.Create(final with { Proven = [1, 2] }).ToolTip;
++            Check(tip.Contains("証明済み: P1・P2", StringComparison.Ordinal), tip);
++            Check(ContinuationProbabilityPresentation.Create(final with { IsProvisional = true }).ToolTip.Contains("証明を計算中", StringComparison.Ordinal), "provisional");
++            Check(ContinuationProbabilityPresentation.Create(final with { Proven = [] }).ToolTip.Contains("証明済みの値はありません", StringComparison.Ordinal), "nothing proven");
++            // no place for any piece but a T that is not there: everything is 0 for the prover as well
++            var tall = new ushort[40];
++            for (var y = 0; y < 20; y++) tall[y] = (ushort)(0x3FF & ~(1 << (y % 2 == 0 ? 0 : 9)));
++            var dead = proven.Evaluate(root with { Rows = tall, HoldUsed = true }, CancellationToken.None);
++            Check(dead.Mean.ToArray().All(v => v == 0) && dead.Proven!.SequenceEqual([1, 2, 3, 4, 5]), "dead end is proven");
++        }
++        finally { coordinator.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
++        proven.GetType().GetMethod("Dispose")!.Invoke(proven, null); // a second Dispose does nothing
++        Check(!ContinuationProbabilitySettings.Create(name => name switch { "TETRIO_D1_CONTINUATION" => "1", "TETRIO_D1_PROOF" => "0", _ => null }, "C:\\app").Prove, "switched off");
++    }
++
++    private static void ProvenForAllBags()
++    {
++        var folder = Path.Combine(RecordedFlowTests.Fixtures, "queue", "tiny-row");
++        using var search = new DisposableProver(ContinuationQueueRootSearch.Load(folder));
++        var checkedMeans = 0;
++        foreach (var root in RandomRoots(new Random(5), 400))
++        {
++            int[] bags = Enumerable.Range(1, 127).Where(b => ContinuationRootRequest.IsConsistent(b, root.Next)).ToArray();
++            if (bags.Length is < 2 or > 8) continue;
++            var value = search.Evaluator.Evaluate(root with { RemainingBagHypotheses = bags }, CancellationToken.None);
++            var proof = search.Certified.LastProof!;
++            foreach (var n in value.Proven!)
++                Check(proof.Max[n - 1].Hi - proof.Min[n - 1].Lo <= 1e-4 && value.Max[n] - value.Min[n] <= 2e-4 && value.Mean[n] >= proof.Min[n - 1].Lo - 1e-4, $"P{n} differs between the bags");
++            for (var n = 1; n <= 5; n++) if (proof.Bounds[n - 1].IsExact && !value.Proven!.Contains(n)) checkedMeans++;
++        }
++        Console.WriteLine($"     {checkedMeans} exact means of different values, not called proven");
++        // the sum that decides, without a search
++        ContinuationBounds[] mean = [new(0.99, 0.99)], low = [new(0.98, 0.98)], high = [new(1, 1)];
++        Check(mean[0].IsExact && !new ContinuationProof(mean, low, high, 0, TimeSpan.Zero).IsCertified(1), "a mean of 0.98 and 1 is not proven");
++        Check(new ContinuationProof(mean, mean, mean, 0, TimeSpan.Zero).IsCertified(1), "equal bags are");
++
++        // a full row is a wrongly read board: the net value stays, nothing is proven
++        var normal = new ContinuationRootRequest(new ushort[40], 4, 7, false, [5, 0, 3, 1, 2], [127 & ~(1 << 4)]);
++        var full = (ushort[])normal.Rows.Clone();
++        full[0] = 1023;
++        Check(search.Evaluator.Evaluate(normal with { Rows = full }, CancellationToken.None).Proven is { Count: 0 }, "full row");
++
++        search.Prover.Dispose();
++        var plain = ContinuationProbabilityFeature.LoadEvaluator(new(true, folder, Prove: false)).Evaluate(normal, CancellationToken.None);
++        var kept = search.Evaluator.Evaluate(normal, CancellationToken.None);
++        Check(kept.Proven is null && !kept.IsProvisional && kept.Mean == plain.Mean && kept.Detail.Contains("証明に失敗", StringComparison.Ordinal), kept.Detail);
++    }
++
++    private sealed class DisposableProver : IDisposable
++    {
++        internal ContinuationProver Prover { get; } = new(null, 32);
++        internal ContinuationCertifiedEvaluator Certified { get; }
++        internal QueueNetContinuationEvaluator Evaluator { get; }
++
++        internal DisposableProver(ContinuationQueueRootSearch search)
++        {
++            Certified = new(search, Prover, new ContinuationCertifiedOptions { Proof = new ContinuationProofOptions(20, 2) });
++            Evaluator = new(Certified, search.DisplayFor);
++        }
++
++        public void Dispose() { Certified.Dispose(); Prover.Dispose(); }
++    }
++
++    /// <summary>Uneven boards up to row 17 with one or more holes per row, random hold, hold used, and pieces of a 7-bag stream.</summary>
++    private static IEnumerable<ContinuationRootRequest> RandomRoots(Random rng, int count)
++    {
++        for (var i = 0; i < count; i++)
++        {
++            var rows = new ushort[40];
++            var height = rng.Next(0, 18);
++            var well = rng.Next(10);
++            for (var y = 0; y < height; y++)
++            {
++                if (rng.Next(4) == 0) well = rng.Next(10);
++                rows[y] = (ushort)(1023 & ~(1 << well) & ~(rng.Next(3) == 0 ? 1 << rng.Next(10) : 0));
++            }
++            var bag = rng.Next(1, 128);
++            var (left, next) = (bag, new int[5]);
++            for (var k = 0; k < 5; k++)
++            {
++                do next[k] = rng.Next(7); while ((left >> next[k] & 1) == 0);
++                if ((left &= ~(1 << next[k])) == 0) left = 127;
++            }
++            yield return new(rows, rng.Next(7), rng.Next(8), rng.Next(3) == 0, next, [bag]);
++        }
++    }
++
++    /// <summary>
++    /// New positions faster than the search and the proof, with random pauses: a publication is never for an older position than the
++    /// newest one submitted before it was raised, every position gets at most one first and one final value in this order, and Dispose in the
++    /// middle of a proof ends at once and nothing is published after it.
++    /// </summary>
++    private static void TwoStagesUnderFastPlay()
++    {
++        var folder = Path.Combine(RecordedFlowTests.Fixtures, "queue", "tiny-row");
++        var rng = new Random(7);
++        var (firsts, finals) = (0, 0);
++        for (var game = 0; game < 6; game++)
++        {
++            var coordinator = new ContinuationProbabilityCoordinator(ContinuationProbabilityFeature.LoadEvaluator(new(true, folder)));
++            var problems = new ConcurrentQueue<string>();
++            var stage = new Dictionary<long, int>(); // only the worker publishes values
++            var (disposed, last) = (false, 0L);
++            coordinator.Updated += (_, t) =>
++            {
++                if (t.State != ContinuationProbabilityState.Completed) { if (t.Diagnostic is { } d) problems.Enqueue(d); return; }
++                if (Volatile.Read(ref disposed)) problems.Enqueue("after dispose");
++                if (t.ContextId < last) problems.Enqueue($"{t.ContextId} after {last}");
++                last = t.ContextId;
++                var now = stage.GetValueOrDefault(t.ContextId);
++                if (t.IsProvisional ? now != 0 : now == 2) problems.Enqueue($"{t.ContextId}: stage {now}, provisional {t.IsProvisional}");
++                if (!t.IsProvisional && t.Proven is null) problems.Enqueue("no proof");
++                stage[t.ContextId] = t.IsProvisional ? 1 : 2;
++            };
++            var step = 0;
++            foreach (var root in RandomRoots(rng, 60))
++            {
++                var board = new BoardSnapshot();
++                for (var y = 0; y < 20; y++) for (var x = 0; x < 10; x++) if ((root.Rows[y] >> x & 1) != 0) board = board.WithCell(x, y, CellKind.Garbage);
++                static CellKind Kind(int p) => (CellKind)(p + (int)CellKind.I);
++                step++;
++                var submitted = coordinator.Submit(new(board, Kind(root.Current), root.Hold == 7 ? null : Kind(root.Hold), root.HoldUsed,
++                    root.Next.Select(Kind).ToArray(), root.RemainingBagHypotheses, step, step, step, 1));
++                Equal(ContinuationProbabilityState.Computing, submitted.State);
++                if (rng.Next(5) == 0) { coordinator.Invalidate(step, step, "test"); Equal(ContinuationProbabilityState.Unavailable, coordinator.LatestTelemetry!.State); }
++                if (rng.Next(3) != 0) Thread.Sleep(rng.Next(0, 90));
++                if (coordinator.LatestTelemetry is { } shown) Check(shown.ContextId == coordinator.LatestContextId, "the latest value belongs to an older position");
++            }
++            var watch = System.Diagnostics.Stopwatch.StartNew();
++            coordinator.DisposeAsync().AsTask().GetAwaiter().GetResult();
++            Volatile.Write(ref disposed, true);
++            Check(watch.ElapsedMilliseconds < 1000, $"dispose took {watch.ElapsedMilliseconds} ms");
++            Thread.Sleep(20);
++            Check(problems.IsEmpty, string.Join(" | ", problems.Take(5)));
++            firsts += stage.Count;
++            finals += stage.Values.Count(v => v == 2);
++        }
++        Console.WriteLine($"     {firsts} positions with a value, {finals} with the final one");
++        Check(finals > 50, "too few finished");
++    }
++
++    private static void MinNext()
++    {
++        var coordinator = new ContinuationProbabilityCoordinator(RecordedFlowTests.Exact(Path.Combine(RecordedFlowTests.Fixtures, "queue", "tiny-res")));
++        try
++        {
++            ContinuationProbabilityTelemetry Submit(int count) =>
++                coordinator.Submit(new(new BoardSnapshot(), CellKind.S, null, false, Queue[..count], [111], 1, 1, 1, 1));
++            Equal("NEXT が 3 個見えるのを待機中", Submit(2).Reason);
++            Equal(ContinuationProbabilityState.Computing, Submit(3).State);
++        }
++        finally { coordinator.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
+     }
+ 
+     private static void UnverifiedWeights()
+@@ -395,7 +620,7 @@ internal static class Program
+             new(Same(0.5f), Same(0.5f), Same(0.5f), TimeSpan.FromMilliseconds(1));
+     }
+ 
+-    private sealed class Fixture : IDisposable
++    internal sealed class Fixture : IDisposable
+     {
+         private readonly LatestDecisionAnalysisCoordinator _decisions = new();
+         private readonly TetrioVisionSessionState _vision = new();
+@@ -404,7 +629,7 @@ internal static class Program
+         internal LiveAnalysisController Controller { get; }
+         internal CausalPieceFlowSnapshot Flow => Runtime.PieceFlowHistory!.Snapshot;
+ 
+-        internal Fixture(FakeEvaluator? evaluator)
++        internal Fixture(IContinuationProbabilityEvaluator? evaluator)
+         {
+             var host = new object();
+             Controller = new(() => new(host, null, _decisions, _vision, Runtime.LiveVisionSessionId, Runtime.LiveResetAtTicks, true),
+@@ -436,6 +661,48 @@ internal static class Program
+             if (holdSeen) ObserveHold(null, 31); // The recognizer republishes an unchanged HOLD every 50 ms.
+         }
+ 
++        /// <summary>
++        /// Plays recorded placements as the recognizer and the keyboard hook report them; check runs after every new root
++        /// (a new piece, and again after HOLD).
++        /// </summary>
++        internal void Play(List<RecordedFlowTests.Placement> flow, Action check)
++        {
++            Controller.Recovery.BeginScene(GameEpochReason.GameStart, 10, resetVision: false, layoutRevision: 1);
++            var session = Runtime.LiveVisionSessionId;
++            NextObservation Next(CellKind[] pieces, long at) => new(pieces, 1, at, "test", SessionId: session, LayoutRevision: 1);
++            var press = 0L;
++            void Press(GameAction action, long at)
++            {
++                foreach (var transition in new[] { KeyTransition.Down, KeyTransition.Up })
++                    Controller.BoardObservations.ApplyLiveInput(new(new InputSignal(action, transition, at++, press), IsRetry: false, Accepted: true, 0));
++                press++;
++            }
++            Apply(null, Next(flow[0].Next, 20), null, 20);
++            ObserveHold(null, 21);
++            Apply(new BoardObservation(flow[0].Board, 1, 30, "initial", Evidence: BoardEvidenceKind.InitialConsensus,
++                BoardRevision: 1, SessionId: session, PlacementCount: 0) { VisualCurrentPiece = flow[0].Current }, null, null, 30);
++            ObserveHold(null, 31);
++            check();
++            for (var i = 0; i < flow.Count; i++)
++            {
++                var at = 100 * (i + 1);
++                if (flow[i].HoldUsed)
++                {
++                    Press(GameAction.Hold, at);
++                    if (flow[i].Hold is null) Apply(null, Next(RecordedFlowTests.NextAfterStore(flow, i), at + 10), null, at + 10);
++                    ObserveHold(flow[i].HoldAfter, at + 11);
++                    check();
++                }
++                if (i + 1 == flow.Count) break;
++                Press(GameAction.HardDrop, at + 20);
++                Apply(null, Next(flow[i + 1].Next, at + 30), null, at + 30);
++                Apply(new BoardObservation(flow[i + 1].Board, 1, at + 40, "locked", Evidence: BoardEvidenceKind.LegalPlacement,
++                    ParentBoardRevision: i + 1, BoardRevision: i + 2, SessionId: session, PlacementCount: 1), null, null, at + 40);
++                ObserveHold(flow[i + 1].Hold, at + 41);
++                check();
++            }
++        }
++
+         internal void ObserveHold(CellKind? piece, long at) => Apply(null, null, new HoldObservation(
+             piece is null ? HoldVisualState.Empty : HoldVisualState.Piece, piece, 1, at, "test", 1, Runtime.LiveVisionSessionId), at);
+ 
+@@ -487,13 +754,13 @@ internal static class Program
+         }
+     }
+ 
+-    private static void Equal<T>(T expected, T actual)
++    internal static void Equal<T>(T expected, T actual)
+     {
+         if (!EqualityComparer<T>.Default.Equals(expected, actual))
+             throw new InvalidOperationException($"expected '{expected}', got '{actual}'");
+     }
+ 
+-    private static void Check(bool condition, string what)
++    internal static void Check(bool condition, string what)
+     {
+         if (!condition) throw new InvalidOperationException($"check failed: {what}");
+     }
+diff --git a/tests/TetrioParity.Continuation.Tests/RecordedFlowTests.cs b/tests/TetrioParity.Continuation.Tests/RecordedFlowTests.cs
+new file mode 100644
+index 0000000..bba541e
+--- /dev/null
++++ b/tests/TetrioParity.Continuation.Tests/RecordedFlowTests.cs
+@@ -0,0 +1,194 @@
++using System.Text.Json;
++using TetrioParity.ContinuationRuntime;
++using TetrioParity.Core.Domain;
++using TetrioParity.Engine.Models;
++using TetrioParity.Engine.Ports;
++using TetrioParity.Engine.Realtime;
++
++namespace TetrioParity.Continuation.Tests;
++
++/// <summary>
++/// The first 26 placements of one recorded game (boards and pieces only) against the values of the Python training code.
++/// Reference: Fixtures/recorded_flow_reference.py, all root children with one exact backup, fp32.
++/// </summary>
++internal static class RecordedFlowTests
++{
++    private const string Pieces = "ijlostz";
++    internal static readonly string Fixtures = Path.Combine(AppContext.BaseDirectory, "Fixtures");
++
++    /// <summary>One line of recorded-flow.json. bag: pieces not dealt yet before next[0].</summary>
++    internal sealed record Placement(BoardSnapshot Board, CellKind Current, CellKind? Hold, CellKind[] Next, int Bag, bool HoldUsed, CellKind Placed, CellKind? HoldAfter);
++
++    internal sealed record Root(BoardSnapshot Board, CellKind Current, CellKind? Hold, bool HoldUsed, CellKind[] Next, int Bag);
++
++    private sealed record Reference(float[] Known, float[] Mean, float[] Min, float[] Max, int Bags);
++
++    internal static List<Placement> Read()
++    {
++        static CellKind Kind(char c) => (CellKind)(Pieces.IndexOf(c) + (int)CellKind.I);
++        static CellKind? Held(JsonElement e) => e.ValueKind == JsonValueKind.Null ? null : Kind(e.GetString()![0]);
++        using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(Fixtures, "recorded-flow.json")));
++        return json.RootElement.EnumerateArray().Select(r =>
++        {
++            var board = new BoardSnapshot();
++            var y = 0;
++            foreach (var row in r.GetProperty("rows").EnumerateArray())
++            {
++                for (var x = 0; x < 10; x++) if ((row.GetInt32() >> x & 1) != 0) board = board.WithCell(x, y, CellKind.Garbage);
++                y++;
++            }
++            var bag = r.GetProperty("bag_rem").GetString()!.Aggregate(0, (g, c) => g | 1 << Pieces.IndexOf(c));
++            return new Placement(board, Kind(r.GetProperty("cur").GetString()![0]), Held(r.GetProperty("hold")), r.GetProperty("next").GetString()!.Select(Kind).ToArray(),
++                bag == 0 ? 127 : bag, r.GetProperty("hold_used").GetBoolean(), Kind(r.GetProperty("placed").GetString()![0]), Held(r.GetProperty("hold_after")));
++        }).ToList();
++    }
++
++    /// <summary>Every root the display passes through: each new piece, and again after HOLD.</summary>
++    internal static List<Root> Roots(List<Placement> flow)
++    {
++        var roots = new List<Root>();
++        for (var i = 0; i < flow.Count; i++)
++        {
++            var p = flow[i];
++            roots.Add(new(p.Board, p.Current, p.Hold, false, p.Next, p.Bag));
++            if (!p.HoldUsed) continue;
++            if (p.Hold is { } held) { roots.Add(new(p.Board, held, p.Current, true, p.Next, p.Bag)); continue; }
++            var rest = p.Bag & ~(1 << ContinuationProbabilityRequest.PieceIndex(p.Next[0]));
++            roots.Add(new(p.Board, p.Next[0], p.Current, true, NextAfterStore(flow, i), rest == 0 ? 127 : rest));
++        }
++        return roots;
++    }
++
++    /// <summary>Storing into an empty HOLD deals one more piece: the fourth NEXT piece of the next record.</summary>
++    internal static CellKind[] NextAfterStore(List<Placement> flow, int i) => [.. flow[i].Next[1..], flow[i + 1].Next[3]];
++
++    private static List<Reference> ReadReference(string path, string net)
++    {
++        static float[] F(JsonElement e, string name) => e.GetProperty(name).EnumerateArray().Select(v => v.GetSingle()).ToArray();
++        using var json = JsonDocument.Parse(File.ReadAllText(path));
++        return json.RootElement.GetProperty("nets").GetProperty(net).EnumerateArray()
++            .Select(e => new Reference(F(e, "known"), F(e, "mean"), F(e, "min"), F(e, "max"), e.GetProperty("bags").GetInt32())).ToList();
++    }
++
++    /// <summary>The search with the definition of the reference: all root children, raw net values, fp32.</summary>
++    internal static QueueNetContinuationEvaluator Exact(string directory) => new(
++        new ContinuationQueueRootSearch(ContinuationQueueModel.Load(directory)) { FixedBeam = true, NetMonotone = ContinuationMonotone.None },
++        _ => new ContinuationSearchOptions(Beam: 100_000, Depth: 1, Threads: 4, Precision: ContinuationNetPrecision.Fp32, RootMonotone: ContinuationMonotone.None));
++
++    private static readonly string[] SmallNets = ["tiny-res", "tiny-row"];
++
++    /// <summary>recorded game -> NEXT / HOLD / board / key observations -> live wiring -> coordinator -> net, for every root.</summary>
++    internal static void ThroughTheLiveWiring()
++    {
++        var flow = Read();
++        var roots = Roots(flow);
++        Program.Check(roots.Count(r => r.HoldUsed) == 12 && flow.Count(p => p is { HoldUsed: true, Hold: null }) == 1, "the game stores once and swaps 11 times");
++        foreach (var net in SmallNets)
++        {
++            var reference = ReadReference(Path.Combine(Fixtures, "recorded-flow-python.json"), net);
++            var asked = new List<ContinuationRootRequest>();
++            using var fixture = new Program.Fixture(new Recorder(Exact(Path.Combine(Fixtures, "queue", net)), asked));
++            fixture.LoadModel();
++            var at = 0;
++            var max = 0.0;
++            fixture.Play(flow, () =>
++            {
++                var root = roots[at];
++                var what = $"{net} root {at}";
++                var shown = fixture.AwaitCompleted();
++                var request = asked[^1];
++                Program.Equal(root.Current, shown.Current!.Value);
++                Program.Equal(root.HoldUsed, request.HoldUsed);
++                Program.Equal(root.Hold is { } h ? ContinuationProbabilityRequest.PieceIndex(h) : ContinuationValueConstants.HoldEmpty, request.Hold);
++                Program.Check(request.Rows.AsSpan().SequenceEqual(ContinuationProbabilityRequest.ToRows(root.Board)), $"{what}: board");
++                Program.Check(request.Next.SequenceEqual(root.Next.Select(ContinuationProbabilityRequest.PieceIndex)), $"{what}: NEXT");
++                Program.Check(request.RemainingBagHypotheses.SequenceEqual([root.Bag]), $"{what}: bag {string.Join(",", request.RemainingBagHypotheses)}, recorded {root.Bag}");
++                max = Math.Max(max, Difference(shown.P!.Value, reference[at].Known));
++                at++;
++            });
++            Program.Equal(roots.Count, at);
++            Console.WriteLine($"     {net}: {at} roots, max|C# - Python| = {max:E1}");
++            Program.Check(max <= 2e-6, $"{net}: {max}");
++        }
++    }
++
++    /// <summary>The same roots as right after joining the game: every bag that fits the 5 NEXT pieces.</summary>
++    internal static void AllBags()
++    {
++        foreach (var net in SmallNets)
++        {
++            var (max, _, _) = Compare(Exact(Path.Combine(Fixtures, "queue", net)), ReadReference(Path.Combine(Fixtures, "recorded-flow-python.json"), net), true);
++            Console.WriteLine($"     {net}: mean, min and max over the bags, max|C# - Python| = {max:E1}");
++            Program.Check(max <= 2e-6, $"{net}: {max}");
++        }
++    }
++
++    /// <summary>--recorded --model &lt;exported net&gt; --reference &lt;json&gt; --net &lt;name in the json&gt; [--no-proof]: a real net, exact and as displayed.</summary>
++    internal static int Run(string[] args)
++    {
++        string Text(string name) => args[Array.IndexOf(args, name) + 1];
++        var reference = ReadReference(Text("--reference"), Text("--net"));
++        foreach (var bags in new[] { false, true })
++        {
++            var (max, mean, _) = Compare(Exact(Text("--model")), reference, bags);
++            Console.WriteLine($"{(bags ? "all bags" : "known bag")}, exact settings: |C# - Python| mean {mean:E1} max {max:E1}");
++            var display = TetrioParity.Desktop.Live.ContinuationProbabilityFeature.LoadEvaluator(new(true, Text("--model"), Prove: !args.Contains("--no-proof")));
++            (max, mean, var same) = Compare(display, reference, bags);
++            Console.WriteLine($"{(bags ? "all bags" : "known bag")}, display settings: |C# - Python| mean {mean:F4} max {max:F4}, same 2 decimals {same:P1}");
++        }
++        return 0;
++    }
++
++    private static (double Max, double Mean, double Same) Compare(IContinuationProbabilityEvaluator evaluator, List<Reference> reference, bool allBags)
++    {
++        var differences = new List<double>();
++        var same = 0;
++        var coordinator = new ContinuationProbabilityCoordinator(evaluator);
++        try
++        {
++            using var published = new AutoResetEvent(false);
++            ContinuationProbabilityTelemetry? latest = null;
++            coordinator.Updated += (_, t) => { if (t.IsProvisional) return; latest = t; published.Set(); };
++            var roots = Roots(Read());
++            for (var i = 0; i < roots.Count; i++)
++            {
++                var r = roots[i];
++                var next = r.Next.Select(ContinuationProbabilityRequest.PieceIndex).ToArray();
++                int[] bags = allBags ? Enumerable.Range(1, 127).Where(b => ContinuationRootRequest.IsConsistent(b, next)).ToArray() : [r.Bag];
++                Program.Check(!allBags || bags.Length == reference[i].Bags, "number of bags");
++                var submitted = coordinator.Submit(new(r.Board, r.Current, r.Hold, r.HoldUsed, r.Next, bags, i, i, i, 1));
++                Program.Equal(ContinuationProbabilityState.Computing, submitted.State);
++                Program.Check(published.WaitOne(TimeSpan.FromSeconds(60)) && latest is { State: ContinuationProbabilityState.Completed }, latest?.Diagnostic ?? "no publication");
++                foreach (var (value, expected) in allBags
++                    ? new[] { (latest!.P, reference[i].Mean), (latest.PMin, reference[i].Min), (latest.PMax, reference[i].Max) } : [(latest!.P, reference[i].Known)])
++                    for (var n = 1; n <= 5; n++)
++                    {
++                        differences.Add(Math.Abs((double)value!.Value[n] - expected[n - 1]));
++                        if (Math.Floor(value.Value[n] * 100.0 + 0.5) == Math.Floor(expected[n - 1] * 100.0 + 0.5)) same++;
++                    }
++            }
++        }
++        finally { coordinator.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
++        return (differences.Max(), differences.Average(), same / (double)differences.Count);
++    }
++
++    private static double Difference(ContinuationProbabilities value, float[] expected) =>
++        Enumerable.Range(1, 5).Max(n => Math.Abs((double)value[n] - expected[n - 1]));
++
++    /// <summary>Keeps what the live wiring asked for.</summary>
++    private sealed class Recorder(IContinuationProbabilityEvaluator inner, List<ContinuationRootRequest> asked) : IContinuationProbabilityEvaluator
++    {
++        public string ModelId => inner.ModelId;
++        public string RulesId => inner.RulesId;
++        public string Definition => inner.Definition;
++        public int MaxBagHypotheses => inner.MaxBagHypotheses;
++        public int MinNext => inner.MinNext;
++
++        public ContinuationEvaluation Evaluate(ContinuationRootRequest root, CancellationToken cancellationToken)
++        {
++            var result = inner.Evaluate(root, cancellationToken);
++            asked.Add(root);
++            return result;
++        }
++    }
++}
+diff --git a/tests/TetrioParity.Continuation.Tests/TetrioParity.Continuation.Tests.csproj b/tests/TetrioParity.Continuation.Tests/TetrioParity.Continuation.Tests.csproj
+index 80db5ed..a1147c2 100644
+--- a/tests/TetrioParity.Continuation.Tests/TetrioParity.Continuation.Tests.csproj
++++ b/tests/TetrioParity.Continuation.Tests/TetrioParity.Continuation.Tests.csproj
+@@ -7,6 +7,11 @@
+     <Nullable>enable</Nullable>
+     <LangVersion>latest</LangVersion>
+   </PropertyGroup>
++  <ItemGroup>
++    <None Update="Fixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
++    <None Include="..\..\tools\ContinuationRuntime.Tests\Fixtures\queue\tiny-res\*" LinkBase="Fixtures\queue\tiny-res" CopyToOutputDirectory="PreserveNewest" />
++    <None Include="..\..\tools\ContinuationRuntime.Tests\Fixtures\queue\tiny-row\*" LinkBase="Fixtures\queue\tiny-row" CopyToOutputDirectory="PreserveNewest" />
++  </ItemGroup>
+   <ItemGroup>
+     <ProjectReference Include="..\..\src\TetrioParity.Desktop\TetrioParity.Desktop.csproj" />
+   </ItemGroup>

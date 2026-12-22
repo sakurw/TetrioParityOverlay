@@ -83,6 +83,11 @@ internal static class Program
         Run("queue Q12 T-spin counts and look-ahead inputs vs Python (2,000 states)", () => q.MoveFeaturesMatchPython(Path.Combine(fixtures, "queue", "look-states.bin")));
         Run("queue Q16 T-spin counts vs the move generator", q.SpinCountsMatchGenerator);
         Run("queue Q13 small net with look-ahead, beam vs Python", () => q.BeamMatchesPython(Path.Combine(fixtures, "queue", "tiny-look"), "tiny-look"));
+        var evals = Path.Combine(fixtures, "queue", "tiny-metrics");
+        var e1 = Path.Combine(fixtures, "e1-states.bin");
+        Run("queue M1 metrics net, outputs vs Python (500 positions)", () => MetricTests.OutputsMatchPython(ContinuationQueueModel.Load(evals), evals));
+        Run("queue M2 metrics of the move chosen for P_5 vs Python (39 starts)", () => MetricTests.RootsMatchPython(ContinuationQueueModel.Load(Path.Combine(fixtures, "queue", "tiny-look")), ContinuationQueueModel.Load(evals), e1, evals));
+        Run("queue M3 metrics: relations, bags, short NEXT, bounds", () => MetricTests.Relations(ContinuationQueueModel.Load(Path.Combine(fixtures, "queue", "tiny-look")), ContinuationQueueModel.Load(evals), e1));
         Run("queue Q10 int8 layer vs plain integer sums", q.Int8KernelIsExact);
         var dir = opts.GetValueOrDefault("queue-model") ?? Environment.GetEnvironmentVariable("D1_QUEUE_MODEL_DIR")
             ?? FindUp(Path.Combine("benchmarks", "results", "m2", "queue-runtime", "m5e-run4-seed0"));
@@ -95,6 +100,16 @@ internal static class Program
         Console.WriteLine($"queue model {m.ModelId} rules={m.RulesId} encoding={m.Manifest.Encoding} int8={m.HasInt8}");
         var beam = Path.Combine(dir, "golden-beam8d3-small-zero.f32");
         if (File.Exists(beam)) Run($"queue Q14 {m.ModelId}, beam vs Python", () => q.BeamMatchesPython(dir, Path.GetFullPath(Path.Combine(dir, "golden"))));
+        if (Directory.Exists(Path.Combine(dir, "metrics")) && File.Exists(Path.Combine(dir, "metrics", "golden-roots.f32")))
+        {
+            var golden = Path.Combine(dir, "metrics", "golden");
+            Run($"queue M4 {m.ModelId} with its metrics net vs Python", () =>
+            {
+                var net = ContinuationQueueModel.Load(Path.Combine(dir, "metrics"), buildInt8: false);
+                MetricTests.OutputsMatchPython(net, golden);
+                MetricTests.RootsMatchPython(m, net, e1, golden);
+            });
+        }
         if (opts.GetValueOrDefault("look-states") is { } states) Run("queue Q15 look-ahead inputs vs Python (all states of the file)", () => q.MoveFeaturesMatchPython(states));
         if (m.ModelId == "m5e-run4-seed0") Run("queue Q3 m5e run4 vs Python (modes 0 and 1, 546 starts)", () => q.MatchesPython(m));
         else if (File.Exists(Path.Combine(dir, "golden-mode1-all.f32")))
@@ -121,6 +136,8 @@ internal static class Program
         Run("prover P1 moves vs ContinuationMoveGenerator", t.MovesMatchTheGenerator);
         Run("prover P2 waiting certificate played out", t.WaitCertificateHoldsWhenPlayedOut);
         Run("prover P3 vs brute force", t.MatchesBruteForce);
+        Run("prover P7 one table for many positions vs a new prover", t.OneTableForManyPositions);
+        Run("prover P8 only sure values are certified", t.OnlySureValuesAreCertified);
         if (truth is null)
         {
             foreach (var n in new[] { "prover P4", "prover P5", "prover P6" }) NotRun(n, "truth fixture not found");

@@ -1,0 +1,165 @@
+{
+ "formatVersion": 1,
+ "modelId": "tiny-metrics",
+ "rulesId": "srsplus-allminiplus-ikick-tetrio",
+ "encoding": "A155O200L1Q43R2T24D27",
+ "arch": "row",
+ "width": 32,
+ "depth": 2,
+ "heads": [
+  {
+   "name": "evals41",
+   "layers": 41
+  }
+ ],
+ "outputRule": "evals41",
+ "outputs": [
+  "S1",
+  "S2",
+  "S3",
+  "S4",
+  "S5",
+  "S6",
+  "S7",
+  "S8",
+  "S9",
+  "S10",
+  "A1",
+  "A2",
+  "A3",
+  "A4",
+  "A5",
+  "A6",
+  "A7",
+  "A8",
+  "A9",
+  "A10",
+  "K_mini",
+  "K_single",
+  "K_double",
+  "K_triple",
+  "F1",
+  "F2",
+  "F3",
+  "F4",
+  "F5",
+  "F6",
+  "F7",
+  "F8",
+  "F9",
+  "F10",
+  "F11",
+  "F12",
+  "F13",
+  "F14",
+  "Q1",
+  "Q2",
+  "D1"
+ ],
+ "playedBy": "beam none of none, always aiming at P_5",
+ "source": "tiny-metrics.pt",
+ "sourceSha256": "2b16c66adfe91158d3902fe736403cdda5f78d02bdb15cc1801c2fd3e7156a80",
+ "tensors": [
+  {
+   "name": "input.weight",
+   "file": "input.weight.f32",
+   "shape": [
+    32,
+    454
+   ],
+   "sha256": "c9bbe0c09033a7d37d7a91d99004e91aea6083303eb9741639bc57cca1b34c0e"
+  },
+  {
+   "name": "input.bias",
+   "file": "input.bias.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "3a81330789b6d6ee2eca7e13f66e4fb26baeeb780ed57b87a5d97470755b694f"
+  },
+  {
+   "name": "out.weight",
+   "file": "out.weight.f32",
+   "shape": [
+    41,
+    32
+   ],
+   "sha256": "49baadaa8c583aab3c3c295da41b239b42f7c504226184a18894d2e21f7d91ea"
+  },
+  {
+   "name": "out.bias",
+   "file": "out.bias.f32",
+   "shape": [
+    41
+   ],
+   "sha256": "1ca6115aeca08373266a05db3b77c1b107c25da9c37c86384fc2182966adf57c"
+  },
+  {
+   "name": "emb.abs",
+   "file": "emb.abs.f32",
+   "shape": [
+    20480,
+    2
+   ],
+   "sha256": "5e3329615bad84edec12bc378d3fe1cc2b032df2722f0cf73359a56d3d88ec8e"
+  },
+  {
+   "name": "emb.rel",
+   "file": "emb.rel.f32",
+   "shape": [
+    10240,
+    2
+   ],
+   "sha256": "4c110fb2e436f78bc7a276eadd76ec91d9fcbf7f35e089e4c57746be86845855"
+  },
+  {
+   "name": "mid.0.weight",
+   "file": "mid.0.weight.f32",
+   "shape": [
+    32,
+    32
+   ],
+   "sha256": "a729fafa59fb05c1bf777ddcaea657c046ad874a2c6ffe1a29f1d03ddf2dc2e0"
+  },
+  {
+   "name": "mid.0.bias",
+   "file": "mid.0.bias.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "5b182c4b1ae5d354775ae255fa2dd771cff3158a3d8f710e2b228ac060003482"
+  },
+  {
+   "name": "norm.0.weight",
+   "file": "norm.0.weight.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "b638277a8690e175a9137feff1e43c067f9faf4e2f600caf468fb05b0403b717"
+  },
+  {
+   "name": "norm.0.bias",
+   "file": "norm.0.bias.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca"
+  },
+  {
+   "name": "norm.1.weight",
+   "file": "norm.1.weight.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "b638277a8690e175a9137feff1e43c067f9faf4e2f600caf468fb05b0403b717"
+  },
+  {
+   "name": "norm.1.bias",
+   "file": "norm.1.bias.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca"
+  }
+ ]
+}

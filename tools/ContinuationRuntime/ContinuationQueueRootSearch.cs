@@ -78,11 +78,12 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
         _small = new Runner(small);
     }
 
-    /// <summary>The net in the folder and, when it has a subfolder "small", the small net in it.</summary>
+    /// <summary>The net in the folder and, when it has a subfolder "small", the small net in it; "metrics": see Metrics.</summary>
     public static ContinuationQueueRootSearch Load(string directory)
     {
-        var small = Path.Combine(directory, "small");
-        return new(ContinuationQueueModel.Load(directory), null, Directory.Exists(small) ? ContinuationQueueModel.Load(small) : null);
+        var (small, metrics) = (Path.Combine(directory, "small"), Path.Combine(directory, "metrics"));
+        return new(ContinuationQueueModel.Load(directory), null, Directory.Exists(small) ? ContinuationQueueModel.Load(small) : null)
+        { Metrics = Directory.Exists(metrics) ? ContinuationQueueModel.Load(metrics, buildInt8: false) : null };
     }
 
     /// <summary>
@@ -198,7 +199,7 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
         {
             var open = keys.Where(k => !LookResults.ContainsKey(k)).ToArray();
             var results = new ContinuationLookAhead.Result[open.Length];
-            Parallel.For(0, open.Length, new ParallelOptions { MaxDegreeOfParallelism = Threads, CancellationToken = Token },
+            Parallel.For(0, open.Length, ContinuationThreads.Options(Threads, Token),
                 () => LookAheads.TryTake(out var l) ? l : new ContinuationLookAhead(), (i, _, l) =>
                 {
                     var k = open[i];
@@ -266,9 +267,11 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
             AddChildren(s, root, request.Hold, request.Current, !request.HoldUsed, children);
         }
         long deadEnds = 0;
+        var choice = new int[bags.Count][]; // [bag hypothesis][n - 1] = child chosen for P_n, -1 = none
+        for (var h = 0; h < bags.Count; h++) Array.Fill(choice[h] = new int[MaxN], -1);
         if (children.Count > 0 && beam)
         {
-            deadEnds = SearchBeam(s, request, known, children, depth, options, total);
+            deadEnds = SearchBeam(s, request, known, children, depth, options, total, choice);
         }
         else if (children.Count > 0)
         {
@@ -356,7 +359,7 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
             ContinuationProbabilities.FromSpan(avg), ContinuationProbabilities.FromSpan(min), ContinuationProbabilities.FromSpan(max),
             bags.Count, depth, options.Beam, s.Int8 ? ContinuationNetPrecision.Int8 : ContinuationNetPrecision.Fp32, children.Count == 0,
             s.NetEvaluations, s.MoveCalls, s.Children, sw.Elapsed, ModelId, RulesId, deadEnds)
-        { ExtraHeads = extra };
+        { ExtraHeads = extra, Metrics = beam ? EvaluateMetrics(s, request, known, children, Moves(total, choice)) : null };
     }
 
     /// <summary>For tests and measurements: afterstates (board, hold, g0, q1..q5) valued by the net (0) or by `backups` backups.</summary>
@@ -378,10 +381,11 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
 
     /// <summary>
     /// total[bag hypothesis][output]. Every output has its own beam; net values, moves and look-ahead inputs are shared. Returns the
-    /// number of outputs whose beam died before the last piece (their value: options.ValueDefinition).
+    /// number of outputs whose beam died before the last piece (their value: options.ValueDefinition). choice[bag hypothesis][n - 1] = the
+    /// first move of the best line for P_n; when that beam died, of its last live piece (as m6_common.pick_beam).
     /// </summary>
     private long SearchBeam(Session s, ContinuationRootRequest request, int[] known, List<Child> rootChildren, int depth,
-        ContinuationSearchOptions options, float[][] total)
+        ContinuationSearchOptions options, float[][] total, int[][] choice)
     {
         var bags = request.RemainingBagHypotheses;
         var heads = new List<(ContinuationHead Head, int At)>(); // of every output
@@ -395,6 +399,7 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
             for (var o = 0; o < _outputs; o++) beams[h][o] = [new Node(-1, 0, o - heads[o].At + 1)];
         }
         long dead = 0;
+        var origin = bags.Select(_ => new Dictionary<Node, int>[MaxN]).ToArray(); // [bag hypothesis][n - 1]: kept position -> root child
         var children = rootChildren;
         // (board, hold) -> its children in `children`
         var from = new Dictionary<(int, int), (int First, int Count)> { [(-1, 0)] = (0, children.Count) };
@@ -438,6 +443,7 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
                     var (head, at) = heads[o];
                     var (found, best) = (false, 0f);
                     var next = new Dictionary<Node, float>();
+                    var nextOrigin = new Dictionary<Node, int>();
                     foreach (var x in beam)
                     {
                         var (first, count) = from[(x.Board, x.Hold)];
@@ -445,10 +451,22 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
                         {
                             var rem = x.Rem - (head.Counts(children[i].Kind) ? 1 : 0);
                             var score = rem == 0 ? 1f : v[rows[h][i] * _outputs + at + rem - 1];
-                            if (rem == 0) { (found, best) = (true, 1f); goto Done; }
+                            if (rem == 0)
+                            {
+                                (found, best) = (true, 1f);
+                                if (o < MaxN) choice[h][o] = k == 0 ? i : origin[h][o][x];
+                                goto Done;
+                            }
                             if (final is not null) score = final[h][o].GetValueOrDefault((rows[h][i], rem), -1f);
-                            if (!found || score > best) (found, best) = (true, score);
-                            if (k < depth) next[new Node(children[i].Board, children[i].Hold, rem)] = score;
+                            if (!found || score > best)
+                            {
+                                (found, best) = (true, score);
+                                if (o < MaxN) choice[h][o] = k == 0 ? i : origin[h][o][x];
+                            }
+                            if (k == depth) continue;
+                            var node = new Node(children[i].Board, children[i].Hold, rem);
+                            next[node] = score;
+                            if (o < MaxN) nextOrigin.TryAdd(node, k == 0 ? i : origin[h][o][x]);
                         }
                     }
                 Done:
@@ -459,6 +477,7 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
                         if (options.ValueDefinition == ContinuationRootValueDefinition.DeadEndIsZero) total[h][o] = 0;
                     }
                     beams[h][o] = !found || best >= 1f || k == depth ? null : Best(next, options.Beam);
+                    if (o < MaxN) origin[h][o] = nextOrigin;
                     open |= beams[h][o] is not null;
                 }
             if (!open) return dead;
@@ -693,7 +712,7 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
         if (jobs.Length == 0) return;
         var result = new ContinuationMove[jobs.Length][];
         var fast = ProverMoves.IsSupported && _moves.Table == ContinuationRulesTable.TetrioCorrected;
-        Parallel.For(0, jobs.Length, new ParallelOptions { MaxDegreeOfParallelism = s.Threads, CancellationToken = s.Token },
+        Parallel.For(0, jobs.Length, ContinuationThreads.Options(s.Threads, s.Token),
             () => (Rows: new ushort[ContinuationValueConstants.RowCount], List: new List<ContinuationMove>(), Fast: fast ? new ProverMoves() : null), (i, _, t) =>
             {
                 s.Boards[jobs[i].Board].Rows(t.Rows);

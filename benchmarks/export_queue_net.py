@@ -2,10 +2,12 @@
 float32 file per tensor, each with its SHA-256.
 
 Usage: <venv python> export_queue_net.py <model.pt> <out dir> [--id NAME] [--rules auto|as-trained|tetrio] [--weights ema|net|proxy]
-                                    [--order-net results/m2/exact-fullboard/order2.f32]
+                                    [--order-net results/m2/exact-fullboard/order2.f32] [--metrics <evals .pt>]
   model.pt: m5e_next_aware.py (plain state_dict) or m6_gpu_fvi.py (checkpoint with cfg; arch mlp, res or row).
   Nets with the look-ahead inputs (cfg look): the proxy net of the checkpoint is written to <out dir>/small; the runtime ranks with it.
   --order-net: move order net of ContinuationProver, copied next to the model as prover-order.f32 with its SHA-256 in model.json.
+  --metrics: net of the other T-spin quantities (m6_evals.py, kind "evals41"), written to <out dir>/metrics. Such a file can also be
+  exported alone; its outputs are raw (outputRule "evals41", decoded by ContinuationMetrics).
   --rules auto: m5e nets were trained with the I kicks of 2026-12-15, m6 nets with the corrected TETR.IO kicks.
 Weights are not committed (benchmarks/results/m2 is git-ignored)."""
 import hashlib
@@ -16,7 +18,7 @@ import sys
 import torch
 
 RULES = {"as-trained": "srsplus-allminiplus-ikick-core20261215", "tetrio": "srsplus-allminiplus-ikick-tetrio"}
-HEAD_LAYERS = {"any": 5, "tsd": 3}
+HEAD_LAYERS = {"any": 5, "tsd": 3, "evals41": 41}
 
 
 def convert(ck, weights="ema"):
@@ -59,6 +61,9 @@ def convert(ck, weights="ema"):
 
 def export(src, out, model_id=None, rules="auto", weights="ema", order_net=None):
     ck = torch.load(src, map_location="cpu", weights_only=True)
+    evals = ck.get("kind") == "evals41"
+    if evals:
+        ck = {**ck, "cfg": {**ck["cfg"], "heads": ["evals41"], "mono": "evals41"}}
     if weights != "proxy" and ck.get("cfg", {}).get("look") and "proxy" in ck:
         export(src, os.path.join(out, "small"), f"{model_id or os.path.basename(os.path.abspath(out))}-small", rules, "proxy")
     cfg, tensors = convert({"cfg": ck["pcfg"], "proxy": ck["proxy"]} if weights == "proxy" else ck, weights)
@@ -74,6 +79,7 @@ def export(src, out, model_id=None, rules="auto", weights="ema", order_net=None)
     meta = {"formatVersion": 1, "modelId": model_id or os.path.basename(os.path.abspath(out)),
             "rulesId": RULES[cfg["rules"] if rules == "auto" else rules], "encoding": cfg["encoding"], "arch": cfg["arch"],
             "width": cfg["width"], "depth": cfg["depth"], "heads": [{"name": h, "layers": HEAD_LAYERS[h]} for h in cfg["heads"]], "outputRule": cfg["mono"],
+            **({"outputs": ck["outputs"], "playedBy": f"beam {ck['spec']} of {ck['policy']}, aiming at P_5"} if evals else {}),
             "source": os.path.basename(src), "sourceSha256": src_hash, "tensors": entries}
     if order_net:
         with open(order_net, "rb") as f:
@@ -92,5 +98,7 @@ if __name__ == "__main__":
     def opt(name, default):
         return a[a.index(name) + 1] if name in a else default
 
+    if "--metrics" in a:
+        export(opt("--metrics", None), os.path.join(a[1], "metrics"), f"{opt('--id', None) or os.path.basename(os.path.abspath(a[1]))}-metrics")
     m = export(a[0], a[1], opt("--id", None), opt("--rules", "auto"), opt("--weights", "ema"), opt("--order-net", None))
     print({k: m[k] for k in ("modelId", "rulesId", "encoding", "arch", "width", "depth", "heads")})

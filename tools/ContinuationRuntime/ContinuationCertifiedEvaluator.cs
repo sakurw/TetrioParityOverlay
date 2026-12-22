@@ -28,8 +28,11 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
     public string ModelId => inner.ModelId;
     public string RulesId => inner.RulesId;
 
-    /// <summary>Bounds behind the last result.</summary>
+    /// <summary>Bounds behind the last result. Null: the proof failed (LastError) and the result is the inner one.</summary>
     public ContinuationProof? LastProof { get; private set; }
+
+    /// <summary>Why there is no LastProof. A broken proof must not take the value of the inner evaluator away.</summary>
+    public Exception? LastError { get; private set; }
 
     public ContinuationRootResult Evaluate(ContinuationRootRequest request, ContinuationSearchOptions options, CancellationToken cancellationToken) =>
         Evaluate(request, options, null, cancellationToken);
@@ -39,7 +42,7 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
         CancellationToken cancellationToken)
     {
         StopPondering();
-        LastProof = null;
+        (LastProof, LastError) = (null, null);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var proving = Task.Run(() => prover.Prove(request, _options.Proof, stop.Token), CancellationToken.None);
         ContinuationRootResult result;
@@ -54,7 +57,13 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
             try { proving.Wait(CancellationToken.None); } catch (AggregateException) { }
             throw;
         }
-        var proof = proving.GetAwaiter().GetResult();
+        ContinuationProof proof;
+        try { proof = proving.GetAwaiter().GetResult(); }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            LastError = e;
+            return result;
+        }
         LastProof = proof;
         if (_options.PonderThreads > 0)
         {

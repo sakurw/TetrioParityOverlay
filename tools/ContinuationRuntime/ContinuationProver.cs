@@ -34,6 +34,12 @@ public sealed record ContinuationProof(
     public bool Complete => Bounds.All(b => b.IsExact);
 
     /// <summary>
+    /// P_n is known whichever bag hypothesis is true. An exact mean is not enough: only one hypothesis is real, and the mean of 1 and
+    /// 0.98 is the value of neither.
+    /// </summary>
+    public bool IsCertified(int n) => Max[n - 1].Hi - Min[n - 1].Lo <= ContinuationBounds.ExactTolerance;
+
+    /// <summary>
     /// A net or search value moved into the proven bounds and made non-increasing in n. The bounds themselves never increase in n,
     /// so the result stays inside them.
     /// </summary>
@@ -65,7 +71,10 @@ public sealed class ContinuationProver : IDisposable
         public required double Weight;
         public readonly double[] Lo = new double[ContinuationValueConstants.MaxN], Hi = [1, 1, 1, 1, 1];
 
-        public bool Open(int n) => Hi[n - 1] - Lo[n - 1] > ProverWorker.Tolerance * 2;
+        /// <summary>False: the bounds stay as they are.</summary>
+        public bool Searchable = true;
+
+        public bool Open(int n) => Searchable && Hi[n - 1] - Lo[n - 1] > ProverWorker.Tolerance * 2;
 
         /// <summary>Adds bounds of P_n; P_1 >= P_2 >= ... carries them to the other layers.</summary>
         public void Add(int n, double lo, double hi)
@@ -182,6 +191,8 @@ public sealed class ContinuationProver : IDisposable
         if (request.RemainingBagHypotheses.Count == 0) throw new ArgumentException("no bag hypothesis");
         var cases = new List<Case>();
         var dead = request.Rows.AsSpan(ContinuationValueConstants.Ceiling).IndexOfAnyExcept((ushort)0) >= 0;
+        // Only a wrongly read board (for example during a clear) has a full row. The prunings do not hold for it, so nothing is claimed.
+        var broken = request.Rows.Contains((ushort)0x3FF);
         var state = new ProverState { Board = ProverBoard.FromRows(request.Rows), Hold = request.Hold + (request.HoldUsed ? 8 : 0) };
         for (var h = 0; h < request.RemainingBagHypotheses.Count; h++)
         {
@@ -201,8 +212,8 @@ public sealed class ContinuationProver : IDisposable
         {
             if (known == max)
             {
-                var c = new Case { State = state with { Window = window, Bag = bag }, Hypothesis = hypothesis, Weight = weight };
-                // a cell above the ceiling is a dead end; a full row can not be there after a finished move and is not searched
+                var c = new Case { State = state with { Window = window, Bag = bag }, Hypothesis = hypothesis, Weight = weight, Searchable = !broken };
+                // a cell above the ceiling is a dead end
                 if (dead) c.Add(1, 0, 0);
                 cases.Add(c);
                 return;
@@ -227,7 +238,7 @@ public sealed class ContinuationProver : IDisposable
         {
             if (cancellationToken.IsCancellationRequested) return;
             Run(cases, new ContinuationProofOptions(100, threads), Stopwatch.GetTimestamp(), cancellationToken); // also starts the workers
-            var next = cases.SelectMany(c => _workers[0].Next(c.State, nextMoves))
+            var next = cases.Where(c => c.Searchable).SelectMany(c => _workers[0].Next(c.State, nextMoves))
                 .Select(s => new Case { State = s, Hypothesis = 0, Weight = 1 }).ToList();
             for (var slice = 10.0; slice < 20_000 && !cancellationToken.IsCancellationRequested; slice *= 2)
             {
@@ -315,7 +326,10 @@ public sealed class ContinuationProver : IDisposable
 
     // ------------------------------------------------------------------ threads
 
-    /// <summary>A waiting thread per extra worker: starting pool threads takes too long for a budget of 20 ms.</summary>
+    /// <summary>
+    /// A waiting thread per worker: starting pool threads takes too long for a budget of 20 ms. Below normal priority, as every other
+    /// search thread of the app: the recognition and the game go first.
+    /// </summary>
     private sealed class Helper
     {
         public readonly SemaphoreSlim Start = new(0), Finished = new(0);
@@ -333,27 +347,26 @@ public sealed class ContinuationProver : IDisposable
                     try { Work(); } catch (Exception e) { Error = e; }
                     Finished.Release();
                 }
-            }, 16 << 20) { IsBackground = true, Name = $"prover-{id}" };
+            }, 16 << 20) { IsBackground = true, Name = $"prover-{id}", Priority = ThreadPriority.BelowNormal };
             thread.Start();
         }
     }
 
     private void Parallel(int threads, Action<ProverWorker> body)
     {
-        while (_helpers.Count < threads - 1) _helpers.Add(new Helper(_helpers.Count + 1));
-        for (var i = 1; i < threads; i++)
+        while (_helpers.Count < threads) _helpers.Add(new Helper(_helpers.Count));
+        for (var i = 0; i < threads; i++)
         {
             var worker = _workers[i];
-            _helpers[i - 1].Work = () => body(worker);
-            _helpers[i - 1].Start.Release();
+            _helpers[i].Work = () => body(worker);
+            _helpers[i].Start.Release();
         }
         Exception? error = null;
-        try { body(_workers[0]); } catch (Exception e) { error = e; }
-        for (var i = 1; i < threads; i++)
+        for (var i = 0; i < threads; i++)
         {
-            _helpers[i - 1].Finished.Wait();
-            error ??= _helpers[i - 1].Error;
-            _helpers[i - 1].Error = null;
+            _helpers[i].Finished.Wait();
+            error ??= _helpers[i].Error;
+            _helpers[i].Error = null;
         }
         if (error is not null) throw new InvalidOperationException("prover thread failed", error);
     }

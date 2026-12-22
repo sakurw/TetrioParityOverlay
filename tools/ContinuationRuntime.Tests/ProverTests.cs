@@ -320,6 +320,67 @@ internal sealed class ProverTests(string fixtures, string? truthPath, string? or
         e.StopPondering();
     }
 
+    /// <summary>
+    /// One table through many positions, as in a long session (small table: entries are replaced all the time; every fifth call is
+    /// cancelled in the middle), against a new prover per position. The variants share the board and differ in bag, hold, hold used and pieces.
+    /// </summary>
+    public void OneTableForManyPositions()
+    {
+        var rng = new Random(6);
+        using var shared = new ContinuationProver(_net, 1);
+        var (positions, both, cancelled) = (0, 0, 0);
+        foreach (var rows in Boards(2, rng).OrderBy(_ => rng.Next()).Take(50))
+            for (var variant = 0; variant < 3; variant++)
+            {
+                var (bag, w) = (rng.Next(1, 128), new int[6]);
+                for (var i = 0; i < 6; i++)
+                {
+                    do w[i] = rng.Next(7); while ((bag >> w[i] & 1) == 0);
+                    bag = ContinuationQueueModel.BagAfter(bag, w[i]);
+                }
+                var hypotheses = Enumerable.Range(1, 127).Where(g => ContinuationRootRequest.IsConsistent(g, w[1..])).ToArray();
+                var request = new ContinuationRootRequest([.. rows, .. new ushort[40 - rows.Length]], w[0], rng.Next(8), rng.Next(3) == 0, w[1..], [hypotheses[rng.Next(hypotheses.Length)]]);
+                if (rng.Next(5) == 0)
+                {
+                    using var soon = new CancellationTokenSource(rng.Next(1, 15));
+                    try { shared.Prove(request, new ContinuationProofOptions(200, 2), soon.Token); } catch (OperationCanceledException) { cancelled++; }
+                }
+                var a = shared.Prove(request, new ContinuationProofOptions(30, 2), CancellationToken.None);
+                using var fresh = new ContinuationProver(_net, 16);
+                var b = fresh.Prove(request, new ContinuationProofOptions(30, 2), CancellationToken.None);
+                positions++;
+                for (var n = 0; n < 5; n++)
+                {
+                    Assert.True(a.Bounds[n].Lo <= b.Bounds[n].Hi + 3e-6 && b.Bounds[n].Lo <= a.Bounds[n].Hi + 3e-6, $"P_{n + 1}: {a.Bounds[n]} with the old table, {b.Bounds[n]} with a new one");
+                    if (a.Bounds[n].IsExact && b.Bounds[n].IsExact) both++;
+                }
+            }
+        Program.Info($"{positions} positions, {both} values solved by both, {cancelled} calls cancelled");
+        Assert.True(both > 100, "too few values compared");
+    }
+
+    /// <summary>What may be called proven, a wrongly read board, and a proof that fails.</summary>
+    public void OnlySureValuesAreCertified()
+    {
+        ContinuationBounds[] mean = [new(0.99, 0.99)], low = [new(0.98, 0.98)], high = [new(1, 1)];
+        Assert.True(mean[0].IsExact && !new ContinuationProof(mean, low, high, 0, TimeSpan.Zero).IsCertified(1), "the mean of 0.98 and 1 is the value of no bag");
+        Assert.True(new ContinuationProof(mean, mean, mean, 0, TimeSpan.Zero).IsCertified(1), "the same value for all bags");
+
+        using var prover = new ContinuationProver(_net, 16);
+        var s = _small[0];
+        var request = Request(s.Rows, s.Hold, s.Used, s.W, s.Bag);
+        var full = (ushort[])request.Rows.Clone();
+        full[0] = 1023;
+        var proof = prover.Prove(request with { Rows = full }, new ContinuationProofOptions(20, 2), CancellationToken.None);
+        Assert.True(proof.Bounds.All(b => b is { Lo: 0, Hi: 1 }), "a full row: nothing is claimed");
+
+        using var e = new ContinuationCertifiedEvaluator(new Fake(), prover, new ContinuationCertifiedOptions { Proof = new ContinuationProofOptions(20, 2) });
+        e.Evaluate(request, new ContinuationSearchOptions(), CancellationToken.None);
+        Assert.True(e.LastProof is not null && e.LastError is null, "proof");
+        prover.Dispose();
+        Assert.True(e.Evaluate(request, new ContinuationSearchOptions(), CancellationToken.None).Mean == Fake.Value && e is { LastProof: null, LastError: ObjectDisposedException }, "a failed proof keeps the inner value");
+    }
+
     private sealed class Fake : IContinuationRootEvaluator
     {
         public static readonly ContinuationProbabilities Value = new(0.9f, 0.8f, 0.7f, 0.6f, 0.5f);

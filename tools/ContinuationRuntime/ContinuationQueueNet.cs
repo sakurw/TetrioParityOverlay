@@ -27,7 +27,7 @@ public sealed record ContinuationHead(string Name, int Layers)
 /// model.json of a queue-aware net. Encoding = feature layout id: "A155" (board, hold, bag) + optional "O200" (all 200
 /// cells) + optional "L1" (hold lock, see HoldLocked) + "Q43" (five pieces, bag set after them) + optional "R{emb}" (row-pattern embeddings) + optional "T24" (counts of
 /// the T-spins possible on the board now) + optional "D27" (can a T slot exist before the second T, see ContinuationLookAhead). OutputRule: "none" = sigmoid per output, "min" = running minimum, "prod" =
-/// product of conditional probabilities; the last two give P_1 >= P_2 >= ... by construction.
+/// product of conditional probabilities; the last two give P_1 >= P_2 >= ... by construction. "evals41" = raw outputs of ContinuationMetrics.
 /// </summary>
 public sealed record ContinuationQueueManifest(
     string ModelId, string RulesId, string Encoding, string Arch, int Width, int Depth, IReadOnlyList<ContinuationHead> Heads,
@@ -60,9 +60,9 @@ public sealed class ContinuationQueueModel
     private readonly bool _residual;
     private readonly ConcurrentBag<Scratch> _scratch = [];
 
-    private sealed class Scratch(int width)
+    private sealed class Scratch(int width, int outputs)
     {
-        public readonly float[] X = new float[Block * width], Y = new float[Block * width];
+        public readonly float[] X = new float[Block * Math.Max(width, outputs)], Y = new float[Block * Math.Max(width, outputs)];
         public readonly byte[] Q = new byte[Block * width];
         public readonly int[] Groups = new int[Block / QueueNetLayer.Rows * (width / 4)];
         public readonly float[] Scale = new float[Block];
@@ -85,12 +85,13 @@ public sealed class ContinuationQueueModel
         var w = manifest.Width;
         if (w < 16 || w % 16 != 0) throw new InvalidDataException($"width {w} is not a multiple of 16");
         if (manifest.Depth < 1) throw new InvalidDataException("depth");
-        if (manifest.Heads.Count == 0 || manifest.Heads[0] is not { Name: "any", Layers: ContinuationValueConstants.MaxN })
+        var raw = manifest.OutputRule == ContinuationMetrics.OutputRule;
+        if (raw ? manifest.Heads is not [{ Name: ContinuationMetrics.OutputRule, Layers: ContinuationMetrics.Count }] : manifest.Heads.Count == 0 || manifest.Heads[0] is not { Name: "any", Layers: ContinuationValueConstants.MaxN })
             throw new InvalidDataException("the first head must be 'any' with 5 layers");
         foreach (var h in manifest.Heads)
-            if (h.Name is not ("any" or "tsd") || h.Layers < 1) throw new InvalidDataException($"unknown head {h.Name}");
+            if (!raw && h.Name is not ("any" or "tsd") || h.Layers < 1) throw new InvalidDataException($"unknown head {h.Name}");
         Outputs = manifest.Heads.Sum(h => h.Layers);
-        if (manifest.OutputRule is not ("none" or "min" or "prod")) throw new InvalidDataException($"unknown output rule {manifest.OutputRule}");
+        if (manifest.OutputRule is not ("none" or "min" or "prod" or ContinuationMetrics.OutputRule)) throw new InvalidDataException($"unknown output rule {manifest.OutputRule}");
         _moves = new ContinuationMoveGenerator(TableFor(manifest.RulesId));
         var (occ, holdLock, emb, tCounts, look) = ParseEncoding(manifest.Encoding);
         _occAt = occ ? A : -1;
@@ -444,9 +445,9 @@ public sealed class ContinuationQueueModel
     {
         if (int8 && !HasInt8) throw new InvalidOperationException("int8 weights were not built");
         var blocks = (count + Block - 1) / Block;
-        Parallel.For(0, blocks, new ParallelOptions { MaxDegreeOfParallelism = threads, CancellationToken = ct }, b =>
+        Parallel.For(0, blocks, ContinuationThreads.Options(threads, ct), b =>
         {
-            if (!_scratch.TryTake(out var s)) s = new Scratch(Width);
+            if (!_scratch.TryTake(out var s)) s = new Scratch(Width, _out.OutPad);
             var r0 = b * Block;
             Forward(s, boardAct, contextAct, lookAct, boards, holds, contexts, looks, r0, Math.Min(Block, count - r0), values, int8);
             _scratch.Add(s);
@@ -502,6 +503,7 @@ public sealed class ContinuationQueueModel
             var z = y.AsSpan(r * _out.OutPad, Outputs);
             var v = values.AsSpan((r0 + r) * Outputs, Outputs);
             var at = 0;
+            if (Manifest.OutputRule == ContinuationMetrics.OutputRule) { z.CopyTo(v); continue; } // see ContinuationMetrics.Decode
             foreach (var head in Manifest.Heads)
             {
                 var log = 0.0;

@@ -248,6 +248,9 @@ public sealed record ContinuationRootResult(
 {
     /// <summary>Mean values of the net's further heads (for example "tsd"); empty for a net with P_1..P_5 only.</summary>
     public IReadOnlyDictionary<string, float[]> ExtraHeads { get; init; } = new Dictionary<string, float[]>();
+
+    /// <summary>Other T-spin quantities under the play that aims at P_5; null without that net (ContinuationQueueRootSearch.Metrics).</summary>
+    public ContinuationMetrics? Metrics { get; init; }
 }
 
 /// <summary>Seam for the coordinator tests (fake evaluator).</summary>
