@@ -1,5 +1,9 @@
 // Console test runner for tools/ContinuationRuntime (same style as the repo's other test projects).
-// Usage: TetrioParity.ContinuationRuntime.Tests [--model <weights dir>] [--core-dll <TetrioParity.Core.dll>] [--threads 8]
+// Usage: TetrioParity.ContinuationRuntime.Tests [--model <weights dir>] [--queue-model <dir>] [--core-dll <TetrioParity.Core.dll>] [--threads 8]
+//                                               [--only <text>]
+//   --queue-model: benchmarks/export_queue_net.py output for the m5e run4 net. Default: env D1_QUEUE_MODEL_DIR, else
+//            benchmarks/results/m2/queue-runtime/m5e-run4-seed0 found the same way. --only runs the tests whose name contains the text
+//            ("queue" = everything about the queue-aware net).
 //   --model: benchmarks/dump_mlp_weights.py output (mlp.json + layer*.f32). Default: env D1_MODEL_DIR, else
 //            benchmarks/results/m2/m5c2-models/A_m5c2_final_seed0-f32 found by walking up from the current directory.
 //   --core-dll: optional; checks the literal kick / geometry tables against Core by reflection.
@@ -14,6 +18,7 @@ namespace TetrioParity.ContinuationRuntime.Tests;
 internal static class Program
 {
     private static int _passed, _failed, _notRun;
+    private static string _only = "";
     private static readonly List<string> Report = [];
 
     private static int Main(string[] args)
@@ -28,6 +33,8 @@ internal static class Program
         Console.WriteLine($"fixtures={fixtures}");
         Console.WriteLine($"model={(modelDir ?? "(not found)")} coreDll={(coreDll ?? "(not found)")} threads={threads} avxvnni={System.Runtime.Intrinsics.X86.AvxVnni.IsSupported} fma={System.Runtime.Intrinsics.X86.Fma.IsSupported}");
 
+        _only = opts.GetValueOrDefault("only") ?? "";
+        ContinuationRootSearch? b8d1 = null;
         Run("T1 features match hand-computed vectors", FeatureTests.FeatureEncoderMatchesReference);
         Run("T2 state key round trip", FeatureTests.KeyRoundTrip);
         Run("T3a I-kick tables pinned (AsTrained vs TetrioCorrected differ only in I L->0 / L->2)", MoveTests.TablesPinned);
@@ -48,6 +55,7 @@ internal static class Program
             var model = ContinuationValueModel.Load(modelDir);
             Console.WriteLine($"model loaded in {sw.ElapsedMilliseconds} ms: id={model.ModelId} rules={model.RulesId} int8={(model.Int8 is not null)}");
             var search = new ContinuationRootSearch(model, new ContinuationMoveGenerator(ContinuationRulesTable.AsTrainedM5c2));
+            b8d1 = search;
             var g = new GoldenTests(search, model, fixtures, threads);
             Run("T4 fp32 b8d1 vs EdgeVerify / Python (546 starts)", g.Fp32RootValuesMatchEdgeVerify);
             Run("T4b fp32 b8d3 vs EdgeVerify (546 starts)", g.Fp32Depth3MatchesEdgeVerify);
@@ -62,7 +70,39 @@ internal static class Program
             Run("T10b rules id mismatch refused", () => LoadTests.RulesMismatch(model));
             Run("latency (546 starts, b8d1)", g.Latency);
         }
+        RunQueue(opts, fixtures, threads, b8d1);
+        return Finish();
+    }
 
+    private static void RunQueue(Dictionary<string, string> opts, string fixtures, int threads, ContinuationRootSearch? b8d1)
+    {
+        var q = new QueueTests(fixtures, threads);
+        Run("queue Q1 small nets (mlp / res / row, T-spin counts, two heads, output rules) vs Python", q.TinyNetsMatchPython);
+        Run("queue Q2 queue model load errors", q.LoadErrors);
+        var dir = opts.GetValueOrDefault("queue-model") ?? Environment.GetEnvironmentVariable("D1_QUEUE_MODEL_DIR")
+            ?? FindUp(Path.Combine("benchmarks", "results", "m2", "queue-runtime", "m5e-run4-seed0"));
+        if (dir is null || !ContinuationQueueModel.IsQueueModel(dir))
+        {
+            foreach (var t in new[] { "Q3", "Q4", "Q5", "Q6", "Q7", "Q8", "Q9", "queue latency" }) NotRun(t, "queue model directory not found");
+            return;
+        }
+        var m = ContinuationQueueModel.Load(dir);
+        Console.WriteLine($"queue model {m.ModelId} rules={m.RulesId} encoding={m.Manifest.Encoding} int8={m.HasInt8}");
+        if (m.ModelId == "m5e-run4-seed0") Run("queue Q3 m5e run4 vs Python (modes 0 and 1, 546 starts)", () => q.MatchesPython(m));
+        else if (File.Exists(Path.Combine(dir, "golden-sym-mode1-all.f32")))
+            Run($"queue Q3 {m.ModelId} vs Python (greedy, one backup, mirror average, 39 starts)", () => q.MatchesM6(m, Path.GetFullPath(Path.Combine(dir, "golden"))));
+        else NotRun("queue Q3 model vs Python", $"no golden-*.f32 next to {m.ModelId} (benchmarks/queue_runtime_fixtures.py m6)");
+        Run("queue Q4 P_1 >= P_2 >= ... >= P_5 (queue-aware and b8d1)", () => q.ValuesNeverIncreaseInN(m, b8d1));
+        Run("queue Q5 bag hypotheses averaged", () => q.BagHypothesesAreAveraged(m));
+        Run("queue Q6 threads 1 / 2 / 4 / 6 bit-identical (fp32, int8)", () => q.ThreadsDoNotChangeValues(m));
+        if (m.HasInt8) Run("queue Q7 int8 vs fp32", () => q.Int8IsClose(m)); else NotRun("queue Q7 int8", "AVX-VNNI not available");
+        Run("queue Q8 beams, hold used, short NEXT, dead ends, refused inputs", () => q.SearchProperties(m));
+        Run("queue Q9 hold lock", () => q.HoldLockForcesTheNextPiece(m));
+        Run("queue latency (546 starts)", () => q.Latency(m, threads));
+    }
+
+    private static int Finish()
+    {
         Console.WriteLine();
         foreach (var line in Report) Console.WriteLine(line);
         Console.WriteLine($"passed={_passed} failed={_failed} notRun={_notRun}");
@@ -73,6 +113,7 @@ internal static class Program
 
     private static void Run(string name, Action test)
     {
+        if (!name.Contains(_only, StringComparison.Ordinal)) return;
         var sw = Stopwatch.StartNew();
         try
         {

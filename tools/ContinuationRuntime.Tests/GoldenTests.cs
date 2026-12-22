@@ -67,7 +67,8 @@ internal sealed class GoldenTests
     private float[] RunAll(ContinuationNetPrecision precision, int depth, int threads, List<double>? latencyMs = null,
         ContinuationRootValueDefinition definition = Old, long[]? deadEndTargets = null)
     {
-        var opt = new ContinuationSearchOptions(Beam: 8, Depth: depth, Threads: threads, Precision: precision, ValueDefinition: definition);
+        var opt = new ContinuationSearchOptions(Beam: 8, Depth: depth, Threads: threads, Precision: precision, ValueDefinition: definition,
+            RootMonotone: ContinuationMonotone.None);
         var vals = new float[_starts.Count * MAXN];
         for (var i = 0; i < _starts.Count; i++)
         {
@@ -149,7 +150,7 @@ internal sealed class GoldenTests
         var pyOld = ReadF64($"py-fp32-b8d{depth}.f64");
         var (d, m, _) = Compare(v, py);
         // default options use the corrected definition
-        var def = _search.Evaluate(ToRequest(_starts[expStarts[0]]), new ContinuationSearchOptions(Depth: depth, Threads: _threads, Precision: ContinuationNetPrecision.Fp32), CancellationToken.None);
+        var def = _search.Evaluate(ToRequest(_starts[expStarts[0]]), new ContinuationSearchOptions(Depth: depth, Threads: _threads, Precision: ContinuationNetPrecision.Fp32, RootMonotone: ContinuationMonotone.None), CancellationToken.None);
         Assert.True(def.Mean.ToArray().AsSpan().SequenceEqual(v.AsSpan(expStarts[0] * MAXN, MAXN)), "default definition is DeadEndIsZero");
         int changed = 0, otherDiff = 0, pyChanged = 0, setMismatch = 0;
         var changedStarts = new SortedSet<int>();
@@ -309,7 +310,7 @@ internal sealed class GoldenTests
     {
         using var cts = new CancellationTokenSource();
         cts.Cancel();
-        var opt = new ContinuationSearchOptions(Threads: _threads, Precision: ContinuationNetPrecision.Fp32, ValueDefinition: Old);
+        var opt = new ContinuationSearchOptions(Threads: _threads, Precision: ContinuationNetPrecision.Fp32, ValueDefinition: Old, RootMonotone: ContinuationMonotone.None);
         Assert.Throws<OperationCanceledException>(() => _search.Evaluate(ToRequest(_starts[3]), opt, cts.Token), "cancelled token");
         var after = _search.Evaluate(ToRequest(_starts[3]), opt, CancellationToken.None);
         var cs = ReadF32("cs-fp32-b8d1.f32");

@@ -13,8 +13,9 @@ public enum ContinuationRulesTable
     TetrioCorrected,
 }
 
-/// <summary>One child board of a placement. After has hold = 0 and bag = 0 in the key.</summary>
-public readonly record struct ContinuationMove(ContinuationStateKey After, bool IsTSpin);
+/// <summary>One child board of a placement. After has hold = 0 and bag = 0 in the key. Kind: 0 no spin, 1 mini, 2 / 3 / 4 full single / double / triple.
+/// MaxY: highest row of the placed piece before the clear.</summary>
+public readonly record struct ContinuationMove(ContinuationStateKey After, bool IsTSpin, byte Kind = 0, sbyte MaxY = 0);
 
 /// <summary>
 /// Research-rule moves of one piece on a full board:
@@ -308,7 +309,7 @@ public sealed class ContinuationMoveGenerator
             // 20-row key is equivalent to EdgeVerify's 40-row comparison.
             if (maxY >= Ceiling) continue;
             var key = ContinuationStateKey.Make(result, 0, 0);
-            if (seen.Add(new MoveKey(key, kind, (sbyte)maxY))) destination.Add(new ContinuationMove(key, kind != 0));
+            if (seen.Add(new MoveKey(key, kind, (sbyte)maxY))) destination.Add(new ContinuationMove(key, kind != 0, kind, (sbyte)maxY));
         }
 
         void Visit(int r, int x, int y)

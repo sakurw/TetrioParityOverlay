@@ -8,6 +8,8 @@
 //   hold <repo> <out.json> [--threads N]
 //        C# b8d1 fp32 with HoldUsed = true / false on benchmarks/results/m2/d1bh/hold-states.bin (written by
 //        benchmarks/d1_hold_used_mc.py), compared with the Python values hold-py.f64.
+//   monotone <repo> <out.json> --model <queue model dir> [--threads N] [--deep-states N]   (MonotoneBench.cs)
+//   beams <repo> <out.json> --model <queue model dir> [--threads N]   (BeamBench.cs)
 // Round ids are mapped to integers in memory; no id or name is written.
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -27,6 +29,14 @@ internal static class Program
         var repo = args[1];
         var outPath = args[2];
         var threads = Opt(args, "--threads", 2);
+        if (cmd is "monotone" or "beams")
+        {
+            var queueModel = args[Array.IndexOf(args, "--model") + 1];
+            var r = cmd == "beams" ? BeamBench.Run(repo, queueModel, threads) : MonotoneBench.Run(repo, queueModel, threads, Opt(args, "--deep-states", 100));
+            File.WriteAllText(outPath, r.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            Console.WriteLine(r.ToJsonString());
+            return 0;
+        }
         var modelDir = Path.Combine(repo, "benchmarks", "results", "m2", "m5c2-models", "A_m5c2_final_seed0-f32");
         var model = ContinuationValueModel.Load(modelDir);
         var search = new ContinuationRootSearch(model, new ContinuationMoveGenerator(ContinuationRulesTable.AsTrainedM5c2));

@@ -146,13 +146,71 @@ public enum ContinuationRootValueDefinition
     DeepestLiveLevel = 1,
 }
 
+/// <summary>How P_1 >= P_2 >= ... >= P_5 is enforced (true for the real probabilities, not for a net or a beam).</summary>
+public enum ContinuationMonotone
+{
+    /// <summary>P_n = max(P_n .. P_5): a line that reaches n + 1 T-spins also reaches n.</summary>
+    Raise = 0,
+    /// <summary>P_n = min(P_1 .. P_n).</summary>
+    Lower,
+    /// <summary>Least-squares non-increasing fit: neighbours in the wrong order are replaced by their mean.</summary>
+    Average,
+    /// <summary>Raw values (golden tests only).</summary>
+    None,
+}
+
+public static class ContinuationMonotoneCorrection
+{
+    /// <summary>In place. Order-preserving in every value, so it keeps min &lt;= mean &lt;= max over bag hypotheses.</summary>
+    public static void Apply(Span<float> p, ContinuationMonotone rule)
+    {
+        switch (rule)
+        {
+            case ContinuationMonotone.Raise:
+                for (var n = p.Length - 2; n >= 0; n--) p[n] = Math.Max(p[n], p[n + 1]);
+                break;
+            case ContinuationMonotone.Lower:
+                for (var n = 1; n < p.Length; n++) p[n] = Math.Min(p[n], p[n - 1]);
+                break;
+            case ContinuationMonotone.Average:
+                var ordered = true;
+                for (var n = 1; n < p.Length; n++) ordered &= p[n] <= p[n - 1];
+                if (ordered) break;
+                Span<double> sum = stackalloc double[p.Length];
+                Span<int> size = stackalloc int[p.Length];
+                var k = 0;
+                foreach (var v in p)
+                {
+                    (sum[k], size[k]) = (v, 1);
+                    k++;
+                    while (k > 1 && sum[k - 1] * size[k - 2] > sum[k - 2] * size[k - 1])
+                    {
+                        sum[k - 2] += sum[k - 1];
+                        size[k - 2] += size[k - 1];
+                        k--;
+                    }
+                }
+                for (int i = 0, at = 0; i < k; i++)
+                    for (var j = 0; j < size[i]; j++) p[at++] = (float)(sum[i] / size[i]);
+                break;
+        }
+    }
+}
+
+/// <summary>
+/// Depth = known NEXT pieces read below the current one. ContinuationRootSearch: beam over the queue.
+/// ContinuationQueueRootSearch: exact backups below the best children, Beam per P_n at a time (0 = net value of the children);
+/// InnerBeam = placements kept per revealed piece from the second backup on. RootMonotone acts on the values of each bag hypothesis.
+/// </summary>
 public sealed record ContinuationSearchOptions(
     int Beam = 8,
     int Depth = 1,
     int Threads = 4,
     ContinuationNetPrecision Precision = ContinuationNetPrecision.Auto,
     int MaxBagHypotheses = 8,
-    ContinuationRootValueDefinition ValueDefinition = ContinuationRootValueDefinition.DeadEndIsZero);
+    ContinuationRootValueDefinition ValueDefinition = ContinuationRootValueDefinition.DeadEndIsZero,
+    ContinuationMonotone RootMonotone = ContinuationMonotone.Raise,
+    int InnerBeam = 3);
 
 /// <summary>BeamDeadEndTargets: (hypothesis, n) pairs that were beam dead ends (see ContinuationSearchCounters).</summary>
 public sealed record ContinuationRootResult(
@@ -170,7 +228,11 @@ public sealed record ContinuationRootResult(
     TimeSpan Elapsed,
     string ModelId,
     string RulesId,
-    long BeamDeadEndTargets = 0);
+    long BeamDeadEndTargets = 0)
+{
+    /// <summary>Mean values of the net's further heads (for example "tsd"); empty for a net with P_1..P_5 only.</summary>
+    public IReadOnlyDictionary<string, float[]> ExtraHeads { get; init; } = new Dictionary<string, float[]>();
+}
 
 /// <summary>Seam for the coordinator tests (fake evaluator).</summary>
 public interface IContinuationRootEvaluator
@@ -254,6 +316,7 @@ public sealed class ContinuationRootSearch : IContinuationRootEvaluator
         {
             cancellationToken.ThrowIfCancellationRequested();
             var v = EvaluateSingleBag(net, request, h, depth, options.Beam, threads, moveCache, counters, cancellationToken, options.ValueDefinition);
+            ContinuationMonotoneCorrection.Apply(v, options.RootMonotone);
             deadEnd = counters.RootDeadEnd;
             for (var n = 0; n < MAXN; n++)
             {

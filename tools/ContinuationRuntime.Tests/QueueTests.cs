@@ -1,0 +1,357 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using TetrioParity.ContinuationRuntime;
+
+namespace TetrioParity.ContinuationRuntime.Tests;
+
+/// <summary>
+/// Queue-aware net and search. Reference values: benchmarks/queue_runtime_fixtures.py. The tiny random nets are fixtures, so
+/// those tests need no weights; the m5e run4 tests need the exported weights (benchmarks/export_queue_net.py).
+/// </summary>
+internal sealed class QueueTests(string fixtures, int threads)
+{
+    private const int MaxN = 5;
+    private readonly string _dir = Path.Combine(fixtures, "queue");
+    private readonly List<GoldenTests.E1Start> _starts = GoldenTests.ReadStarts(Path.Combine(fixtures, "e1-states.bin"));
+
+    /// <summary>Raw values, every P_n with its own beam: the definition of m5e_next_aware.py decide_q.</summary>
+    private static ContinuationQueueRootSearch Raw(ContinuationQueueModel m, bool holdLock = true, bool mirror = false) =>
+        new(m) { NetMonotone = ContinuationMonotone.None, FixedBeam = true, HoldLock = holdLock, MirrorAverage = mirror };
+
+    private ContinuationSearchOptions Options(int depth, int beam = 8, ContinuationNetPrecision precision = ContinuationNetPrecision.Fp32,
+        ContinuationMonotone root = ContinuationMonotone.Raise) =>
+        new(Beam: beam, Depth: depth, Threads: threads, Precision: precision, RootMonotone: root);
+
+    private static float[] Run(ContinuationQueueRootSearch search, IEnumerable<GoldenTests.E1Start> starts, ContinuationSearchOptions o, List<double>? ms = null)
+    {
+        var all = new List<float>();
+        foreach (var s in starts)
+        {
+            var r = search.Evaluate(GoldenTests.ToRequest(s), o, CancellationToken.None);
+            ms?.Add(r.Elapsed.TotalMilliseconds);
+            all.AddRange(r.Mean.ToArray());
+            foreach (var h in r.ExtraHeads.Values) all.AddRange(h);
+        }
+        return all.ToArray();
+    }
+
+    private void Same(float[] actual, string fixture)
+    {
+        var expected = MemoryMarshal.Cast<byte, float>(File.ReadAllBytes(Path.Combine(_dir, fixture + ".f32"))); // _dir is ignored for a full path
+        fixture = Path.GetFileName(fixture);
+        Assert.True(actual.Length == expected.Length, $"{fixture}: {actual.Length} values, expected {expected.Length}");
+        var max = 0.0;
+        var shown = 0;
+        for (var i = 0; i < actual.Length; i++)
+        {
+            max = Math.Max(max, Math.Abs(actual[i] - expected[i]));
+            if (Math.Floor(actual[i] * 100.0 + 0.5) != Math.Floor(expected[i] * 100.0 + 0.5)) shown++;
+        }
+        Program.Info($"{fixture}: {actual.Length} values, max|diff|={max:E2}, 2-decimal mismatches={shown}");
+        Assert.True(max <= 1e-6 && shown == 0, $"{fixture}: max diff {max:E2}, 2-decimal mismatches {shown}");
+    }
+
+    private IEnumerable<GoldenTests.E1Start> Every(int step) => _starts.Where((_, i) => i % step == 0);
+
+    public void TinyNetsMatchPython()
+    {
+        foreach (var name in new[] { "tiny-mlp", "tiny-res", "tiny-row" }) MatchesM6(ContinuationQueueModel.Load(Path.Combine(_dir, name)), Path.Combine(_dir, name));
+    }
+
+    /// <summary>prefix-mode0 / -mode1-all, and the same with "sym" = averaged over the mirror image (m6_common.py).</summary>
+    public void MatchesM6(ContinuationQueueModel m, string prefix)
+    {
+        foreach (var mirror in new[] { false, true })
+        {
+            var search = Raw(m, mirror: mirror);
+            var name = prefix + (mirror ? "-sym" : "");
+            Same(Run(search, Every(14), Options(0, root: ContinuationMonotone.None)), name + "-mode0");
+            Same(Run(search, Every(14), Options(1, 100_000, root: ContinuationMonotone.None)), name + "-mode1-all");
+        }
+    }
+
+    /// <summary>Hold empty: storing the current piece forces the next one, so the lock can only lower a value, and only here.</summary>
+    public void HoldLockForcesTheNextPiece(ContinuationQueueModel m)
+    {
+        var (locked, free) = (Raw(m), Raw(m, holdLock: false));
+        var o = Options(1, 100_000, root: ContinuationMonotone.None);
+        var (empty, lower, max) = (0, 0, 0.0);
+        foreach (var s in Every(6))
+        {
+            var r = GoldenTests.ToRequest(s);
+            var (a, b) = (locked.Evaluate(r, o, CancellationToken.None).Mean.ToArray(), free.Evaluate(r, o, CancellationToken.None).Mean.ToArray());
+            // a net with the lock input also values the locked state itself differently, so only one without it gives a bound
+            if (r.Hold != ContinuationValueConstants.HoldEmpty) { Assert.True(a.AsSpan().SequenceEqual(b), "hold in use"); continue; }
+            empty++;
+            if (m.Manifest.Encoding.Contains("L1")) continue;
+            Assert.True(a.Zip(b).All(x => x.First <= x.Second + 1e-6), "the lock raised a value");
+            var d = a.Zip(b).Max(x => (double)x.Second - x.First);
+            if (d > 1e-6) lower++;
+            max = Math.Max(max, d);
+        }
+        Program.Info($"hold empty: {empty} starts, {lower} lower with the lock, by at most {max:F4}");
+        Assert.True(empty > 0, "no start with an empty hold");
+        // the small nets value a locked hold differently, so there the lock must show
+        var tiny = ContinuationQueueModel.Load(Path.Combine(_dir, "tiny-res"));
+        var changed = Every(6).Select(s => GoldenTests.ToRequest(s)).Where(r => r.Hold == ContinuationValueConstants.HoldEmpty)
+            .Count(r => Raw(tiny).Evaluate(r, o, CancellationToken.None).Mean != Raw(tiny, holdLock: false).Evaluate(r, o, CancellationToken.None).Mean);
+        Program.Info($"small net: {changed} of {empty} starts change with the lock");
+        Assert.True(changed > 0, "the lock has no effect");
+    }
+
+    public void MatchesPython(ContinuationQueueModel m)
+    {
+        var search = Raw(m, holdLock: false);
+        Same(Run(search, _starts, Options(0, root: ContinuationMonotone.None)), "m5e-run4-mode0");
+        Same(Run(search, _starts, Options(1, root: ContinuationMonotone.None)), "m5e-run4-mode1-b8");
+        Same(Run(search, Every(14), Options(1, 100_000, root: ContinuationMonotone.None)), "m5e-run4-mode1-all");
+    }
+
+    /// <summary>Never P_n &lt; P_{n+1}: queue-aware search (every depth, precision, beam and net rule) and the b8d1 search.</summary>
+    public void ValuesNeverIncreaseInN(ContinuationQueueModel m, ContinuationRootSearch? b8d1)
+    {
+        Span<float> p = [0.5f, 0.6f, 0.2f, 0.3f, 0.25f];
+        foreach (var (rule, expected) in new (ContinuationMonotone, float[])[]
+        {
+            (ContinuationMonotone.Raise, [0.6f, 0.6f, 0.3f, 0.3f, 0.25f]), (ContinuationMonotone.Lower, [0.5f, 0.5f, 0.2f, 0.2f, 0.2f]),
+            (ContinuationMonotone.Average, [0.55f, 0.55f, 0.25f, 0.25f, 0.25f]), (ContinuationMonotone.None, p.ToArray()),
+        })
+        {
+            var q = p.ToArray();
+            ContinuationMonotoneCorrection.Apply(q, rule);
+            Assert.True(q.Zip(expected).All(x => Math.Abs(x.First - x.Second) < 1e-6), $"{rule}: {string.Join(" ", q)}");
+        }
+
+        int raw = 0, checkedValues = 0;
+        void Check(IContinuationRootEvaluator e, IEnumerable<GoldenTests.E1Start> starts, ContinuationSearchOptions o, bool bags, string what)
+        {
+            foreach (var s in starts)
+            {
+                var request = GoldenTests.ToRequest(s);
+                if (bags) request = request with { RemainingBagHypotheses = Bags(s).Take(3).ToArray() };
+                var r = e.Evaluate(request, o, CancellationToken.None);
+                foreach (var v in new[] { r.Mean, r.Min, r.Max })
+                    for (var n = 1; n < MaxN; n++, checkedValues++)
+                    {
+                        if (o.RootMonotone == ContinuationMonotone.None) { if (v[n] < v[n + 1]) raw++; continue; }
+                        Assert.True(v[n] >= v[n + 1], $"{what}: P{n} {v[n]} < P{n + 1} {v[n + 1]}");
+                    }
+            }
+        }
+
+        Check(Raw(m), _starts, Options(0, root: ContinuationMonotone.None), false, "raw");
+        Program.Info($"raw net, greedy: {raw / 3} adjacent pairs in the wrong order on {_starts.Count} starts");
+        foreach (var rule in Enum.GetValues<ContinuationMonotone>())
+        {
+            var e = new ContinuationQueueRootSearch(m) { NetMonotone = rule };
+            Check(e, _starts, Options(0), false, $"net {rule} depth 0");
+            Check(e, Every(5), Options(1), false, $"net {rule} depth 1");
+        }
+        var search = new ContinuationQueueRootSearch(m);
+        Check(search, Every(5), Options(1), true, "bags, fp32");
+        Check(search, Every(60), Options(2, 3), false, "depth 2");
+        if (m.HasInt8)
+        {
+            Check(search, _starts, Options(1, precision: ContinuationNetPrecision.Int8), false, "int8");
+        }
+        if (b8d1 is not null)
+        {
+            raw = 0;
+            Check(b8d1, _starts, Options(1, root: ContinuationMonotone.None), false, "b8d1 raw");
+            Program.Info($"raw b8d1: {raw / 3} adjacent pairs in the wrong order on {_starts.Count} starts");
+            Check(b8d1, _starts, new ContinuationSearchOptions(Threads: threads), false, "b8d1 default options");
+            Check(b8d1, Every(5), new ContinuationSearchOptions(Threads: threads), true, "b8d1 bags");
+        }
+        Program.Info($"{checkedValues} pairs checked");
+    }
+
+    private static IEnumerable<int> Bags(GoldenTests.E1Start s) =>
+        Enumerable.Range(1, 127).Where(h => ContinuationRootRequest.IsConsistent(h, s.Window.AsSpan(1).ToArray()));
+
+    public void BagHypothesesAreAveraged(ContinuationQueueModel m)
+    {
+        var search = new ContinuationQueueRootSearch(m);
+        var checkedStarts = 0;
+        foreach (var s in Every(23))
+        {
+            var bags = Bags(s).Take(5).ToArray();
+            if (bags.Length < 2) continue;
+            var request = GoldenTests.ToRequest(s);
+            foreach (var depth in new[] { 0, 1 })
+            {
+                var multi = search.Evaluate(request with { RemainingBagHypotheses = bags }, Options(depth), CancellationToken.None);
+                var single = bags.Select(b => search.Evaluate(request with { RemainingBagHypotheses = [b] }, Options(depth), CancellationToken.None).Mean).ToArray();
+                for (var n = 1; n <= MaxN; n++)
+                    Assert.True(Near(multi.Mean[n], single.Average(v => (double)v[n])) && Near(multi.Min[n], single.Min(v => v[n]))
+                        && Near(multi.Max[n], single.Max(v => v[n])), $"depth {depth} P{n}: mean / min / max over {bags.Length} bags");
+            }
+            checkedStarts++;
+        }
+        Assert.True(checkedStarts >= 10, $"only {checkedStarts} starts");
+        static bool Near(double a, double b) => Math.Abs(a - b) <= 1e-6; // the first-layer sums depend on the parent a board was found from
+        var one = GoldenTests.ToRequest(_starts[0]);
+        var auto = Options(1, precision: ContinuationNetPrecision.Auto);
+        Assert.True(search.Evaluate(one, auto, CancellationToken.None).PrecisionUsed
+            == (m.HasInt8 && m.Manifest.Arch != "mlp" ? ContinuationNetPrecision.Int8 : ContinuationNetPrecision.Fp32), "auto, one bag");
+        var two = search.Evaluate(one with { RemainingBagHypotheses = Bags(_starts[0]).Take(2).ToArray() }, auto, CancellationToken.None);
+        Assert.True(two.PrecisionUsed == (m.HasInt8 ? ContinuationNetPrecision.Int8 : ContinuationNetPrecision.Fp32), "auto, two bags");
+    }
+
+    public void ThreadsDoNotChangeValues(ContinuationQueueModel m)
+    {
+        foreach (var precision in m.HasInt8 ? new[] { ContinuationNetPrecision.Fp32, ContinuationNetPrecision.Int8 } : [ContinuationNetPrecision.Fp32])
+        {
+            var search = new ContinuationQueueRootSearch(m);
+            var one = Run(search, Every(6), Options(1, precision: precision) with { Threads = 1 });
+            foreach (var t in new[] { 2, 4, 6 })
+                Assert.True(Run(new ContinuationQueueRootSearch(m), Every(6), Options(1, precision: precision) with { Threads = t }).AsSpan().SequenceEqual(one),
+                    $"{precision}: {t} threads differ from 1");
+        }
+    }
+
+    public void Int8IsClose(ContinuationQueueModel m)
+    {
+        var search = new ContinuationQueueRootSearch(m);
+        var f = Run(search, _starts, Options(1));
+        var q = Run(search, _starts, Options(1, precision: ContinuationNetPrecision.Int8));
+        var d = f.Zip(q, (a, b) => Math.Abs((double)a - b)).Order().ToArray();
+        var same = f.Zip(q, (a, b) => Math.Floor(a * 100.0 + 0.5) == Math.Floor(b * 100.0 + 0.5)).Count(x => x) / (double)f.Length;
+        Program.Info($"int8 vs fp32, depth 1: |diff| mean={d.Average():F5} p99={d[(int)(0.99 * (d.Length - 1))]:F4} max={d[^1]:F4}, over 0.01: {d.Count(x => x > 0.01)}/{d.Length}, same 2 decimals={same:P1}");
+        Assert.True(same >= 0.9 && d.Average() <= 0.002, "int8 differs too much from fp32");
+    }
+
+    /// <summary>Relations that hold whatever the net is, and the refused inputs.</summary>
+    public void SearchProperties(ContinuationQueueModel m)
+    {
+        var search = new ContinuationQueueRootSearch(m);
+        var separate = new ContinuationQueueRootSearch(m) { FixedBeam = true };
+        var none = CancellationToken.None;
+        foreach (var s in Every(20))
+        {
+            var r = GoldenTests.ToRequest(s);
+            var shared = search.Evaluate(r, Options(1), none);
+            // the widening search starts with the same children
+            var own = separate.Evaluate(r, Options(1, root: ContinuationMonotone.None), none);
+            var free = search.Evaluate(r, Options(0), none);
+            var used = search.Evaluate(r with { HoldUsed = true }, Options(0), none);
+            for (var n = 1; n <= MaxN; n++)
+            {
+                Assert.True(shared.Mean[n] >= own.Mean[n], $"P{n}: shared beam {shared.Mean[n]} < separate beam {own.Mean[n]}");
+                Assert.True(used.Mean[n] <= free.Mean[n], $"P{n}: hold used {used.Mean[n]} > free {free.Mean[n]}");
+            }
+        }
+
+        // a missing NEXT piece is averaged: one placement for all completions, so at most the mean of the completed values
+        foreach (var s in Every(60))
+        {
+            var r = GoldenTests.ToRequest(s);
+            var four = r with { Next = r.Next.Take(4).ToArray() };
+            var bag = r.Next.Take(4).Aggregate(r.RemainingBagHypotheses[0], ContinuationQueueModel.BagAfter);
+            var pieces = Enumerable.Range(0, 7).Where(p => (bag >> p & 1) != 0).ToArray();
+            var completed = pieces.Select(p => search.Evaluate(r with { Next = [.. four.Next, p] }, Options(0), none).Mean).ToArray();
+            var v = search.Evaluate(four, Options(0), none).Mean;
+            for (var n = 1; n <= MaxN; n++) Assert.True(v[n] <= completed.Average(c => (double)c[n]) + 1e-6, $"four NEXT pieces, P{n}");
+            if (pieces.Length == 1) Assert.True(Enumerable.Range(1, MaxN).All(n => Math.Abs(v[n] - completed[0][n]) < 1e-6), "forced fifth piece");
+        }
+
+        var q = GoldenTests.ToRequest(_starts[0]);
+        var high = (ushort[])q.Rows.Clone();
+        high[20] = 1;
+        var dead = search.Evaluate(q with { Rows = high }, Options(1), none);
+        Assert.True(dead.IsDeadEnd && dead.Mean.ToArray().All(x => x == 0), "cell above the ceiling");
+        var full = new ushort[40];
+        for (var y = 0; y < 20; y++) full[y] = (ushort)(0x3FF & ~(1 << (y % 2 == 0 ? 0 : 9)));
+        dead = search.Evaluate(q with { Rows = full, HoldUsed = true }, Options(1), none);
+        Assert.True(dead.IsDeadEnd && dead.Mean.ToArray().All(x => x == 0), "no placement = dead end");
+        Assert.Throws<ArgumentException>(() => search.Evaluate(q with { Next = q.Next.Take(2).ToArray() }, Options(1), none), "two NEXT pieces");
+        var bad = Enumerable.Range(1, 127).Except(Bags(_starts[0])).First();
+        Assert.Throws<ArgumentException>(() => search.Evaluate(q with { RemainingBagHypotheses = [bad] }, Options(1), none), "inconsistent bag");
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        Assert.Throws<OperationCanceledException>(() => search.Evaluate(q, Options(1), cancelled.Token), "cancelled");
+        var other = m.RulesId == ContinuationValueConstants.RulesIdTetrioCorrected ? ContinuationRulesTable.AsTrainedM5c2 : ContinuationRulesTable.TetrioCorrected;
+        Assert.Throws<InvalidOperationException>(() => _ = new ContinuationQueueRootSearch(m, new ContinuationMoveGenerator(other)), "other kick table");
+        Assert.True(ContinuationQueueModel.TableFor(search.RulesId) != other, "table follows the rules id");
+    }
+
+    public void LoadErrors()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "queue-model-tests-" + Environment.ProcessId);
+        try
+        {
+            var src = Path.Combine(_dir, "tiny-res");
+            Assert.True(ContinuationQueueModel.IsQueueModel(src) && !ContinuationValueModel.Exists(src), "model type");
+            Assert.True(ContinuationEvaluatorFactory.Load(src) is ContinuationQueueRootSearch { RulesId: ContinuationValueConstants.RulesIdTetrioCorrected }, "factory");
+            void Refused(string what, string expected, Action<string> damage)
+            {
+                var dir = Path.Combine(root, what);
+                Directory.CreateDirectory(dir);
+                foreach (var f in Directory.GetFiles(src)) File.Copy(f, Path.Combine(dir, Path.GetFileName(f)));
+                damage(dir);
+                try { ContinuationQueueModel.Load(dir); }
+                catch (InvalidDataException e) when (e.Message.Contains(expected, StringComparison.Ordinal)) { return; }
+                throw new InvalidOperationException($"{what}: not refused with '{expected}'");
+            }
+            void Json(string dir, string a, string b)
+            {
+                var p = Path.Combine(dir, "model.json");
+                var t = File.ReadAllText(p);
+                Assert.True(t.Contains(a), a);
+                File.WriteAllText(p, t.Replace(a, b));
+            }
+            Refused("one byte changed", "SHA-256", d =>
+            {
+                var p = Path.Combine(d, "out.bias.f32");
+                var b = File.ReadAllBytes(p);
+                b[0] ^= 1;
+                File.WriteAllBytes(p, b);
+            });
+            Refused("file missing", "out.bias.f32", d => File.Delete(Path.Combine(d, "out.bias.f32")));
+            Refused("short file", "do not match shape", d => File.WriteAllBytes(Path.Combine(d, "out.bias.f32"), new byte[8]));
+            Refused("rules", "rulesId", d => Json(d, ContinuationValueConstants.RulesIdTetrioCorrected, "something-else"));
+            Refused("encoding", "encoding", d => Json(d, "A155O200L1Q43", "A155O200L1Q44"));
+            Refused("other layout", "input.weight", d => Json(d, "A155O200L1Q43", "A155O200Q43"));
+            Refused("arch", "unused tensors", d => Json(d, "\"res\"", "\"mlp\""));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    public void Latency(ContinuationQueueModel m, int maxThreads)
+    {
+        var search = new ContinuationQueueRootSearch(m);
+        var precisions = m.HasInt8 ? new[] { ContinuationNetPrecision.Fp32, ContinuationNetPrecision.Int8 } : [ContinuationNetPrecision.Fp32];
+        foreach (var precision in precisions) Run(search, Every(4), Options(1, 4, precision));
+        foreach (var precision in precisions)
+            foreach (var (t, depth, step) in new[] { (4, 0, 1), (4, 1, 1), (1, 1, 6), (4, 2, 12) })
+            {
+                if (t > maxThreads) continue;
+                var ms = new List<double>();
+                var o = Options(depth, 4, precision) with { Threads = t };
+                Run(search, Every(step), o, ms);
+                Print($"{precision} depth {depth}, {t} threads", ms);
+            }
+        var display = new List<double>();
+        Run(search, _starts, ContinuationQueueRootSearch.DisplayOptions with { Threads = Math.Min(4, maxThreads) }, display);
+        Print("DisplayOptions", display);
+        var many = new List<double>();
+        foreach (var s in _starts)
+        {
+            var r = search.Evaluate(GoldenTests.ToRequest(s) with { RemainingBagHypotheses = Bags(s).Take(8).ToArray() },
+                Options(1, 4, ContinuationNetPrecision.Auto) with { Threads = Math.Min(4, maxThreads) }, CancellationToken.None);
+            many.Add(r.Elapsed.TotalMilliseconds);
+        }
+        Print("auto (int8), up to 8 bags, depth 1", many);
+        var evals = _starts.Select(s => (double)search.Evaluate(GoldenTests.ToRequest(s), Options(1, 4), CancellationToken.None).NetEvaluations).Order().ToArray();
+        Program.Info($"net evaluations, depth 1: median {evals[evals.Length / 2]}, max {evals[^1]}");
+
+        static void Print(string what, List<double> ms)
+        {
+            ms.Sort();
+            double Q(double q) => ms[(int)(q * (ms.Count - 1) + 0.5)];
+            Program.Info($"latency {what}: median {Q(0.5):F1} / p95 {Q(0.95):F1} / p99 {Q(0.99):F1} / max {ms[^1]:F1} ms (n={ms.Count})");
+        }
+    }
+}

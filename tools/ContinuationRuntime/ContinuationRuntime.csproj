@@ -9,5 +9,6 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="TetrioParity.ContinuationRuntime.Tests" />
+    <InternalsVisibleTo Include="TetrioParity.ContinuationRuntime.Bench" />
   </ItemGroup>
 </Project>

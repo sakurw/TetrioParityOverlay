@@ -1,0 +1,136 @@
+{
+ "formatVersion": 1,
+ "modelId": "tiny-res",
+ "rulesId": "srsplus-allminiplus-ikick-tetrio",
+ "encoding": "A155O200L1Q43",
+ "arch": "res",
+ "width": 32,
+ "depth": 3,
+ "heads": [
+  {
+   "name": "any",
+   "layers": 5
+  }
+ ],
+ "outputRule": "none",
+ "source": "tiny-res.pt",
+ "sourceSha256": "419728cb6a121e90eca2a2987057bff976b95cc8883d604d4c41992cb4ab1d65",
+ "tensors": [
+  {
+   "name": "input.weight",
+   "file": "input.weight.f32",
+   "shape": [
+    32,
+    399
+   ],
+   "sha256": "cb68e1ef5b3f0e56c73e41ec4e6c5027fc4fe4f78595660bf21ee0761530e808"
+  },
+  {
+   "name": "input.bias",
+   "file": "input.bias.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "8fa98df1c93672b80feb7cd379a6457268a82c14b8102ac0152c9cf57e417d24"
+  },
+  {
+   "name": "out.weight",
+   "file": "out.weight.f32",
+   "shape": [
+    5,
+    32
+   ],
+   "sha256": "a28a92e0613b33bbc31acb247828446375724d1216775a535a8021449eed60f1"
+  },
+  {
+   "name": "out.bias",
+   "file": "out.bias.f32",
+   "shape": [
+    5
+   ],
+   "sha256": "100df5ec78cd8a4cead173789ecbe06da69fcf90e1ed3097b7f8ea0eb7166da7"
+  },
+  {
+   "name": "mid.0.weight",
+   "file": "mid.0.weight.f32",
+   "shape": [
+    32,
+    32
+   ],
+   "sha256": "588c2dfaa0312dc7ea9d225d67c269150ab18a5e0f3b6576d0de5a2fd557c353"
+  },
+  {
+   "name": "mid.0.bias",
+   "file": "mid.0.bias.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "85a0c3be8070c0b43a1258eec765e26217428aab36cf6149d99bef06472d7669"
+  },
+  {
+   "name": "mid.1.weight",
+   "file": "mid.1.weight.f32",
+   "shape": [
+    32,
+    32
+   ],
+   "sha256": "e2882520170dd8231cf6794128d30aed4ddd9f1204f737669cf1ead1abc7f256"
+  },
+  {
+   "name": "mid.1.bias",
+   "file": "mid.1.bias.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "76d6ba172858888b85f00daf5a1caf7efd97973e01391c1ae1611fb9815433bf"
+  },
+  {
+   "name": "norm.0.weight",
+   "file": "norm.0.weight.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "b638277a8690e175a9137feff1e43c067f9faf4e2f600caf468fb05b0403b717"
+  },
+  {
+   "name": "norm.0.bias",
+   "file": "norm.0.bias.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca"
+  },
+  {
+   "name": "norm.1.weight",
+   "file": "norm.1.weight.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "b638277a8690e175a9137feff1e43c067f9faf4e2f600caf468fb05b0403b717"
+  },
+  {
+   "name": "norm.1.bias",
+   "file": "norm.1.bias.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca"
+  },
+  {
+   "name": "norm.2.weight",
+   "file": "norm.2.weight.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "b638277a8690e175a9137feff1e43c067f9faf4e2f600caf468fb05b0403b717"
+  },
+  {
+   "name": "norm.2.bias",
+   "file": "norm.2.bias.f32",
+   "shape": [
+    32
+   ],
+   "sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca"
+  }
+ ]
+}
