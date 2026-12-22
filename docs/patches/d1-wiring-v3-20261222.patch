@@ -1,0 +1,2518 @@
+diff --git a/TetrioParityOverlay.sln b/TetrioParityOverlay.sln
+index 5bfa615d30759c534a00634d0571b6627e389909..be61d87d494fb95aa3e61c174b587f0bbcf22f0f 100644
+--- a/TetrioParityOverlay.sln
++++ b/TetrioParityOverlay.sln
+@@ -53,6 +53,12 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tools", "tools", "{07C2787E
+ EndProject
+ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TetrioParity.PatternDb.Generator", "tools\TetrioParity.PatternDb.Generator\TetrioParity.PatternDb.Generator.csproj", "{D9D4A3DC-1B5D-4069-A04D-7EDA7CCA23AD}"
+ EndProject
++Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ContinuationRuntime", "tools\ContinuationRuntime\ContinuationRuntime.csproj", "{7926743D-7CA4-4D7D-834A-6D52C4AC1EAE}"
++EndProject
++Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ContinuationRuntime.Tests", "tools\ContinuationRuntime.Tests\ContinuationRuntime.Tests.csproj", "{E0DDA841-EDD1-4500-ACB6-A074114F0C3B}"
++EndProject
++Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TetrioParity.Continuation.Tests", "tests\TetrioParity.Continuation.Tests\TetrioParity.Continuation.Tests.csproj", "{5C1E5A0B-6B0E-4D0B-9A52-8D0B7F2B6E11}"
++EndProject
+ Global
+ 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+ 		Debug|Any CPU = Debug|Any CPU
+@@ -315,6 +321,42 @@ Global
+ 		{D9D4A3DC-1B5D-4069-A04D-7EDA7CCA23AD}.Release|x64.Build.0 = Release|Any CPU
+ 		{D9D4A3DC-1B5D-4069-A04D-7EDA7CCA23AD}.Release|x86.ActiveCfg = Release|Any CPU
+ 		{D9D4A3DC-1B5D-4069-A04D-7EDA7CCA23AD}.Release|x86.Build.0 = Release|Any CPU
++		{7926743D-7CA4-4D7D-834A-6D52C4AC1EAE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
++		{7926743D-7CA4-4D7D-834A-6D52C4AC1EAE}.Debug|Any CPU.Build.0 = Debug|Any CPU
++		{7926743D-7CA4-4D7D-834A-6D52C4AC1EAE}.Debug|x64.ActiveCfg = Debug|Any CPU
++		{7926743D-7CA4-4D7D-834A-6D52C4AC1EAE}.Debug|x64.Build.0 = Debug|Any CPU
++		{7926743D-7CA4-4D7D-834A-6D52C4AC1EAE}.Debug|x86.ActiveCfg = Debug|Any CPU
++		{7926743D-7CA4-4D7D-834A-6D52C4AC1EAE}.Debug|x86.Build.0 = Debug|Any CPU
++		{7926743D-7CA4-4D7D-834A-6D52C4AC1EAE}.Release|Any CPU.ActiveCfg = Release|Any CPU
++		{7926743D-7CA4-4D7D-834A-6D52C4AC1EAE}.Release|Any CPU.Build.0 = Release|Any CPU
++		{7926743D-7CA4-4D7D-834A-6D52C4AC1EAE}.Release|x64.ActiveCfg = Release|Any CPU
++		{7926743D-7CA4-4D7D-834A-6D52C4AC1EAE}.Release|x64.Build.0 = Release|Any CPU
++		{7926743D-7CA4-4D7D-834A-6D52C4AC1EAE}.Release|x86.ActiveCfg = Release|Any CPU
++		{7926743D-7CA4-4D7D-834A-6D52C4AC1EAE}.Release|x86.Build.0 = Release|Any CPU
++		{E0DDA841-EDD1-4500-ACB6-A074114F0C3B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
++		{E0DDA841-EDD1-4500-ACB6-A074114F0C3B}.Debug|Any CPU.Build.0 = Debug|Any CPU
++		{E0DDA841-EDD1-4500-ACB6-A074114F0C3B}.Debug|x64.ActiveCfg = Debug|Any CPU
++		{E0DDA841-EDD1-4500-ACB6-A074114F0C3B}.Debug|x64.Build.0 = Debug|Any CPU
++		{E0DDA841-EDD1-4500-ACB6-A074114F0C3B}.Debug|x86.ActiveCfg = Debug|Any CPU
++		{E0DDA841-EDD1-4500-ACB6-A074114F0C3B}.Debug|x86.Build.0 = Debug|Any CPU
++		{E0DDA841-EDD1-4500-ACB6-A074114F0C3B}.Release|Any CPU.ActiveCfg = Release|Any CPU
++		{E0DDA841-EDD1-4500-ACB6-A074114F0C3B}.Release|Any CPU.Build.0 = Release|Any CPU
++		{E0DDA841-EDD1-4500-ACB6-A074114F0C3B}.Release|x64.ActiveCfg = Release|Any CPU
++		{E0DDA841-EDD1-4500-ACB6-A074114F0C3B}.Release|x64.Build.0 = Release|Any CPU
++		{E0DDA841-EDD1-4500-ACB6-A074114F0C3B}.Release|x86.ActiveCfg = Release|Any CPU
++		{E0DDA841-EDD1-4500-ACB6-A074114F0C3B}.Release|x86.Build.0 = Release|Any CPU
++		{5C1E5A0B-6B0E-4D0B-9A52-8D0B7F2B6E11}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
++		{5C1E5A0B-6B0E-4D0B-9A52-8D0B7F2B6E11}.Debug|Any CPU.Build.0 = Debug|Any CPU
++		{5C1E5A0B-6B0E-4D0B-9A52-8D0B7F2B6E11}.Debug|x64.ActiveCfg = Debug|Any CPU
++		{5C1E5A0B-6B0E-4D0B-9A52-8D0B7F2B6E11}.Debug|x64.Build.0 = Debug|Any CPU
++		{5C1E5A0B-6B0E-4D0B-9A52-8D0B7F2B6E11}.Debug|x86.ActiveCfg = Debug|Any CPU
++		{5C1E5A0B-6B0E-4D0B-9A52-8D0B7F2B6E11}.Debug|x86.Build.0 = Debug|Any CPU
++		{5C1E5A0B-6B0E-4D0B-9A52-8D0B7F2B6E11}.Release|Any CPU.ActiveCfg = Release|Any CPU
++		{5C1E5A0B-6B0E-4D0B-9A52-8D0B7F2B6E11}.Release|Any CPU.Build.0 = Release|Any CPU
++		{5C1E5A0B-6B0E-4D0B-9A52-8D0B7F2B6E11}.Release|x64.ActiveCfg = Release|Any CPU
++		{5C1E5A0B-6B0E-4D0B-9A52-8D0B7F2B6E11}.Release|x64.Build.0 = Release|Any CPU
++		{5C1E5A0B-6B0E-4D0B-9A52-8D0B7F2B6E11}.Release|x86.ActiveCfg = Release|Any CPU
++		{5C1E5A0B-6B0E-4D0B-9A52-8D0B7F2B6E11}.Release|x86.Build.0 = Release|Any CPU
+ 	EndGlobalSection
+ 	GlobalSection(SolutionProperties) = preSolution
+ 		HideSolutionNode = FALSE
+@@ -341,5 +383,8 @@ Global
+ 		{81A2AC20-AA63-4AB7-8F18-6AC04135D719} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+ 		{7A580D65-2B91-4E16-9900-C660C4616074} = {66320409-64EC-F7C5-3DEF-65E7510DAAD1}
+ 		{D9D4A3DC-1B5D-4069-A04D-7EDA7CCA23AD} = {07C2787E-EAC7-C090-1BA3-A61EC2A24D84}
++		{7926743D-7CA4-4D7D-834A-6D52C4AC1EAE} = {07C2787E-EAC7-C090-1BA3-A61EC2A24D84}
++		{E0DDA841-EDD1-4500-ACB6-A074114F0C3B} = {07C2787E-EAC7-C090-1BA3-A61EC2A24D84}
++		{5C1E5A0B-6B0E-4D0B-9A52-8D0B7F2B6E11} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+ 	EndGlobalSection
+ EndGlobal
+diff --git a/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs b/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ba0f9922809dca169c4ac166190b8753349fcd1d
+--- /dev/null
++++ b/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
+@@ -0,0 +1,116 @@
++using System.Globalization;
++using TetrioParity.ContinuationRuntime;
++using TetrioParity.Core.Domain;
++using TetrioParity.Engine.Models;
++using TetrioParity.Engine.Ports;
++
++namespace TetrioParity.Desktop;
++
++/// <summary>D1 overlay strings (spec 1, 4.4, 9.2 T13; display plan v2 chapter 4). Pure strings and flags, no WPF types.</summary>
++internal sealed record ContinuationProbabilityPresentation(
++    IReadOnlyList<string> Values,
++    string StatusText,
++    string ToolTip,
++    bool IsDimmed)
++{
++    public const string Placeholder = "—";
++    public const string BagAmbiguousMark = "袋?";
++    public const string DeadEndMark = "行き止まり";
++    public const string SearchDeadEndMark = "読みの中で行き止まり";
++
++    /// <summary>Largest max − min over the bag hypotheses (any P_n) for which the average is still shown.</summary>
++    public const double MaxShownBagSpread = 0.02;
++
++    private static readonly IReadOnlyList<string> Placeholders = [Placeholder, Placeholder, Placeholder, Placeholder, Placeholder];
++
++    /// <summary>Extra named metrics for the row ("名前 値  名前 値"); empty when there are none or the values are hidden.</summary>
++    public string ExtraText { get; init; } = "";
++
++    /// <summary>Research rounding (M5cRuntime Disp): floor(x * 100 + 0.5) / 100, two decimals, invariant culture.</summary>
++    public static string FormatValue(float probability)
++    {
++        if (!float.IsFinite(probability)) return Placeholder;
++        var rounded = Math.Floor(probability * 100.0 + 0.5) / 100.0;
++        return rounded.ToString("0.00", CultureInfo.InvariantCulture);
++    }
++
++    /// <summary>
++    /// null / Unavailable: placeholders + the reason. Computing: placeholders (never the previous position's values).
++    /// Completed: P_1..P_5. With several bag hypotheses the average is shown with "袋?" only while the spread is small.
++    /// </summary>
++    public static ContinuationProbabilityPresentation Create(ContinuationProbabilityTelemetry? telemetry)
++    {
++        if (telemetry is null) return new(Placeholders, "待機", "継続確率: 入力待ち", true);
++        if (telemetry.State == ContinuationProbabilityState.Computing)
++            return new(Placeholders, telemetry.BagHypotheses > 1 ? $"計算中 · {BagAmbiguousMark}" : "計算中", "継続確率: 計算中", true);
++        if (telemetry is not { State: ContinuationProbabilityState.Completed, P: { } p })
++        {
++            var reason = string.IsNullOrWhiteSpace(telemetry.Reason) ? "出せない" : telemetry.Reason;
++            return new(Placeholders, reason, $"継続確率: {reason}", true);
++        }
++
++        var ambiguous = telemetry.BagHypotheses > 1;
++        // The bounds are floats: 0.52f - 0.50f must still count as 0.02.
++        var hidden = ambiguous && Spread(telemetry.PMin, telemetry.PMax) > MaxShownBagSpread + 1e-6;
++        var marks = new List<string>();
++        var tip = new List<string>();
++        if (telemetry.Definition is { Length: > 0 } definition) tip.Add(definition);
++        if (ambiguous)
++        {
++            marks.Add(BagAmbiguousMark);
++            tip.Add(hidden
++                ? $"7種1巡の位置の候補が {telemetry.BagHypotheses} 個あり、値の幅が 0.02 を超えるので出していません"
++                : $"7種1巡の位置の候補 {telemetry.BagHypotheses} 個の平均です");
++            if (telemetry.PMin is { } min && telemetry.PMax is { } max)
++                for (var n = 1; n <= 5; n++) tip.Add($"P{n}: {FormatValue(min[n])}〜{FormatValue(max[n])}");
++        }
++
++        if (telemetry.IsDeadEnd)
++        {
++            marks.Add(DeadEndMark);
++            tip.Add(telemetry is { HoldUsed: true, Current: CellKind.T, BoardHeight: <= ContinuationValueConstants.Ceiling }
++                ? "0.00 の理由: HOLD を使った後なので T を置くしかなく、T-spin になる置き場所がありません（この計算の規則では、T は T-spin でしか置けません）"
++                : "0.00 の理由: 今のミノを置ける場所がありません（この計算の規則では、T は T-spin でしか置けません）");
++        }
++        else if (telemetry.SearchDeadEnds > 0)
++        {
++            marks.Add(SearchDeadEndMark);
++            tip.Add("読んだ範囲で続く手がなくなり、0 と数えた値があります。読みから外した手で続く場合があります");
++        }
++
++        if (telemetry.HoldUsed) marks.Add("HOLD済");
++        if (!hidden)
++            foreach (var metric in telemetry.ExtraMetrics)
++                tip.Add($"{metric.Name}: {FormatMetric(metric)}{(string.IsNullOrWhiteSpace(metric.Description) ? "" : $"（{metric.Description}）")}");
++        var elapsed = $"{telemetry.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture)}ms";
++        tip.Add(telemetry.Detail.Length == 0 ? elapsed : $"{telemetry.Detail} · {elapsed}");
++        if (telemetry.ModelId is not null) tip.Add($"model {telemetry.ModelId} / {telemetry.RulesId}");
++
++        return new(
++            hidden ? Placeholders : [FormatValue(p.P1), FormatValue(p.P2), FormatValue(p.P3), FormatValue(p.P4), FormatValue(p.P5)],
++            marks.Count == 0 ? "完了" : string.Join(" · ", marks),
++            string.Join(Environment.NewLine, tip),
++            hidden)
++        {
++            ExtraText = hidden ? "" : string.Join("  ", telemetry.ExtraMetrics.Where(metric => metric.ShowInRow)
++                .Select(metric => $"{metric.Name} {FormatMetric(metric)}")),
++        };
++    }
++
++    private static string FormatMetric(ContinuationMetric metric) =>
++        double.IsFinite(metric.Value) ? metric.Value.ToString(metric.Format, CultureInfo.InvariantCulture) : Placeholder;
++
++    /// <summary>Unknown bounds count as "too wide": an average without its spread is not shown.</summary>
++    private static double Spread(ContinuationProbabilities? min, ContinuationProbabilities? max)
++    {
++        if (min is not { } low || max is not { } high) return double.PositiveInfinity;
++        var spread = 0.0;
++        for (var n = 1; n <= 5; n++)
++        {
++            var width = (double)high[n] - low[n];
++            if (!double.IsFinite(width)) return double.PositiveInfinity;
++            spread = Math.Max(spread, width);
++        }
++        return spread;
++    }
++}
+diff --git a/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs b/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..acd6fbb8386752318623e4bcbdc7aafd883a4023
+--- /dev/null
++++ b/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
+@@ -0,0 +1,170 @@
++using System.IO;
++using TetrioParity.ContinuationRuntime;
++using TetrioParity.Desktop.Diagnostics;
++using TetrioParity.Engine.Ports;
++using TetrioParity.Engine.Realtime;
++
++namespace TetrioParity.Desktop.Live;
++
++/// <summary>
++/// D1 settings (spec 5.3, 6, 8). The display is experimental and off by default. It is turned on only by the
++/// environment (nothing is committed): TETRIO_D1_CONTINUATION=1 (model in assets/models/m5c2-seed0 next to the exe) or
++/// TETRIO_D1_MODEL_DIR=&lt;folder with model.json or the research mlp.json + layer*.f32&gt;.
++/// Optional: TETRIO_D1_THREADS (1..8, default 4), TETRIO_D1_PRECISION (auto | fp32 | int8, default auto).
++/// </summary>
++internal sealed record ContinuationProbabilitySettings(bool Enabled, string? ModelDirectory, ContinuationSearchOptions Options)
++{
++    public const string EnableVariable = "TETRIO_D1_CONTINUATION";
++    public const string ModelDirectoryVariable = "TETRIO_D1_MODEL_DIR";
++    public const string ThreadsVariable = "TETRIO_D1_THREADS";
++    public const string PrecisionVariable = "TETRIO_D1_PRECISION";
++    public static readonly string DefaultModelSubdirectory = Path.Combine("assets", "models", "m5c2-seed0");
++
++    public static ContinuationProbabilitySettings Disabled { get; } = new(false, null, new ContinuationSearchOptions());
++
++    public static ContinuationProbabilitySettings FromEnvironment() =>
++        Create(Environment.GetEnvironmentVariable, AppContext.BaseDirectory);
++
++    public static ContinuationProbabilitySettings Create(Func<string, string?> environment, string baseDirectory)
++    {
++        ArgumentNullException.ThrowIfNull(environment);
++        var explicitDirectory = environment(ModelDirectoryVariable);
++        var enableText = environment(EnableVariable)?.Trim();
++        var enabled = !string.IsNullOrWhiteSpace(explicitDirectory) ||
++            enableText is not null && (enableText == "1" || enableText.Equals("on", StringComparison.OrdinalIgnoreCase) ||
++                enableText.Equals("true", StringComparison.OrdinalIgnoreCase));
++        if (!enabled) return Disabled;
++        var directory = string.IsNullOrWhiteSpace(explicitDirectory)
++            ? Path.Combine(baseDirectory, DefaultModelSubdirectory)
++            : explicitDirectory.Trim().Trim('"');
++        var threads = int.TryParse(environment(ThreadsVariable), out var parsedThreads) ? Math.Clamp(parsedThreads, 1, 8) : 4;
++        var precision = environment(PrecisionVariable)?.Trim().ToLowerInvariant() switch
++        {
++            "fp32" => ContinuationNetPrecision.Fp32,
++            "int8" => ContinuationNetPrecision.Int8,
++            _ => ContinuationNetPrecision.Auto,
++        };
++        return new(true, directory, new ContinuationSearchOptions(Beam: 8, Depth: 1, Threads: threads, Precision: precision, MaxBagHypotheses: 8));
++    }
++}
++
++/// <summary>
++/// Owns the model load (background) and the coordinator for the lifetime of the controller. EnsureLoading and the events
++/// belong to the UI thread; Coordinator is read from the recognition thread as well.
++/// </summary>
++internal sealed class ContinuationProbabilityFeature : IAsyncDisposable
++{
++    private readonly Action<Action> _dispatch;
++    private readonly Action<string> _log;
++    private readonly Func<ContinuationProbabilitySettings, IContinuationProbabilityEvaluator> _loadEvaluator;
++    private ContinuationProbabilityCoordinator? _coordinator;
++    private ContinuationProbabilityCoordinator? _owned;
++    private Task? _loading;
++    private volatile bool _disposed;
++
++    internal ContinuationProbabilityFeature(ContinuationProbabilitySettings settings, Action<Action> dispatch, Action<string> log,
++        Func<ContinuationProbabilitySettings, IContinuationProbabilityEvaluator>? loadEvaluator = null)
++    {
++        Settings = settings ?? throw new ArgumentNullException(nameof(settings));
++        _dispatch = dispatch ?? throw new ArgumentNullException(nameof(dispatch));
++        _log = log ?? throw new ArgumentNullException(nameof(log));
++        _loadEvaluator = loadEvaluator ?? LoadEvaluator;
++        Status = settings.Enabled ? "モデル読み込み前" : "無効";
++    }
++
++    public ContinuationProbabilitySettings Settings { get; }
++
++    public bool Enabled => Settings.Enabled;
++
++    /// <summary>Japanese reason shown while there is no coordinator ("モデル読み込み中", "モデルなし").</summary>
++    public string Status { get; private set; }
++
++    public ContinuationProbabilityCoordinator? Coordinator => Volatile.Read(ref _coordinator);
++
++    /// <summary>UI thread, once, when the coordinator exists (subscribe Updated here).</summary>
++    public event Action<ContinuationProbabilityCoordinator>? Ready;
++
++    /// <summary>UI thread, after every load attempt, successful or not (refresh the row here).</summary>
++    public event Action? LoadFinished;
++
++    /// <summary>
++    /// Starts the background load (spec 6.3: never on the UI thread) unless one is running or has succeeded. Called at
++    /// every session start, so a failed load is retried by stopping and starting. Failure only disables this feature.
++    /// </summary>
++    public void EnsureLoading()
++    {
++        if (!Settings.Enabled || _disposed || _loading is not null) return;
++        Status = "モデル読み込み中";
++        _loading = Task.Run(() =>
++        {
++            ContinuationProbabilityCoordinator? created = null;
++            string? failure = null;
++            try
++            {
++                var evaluator = _loadEvaluator(Settings);
++                created = new ContinuationProbabilityCoordinator(evaluator);
++                Volatile.Write(ref _owned, created);
++                DiagnosticLog.Info($"CONTINUATION model loaded dir={Settings.ModelDirectory} model={evaluator.ModelId} " +
++                    $"rules={evaluator.RulesId} threads={Settings.Options.Threads} precision={Settings.Options.Precision}");
++            }
++            catch (Exception error)
++            {
++                // Out of memory included: otherwise the row would stay at "loading" forever.
++                failure = $"{error.GetType().Name}: {error.Message}";
++                DiagnosticLog.Info($"CONTINUATION model unavailable dir={Settings.ModelDirectory} error={failure}");
++            }
++            _dispatch(() =>
++            {
++                if (_disposed) return; // DisposeAsync owns whatever was created.
++                if (created is null)
++                {
++                    _loading = null;
++                    Status = "モデルなし";
++                    _log($"CONTINUATION モデルなし ({failure})");
++                }
++                else
++                {
++                    Status = "準備完了";
++                    Volatile.Write(ref _coordinator, created);
++                    Ready?.Invoke(created);
++                }
++                LoadFinished?.Invoke();
++            });
++        });
++    }
++
++    /// <summary>
++    /// The one place that chooses the value source. To replace b8d1, return another IContinuationProbabilityEvaluator.
++    /// </summary>
++    private static IContinuationProbabilityEvaluator LoadEvaluator(ContinuationProbabilitySettings settings)
++    {
++        var directory = settings.ModelDirectory!;
++        if (!ContinuationValueModel.Exists(directory))
++            throw new FileNotFoundException("continuation model folder is missing or incomplete", directory);
++        var model = ContinuationValueModel.Load(directory);
++        if (DescribeUnverified(directory, model.Manifest) is { } warning)
++            DiagnosticLog.Info($"CONTINUATION model WARNING {warning}");
++        return new BeamContinuationEvaluator(
++            new ContinuationRootSearch(model, new ContinuationMoveGenerator(ContinuationRulesTable.AsTrainedM5c2)), settings.Options);
++    }
++
++    /// <summary>What the loader could not check: missing SHA-256 values, and a rules id that was assumed. Null = all checked.</summary>
++    internal static string? DescribeUnverified(string directory, ContinuationModelManifest manifest)
++    {
++        var problems = new List<string>();
++        if (manifest.Layers.Any(layer => string.IsNullOrEmpty(layer.WeightSha256) || string.IsNullOrEmpty(layer.BiasSha256)))
++            problems.Add("ハッシュ未照合");
++        if (!File.Exists(Path.Combine(directory, "model.json")))
++            problems.Add($"rulesId は仮定（{manifest.RulesId}）");
++        return problems.Count == 0 ? null : string.Join(" / ", problems);
++    }
++
++    public async ValueTask DisposeAsync()
++    {
++        _disposed = true;
++        Volatile.Write(ref _coordinator, null);
++        // The view may already drop dispatched work, so the created coordinator is taken from the load itself.
++        if (_loading is { } loading) await loading.ConfigureAwait(false);
++        if (Interlocked.Exchange(ref _owned, null) is { } coordinator) await coordinator.DisposeAsync().ConfigureAwait(false);
++    }
++}
+diff --git a/src/TetrioParity.Desktop/Live/LiveAnalysisController.cs b/src/TetrioParity.Desktop/Live/LiveAnalysisController.cs
+index 014d260bf6838926b0671286f188497016184d59..c0dc86601c4037bc77b2117e8a98d6445dba5138 100644
+--- a/src/TetrioParity.Desktop/Live/LiveAnalysisController.cs
++++ b/src/TetrioParity.Desktop/Live/LiveAnalysisController.cs
+@@ -12,6 +12,7 @@ public sealed class LiveAnalysisController
+     private readonly LiveSessionStartup _startup;
+     private readonly Func<Action, Task> _applyState;
+     private readonly LiveAnalysisRuntime? _runtime;
++    private readonly ContinuationProbabilityFeature? _continuation;
+     public LiveObservationCoordinator Observations { get; }
+     public LiveAnalysisState State { get; private set; } = new(LiveSessionPhase.Stopped, "none");
+     public event Action<LiveAnalysisState>? Changed;
+@@ -39,13 +40,24 @@ public sealed class LiveAnalysisController
+     }
+ 
+     internal LiveAnalysisController(Func<LiveObservationContext> context, Action<Action> dispatch,
+-        LiveAnalysisRuntime runtime, Func<LiveSearchConfiguration> settings, Func<Action, Task>? applyState = null)
++        LiveAnalysisRuntime runtime, Func<LiveSearchConfiguration> settings, Func<Action, Task>? applyState = null,
++        ContinuationProbabilitySettings? continuation = null,
++        Func<ContinuationProbabilitySettings, IContinuationProbabilityEvaluator>? loadContinuationEvaluator = null)
+         : this(context, dispatch, applyState)
+     {
+         _runtime = runtime;
+         void Publish() => ViewChanged?.Invoke(LiveViewState.From(runtime));
+         void Log(string message) => Logged?.Invoke(message);
+         _applicationSearch = new(runtime, settings, Publish);
++        if (continuation is { Enabled: true })
++        {
++            var search = _applicationSearch;
++            _continuation = new(continuation, dispatch, Log, loadContinuationEvaluator);
++            _continuation.Ready += coordinator =>
++                coordinator.Updated += (sender, telemetry) => dispatch(() => search.ApplyContinuationUpdate(sender, telemetry));
++            _continuation.LoadFinished += search.ResubmitContinuation;
++            runtime.Continuation = _continuation;
++        }
+         _applicationReducer = new(runtime, _applicationSearch, Publish);
+         _applicationRecovery = new(runtime, _applicationReducer, _applicationSearch, Publish, Log);
+         _applicationEpochs = new(runtime, _applicationRecovery);
+@@ -106,6 +118,7 @@ public sealed class LiveAnalysisController
+             clearPendingViewPublication?.Invoke();
+         }).ConfigureAwait(false);
+         if (detached is not null) await detached.DisposeAsync().ConfigureAwait(false);
++        if (_continuation is not null) await _continuation.DisposeAsync().ConfigureAwait(false);
+     }
+ 
+     private void InitializeSession(LiveAcquiredSession session)
+@@ -113,6 +126,7 @@ public sealed class LiveAnalysisController
+         if (_runtime is null) return;
+         _runtime.LiveHost = session.Host;
+         _runtime.LiveInputSource = session.Input;
++        _continuation?.EnsureLoading();
+         Recovery.Initialize(session.Vision, session.Decisions);
+     }
+ 
+diff --git a/src/TetrioParity.Desktop/Live/LiveAnalysisRuntime.cs b/src/TetrioParity.Desktop/Live/LiveAnalysisRuntime.cs
+index 857bbe5ac0d3d72eb15f2e9770711f9e9fe4c736..18985289748fdd92645dab062dc9c619a6c8eb6c 100644
+--- a/src/TetrioParity.Desktop/Live/LiveAnalysisRuntime.cs
++++ b/src/TetrioParity.Desktop/Live/LiveAnalysisRuntime.cs
+@@ -1,3 +1,4 @@
++using TetrioParity.ContinuationRuntime;
+ using TetrioParity.Core.Analysis;
+ using TetrioParity.Core.Domain;
+ using TetrioParity.Engine.Models;
+@@ -34,6 +35,12 @@ internal sealed class LiveAnalysisRuntime
+     internal bool HistoryReseedResetsPieceFlow = true;
+     internal LatestDecisionAnalysisCoordinator? DecisionCoordinator;
+     internal AuthoritativeSearchLock? LastDecisionLockBoundary;
++    /// <summary>D1: P_1..P_5 display (null or disabled = off). Lives for the controller, not the session.</summary>
++    internal ContinuationProbabilityFeature? Continuation;
++    /// <summary>D1: 7-bag position from the accepted NEXT stream (spec 4.2). Null while the display is off.</summary>
++    internal SevenBagRemainderTracker? BagTracker;
++    /// <summary>D1: piece-flow epoch whose first turn may seed the bag (game start / retry only); 0 = none.</summary>
++    internal long BagSeedEpoch;
+     internal readonly ICommittedTerrainTransitionAnalyzer CommittedTerrainTransitionAnalyzer = new CommittedTerrainTransitionAnalyzer();
+     internal string BoardPipeline = "未接続";
+     internal string InputPipeline = "未接続";
+diff --git a/src/TetrioParity.Desktop/Live/LiveAnalysisState.cs b/src/TetrioParity.Desktop/Live/LiveAnalysisState.cs
+index b0d62b444198e5212023daa29ba1c1d97c375f4b..da0d5d3d9e4dfc9a7d6540f210e3e6e0fc535a91 100644
+--- a/src/TetrioParity.Desktop/Live/LiveAnalysisState.cs
++++ b/src/TetrioParity.Desktop/Live/LiveAnalysisState.cs
+@@ -13,6 +13,7 @@ public sealed record LiveSessionCompletion(Exception? Failure, string Component)
+ 
+ public sealed record LiveObservationContext(
+     object? Host, object? InputSource, LatestDecisionAnalysisCoordinator? Decisions,
+-    TetrioVisionSessionState? Vision, long SessionId, long ResetAtTicks, bool Ready);
++    TetrioVisionSessionState? Vision, long SessionId, long ResetAtTicks, bool Ready,
++    ContinuationProbabilityCoordinator? Continuation = null);
+ 
+ public sealed record LiveInputObservation(InputSignal Signal, bool IsRetry, bool Accepted, long RetrySessionId);
+diff --git a/src/TetrioParity.Desktop/Live/LiveBoardObservationCoordinator.cs b/src/TetrioParity.Desktop/Live/LiveBoardObservationCoordinator.cs
+index f79816bd74daca042fb248f30ad2dafcd680a99e..eaef4888de076f3722cf73dd370613512c7a68af 100644
+--- a/src/TetrioParity.Desktop/Live/LiveBoardObservationCoordinator.cs
++++ b/src/TetrioParity.Desktop/Live/LiveBoardObservationCoordinator.cs
+@@ -1,4 +1,5 @@
+ using System.Diagnostics;
++using TetrioParity.ContinuationRuntime;
+ using TetrioParity.Core.Analysis;
+ using TetrioParity.Core.Domain;
+ using TetrioParity.Desktop.Diagnostics;
+@@ -78,6 +79,7 @@ internal sealed class LiveBoardObservationCoordinator(LiveAnalysisRuntime _state
+                     _search.ScheduleDecisionAnalysis();
+                     _publish();
+                 }
++                _search.SeedFirstTurn(hold, beforeHold);
+             }
+             var key = (hold.State, hold.Piece, hold.SessionId, hold.LayoutRevision);
+             if (_loggedHold != key)
+@@ -182,6 +184,7 @@ internal sealed class LiveBoardObservationCoordinator(LiveAnalysisRuntime _state
+         if (_state.PieceFlowHistory is { } history)
+         {
+             if (!history.ObserveNext(observation)) return false;
++            ObserveBagTracker(observation);
+             _reducer.PublishKnownCurrentHint();
+             if (observation.TimestampTicks < history.Snapshot.LastNextAtTicks)
+             {
+@@ -215,6 +218,42 @@ internal sealed class LiveBoardObservationCoordinator(LiveAnalysisRuntime _state
+         return true;
+     }
+ 
++    /// <summary>D1 spec 4.2 step 2: the 7-bag tracker sees every NEXT the piece-flow history accepted (older ones are ignored).</summary>
++    private void ObserveBagTracker(NextObservation observation)
++    {
++        if (_state.BagTracker is not { } bags) return;
++        var pieces = new int[observation.Pieces.Count];
++        for (var i = 0; i < pieces.Length; i++)
++        {
++            pieces[i] = ContinuationProbabilityRequest.PieceIndex(observation.Pieces[i]);
++            if (pieces[i] < 0) return;
++        }
++        if (pieces.Length == 0) return;
++        // Same rule as PieceFlowNextReducer: one common piece does not prove that no NEXT was missed (a new game or a
++        // long gap matches by chance once in seven), and a wrong lineage would give a wrong but unique bag.
++        var known = bags.Snapshot;
++        if (observation.TimestampTicks >= known.TimestampTicks && known.Queue.Count > 0 && !SharesLineage(known.Queue, pieces))
++        {
++            bags.BeginEpoch(SevenBagEpochReason.Recovery, observation.TimestampTicks);
++            DiagnosticLog.Info($"CONTINUATION bag-tracker lineage lost queue={string.Concat(observation.Pieces)}");
++        }
++        var resetsBefore = bags.Snapshot.ResetCount;
++        if (bags.ObserveNext(pieces, observation.TimestampTicks) && bags.Snapshot.ResetCount != resetsBefore)
++            DiagnosticLog.Info($"CONTINUATION bag-tracker reset count={bags.Snapshot.ResetCount} queue={string.Concat(observation.Pieces)}");
++    }
++
++    /// <summary>True when incoming continues previous with at least two common pieces (one if only one was visible).</summary>
++    private static bool SharesLineage(IReadOnlyList<int> previous, int[] incoming)
++    {
++        var required = Math.Min(2, previous.Count);
++        for (var shift = 0; previous.Count - shift >= required; shift++)
++        {
++            var overlap = previous.Count - shift;
++            if (overlap <= incoming.Length && previous.Skip(shift).SequenceEqual(incoming.Take(overlap))) return true;
++        }
++        return false;
++    }
++
+     internal void ApplyLiveInput(LiveInputObservation observation)
+     {
+         var signal = observation.Signal;
+diff --git a/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs b/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
+index e1abd9b86fa6a6385b3eec744504b757dee393c1..801c0f7c37563230c573d5f0f70ba2717e4285c2 100644
+--- a/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
++++ b/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
+@@ -1,3 +1,4 @@
++using TetrioParity.ContinuationRuntime;
+ using TetrioParity.Core.Domain;
+ using TetrioParity.Desktop.Diagnostics;
+ using TetrioParity.Engine.Models;
+@@ -43,14 +44,9 @@ public sealed class LiveDecisionSearchBridge
+ 
+         var tracker = _state.BoardTracker.Snapshot;
+         var flow = _state.PieceFlowHistory?.Snapshot;
+-        if (flow is not null && (flow.UnresolvedHoldTransactions.Count > 0 ||
+-            flow.Current is null || flow.AwaitingNext ||
+-            flow.EpochPhase is GameEpochPhase.OutsideGame or GameEpochPhase.Recovering))
++        if (GetFlowWaitReason(flow) is { } flowReason)
+         {
+-            var reason = flow.UnresolvedHoldTransactions.Count > 0 ? "HOLD確認待ち / 入力意図を画像・ロックと照合中" :
+-                flow.Current is null ? "CURRENT確認待ち" : flow.AwaitingNext ?
+-                    "配置後のNEXT・確定ロック待ち" : "新epochの初期画像待ち";
+-            InvalidateDecisionAnalysis(reason, flow.TimestampTicks, preserveForReroot: !_state.HistoryReseedPending);
++            InvalidateDecisionAnalysis(flowReason, flow!.TimestampTicks, preserveForReroot: !_state.HistoryReseedPending);
+             return;
+         }
+         _state.LastDecisionLockBoundary = ReconcileLockAction(_state.LastDecisionLockBoundary, flow);
+@@ -82,7 +78,12 @@ public sealed class LiveDecisionSearchBridge
+ 
+         var request = CreateDecisionAnalysisRequest(committedBoard, tracker);
+         var pending = coordinator.Submit(request);
+-        _state.Snapshot = _state.Snapshot with { CurrentDecisionAnalysis = pending };
++        _state.Snapshot = _state.Snapshot with
++        {
++            CurrentDecisionAnalysis = pending,
++            CurrentContinuationProbability = SubmitContinuation(committedBoard, flow, request.SourceBoardRevision,
++                request.SourceTimestampTicks, _state.LastAcceptedNextForDecisionTicks),
++        };
+         _publish();
+         DiagnosticLog.Info(
+             $"DECISION queued context={pending.ContextId} revision={tracker.Revision} " +
+@@ -91,6 +92,13 @@ public sealed class LiveDecisionSearchBridge
+             $"max={_settings().MaxTotalPieces} flowHypotheses={flow?.HypothesisCount.ToString() ?? "legacy"}");
+     }
+ 
++    private static string? GetFlowWaitReason(CausalPieceFlowSnapshot? flow) =>
++        flow is null ? null :
++        flow.UnresolvedHoldTransactions.Count > 0 ? "HOLD確認待ち / 入力意図を画像・ロックと照合中" :
++        flow.Current is null ? "CURRENT確認待ち" :
++        flow.AwaitingNext ? "配置後のNEXT・確定ロック待ち" :
++        flow.EpochPhase is GameEpochPhase.OutsideGame or GameEpochPhase.Recovering ? "新epochの初期画像待ち" : null;
++
+     internal static string? GetBoardSynchronizationWaitReason(
+         int pendingCount,
+         bool historyReseedPending,
+@@ -145,7 +153,144 @@ public sealed class LiveDecisionSearchBridge
+             timestampTicks,
+             reason,
+             preserveForReroot);
+-        _state.Snapshot = _state.Snapshot with { CurrentDecisionAnalysis = unavailable };
++        _state.Snapshot = _state.Snapshot with
++        {
++            CurrentDecisionAnalysis = unavailable,
++            CurrentContinuationProbability = InvalidateContinuation(revision, timestampTicks, reason),
++        };
++        _publish();
++    }
++
++    /// <summary>
++    /// D1 spec 5.2 / 5.4: submits the continuation root right after the decision search, from the same committed facts.
++    /// Null when the experimental display is off.
++    /// </summary>
++    internal ContinuationProbabilityTelemetry? SubmitContinuation(BoardSnapshot committedBoard, CausalPieceFlowSnapshot? flow,
++        long boardRevision, long timestampTicks, long nextTimestampTicks)
++    {
++        if (_state.Continuation is not { Enabled: true } feature) return null;
++        if (feature.Coordinator is not { } coordinator)
++            return ContinuationProbabilityTelemetry.Unavailable(0, boardRevision, timestampTicks, feature.Status);
++        var reason = GetContinuationWaitReason(flow, _state.BagTracker?.Snapshot, coordinator.MaxBagHypotheses,
++            out var hypotheses);
++        if (reason is not null) return coordinator.Invalidate(boardRevision, timestampTicks, reason);
++        var request = new ContinuationProbabilityRequest(committedBoard, flow!.Current!.Value, flow.Held,
++            flow.HoldAvailabilityKnown && !flow.HoldAvailable, flow.Next, hypotheses, boardRevision, timestampTicks,
++            nextTimestampTicks, _state.LiveVisionSessionId);
++        var previous = coordinator.LatestContextId;
++        var telemetry = coordinator.Submit(request);
++        if (telemetry.ContextId != previous)
++            DiagnosticLog.Info($"CONTINUATION queued context={telemetry.ContextId} state={telemetry.State} " +
++                $"current={request.Current} hold={request.Held?.ToString() ?? "empty"} used={request.HoldUsed} " +
++                $"next={string.Concat(request.Next)} bags={hypotheses.Count} reason={telemetry.Reason ?? "-"}");
++        return telemetry;
++    }
++
++    /// <summary>
++    /// D1: re-evaluates only the continuation row from the current facts (model loaded or failed). The decision search
++    /// is neither submitted nor invalidated. Same gates as ScheduleDecisionAnalysis.
++    /// </summary>
++    internal void ResubmitContinuation()
++    {
++        if (_state.Continuation is not { Enabled: true } || _state.DecisionCoordinator is null ||
++            _state.Snapshot is not { } snapshot)
++            return;
++        var gate = _state.BoardCommitGate;
++        var flow = _state.PieceFlowHistory?.Snapshot;
++        var revision = Math.Max(0, gate?.CommittedVisualRevision ?? 0);
++        ContinuationProbabilityTelemetry? telemetry;
++        if (_state.BoardTracker?.Snapshot is not { } tracker || gate?.CommittedBoard is not { } committedBoard)
++        {
++            telemetry = InvalidateContinuation(revision, snapshot.TimestampTicks, "確定した盤面を待機中");
++        }
++        else
++        {
++            var reason = GetFlowWaitReason(flow) ?? GetBoardSynchronizationWaitReason(gate.PendingCount,
++                _state.HistoryReseedPending, flow, _state.LastCommittedBoardAtTicks, snapshot.SyncState,
++                tracker.HasAuthoritativeBoard, tracker.SyncState);
++            telemetry = reason is not null
++                ? InvalidateContinuation(revision, tracker.TimestampTicks, reason)
++                : SubmitContinuation(committedBoard, flow, revision,
++                    Math.Max(tracker.TimestampTicks, flow?.LastNextAtTicks ?? long.MinValue),
++                    _state.LastAcceptedNextForDecisionTicks);
++        }
++        _state.Snapshot = snapshot with { CurrentContinuationProbability = telemetry };
++        _publish();
++    }
++
++    /// <summary>
++    /// D1 spec 4.3: on the first turn of a new game only the current piece has been dealt, so the bag is known at once.
++    /// The epoch only assumes an empty HOLD, and a HOLD pressed before the epoch leaves no input behind. So HOLD must be
++    /// seen empty in a capture that is not older than the facts (CURRENT included) known before it.
++    /// </summary>
++    internal void SeedFirstTurn(HoldObservation hold, CausalPieceFlowSnapshot? before)
++    {
++        if (_state.BagTracker is not { } bags || _state.BagSeedEpoch == 0 || bags.Snapshot.IsUnique ||
++            hold.State != HoldVisualState.Empty || before?.Current is null || hold.TimestampTicks < before.TimestampTicks ||
++            _state.BoardCommitGate?.CommittedBoard is not { } committedBoard || _state.PieceFlowHistory?.Snapshot is not { } flow ||
++            !CanSeedFirstTurn(flow, _state.BagSeedEpoch, committedBoard) || !IsAligned(bags.Snapshot, flow) ||
++            !bags.TrySeedFirstTurn(ContinuationProbabilityRequest.PieceIndex(flow.Current!.Value)))
++            return;
++        DiagnosticLog.Info($"CONTINUATION bag-tracker first-turn seeded current={flow.Current} next={string.Concat(flow.Next)}");
++        ResubmitContinuation();
++    }
++
++    /// <summary>
++    /// The epoch check matters: a board recovery keeps the tracker but restarts TurnId at 0 in a new piece-flow epoch.
++    /// The empty board guards against a "game start" that is really a mid-game reappearance of the game screen.
++    /// </summary>
++    internal static bool CanSeedFirstTurn(CausalPieceFlowSnapshot flow, long seedEpoch, BoardSnapshot committedBoard) =>
++        seedEpoch != 0 && flow.GameEpoch == seedEpoch && flow.TurnId == 0 &&
++        flow.LastLockAtTicks == long.MinValue && !flow.HasPendingLockIntent && !flow.AwaitingNext &&
++        flow.UnresolvedHoldTransactions.Count == 0 && flow.EpochPhase == GameEpochPhase.Playing &&
++        flow.HoldKnowledge == PieceFlowHoldKnowledge.Empty && flow.Current is not null &&
++        ContinuationProbabilityRequest.ToRows(committedBoard) is { } rows && ContinuationProbabilityRequest.BoardHeight(rows) == 0;
++
++    private static bool IsAligned(SevenBagRemainderSnapshot bags, CausalPieceFlowSnapshot flow)
++    {
++        var overlap = Math.Min(bags.Queue.Count, flow.Next.Count);
++        for (var i = 0; i < overlap; i++)
++            if (ContinuationProbabilityRequest.PieceIndex(flow.Next[i]) != bags.Queue[i]) return false;
++        return overlap > 0;
++    }
++
++    internal ContinuationProbabilityTelemetry? InvalidateContinuation(long boardRevision, long timestampTicks, string reason)
++    {
++        if (_state.Continuation is not { Enabled: true } feature) return null;
++        return feature.Coordinator is { } coordinator
++            ? coordinator.Invalidate(boardRevision, timestampTicks, reason)
++            : ContinuationProbabilityTelemetry.Unavailable(0, boardRevision, timestampTicks, feature.Status);
++    }
++
++    /// <summary>Spec 4.4 / 5.4. Null when the root can be submitted; hypotheses are then the tracker's (1..max).</summary>
++    internal static string? GetContinuationWaitReason(CausalPieceFlowSnapshot? flow, SevenBagRemainderSnapshot? bags,
++        int maxBagHypotheses, out IReadOnlyList<int> hypotheses)
++    {
++        hypotheses = Array.Empty<int>();
++        if (flow is null) return "出せない（ピースの流れなし）";
++        if (flow.EpochPhase != GameEpochPhase.Playing) return "新epochの初期画像待ち";
++        if (flow.Current is null) return "CURRENT確認待ち";
++        if (flow.HoldUnknown || !flow.HoldAvailabilityKnown) return "HOLD確認待ち";
++        if (bags is null || bags.HypothesisCount == 0 || bags.HypothesisCount > maxBagHypotheses) return "袋の位置を確認中";
++        if (!IsAligned(bags, flow)) return "袋の同期待ち";
++        hypotheses = bags.RemainingBeforeNext;
++        return null;
++    }
++
++    /// <summary>UI thread: applies a worker publication when it is still the coordinator's latest context.</summary>
++    internal void ApplyContinuationUpdate(object? sender, ContinuationProbabilityTelemetry telemetry)
++    {
++        if (_state.Continuation?.Coordinator is not { } coordinator || !ReferenceEquals(sender, coordinator) ||
++            telemetry.ContextId != coordinator.LatestContextId || _state.Snapshot is null)
++            return;
++        _state.Snapshot = _state.Snapshot with { CurrentContinuationProbability = telemetry };
++        if (telemetry is { State: ContinuationProbabilityState.Completed, P: { } p })
++            DiagnosticLog.Info($"CONTINUATION published context={telemetry.ContextId} " +
++                $"P={p.P1:F3}/{p.P2:F3}/{p.P3:F3}/{p.P4:F3}/{p.P5:F3} bags={telemetry.BagHypotheses} " +
++                $"deadEnd={telemetry.IsDeadEnd} searchDeadEnds={telemetry.SearchDeadEnds} detail={telemetry.Detail} " +
++                $"elapsed={telemetry.Elapsed.TotalMilliseconds:F1}ms");
++        else if (telemetry.Diagnostic is { } diagnostic)
++            DiagnosticLog.Info($"CONTINUATION failed context={telemetry.ContextId} error={diagnostic}");
+         _publish();
+     }
+     public static DecisionAnalysisRequest CreateRequest(BoardSnapshot committedBoard, BoardTrackerSnapshot tracker, CausalPieceFlowSnapshot? flow, LiveDecisionContext context)
+diff --git a/src/TetrioParity.Desktop/Live/LiveObservationCoordinator.cs b/src/TetrioParity.Desktop/Live/LiveObservationCoordinator.cs
+index 513b2adcb131a14b13c211dc19eda01e3b0c7376..949174817e7053ea559b6f05098bf78f32aee0d1 100644
+--- a/src/TetrioParity.Desktop/Live/LiveObservationCoordinator.cs
++++ b/src/TetrioParity.Desktop/Live/LiveObservationCoordinator.cs
+@@ -58,7 +58,12 @@ public sealed class LiveObservationCoordinator(
+         // Guard and cancel stale search on the recognition thread, even if the
+         // view dispatcher is blocked. Recheck identity after dispatch as well.
+         if (!CanAccept(sender, update, requireReady: false)) return;
+-        if (update.Next is { } next) context().Decisions?.ObserveNext(next);
++        if (update.Next is { } next)
++        {
++            var current = context();
++            current.Decisions?.ObserveNext(next);
++            current.Continuation?.ObserveNext(next);
++        }
+         dispatch(() =>
+         {
+             if (CanAccept(sender, update)) Observed?.Invoke(update);
+diff --git a/src/TetrioParity.Desktop/Live/LiveRecoveryCoordinator.cs b/src/TetrioParity.Desktop/Live/LiveRecoveryCoordinator.cs
+index 7d4160025008cfb6512dc59ca544ad5bca19185e..9bc9142848984d7719cd3b5d30ee1b21726de041 100644
+--- a/src/TetrioParity.Desktop/Live/LiveRecoveryCoordinator.cs
++++ b/src/TetrioParity.Desktop/Live/LiveRecoveryCoordinator.cs
+@@ -1,4 +1,5 @@
+ using System.Diagnostics;
++using TetrioParity.ContinuationRuntime;
+ using TetrioParity.Core.Analysis;
+ using TetrioParity.Core.Domain;
+ using TetrioParity.Desktop.Diagnostics;
+@@ -28,6 +29,8 @@ internal sealed class LiveRecoveryCoordinator(LiveAnalysisRuntime _state, LiveAn
+         _state.LiveLayoutRevision = vision.GetLayout() is null ? 0 : vision.GetSceneContinuity().LayoutRevision;
+         _state.PieceFlowHistory.BeginEpoch(GameEpochReason.InitialConnection, long.MinValue,
+             _state.LiveVisionSessionId, _state.LiveLayoutRevision);
++        _state.BagTracker = _state.Continuation is { Enabled: true } ? new SevenBagRemainderTracker() : null;
++        ResetBagTracker(GameEpochReason.InitialConnection, long.MinValue);
+         _state.LastGameEpochBoundaryAtTicks = long.MinValue;
+         _state.LiveResetAtTicks = long.MinValue;
+         _state.LiveBoardConfidence = 0;
+@@ -43,6 +46,9 @@ internal sealed class LiveRecoveryCoordinator(LiveAnalysisRuntime _state, LiveAn
+     internal void FinishSession()
+     {
+         _state.DecisionCoordinator = null;
++        _state.BagTracker = null;
++        _state.BagSeedEpoch = 0;
++        _state.Continuation?.Coordinator?.Invalidate(0, Stopwatch.GetTimestamp(), "停止中");
+         _state.BoardTracker = null;
+         _state.PieceFlowHistory = null;
+         _state.LastCommittedBoardAtTicks = long.MinValue;
+@@ -74,6 +80,7 @@ internal sealed class LiveRecoveryCoordinator(LiveAnalysisRuntime _state, LiveAn
+         _state.PieceFlowHistory ??= new CausalPieceFlowHistory();
+         _state.PieceFlowHistory.BeginEpoch(GameEpochReason.LayoutOrPlayerChanged, now,
+             _state.LiveVisionSessionId, _state.LiveLayoutRevision);
++        ResetBagTracker(GameEpochReason.LayoutOrPlayerChanged, now);
+         _state.LastGameEpochBoundaryAtTicks = now;
+         _state.BoardTracker = new DeterministicBoardTracker();
+         _state.BoardCommitGate = new AuthoritativeBoardCommitGate();
+@@ -118,6 +125,7 @@ internal sealed class LiveRecoveryCoordinator(LiveAnalysisRuntime _state, LiveAn
+         // leaking across the epoch and lets CURRENT/NEXT bootstrap immediately.
+         _state.PieceFlowHistory.BeginEpoch(reason, timestamp, _state.LiveVisionSessionId, layoutRevision,
+             knownEmptyHold: reason == GameEpochReason.GameStart);
++        ResetBagTracker(reason, timestamp);
+         _state.BoardTracker = new DeterministicBoardTracker();
+         _state.BoardCommitGate = new AuthoritativeBoardCommitGate();
+         _state.LastCommittedBoardAtTicks = long.MinValue;
+@@ -179,6 +187,11 @@ internal sealed class LiveRecoveryCoordinator(LiveAnalysisRuntime _state, LiveAn
+             _state.PieceFlowHistory?.BeginEpoch(identityChanged ? GameEpochReason.LayoutOrPlayerChanged : GameEpochReason.HistoryLost,
+                 observation.TimestampTicks, _state.LiveVisionSessionId, _state.LiveLayoutRevision,
+                 policy: preservePieceFlow ? PieceFlowEpochPolicy.PreserveConfirmedFacts : PieceFlowEpochPolicy.ResetAll);
++            // A board-only gap does not move the 7-bag position: keep it while the NEXT lineage is intact. The tracker
++            // restarts by itself when a later NEXT does not fit.
++            if (!preservePieceFlow)
++                ResetBagTracker(identityChanged ? GameEpochReason.LayoutOrPlayerChanged : GameEpochReason.HistoryLost,
++                    observation.TimestampTicks);
+             _state.LastGameEpochBoundaryAtTicks = observation.TimestampTicks;
+             _reducer.PublishKnownCurrentHint();
+             _reducer.RefreshPredictionFromFlow();
+@@ -257,6 +270,7 @@ internal sealed class LiveRecoveryCoordinator(LiveAnalysisRuntime _state, LiveAn
+         _state.PieceFlowHistory?.BeginEpoch(GameEpochReason.Retry, signal.TimestampTicks,
+             _state.LiveVisionSessionId, _state.LiveLayoutRevision,
+             knownEmptyHold: true);
++        ResetBagTracker(GameEpochReason.Retry, signal.TimestampTicks);
+         _state.LastGameEpochBoundaryAtTicks = signal.TimestampTicks;
+         _reducer.PublishKnownCurrentHint();
+         _state.LastCommittedBoardAtTicks = signal.TimestampTicks;
+@@ -331,6 +345,25 @@ internal sealed class LiveRecoveryCoordinator(LiveAnalysisRuntime _state, LiveAn
+             CommittedTerrainTransition = null,
+             CurrentSpinRecognition = null,
+             CurrentDecisionAnalysis = null,
++            CurrentContinuationProbability = null,
+         };
+ 
++    /// <summary>
++    /// D1: restarts the 7-bag tracker at "position unknown". Call after PieceFlowHistory.BeginEpoch whenever the NEXT
++    /// lineage is broken. Only a game start or a retry opens the first-turn seed, and only for that piece-flow epoch.
++    /// </summary>
++    private void ResetBagTracker(GameEpochReason reason, long timestamp)
++    {
++        if (_state.BagTracker is not { } bags) return;
++        _state.BagSeedEpoch = reason is GameEpochReason.GameStart or GameEpochReason.Retry
++            ? _state.PieceFlowHistory?.Snapshot.GameEpoch ?? 0
++            : 0;
++        bags.BeginEpoch(reason switch
++        {
++            GameEpochReason.GameStart => SevenBagEpochReason.GameStart,
++            GameEpochReason.Retry => SevenBagEpochReason.Retry,
++            GameEpochReason.InitialConnection => SevenBagEpochReason.Unknown,
++            _ => SevenBagEpochReason.Recovery,
++        }, timestamp);
++    }
+ }
+diff --git a/src/TetrioParity.Desktop/MainWindow.xaml.cs b/src/TetrioParity.Desktop/MainWindow.xaml.cs
+index 03fd0fe13ac55f792227e202c5eb3e24a8ef6906..e5e2499e740e8c9f72aa9afac687f2accbd33412 100644
+--- a/src/TetrioParity.Desktop/MainWindow.xaml.cs
++++ b/src/TetrioParity.Desktop/MainWindow.xaml.cs
+@@ -85,7 +85,8 @@ public partial class MainWindow : Window
+         _liveController = new LiveAnalysisController(
+             () => new(_liveRuntime.LiveHost, _liveRuntime.LiveInputSource, _liveRuntime.DecisionCoordinator, _liveRuntime.VisionSessionState,
+                 Interlocked.Read(ref _liveRuntime.LiveVisionSessionId), Interlocked.Read(ref _liveRuntime.LiveResetAtTicks),
+-                !_viewClosed && _liveRuntime.BoardTracker is not null && _liveRuntime.BoardCommitGate is not null && _liveRuntime.ParityAnalyzer is not null),
++                !_viewClosed && _liveRuntime.BoardTracker is not null && _liveRuntime.BoardCommitGate is not null && _liveRuntime.ParityAnalyzer is not null,
++                _liveRuntime.Continuation?.Coordinator),
+             action => { if (!_viewClosed && !Dispatcher.HasShutdownStarted) _ = Dispatcher.BeginInvoke(DispatcherPriority.Normal, action); },
+             _liveRuntime, () => new(_maxTotalPieces, BuildDecisionSearchOptions(), _minimumLineClearCount),
+             async action =>
+@@ -96,7 +97,8 @@ public partial class MainWindow : Window
+                     try { await Dispatcher.InvokeAsync(action); }
+                     catch (OperationCanceledException) when (_viewClosed || Dispatcher.HasShutdownStarted) { action(); }
+                 }
+-            });
++            },
++            ContinuationProbabilitySettings.FromEnvironment());
+         _liveController.ViewChanged += ApplyLiveView;
+         _liveController.Logged += AddEvent;
+ 
+@@ -1022,6 +1024,11 @@ public partial class MainWindow : Window
+         }
+ 
+         _overlay = new OverlayWindow();
++        if (_liveRuntime.Continuation is { Enabled: true })
++        {
++            _overlay.EnableContinuationRow(); // Before Show: placement uses the final height.
++        }
++
+         if (target is not null)
+         {
+             // Avoid one contaminated capture frame while the native physical-
+diff --git a/src/TetrioParity.Desktop/OverlayWindow.xaml b/src/TetrioParity.Desktop/OverlayWindow.xaml
+index f708a54d0f319d8d35d34e532d85fa0238d90802..ff7598cdad51e5718f750effb46dfffcc2c34db2 100644
+--- a/src/TetrioParity.Desktop/OverlayWindow.xaml
++++ b/src/TetrioParity.Desktop/OverlayWindow.xaml
+@@ -14,6 +14,7 @@
+                 <RowDefinition Height="284" />
+                 <RowDefinition Height="72" />
+                 <RowDefinition Height="76" />
++                <RowDefinition Height="Auto" />
+                 <RowDefinition Height="*" />
+             </Grid.RowDefinitions>
+             <Border x:Name="OverlayRankingSection" Grid.Row="0" Margin="0,0,0,8" Padding="10,6"
+@@ -95,7 +96,50 @@
+                     </StackPanel>
+                 </Grid>
+             </Border>
+-            <Border x:Name="OverlayRoofSection" Grid.Row="3" BorderBrush="#344055" BorderThickness="0,1,0,0">
++            <Border x:Name="OverlayContinuationSection" Grid.Row="3" BorderBrush="#344055" BorderThickness="0,1,0,0"
++                    Height="36" Background="Transparent" Visibility="Collapsed">
++                <Grid Margin="6,4,6,4">
++                    <Grid.ColumnDefinitions>
++                        <ColumnDefinition Width="Auto" />
++                        <ColumnDefinition Width="*" />
++                        <ColumnDefinition Width="*" />
++                        <ColumnDefinition Width="*" />
++                        <ColumnDefinition Width="*" />
++                        <ColumnDefinition Width="*" />
++                        <ColumnDefinition Width="Auto" />
++                        <ColumnDefinition Width="1.6*" />
++                    </Grid.ColumnDefinitions>
++                    <TextBlock x:Name="OverlayContinuationHeading" Text="T-spin 継続確率" FontSize="12" FontWeight="SemiBold"
++                               Foreground="#AAB5C6" VerticalAlignment="Center" Margin="0,0,12,0" />
++                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
++                        <TextBlock Text="P1 " FontSize="11" Foreground="#96A1B3" VerticalAlignment="Bottom" />
++                        <TextBlock x:Name="OverlayContinuationP1" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="17" FontWeight="Bold" Foreground="#F4F7FB" />
++                    </StackPanel>
++                    <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
++                        <TextBlock Text="P2 " FontSize="11" Foreground="#96A1B3" VerticalAlignment="Bottom" />
++                        <TextBlock x:Name="OverlayContinuationP2" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="17" FontWeight="Bold" Foreground="#F4F7FB" />
++                    </StackPanel>
++                    <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
++                        <TextBlock Text="P3 " FontSize="11" Foreground="#96A1B3" VerticalAlignment="Bottom" />
++                        <TextBlock x:Name="OverlayContinuationP3" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="17" FontWeight="Bold" Foreground="#F4F7FB" />
++                    </StackPanel>
++                    <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
++                        <TextBlock Text="P4 " FontSize="11" Foreground="#96A1B3" VerticalAlignment="Bottom" />
++                        <TextBlock x:Name="OverlayContinuationP4" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="17" FontWeight="Bold" Foreground="#F4F7FB" />
++                    </StackPanel>
++                    <StackPanel Grid.Column="5" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
++                        <TextBlock Text="P5 " FontSize="11" Foreground="#96A1B3" VerticalAlignment="Bottom" />
++                        <TextBlock x:Name="OverlayContinuationP5" Text="—" FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="17" FontWeight="Bold" Foreground="#F4F7FB" />
++                    </StackPanel>
++                    <TextBlock x:Name="OverlayContinuationExtra" Grid.Column="6" MaxWidth="220" Margin="8,0,0,0"
++                               FontFamily="Cascadia Mono, Yu Gothic UI" FontSize="13" Foreground="#B7C2D2"
++                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
++                    <TextBlock x:Name="OverlayContinuationStatus" Grid.Column="7" Margin="8,0,0,0" Text="待機" FontSize="12" FontWeight="Bold"
++                               Foreground="#E8B968" VerticalAlignment="Center" HorizontalAlignment="Right"
++                               TextTrimming="CharacterEllipsis" />
++                </Grid>
++            </Border>
++            <Border x:Name="OverlayRoofSection" Grid.Row="4" BorderBrush="#344055" BorderThickness="0,1,0,0">
+                 <Grid Margin="6,8,6,0">
+                     <Grid.ColumnDefinitions>
+                         <ColumnDefinition Width="*" />
+diff --git a/src/TetrioParity.Desktop/OverlayWindow.xaml.cs b/src/TetrioParity.Desktop/OverlayWindow.xaml.cs
+index 0c65d2cfb3e9f939f86f35bad58e4f849a05aac3..c879a70cc1bac11198cf7c75c6a151d3c66880a5 100644
+--- a/src/TetrioParity.Desktop/OverlayWindow.xaml.cs
++++ b/src/TetrioParity.Desktop/OverlayWindow.xaml.cs
+@@ -110,6 +110,7 @@ public partial class OverlayWindow : Window, IOverlaySink
+         OverlaySpinEventStatus.ToolTip = eventStatus;
+         OverlayDetectionDetail.Text = eventParts.Length == 2 ? eventParts[1] : string.Empty;
+         OverlayDetectionDetail.ToolTip = eventStatus;
++        PresentContinuation(snapshot.CurrentContinuationProbability);
+         PresentSupplementalSearch(snapshot.CurrentDecisionAnalysis);
+         if (snapshot.CurrentDecisionAnalysis is { } decision)
+         {
+@@ -342,6 +343,33 @@ public partial class OverlayWindow : Window, IOverlaySink
+         }
+     }
+ 
++    /// <summary>
++    /// D1: turns the P_1..P_5 row on. Call before Show: the window is placed next to the captured client once, with the
++    /// size it has at that moment, so it must never grow afterwards. Not called while the experimental display is off.
++    /// </summary>
++    internal void EnableContinuationRow()
++    {
++        if (OverlayContinuationSection.Visibility == Visibility.Visible) return;
++        OverlayContinuationSection.Visibility = Visibility.Visible;
++        MinHeight += OverlayContinuationSection.Height;
++        Height += OverlayContinuationSection.Height;
++    }
++
++    private void PresentContinuation(ContinuationProbabilityTelemetry? telemetry)
++    {
++        if (OverlayContinuationSection.Visibility != Visibility.Visible) return;
++        var presentation = ContinuationProbabilityPresentation.Create(telemetry);
++        TextBlock[] values = [OverlayContinuationP1, OverlayContinuationP2, OverlayContinuationP3, OverlayContinuationP4, OverlayContinuationP5];
++        for (var i = 0; i < values.Length; i++)
++        {
++            values[i].Text = presentation.Values[i];
++            values[i].Opacity = presentation.IsDimmed ? 0.45 : 1.0;
++        }
++        OverlayContinuationExtra.Text = presentation.ExtraText;
++        OverlayContinuationStatus.Text = presentation.StatusText;
++        OverlayContinuationSection.ToolTip = presentation.ToolTip;
++    }
++
+     private void ResetLegacyLayout()
+     {
+         OverlayLeftType.FontSize = 24;
+diff --git a/src/TetrioParity.Desktop/Properties/AssemblyInfo.cs b/src/TetrioParity.Desktop/Properties/AssemblyInfo.cs
+index a129703ae8fa8429809cd8343e2a1b641cd08d7f..e8ccb76a371e2c579bf02006a475873de475a16b 100644
+--- a/src/TetrioParity.Desktop/Properties/AssemblyInfo.cs
++++ b/src/TetrioParity.Desktop/Properties/AssemblyInfo.cs
+@@ -1,3 +1,4 @@
+ using System.Runtime.CompilerServices;
+ 
+ [assembly: InternalsVisibleTo("TetrioParity.Desktop.Tests")]
++[assembly: InternalsVisibleTo("TetrioParity.Continuation.Tests")]
+diff --git a/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs b/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..cfebc44ed47864bd004e812d41c4f57b3fc98663
+--- /dev/null
++++ b/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
+@@ -0,0 +1,133 @@
++using TetrioParity.ContinuationRuntime;
++using TetrioParity.Core.Domain;
++using TetrioParity.Engine.Ports;
++
++namespace TetrioParity.Engine.Models;
++
++/// <summary>D1 (docs/D1_INTEGRATION_SPEC_20261215.md): state of the P_1..P_5 continuation probabilities.</summary>
++public enum ContinuationProbabilityState
++{
++    /// <summary>Inputs are not confirmed (Reason is set) or the model is missing.</summary>
++    Unavailable,
++    Computing,
++    Completed,
++}
++
++/// <summary>Application facts of one decision point. Built by LiveDecisionSearchBridge from committed facts only.</summary>
++public sealed record ContinuationProbabilityRequest(
++    BoardSnapshot Board,
++    CellKind Current,
++    CellKind? Held,
++    bool HoldUsed,
++    IReadOnlyList<CellKind> Next,
++    IReadOnlyList<int> RemainingBagHypotheses,
++    long SourceBoardRevision,
++    long SourceTimestampTicks,
++    long SourceNextTimestampTicks,
++    long SourceSessionId)
++{
++    /// <summary>I J L O S T Z -> 0..6 ((int)CellKind - 2); anything else -> -1.</summary>
++    public static int PieceIndex(CellKind kind) => kind is >= CellKind.I and <= CellKind.Z ? (int)kind - (int)CellKind.I : -1;
++
++    /// <summary>Committed board as 40 row masks (bit x = column x, y = 0 floor). Null when the board is not 10 wide.</summary>
++    public static ushort[]? ToRows(BoardSnapshot board)
++    {
++        ArgumentNullException.ThrowIfNull(board);
++        if (board.Width != 10) return null;
++        var rows = new ushort[ContinuationValueConstants.RowCount];
++        var height = Math.Min(board.Height, rows.Length);
++        for (var y = 0; y < height; y++)
++            for (var x = 0; x < 10; x++)
++                if (board.IsOccupied(x, y)) rows[y] |= (ushort)(1 << x);
++        return rows;
++    }
++
++    /// <summary>Highest occupied row + 1 (0 = empty board).</summary>
++    public static int BoardHeight(ushort[] rows)
++    {
++        for (var y = rows.Length - 1; y >= 0; y--) if (rows[y] != 0) return y + 1;
++        return 0;
++    }
++
++    /// <summary>Maps the application facts onto the model-term root (spec 3.1). False with a Japanese reason.</summary>
++    public bool TryCreateRoot(int maxBagHypotheses, out ContinuationRootRequest? root, out int boardHeight, out string? reason)
++    {
++        root = null;
++        boardHeight = 0;
++        var rows = ToRows(Board);
++        if (rows is null) { reason = "盤面が不正"; return false; }
++        boardHeight = BoardHeight(rows);
++        var current = PieceIndex(Current);
++        var hold = Held is { } held ? PieceIndex(held) : ContinuationValueConstants.HoldEmpty;
++        var next = new int[Math.Min(Next.Count, ContinuationValueConstants.MaxN)];
++        for (var i = 0; i < next.Length; i++) next[i] = PieceIndex(Next[i]);
++        if (current < 0 || hold < 0 || next.Any(p => p < 0)) { reason = "ミノの種類が不正"; return false; }
++        return ContinuationRootRequest.TryCreate(rows, current, hold, HoldUsed, next, RemainingBagHypotheses,
++            maxBagHypotheses, out root, out reason);
++    }
++}
++
++public sealed record ContinuationProbabilityTelemetry(
++    long ContextId,
++    long SourceBoardRevision,
++    long SourceTimestampTicks,
++    ContinuationProbabilityState State,
++    string? Reason)
++{
++    /// <summary>Mean over the bag hypotheses. Null unless State == Completed.</summary>
++    public ContinuationProbabilities? P { get; init; }
++    public ContinuationProbabilities? PMin { get; init; }
++    public ContinuationProbabilities? PMax { get; init; }
++    /// <summary>1 = bag remainder known.</summary>
++    public int BagHypotheses { get; init; }
++    public bool HoldUsed { get; init; }
++    /// <summary>Highest occupied row + 1 of the root board (0..40).</summary>
++    public int BoardHeight { get; init; }
++    /// <summary>Current piece of the root (explains a zero after HOLD).</summary>
++    public CellKind? Current { get; init; }
++    /// <summary>The current piece has no legal placement at the root.</summary>
++    public bool IsDeadEnd { get; init; }
++    /// <summary>Values counted as 0 because every line kept by the search died; the root itself had a placement.</summary>
++    public long SearchDeadEnds { get; init; }
++    public IReadOnlyList<ContinuationMetric> ExtraMetrics { get; init; } = [];
++    public TimeSpan Elapsed { get; init; }
++    /// <summary>Evaluator detail for the tooltip and the log.</summary>
++    public string Detail { get; init; } = "";
++    public string? Definition { get; init; }
++    public string? ModelId { get; init; }
++    public string? RulesId { get; init; }
++    /// <summary>Exception type and message of a failed evaluation (log only).</summary>
++    public string? Diagnostic { get; init; }
++
++    public static ContinuationProbabilityTelemetry Unavailable(long contextId, long sourceBoardRevision, long sourceTimestampTicks, string reason) =>
++        new(contextId, sourceBoardRevision, sourceTimestampTicks, ContinuationProbabilityState.Unavailable, reason);
++
++    public static ContinuationProbabilityTelemetry Computing(long contextId, ContinuationProbabilityRequest request) =>
++        new(contextId, request.SourceBoardRevision, request.SourceTimestampTicks, ContinuationProbabilityState.Computing, null)
++        {
++            BagHypotheses = request.RemainingBagHypotheses.Count,
++            HoldUsed = request.HoldUsed,
++            Current = request.Current,
++        };
++
++    public static ContinuationProbabilityTelemetry Completed(long contextId, ContinuationProbabilityRequest request, int boardHeight,
++        ContinuationEvaluation result, IContinuationProbabilityEvaluator evaluator) =>
++        new(contextId, request.SourceBoardRevision, request.SourceTimestampTicks, ContinuationProbabilityState.Completed, null)
++        {
++            P = result.Mean,
++            PMin = result.Min,
++            PMax = result.Max,
++            BagHypotheses = request.RemainingBagHypotheses.Count,
++            HoldUsed = request.HoldUsed,
++            Current = request.Current,
++            BoardHeight = boardHeight,
++            IsDeadEnd = result.IsDeadEnd,
++            SearchDeadEnds = result.SearchDeadEnds,
++            ExtraMetrics = result.ExtraMetrics,
++            Elapsed = result.Elapsed,
++            Detail = result.Detail,
++            Definition = evaluator.Definition,
++            ModelId = evaluator.ModelId,
++            RulesId = evaluator.RulesId,
++        };
++}
+diff --git a/src/TetrioParity.Engine/Models/Observations.cs b/src/TetrioParity.Engine/Models/Observations.cs
+index ff17993bc5c594b426ec8887cdb5dc56677959c0..d124f663d4fabf43b48f89251913653d07afd778 100644
+--- a/src/TetrioParity.Engine/Models/Observations.cs
++++ b/src/TetrioParity.Engine/Models/Observations.cs
+@@ -139,6 +139,12 @@ public sealed record AnalysisSnapshot(
+     /// </summary>
+     public DecisionAnalysisTelemetry? CurrentDecisionAnalysis { get; init; }
+ 
++    /// <summary>
++    /// D1: P_1..P_5 continuation probabilities of the current decision point (latest context only). Null when the
++    /// experimental display is off.
++    /// </summary>
++    public ContinuationProbabilityTelemetry? CurrentContinuationProbability { get; init; }
++
+     /// <summary>
+     /// Axis derived from the latest authoritative board. It remains available
+     /// while a board commit is pending or a confirmed board has no detected reference row.
+diff --git a/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs b/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..cab1a907139b6deaa9dbc33e9102c050114fcb2e
+--- /dev/null
++++ b/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
+@@ -0,0 +1,56 @@
++using TetrioParity.ContinuationRuntime;
++
++namespace TetrioParity.Engine.Ports;
++
++/// <summary>
++/// Replaceable source of the P_1..P_5 display. The coordinator, the bridge and the overlay only know this interface; a
++/// new source (for example a queue-aware net) is plugged in at ContinuationProbabilityFeature.LoadEvaluator.
++/// Input (ContinuationRootRequest): 40 board rows, current, hold (7 = empty), hold already used, up to 5 NEXT pieces and
++/// every bag remainder that is still possible just before Next[0]. An evaluator may ignore parts of it.
++/// Called from one worker thread, one call at a time. Throw OperationCanceledException when cancelled.
++/// </summary>
++public interface IContinuationProbabilityEvaluator
++{
++    string ModelId { get; }
++    string RulesId { get; }
++
++    /// <summary>Japanese one-line definition of the value, shown in the tooltip.</summary>
++    string Definition { get; }
++
++    /// <summary>More bag hypotheses than this are not submitted.</summary>
++    int MaxBagHypotheses { get; }
++
++    ContinuationEvaluation Evaluate(ContinuationRootRequest root, CancellationToken cancellationToken);
++}
++
++/// <summary>Mean / Min / Max run over the bag hypotheses of the request (all equal when there is one).</summary>
++public sealed record ContinuationEvaluation(
++    ContinuationProbabilities Mean,
++    ContinuationProbabilities Min,
++    ContinuationProbabilities Max,
++    TimeSpan Elapsed)
++{
++    /// <summary>The current piece has no legal placement at the root (all values 0).</summary>
++    public bool IsDeadEnd { get; init; }
++
++    /// <summary>Number of values that are 0 only because every line kept by the search died (0 for a plain net).</summary>
++    public long SearchDeadEnds { get; init; }
++
++    /// <summary>Free text for the tooltip and the log, e.g. "b8d1 · Fp32 · 評価 210".</summary>
++    public string Detail { get; init; } = "";
++
++    /// <summary>Optional further T-spin metrics; the overlay shows them without knowing their meaning.</summary>
++    public IReadOnlyList<ContinuationMetric> ExtraMetrics { get; init; } = [];
++}
++
++/// <summary>One named extra value. Format is a .NET numeric format (invariant culture).</summary>
++public sealed record ContinuationMetric(string Name, double Value)
++{
++    public string Format { get; init; } = "0.00";
++
++    /// <summary>Tooltip explanation (Japanese).</summary>
++    public string? Description { get; init; }
++
++    /// <summary>True: in the overlay row and the tooltip. False: tooltip only.</summary>
++    public bool ShowInRow { get; init; } = true;
++}
+diff --git a/src/TetrioParity.Engine/Realtime/BeamContinuationEvaluator.cs b/src/TetrioParity.Engine/Realtime/BeamContinuationEvaluator.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..115bb2543bb1e9dd255458486a4fc784bae68c5b
+--- /dev/null
++++ b/src/TetrioParity.Engine/Realtime/BeamContinuationEvaluator.cs
+@@ -0,0 +1,25 @@
++using TetrioParity.ContinuationRuntime;
++using TetrioParity.Engine.Ports;
++
++namespace TetrioParity.Engine.Realtime;
++
++/// <summary>Today's value source: the beam root value (b8d1) of tools/ContinuationRuntime behind the replaceable interface.</summary>
++public sealed class BeamContinuationEvaluator(IContinuationRootEvaluator search, ContinuationSearchOptions options)
++    : IContinuationProbabilityEvaluator
++{
++    public string ModelId => search.ModelId;
++    public string RulesId => search.RulesId;
++    public string Definition => $"このツールの読み（ビーム{options.Beam}・ネクスト{options.Depth}個）で打ったときに、T-spin を n 回以上できる確率";
++    public int MaxBagHypotheses => options.MaxBagHypotheses;
++
++    public ContinuationEvaluation Evaluate(ContinuationRootRequest root, CancellationToken cancellationToken)
++    {
++        var result = search.Evaluate(root, options, cancellationToken);
++        return new ContinuationEvaluation(result.Mean, result.Min, result.Max, result.Elapsed)
++        {
++            IsDeadEnd = result.IsDeadEnd,
++            SearchDeadEnds = result.BeamDeadEndTargets,
++            Detail = $"b{result.Beam}d{result.DepthUsed} · {result.PrecisionUsed} · 評価 {result.NetEvaluations}",
++        };
++    }
++}
+diff --git a/src/TetrioParity.Engine/Realtime/ContinuationProbabilityCoordinator.cs b/src/TetrioParity.Engine/Realtime/ContinuationProbabilityCoordinator.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c81ac4173a71c24af6f014575866a0b416af8941
+--- /dev/null
++++ b/src/TetrioParity.Engine/Realtime/ContinuationProbabilityCoordinator.cs
+@@ -0,0 +1,265 @@
++using System.Threading.Channels;
++using TetrioParity.ContinuationRuntime;
++using TetrioParity.Core.Domain;
++using TetrioParity.Engine.Models;
++using TetrioParity.Engine.Ports;
++
++namespace TetrioParity.Engine.Realtime;
++
++/// <summary>
++/// D1 latest-only worker for the P_1..P_5 continuation probabilities (spec 5). Same structure as
++/// LatestDecisionAnalysisCoordinator (bounded channel of 1 with DropOldest, one worker, context id, cancel on submit /
++/// invalidate / NEXT change) without sessions, reroot or the continuation worker. The evaluator is called from the
++/// worker thread only (one caller at a time, spec 5.3).
++/// </summary>
++public sealed class ContinuationProbabilityCoordinator : IAsyncDisposable
++{
++    private readonly IContinuationProbabilityEvaluator _evaluator;
++    private readonly Channel<WorkItem> _work;
++    private readonly CancellationTokenSource _lifetimeCancellation = new();
++    private readonly object _submissionGate = new();
++    private readonly object _stateGate = new();
++    private readonly object _activeGate = new();
++    private readonly Task _worker;
++    private CancellationTokenSource? _activeCancellation;
++    private ContinuationProbabilityTelemetry? _latestTelemetry;
++    private Fingerprint? _latestFingerprint;
++    private CellKind[]? _observedNext;
++    private CellKind[]? _submittedNext;
++    private long _lastNextObservedAtTicks = long.MinValue;
++    private long _lastNextChangedAtTicks = long.MinValue;
++    private long _latestContextId;
++    private int _disposeSignaled;
++    private long _evaluations;
++
++    public ContinuationProbabilityCoordinator(IContinuationProbabilityEvaluator evaluator)
++    {
++        _evaluator = evaluator ?? throw new ArgumentNullException(nameof(evaluator));
++        _work = Channel.CreateBounded<WorkItem>(new BoundedChannelOptions(1)
++        {
++            FullMode = BoundedChannelFullMode.DropOldest,
++            SingleReader = true,
++            SingleWriter = false,
++            AllowSynchronousContinuations = false,
++        });
++        _worker = Task.Factory.StartNew(ProcessLoop, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
++    }
++
++    /// <summary>Raised on the worker (or calling) thread, never for a stale context. Subscribers marshal to the UI thread.</summary>
++    public event EventHandler<ContinuationProbabilityTelemetry>? Updated;
++
++    public long LatestContextId => Interlocked.Read(ref _latestContextId);
++
++    /// <summary>Number of evaluator calls that ran to completion (diagnostics and tests).</summary>
++    public long CompletedEvaluations => Interlocked.Read(ref _evaluations);
++
++    public int MaxBagHypotheses => _evaluator.MaxBagHypotheses;
++
++    public ContinuationProbabilityTelemetry? LatestTelemetry
++    {
++        get { lock (_stateGate) return _latestTelemetry; }
++    }
++
++    /// <summary>
++    /// Same contract as LatestDecisionAnalysisCoordinator.ObserveNext: a fresh, confident (>= 0.70), changed NEXT
++    /// cancels the running evaluation and publishes Unavailable("NEXT変化 / 確定待ち"). Called from the recognition
++    /// thread. Returns true when work was invalidated.
++    /// </summary>
++    public bool ObserveNext(NextObservation observation)
++    {
++        ArgumentNullException.ThrowIfNull(observation);
++        if (!double.IsFinite(observation.Confidence) || observation.Confidence is < 0.70 or > 1 || observation.Pieces.Count == 0 ||
++            observation.Pieces.Any(piece => ContinuationProbabilityRequest.PieceIndex(piece) < 0)) return false;
++        ContinuationProbabilityTelemetry unavailable;
++        lock (_submissionGate)
++        {
++            if (Volatile.Read(ref _disposeSignaled) != 0 || observation.TimestampTicks <= _lastNextObservedAtTicks) return false;
++            _lastNextObservedAtTicks = observation.TimestampTicks;
++            if (_observedNext is not null && _observedNext.SequenceEqual(observation.Pieces)) return false;
++            _observedNext = observation.Pieces.ToArray();
++            // This worker can start after the NEXT was accepted (model loaded late). The next refresh of that NEXT is no
++            // change, and the application would not submit again for it.
++            if (_submittedNext is { Length: >= 2 } submitted && submitted.Length <= _observedNext.Length &&
++                _observedNext.AsSpan(0, submitted.Length).SequenceEqual(submitted)) return false;
++            _lastNextChangedAtTicks = observation.TimestampTicks;
++            ContinuationProbabilityTelemetry? previous;
++            lock (_stateGate) previous = _latestTelemetry;
++            unavailable = InvalidateUnderSubmissionGate(previous?.SourceBoardRevision ?? 0, observation.TimestampTicks, "NEXT変化 / 確定待ち");
++        }
++        Publish(unavailable);
++        return true;
++    }
++
++    /// <summary>
++    /// Latest-only submit. Same fingerprint (board, current, held, hold-used, next, bag hypotheses) as the latest
++    /// context: returns the existing telemetry, nothing restarts. A request older than the last NEXT change:
++    /// Unavailable("新しいNEXTの反映待ち") without cancelling newer work. A request that cannot be mapped onto a model
++    /// root: new context, Unavailable(reason). Otherwise: new context id, cancel the running evaluation, enqueue,
++    /// return Computing.
++    /// </summary>
++    public ContinuationProbabilityTelemetry Submit(ContinuationProbabilityRequest request)
++    {
++        ArgumentNullException.ThrowIfNull(request);
++        lock (_submissionGate)
++        {
++            if (Volatile.Read(ref _disposeSignaled) != 0)
++                return ContinuationProbabilityTelemetry.Unavailable(LatestContextId, request.SourceBoardRevision, request.SourceTimestampTicks, "終了中");
++            if (request.SourceNextTimestampTicks < _lastNextChangedAtTicks)
++                return ContinuationProbabilityTelemetry.Unavailable(LatestContextId, request.SourceBoardRevision, request.SourceTimestampTicks, "新しいNEXTの反映待ち");
++            var fingerprint = Fingerprint.From(request);
++            lock (_stateGate)
++            {
++                if (_latestFingerprint is { } latest && latest.Equals(fingerprint) && _latestTelemetry is { } existing &&
++                    existing.State != ContinuationProbabilityState.Unavailable)
++                    return existing;
++            }
++
++            if (!request.TryCreateRoot(_evaluator.MaxBagHypotheses, out var root, out var boardHeight, out var reason))
++            {
++                var unavailable = InvalidateUnderSubmissionGate(request.SourceBoardRevision, request.SourceTimestampTicks, reason ?? "出せない");
++                return unavailable;
++            }
++
++            var contextId = Interlocked.Increment(ref _latestContextId);
++            CancelActive();
++            _submittedNext = request.Next.ToArray();
++            var computing = ContinuationProbabilityTelemetry.Computing(contextId, request);
++            lock (_stateGate)
++            {
++                _latestTelemetry = computing;
++                _latestFingerprint = fingerprint;
++            }
++            _work.Writer.TryWrite(new WorkItem(contextId, request, root!, boardHeight));
++            return computing;
++        }
++    }
++
++    /// <summary>New context id, cancel the running evaluation, return Unavailable(reason) (the caller stores it in the snapshot).</summary>
++    public ContinuationProbabilityTelemetry Invalidate(long sourceBoardRevision, long sourceTimestampTicks, string reason)
++    {
++        lock (_submissionGate) return InvalidateUnderSubmissionGate(sourceBoardRevision, sourceTimestampTicks, reason);
++    }
++
++    private ContinuationProbabilityTelemetry InvalidateUnderSubmissionGate(long sourceBoardRevision, long sourceTimestampTicks, string reason)
++    {
++        var contextId = Interlocked.Increment(ref _latestContextId);
++        CancelActive();
++        _submittedNext = null;
++        var unavailable = ContinuationProbabilityTelemetry.Unavailable(contextId, sourceBoardRevision, sourceTimestampTicks, reason);
++        lock (_stateGate)
++        {
++            _latestTelemetry = unavailable;
++            _latestFingerprint = null;
++        }
++        return unavailable;
++    }
++
++    private void ProcessLoop()
++    {
++        try { Thread.CurrentThread.Priority = ThreadPriority.BelowNormal; } catch (ThreadStateException) { }
++        var lifetime = _lifetimeCancellation.Token;
++        while (true)
++        {
++            WorkItem? item;
++            try
++            {
++                if (!_work.Reader.WaitToReadAsync(lifetime).AsTask().GetAwaiter().GetResult()) return;
++                if (!_work.Reader.TryRead(out item)) continue;
++            }
++            catch (OperationCanceledException) { return; }
++            catch (ChannelClosedException) { return; }
++
++            if (item.ContextId != LatestContextId) continue;
++            using var active = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
++            lock (_activeGate)
++            {
++                if (item.ContextId != LatestContextId) continue;
++                _activeCancellation = active;
++            }
++            ContinuationProbabilityTelemetry publication;
++            try
++            {
++                var result = _evaluator.Evaluate(item.Root, active.Token);
++                Interlocked.Increment(ref _evaluations);
++                publication = ContinuationProbabilityTelemetry.Completed(item.ContextId, item.Request, item.BoardHeight, result, _evaluator);
++            }
++            catch (OperationCanceledException)
++            {
++                continue;
++            }
++            catch (Exception error)
++            {
++                publication = ContinuationProbabilityTelemetry.Unavailable(item.ContextId, item.Request.SourceBoardRevision,
++                    item.Request.SourceTimestampTicks, "継続確率の計算に失敗") with { Diagnostic = $"{error.GetType().Name}: {error.Message}" };
++            }
++            finally
++            {
++                lock (_activeGate)
++                    if (ReferenceEquals(_activeCancellation, active)) _activeCancellation = null;
++            }
++
++            lock (_stateGate)
++            {
++                if (item.ContextId != LatestContextId) continue;
++                _latestTelemetry = publication;
++            }
++            Publish(publication);
++        }
++    }
++
++    private void Publish(ContinuationProbabilityTelemetry publication)
++    {
++        if (publication.ContextId != LatestContextId) return;
++        var handlers = Updated;
++        if (handlers is null) return;
++        foreach (EventHandler<ContinuationProbabilityTelemetry> handler in handlers.GetInvocationList())
++        {
++            try
++            {
++                handler(this, publication);
++            }
++            catch
++            {
++                // A presentation subscriber cannot terminate the latest-only worker.
++            }
++        }
++    }
++
++    private void CancelActive()
++    {
++        lock (_activeGate)
++        {
++            try { _activeCancellation?.Cancel(); }
++            catch (ObjectDisposedException) { }
++            _activeCancellation = null;
++        }
++    }
++
++    public async ValueTask DisposeAsync()
++    {
++        if (Interlocked.Exchange(ref _disposeSignaled, 1) != 0) return;
++        lock (_submissionGate)
++        {
++            Interlocked.Increment(ref _latestContextId);
++            _work.Writer.TryComplete();
++            CancelActive();
++        }
++        _lifetimeCancellation.Cancel();
++        try { await _worker.ConfigureAwait(false); }
++        catch (OperationCanceledException) { }
++        _lifetimeCancellation.Dispose();
++    }
++
++    private readonly record struct Fingerprint(string Board, CellKind Current, CellKind? Held, bool HoldUsed, string Next, string Bags)
++    {
++        public static Fingerprint From(ContinuationProbabilityRequest request)
++        {
++            var rows = ContinuationProbabilityRequest.ToRows(request.Board);
++            var board = rows is null ? $"w{request.Board.Width}" : string.Join(',', rows);
++            return new Fingerprint(board, request.Current, request.Held, request.HoldUsed,
++                string.Concat(request.Next), string.Join(',', request.RemainingBagHypotheses.Order()));
++        }
++    }
++
++    private sealed record WorkItem(long ContextId, ContinuationProbabilityRequest Request, ContinuationRootRequest Root, int BoardHeight);
++}
+diff --git a/src/TetrioParity.Engine/TetrioParity.Engine.csproj b/src/TetrioParity.Engine/TetrioParity.Engine.csproj
+index 9e956edd5a95c29d04fda56a197f06990d256f09..388b5cedc3046776f45a863a9485bbdeda2ed9c6 100644
+--- a/src/TetrioParity.Engine/TetrioParity.Engine.csproj
++++ b/src/TetrioParity.Engine/TetrioParity.Engine.csproj
+@@ -11,5 +11,7 @@
+   <ItemGroup>
+     <ProjectReference Include="..\TetrioParity.Core\TetrioParity.Core.csproj" />
+     <ProjectReference Include="..\TetrioParity.Search\TetrioParity.Search.csproj" />
++    <!-- D1: continuation runtime (b8d1 root value, 7-bag tracker). Kept under tools/ where its golden tests live. -->
++    <ProjectReference Include="..\..\tools\ContinuationRuntime\ContinuationRuntime.csproj" />
+   </ItemGroup>
+ </Project>
+diff --git a/tests/TetrioParity.Continuation.Tests/LatencyBench.cs b/tests/TetrioParity.Continuation.Tests/LatencyBench.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..58adc8e2a25c21a3a8602fdd069d3d566a2cd08a
+--- /dev/null
++++ b/tests/TetrioParity.Continuation.Tests/LatencyBench.cs
+@@ -0,0 +1,150 @@
++using System.Diagnostics;
++using System.Runtime.InteropServices;
++using TetrioParity.ContinuationRuntime;
++using TetrioParity.Core.Domain;
++using TetrioParity.Desktop;
++using TetrioParity.Engine.Models;
++using TetrioParity.Engine.Realtime;
++
++namespace TetrioParity.Continuation.Tests;
++
++/// <summary>
++/// --latency --model &lt;weights dir&gt; --states &lt;e1-states.bin&gt; [--threads 4] [--period-ms 400] [--count 200]
++/// Times the b8d1 evaluator through the coordinator (submit to publication) on the 546 E1 starts, process priority
++/// BelowNormal. "full" = the next request follows at once; "paced" = one request per period, about one per placed piece.
++/// "known" = one bag hypothesis (fp32); "mid-game" = every hypothesis left after seeing only the 5 NEXT pieces (int8).
++/// </summary>
++internal static class LatencyBench
++{
++    internal static int Run(string[] args)
++    {
++        string Text(string name) => args[Array.IndexOf(args, name) is >= 0 and var i ? i + 1 : throw new ArgumentException($"{name} is required")];
++        int Number(string name, int fallback) => Array.IndexOf(args, name) is >= 0 and var i ? int.Parse(args[i + 1]) : fallback;
++        var threads = Math.Clamp(Number("--threads", 4), 1, 8);
++        var period = Number("--period-ms", 400);
++        var count = Number("--count", 200);
++        Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.BelowNormal;
++        ThreadPool.SetMinThreads(threads, 1);
++
++        var watch = Stopwatch.StartNew();
++        var workingSet = Environment.WorkingSet;
++        var model = ContinuationValueModel.Load(Text("--model"));
++        Console.WriteLine($"model {model.ModelId} loaded in {watch.ElapsedMilliseconds} ms, +{(Environment.WorkingSet - workingSet) / 1048576} MiB, int8={model.Int8 is not null}, threads={threads}, logical CPUs={Environment.ProcessorCount}");
++        var evaluator = new BeamContinuationEvaluator(
++            new ContinuationRootSearch(model, new ContinuationMoveGenerator(ContinuationRulesTable.AsTrainedM5c2)),
++            new ContinuationSearchOptions(Threads: threads));
++        var starts = ReadStarts(Text("--states"));
++
++        var idle = SystemTimes();
++        Thread.Sleep(5000);
++        Console.WriteLine($"machine load without the bench (5 s): {Load(idle, SystemTimes()):F1}%");
++
++        var coordinator = new ContinuationProbabilityCoordinator(evaluator);
++        try
++        {
++            Measure("first call (cold)", coordinator, starts.Take(1).Select(s => ToRequest(s, false)).ToList(), 0);
++            foreach (var midGame in new[] { false, true })
++            {
++                var name = midGame ? "mid-game" : "known";
++                Measure($"{name}, full", coordinator, starts.Select(s => ToRequest(s, midGame)).ToList(), 0);
++                // Every k-th start keeps the mix of the file; the first pass left other boards as the latest input.
++                Measure($"{name}, paced {period} ms", coordinator,
++                    starts.Where((_, i) => i % Math.Max(1, starts.Count / count) == 0).Take(count).Select(s => ToRequest(s, midGame)).ToList(), period);
++            }
++        }
++        finally { coordinator.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
++        return 0;
++    }
++
++    private static void Measure(string name, ContinuationProbabilityCoordinator coordinator, List<ContinuationProbabilityRequest> requests, int periodMs)
++    {
++        using var published = new AutoResetEvent(false);
++        ContinuationProbabilityTelemetry? latest = null;
++        void Handler(object? sender, ContinuationProbabilityTelemetry telemetry) { latest = telemetry; published.Set(); }
++        coordinator.Updated += Handler;
++        var total = new List<double>();
++        var evaluate = new List<double>();
++        int shown = 0, ambiguous = 0, bags = 0;
++        var process = Process.GetCurrentProcess();
++        var cpu = process.TotalProcessorTime;
++        var system = SystemTimes();
++        var wall = Stopwatch.StartNew();
++        foreach (var request in requests)
++        {
++            var one = Stopwatch.StartNew();
++            var submitted = coordinator.Submit(request);
++            if (submitted.State == ContinuationProbabilityState.Computing)
++            {
++                if (!published.WaitOne(TimeSpan.FromSeconds(30))) throw new InvalidOperationException("no publication");
++                if (latest is not { State: ContinuationProbabilityState.Completed } done) throw new InvalidOperationException(latest?.Diagnostic ?? "not completed");
++                total.Add(one.Elapsed.TotalMilliseconds);
++                evaluate.Add(done.Elapsed.TotalMilliseconds);
++                bags += done.BagHypotheses;
++                if (done.BagHypotheses > 1) ambiguous++;
++                if (!ContinuationProbabilityPresentation.Create(done).IsDimmed) shown++;
++            }
++            else Console.WriteLine($"  skipped: {submitted.State} {submitted.Reason}");
++            if (periodMs - one.ElapsedMilliseconds is > 0 and var rest) Thread.Sleep((int)rest);
++        }
++        var seconds = wall.Elapsed.TotalSeconds;
++        process.Refresh();
++        var cores = (process.TotalProcessorTime - cpu).TotalSeconds / seconds;
++        coordinator.Updated -= Handler;
++        Console.WriteLine($"{name}: n={total.Count} bags/request={(double)bags / total.Count:F1} | submit→result {Summary(total)} | evaluator {Summary(evaluate)} | " +
++            $"bench CPU {cores:F2} cores = {100 * cores / Environment.ProcessorCount:F1}% of the machine, machine load {Load(system, SystemTimes()):F1}% | " +
++            $"values shown {shown}/{total.Count} (ambiguous {ambiguous})");
++    }
++
++    private static string Summary(List<double> values)
++    {
++        var sorted = values.Order().ToArray();
++        double At(double q) => sorted[Math.Clamp((int)Math.Ceiling(q * sorted.Length) - 1, 0, sorted.Length - 1)];
++        return $"p50 {At(0.5):F1} p95 {At(0.95):F1} p99 {At(0.99):F1} max {sorted[^1]:F1} ms";
++    }
++
++    private sealed record Start(ushort[] Rows, int Hold, int Bag, int[] Window);
++
++    /// <summary>int32 count, then per start: ushort rows[20], sbyte hold, short bag (with the current piece), sbyte window[6], byte group.</summary>
++    private static List<Start> ReadStarts(string path)
++    {
++        var data = File.ReadAllBytes(path);
++        var list = new List<Start>();
++        for (var o = 4; o < data.Length; o += 50)
++            list.Add(new Start(Enumerable.Range(0, 20).Select(y => BitConverter.ToUInt16(data, o + 2 * y)).ToArray(),
++                (sbyte)data[o + 40], BitConverter.ToInt16(data, o + 41), Enumerable.Range(0, 6).Select(j => (int)(sbyte)data[o + 43 + j]).ToArray()));
++        if (list.Count != BitConverter.ToInt32(data, 0)) throw new InvalidDataException(path);
++        return list;
++    }
++
++    private static ContinuationProbabilityRequest ToRequest(Start start, bool midGame)
++    {
++        static CellKind Kind(int index) => (CellKind)(index + (int)CellKind.I);
++        var board = new BoardSnapshot();
++        for (var y = 0; y < 20; y++)
++            for (var x = 0; x < 10; x++)
++                if ((start.Rows[y] >> x & 1) != 0) board = board.WithCell(x, y, CellKind.Garbage);
++        var next = start.Window[1..];
++        IReadOnlyList<int> bags = [ContinuationRootRequest.RemainingBagFromE1Bag0(start.Bag, start.Window[0])];
++        if (midGame)
++        {
++            var tracker = new SevenBagRemainderTracker();
++            tracker.ObserveNext(next, 1);
++            bags = tracker.Snapshot.RemainingBeforeNext;
++        }
++        return new ContinuationProbabilityRequest(board, Kind(start.Window[0]), start.Hold == ContinuationValueConstants.HoldEmpty ? null : Kind(start.Hold),
++            false, next.Select(Kind).ToArray(), bags, 1, 1, 1, 1);
++    }
++
++    private static (long Idle, long Total) SystemTimes()
++    {
++        if (!GetSystemTimes(out var idle, out var kernel, out var user)) throw new InvalidOperationException("GetSystemTimes");
++        return (idle, kernel + user); // Kernel time includes idle time.
++    }
++
++    private static double Load((long Idle, long Total) from, (long Idle, long Total) to) =>
++        to.Total == from.Total ? 0 : 100.0 * (1 - (double)(to.Idle - from.Idle) / (to.Total - from.Total));
++
++    [DllImport("kernel32.dll", SetLastError = true)]
++    [return: MarshalAs(UnmanagedType.Bool)]
++    private static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
++}
+diff --git a/tests/TetrioParity.Continuation.Tests/Program.cs b/tests/TetrioParity.Continuation.Tests/Program.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..f11b06c1d118714c13e69a835ce0484c71676ad9
+--- /dev/null
++++ b/tests/TetrioParity.Continuation.Tests/Program.cs
+@@ -0,0 +1,500 @@
++using System.Collections.Concurrent;
++using System.Reflection;
++using TetrioParity.ContinuationRuntime;
++using TetrioParity.Core.Domain;
++using TetrioParity.Desktop;
++using TetrioParity.Desktop.Diagnostics;
++using TetrioParity.Desktop.Live;
++using TetrioParity.Engine.Models;
++using TetrioParity.Engine.Ports;
++using TetrioParity.Engine.Realtime;
++using TetrioParity.Search.Planning;
++using TetrioParity.Tetrio.Vision;
++using TetrioParity.Tracking;
++using TetrioParity.Tracking.PieceFlow;
++
++namespace TetrioParity.Continuation.Tests;
++
++/// <summary>
++/// D1 display logic (spec 9.2 T13, review 2026-12-15 findings 1-3, 5-11). Console only: no window is created.
++/// "--latency" runs the evaluator bench instead (see LatencyBench).
++/// </summary>
++internal static class Program
++{
++    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
++    private static readonly ContinuationProbabilitySettings On = new(true, "unused", new ContinuationSearchOptions());
++
++    private static int Main(string[] args)
++    {
++        var logs = Path.Combine(Path.GetTempPath(), $"tetrio-continuation-tests-{Environment.ProcessId}");
++        DiagnosticLog.Initialize(logs);
++        try
++        {
++            return args.Contains("--latency") ? LatencyBench.Run(args) : RunTests();
++        }
++        finally
++        {
++            DiagnosticLog.Shutdown(TimeSpan.FromSeconds(3));
++            try { Directory.Delete(logs, recursive: true); } catch (IOException) { }
++        }
++    }
++
++    private static int RunTests()
++    {
++        var tests = new (string Name, Action Body)[]
++        {
++            ("rounding to two decimals", Rounding),
++            ("waiting, computing and unavailable show no value", NoValueStates),
++            ("bag average is shown only up to a spread of 0.02", BagSpread),
++            ("dead ends are marked and explained", DeadEnds),
++            ("extra metrics reach the row and the tooltip", ExtraMetrics),
++            ("reasons to wait", WaitReasons),
++            ("first-turn seed conditions", SeedConditions),
++            ("settings: off by default", Settings),
++            ("unverified weights are reported", UnverifiedWeights),
++            ("failed load is reported and retried", LoadRetry),
++            ("closing while the view drops work still disposes the worker", DisposeWithoutDispatch),
++            ("display off: no tracker, no telemetry", DisplayOff),
++            ("new game knows the bag at once; board recovery keeps it", SeedAndRecovery),
++            ("mid-game connection is not seeded; layout change restarts the tracker", NoSeedMidGame),
++            ("model ready refreshes only the continuation row", ReadyRefreshesOnlyTheRow),
++            ("NEXT refresh after a late model load keeps the value", NextRefreshAfterLateLoad),
++            ("a piece held before the first image does not seed a wrong bag", HeldBeforeFirstImage),
++            ("a NEXT that shares only one piece restarts the tracker", OnePieceOverlap),
++        };
++        var failed = 0;
++        foreach (var (name, body) in tests)
++        {
++            try { body(); Console.WriteLine($"PASS {name}"); }
++            catch (Exception error) { failed++; Console.WriteLine($"FAIL {name}: {error}"); }
++        }
++        Console.WriteLine($"{tests.Length - failed}/{tests.Length} continuation display tests passed.");
++        return failed == 0 ? 0 : 1;
++    }
++
++    // ------------------------------------------------------------------ presentation
++
++    private static ContinuationProbabilities Same(float v) => new(v, v, v, v, v);
++
++    private static ContinuationProbabilityTelemetry Done(ContinuationProbabilities p, int bags = 1,
++        ContinuationProbabilities? min = null, ContinuationProbabilities? max = null) =>
++        new(1, 1, 1, ContinuationProbabilityState.Completed, null)
++        { P = p, PMin = min ?? p, PMax = max ?? p, BagHypotheses = bags, Current = CellKind.S, Definition = "定義", Detail = "b8d1" };
++
++    private static void Rounding()
++    {
++        foreach (var (value, text) in new[] { (0.0049f, "0.00"), (0.0051f, "0.01"), (0.995f, "1.00"), (0.125f, "0.13"), (0f, "0.00"), (1f, "1.00"), (float.NaN, "—") })
++            Equal(text, ContinuationProbabilityPresentation.FormatValue(value));
++        var shown = ContinuationProbabilityPresentation.Create(Done(new(0.9f, 0.8f, 0.7f, 0.6f, 0.5f)));
++        Equal("0.90 0.80 0.70 0.60 0.50", string.Join(' ', shown.Values));
++        Equal("完了", shown.StatusText);
++        Check(!shown.IsDimmed && shown.ToolTip.StartsWith("定義", StringComparison.Ordinal), "definition comes first in the tooltip");
++    }
++
++    private static void NoValueStates()
++    {
++        void NoValues(ContinuationProbabilityTelemetry? telemetry, string status)
++        {
++            var shown = ContinuationProbabilityPresentation.Create(telemetry);
++            Check(shown.Values.Count == 5 && shown.Values.All(v => v == "—") && shown.IsDimmed && shown.ExtraText == "", $"no values: {status}");
++            Equal(status, shown.StatusText);
++        }
++        NoValues(null, "待機");
++        NoValues(ContinuationProbabilityTelemetry.Unavailable(1, 1, 1, "モデルなし"), "モデルなし");
++        NoValues(ContinuationProbabilityTelemetry.Unavailable(1, 1, 1, ""), "出せない");
++        NoValues(new(1, 1, 1, ContinuationProbabilityState.Computing, null) { BagHypotheses = 1 }, "計算中");
++        NoValues(new(1, 1, 1, ContinuationProbabilityState.Computing, null) { BagHypotheses = 3 }, "計算中 · 袋?");
++    }
++
++    private static void BagSpread()
++    {
++        var narrow = ContinuationProbabilityPresentation.Create(Done(Same(0.51f), 3, Same(0.50f), Same(0.52f)));
++        Equal("0.51", narrow.Values[0]);
++        Equal("袋?", narrow.StatusText);
++        Check(narrow.ToolTip.Contains("P5: 0.50〜0.52", StringComparison.Ordinal), "spread in the tooltip");
++
++        // One P_n over the limit hides all five.
++        var wide = ContinuationProbabilityPresentation.Create(Done(Same(0.51f), 3, new(0.5f, 0.5f, 0.5f, 0.5f, 0.499f), Same(0.52f)));
++        Check(wide.Values.All(v => v == "—") && wide.IsDimmed, "wide spread is hidden");
++        Equal("袋?", wide.StatusText);
++        Check(wide.ToolTip.Contains("0.02 を超える", StringComparison.Ordinal), "reason in the tooltip");
++
++        var noBounds = Done(Same(0.5f), 2) with { PMin = null };
++        Equal("—", ContinuationProbabilityPresentation.Create(noBounds).Values[0]);
++        Equal("0.51", ContinuationProbabilityPresentation.Create(Done(Same(0.51f), 1, Same(0f), Same(1f))).Values[0]);
++    }
++
++    private static void DeadEnds()
++    {
++        var root = Done(Same(0)) with { IsDeadEnd = true };
++        var plain = ContinuationProbabilityPresentation.Create(root);
++        Equal("0.00", plain.Values[0]);
++        Equal("行き止まり", plain.StatusText);
++        Check(plain.ToolTip.Contains("置ける場所がありません", StringComparison.Ordinal), "dead end reason");
++
++        var afterHold = ContinuationProbabilityPresentation.Create(root with { Current = CellKind.T, HoldUsed = true });
++        Equal("0.00", afterHold.Values[0]);
++        Equal("行き止まり · HOLD済", afterHold.StatusText);
++        Check(afterHold.ToolTip.Contains("HOLD を使った後なので T を置くしかなく", StringComparison.Ordinal), "T after HOLD reason");
++        Check(!plain.ToolTip.Contains("HOLD を使った後", StringComparison.Ordinal), "HOLD reason only after HOLD");
++
++        var search = ContinuationProbabilityPresentation.Create(Done(new(0.4f, 0, 0, 0, 0)) with { SearchDeadEnds = 4 });
++        Equal("読みの中で行き止まり", search.StatusText);
++        Equal("0.40 0.00", $"{search.Values[0]} {search.Values[1]}");
++        Check(search.ToolTip.Contains("読んだ範囲で続く手がなくなり", StringComparison.Ordinal), "search dead end reason");
++    }
++
++    private static void ExtraMetrics()
++    {
++        var telemetry = Done(Same(0.51f), 2, Same(0.50f), Same(0.52f)) with
++        {
++            ExtraMetrics =
++            [
++                new ContinuationMetric("期待数", 3.25) { Format = "0.0", Description = "T-spin の回数の平均" },
++                new ContinuationMetric("TSD率", 0.5) { ShowInRow = false },
++                new ContinuationMetric("B2B", double.NaN),
++            ],
++        };
++        var shown = ContinuationProbabilityPresentation.Create(telemetry);
++        Equal("期待数 3.3  B2B —", shown.ExtraText);
++        Check(shown.ToolTip.Contains("期待数: 3.3（T-spin の回数の平均）", StringComparison.Ordinal) &&
++            shown.ToolTip.Contains("TSD率: 0.50", StringComparison.Ordinal), "all metrics in the tooltip");
++        var hidden = ContinuationProbabilityPresentation.Create(telemetry with { PMax = Same(0.9f) });
++        Check(hidden.ExtraText == "" && !hidden.ToolTip.Contains("期待数", StringComparison.Ordinal), "hidden together with the values");
++    }
++
++    // ------------------------------------------------------------------ bridge conditions
++
++    private static readonly CellKind[] Queue = [CellKind.T, CellKind.I, CellKind.O, CellKind.J, CellKind.L];
++    private static readonly int[] QueueIndices = Queue.Select(ContinuationProbabilityRequest.PieceIndex).ToArray();
++
++    private static CausalPieceFlowSnapshot Flow() =>
++        new(CellKind.S, null, false, true, Queue, false, 10, long.MinValue, 1, 0, 10)
++        { EpochPhase = GameEpochPhase.Playing, HoldAvailabilityKnown = true, HoldKnowledge = PieceFlowHoldKnowledge.Empty, GameEpoch = 4 };
++
++    private static void WaitReasons()
++    {
++        var bags = new SevenBagRemainderSnapshot(QueueIndices, [111], 10, 0);
++        string? Reason(CausalPieceFlowSnapshot? flow, SevenBagRemainderSnapshot? b) =>
++            LiveDecisionSearchBridge.GetContinuationWaitReason(flow, b, 8, out _);
++        Equal(null, Reason(Flow(), bags));
++        LiveDecisionSearchBridge.GetContinuationWaitReason(Flow(), bags, 8, out var hypotheses);
++        Check(hypotheses.SequenceEqual([111]), "hypotheses are passed on");
++        Equal("出せない（ピースの流れなし）", Reason(null, bags));
++        foreach (var phase in new[] { GameEpochPhase.AwaitingInitialVisualState, GameEpochPhase.Recovering, GameEpochPhase.OutsideGame })
++            Equal("新epochの初期画像待ち", Reason(Flow() with { EpochPhase = phase }, bags));
++        Equal("CURRENT確認待ち", Reason(Flow() with { Current = null }, bags));
++        Equal("HOLD確認待ち", Reason(Flow() with { HoldUnknown = true }, bags));
++        Equal("HOLD確認待ち", Reason(Flow() with { HoldAvailabilityKnown = false }, bags));
++        Equal("袋の位置を確認中", Reason(Flow(), null));
++        Equal("袋の位置を確認中", Reason(Flow(), bags with { RemainingBeforeNext = [] }));
++        Equal("袋の位置を確認中", Reason(Flow(), bags with { RemainingBeforeNext = Enumerable.Range(1, 9).ToArray() }));
++        Equal(null, Reason(Flow(), bags with { RemainingBeforeNext = Enumerable.Range(1, 8).ToArray() }));
++        Equal("袋の同期待ち", Reason(Flow() with { Next = Queue[1..] }, bags));
++        Equal("袋の同期待ち", Reason(Flow() with { Next = [] }, bags));
++    }
++
++    private static void SeedConditions()
++    {
++        var empty = new BoardSnapshot();
++        bool Can(CausalPieceFlowSnapshot flow, long epoch = 4, BoardSnapshot? board = null) =>
++            LiveDecisionSearchBridge.CanSeedFirstTurn(flow, epoch, board ?? empty);
++        Check(Can(Flow()), "first turn of a new game");
++        Check(!Can(Flow(), 0), "no game start seen");
++        Check(!Can(Flow(), 3), "a recovery opened a newer piece-flow epoch");
++        Check(!Can(Flow(), 4, empty.WithCell(0, 0, CellKind.I)), "a piece is already on the board");
++        Check(!Can(Flow() with { TurnId = 1 }), "second turn");
++        Check(!Can(Flow() with { LastLockAtTicks = 5 }), "after a lock");
++        Check(!Can(Flow() with { HasPendingLockIntent = true }), "lock pending");
++        Check(!Can(Flow() with { AwaitingNext = true }), "NEXT pending");
++        Check(!Can(Flow() with { HoldKnowledge = PieceFlowHoldKnowledge.Piece, Held = CellKind.Z }), "HOLD used");
++        Check(!Can(Flow() with { EpochPhase = GameEpochPhase.AwaitingInitialVisualState }), "not playing yet");
++    }
++
++    // ------------------------------------------------------------------ feature
++
++    private static void Settings()
++    {
++        ContinuationProbabilitySettings From(params (string Name, string Value)[] values) =>
++            ContinuationProbabilitySettings.Create(name => values.Where(v => v.Name == name).Select(v => v.Value).FirstOrDefault(), "C:\\app");
++        Check(!From().Enabled, "off without variables");
++        Check(!From(("TETRIO_D1_CONTINUATION", "0"), ("TETRIO_D1_THREADS", "4")).Enabled, "off with 0");
++        var on = From(("TETRIO_D1_CONTINUATION", "1"));
++        Check(on.Enabled && on.ModelDirectory == "C:\\app\\assets\\models\\m5c2-seed0", "default folder");
++        Check(on.Options is { Beam: 8, Depth: 1, Threads: 4, Precision: ContinuationNetPrecision.Auto }, "defaults");
++        var custom = From(("TETRIO_D1_MODEL_DIR", "\"D:\\m\""), ("TETRIO_D1_THREADS", "99"), ("TETRIO_D1_PRECISION", "int8"));
++        Check(custom is { Enabled: true, ModelDirectory: "D:\\m", Options: { Threads: 8, Precision: ContinuationNetPrecision.Int8 } }, "custom");
++    }
++
++    private static void UnverifiedWeights()
++    {
++        var directory = Directory.CreateTempSubdirectory("tetrio-continuation-manifest-").FullName;
++        try
++        {
++            var hashed = new ContinuationModelLayer(155, 5, "w", "b", "aa", "bb");
++            var manifest = new ContinuationModelManifest("m", "rules-x", "A155", "", [hashed]);
++            var assumed = ContinuationProbabilityFeature.DescribeUnverified(directory, manifest with { Layers = [hashed with { BiasSha256 = null }] });
++            Equal("ハッシュ未照合 / rulesId は仮定（rules-x）", assumed);
++            File.WriteAllText(Path.Combine(directory, "model.json"), "{}");
++            Equal(null, ContinuationProbabilityFeature.DescribeUnverified(directory, manifest));
++        }
++        finally { Directory.Delete(directory, recursive: true); }
++    }
++
++    private static void LoadRetry()
++    {
++        var ui = new ConcurrentQueue<Action>();
++        var attempts = 0;
++        var log = new List<string>();
++        var feature = new ContinuationProbabilityFeature(On, ui.Enqueue, log.Add,
++            _ => ++attempts == 1 ? throw new OutOfMemoryException("first") : new FakeEvaluator());
++        var finished = 0;
++        var ready = 0;
++        feature.LoadFinished += () => finished++;
++        feature.Ready += _ => ready++;
++        feature.EnsureLoading();
++        feature.EnsureLoading();
++        Pump(ui, () => finished == 1);
++        Check(attempts == 1 && ready == 0 && feature.Status == "モデルなし" && feature.Coordinator is null, "first load failed");
++        Check(log.Single().Contains("OutOfMemoryException: first", StringComparison.Ordinal), "failure is logged");
++        feature.EnsureLoading();
++        Pump(ui, () => finished == 2);
++        Check(attempts == 2 && ready == 1 && feature.Coordinator is not null, "second load succeeded");
++        feature.EnsureLoading();
++        Check(attempts == 2, "no reload after success");
++        feature.DisposeAsync().AsTask().GetAwaiter().GetResult();
++        Check(feature.Coordinator is null, "disposed");
++    }
++
++    private static void DisposeWithoutDispatch()
++    {
++        var dropped = 0;
++        var feature = new ContinuationProbabilityFeature(On, _ => dropped++, _ => { }, _ => new FakeEvaluator());
++        feature.EnsureLoading();
++        Check(SpinWait.SpinUntil(() => Volatile.Read(ref dropped) == 1, Wait), "load finished");
++        var owned = (ContinuationProbabilityCoordinator)typeof(ContinuationProbabilityFeature)
++            .GetField("_owned", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(feature)!;
++        Check(feature.DisposeAsync().AsTask().Wait(Wait), "dispose returns");
++        var after = owned.Submit(new ContinuationProbabilityRequest(new BoardSnapshot(), CellKind.S, null, false, Queue, [127], 1, 1, 1, 1));
++        Equal("終了中", after.Reason);
++    }
++
++    // ------------------------------------------------------------------ live wiring (no window, no capture)
++
++    private static void DisplayOff()
++    {
++        using var fixture = new Fixture(null);
++        fixture.StartGame();
++        Check(fixture.Runtime.BagTracker is null, "no tracker");
++        Check(fixture.Runtime.Snapshot!.CurrentContinuationProbability is null, "no telemetry");
++        Check(fixture.Runtime.Snapshot.CurrentDecisionAnalysis is not null, "the decision search still runs");
++    }
++
++    private static void SeedAndRecovery()
++    {
++        using var fixture = new Fixture(new FakeEvaluator());
++        fixture.LoadModel();
++        fixture.StartGame();
++        var bags = fixture.Runtime.BagTracker!;
++        // S is on the board, T I O J L are visible: only Z is missing from the first bag.
++        Check(bags.Snapshot.RemainingBeforeNext.SequenceEqual([127 & ~(1 << ContinuationProbabilityRequest.PieceIndex(CellKind.S))]), "seeded by S");
++        var first = fixture.AwaitCompleted();
++        Check(first is { BagHypotheses: 1, Current: CellKind.S }, "one hypothesis on the first turn");
++
++        fixture.LoseHistory(40);
++        Equal(GameEpochPhase.Recovering, fixture.Flow.EpochPhase);
++        Check(bags.Snapshot.IsUnique, "board recovery keeps the bag");
++        Equal(ContinuationProbabilityState.Unavailable, fixture.Runtime.Snapshot!.CurrentContinuationProbability!.State);
++        fixture.Reseed(50);
++        Equal(GameEpochPhase.Playing, fixture.Flow.EpochPhase);
++        Check(bags.Snapshot.IsUnique && bags.Snapshot.ResetCount == 0, "bag is still known after the reseed");
++
++        fixture.Controller.Recovery.InputBindingsChanged(60);
++        Check(bags.Snapshot.IsUnique, "input settings do not move the bag");
++        fixture.Controller.Recovery.BeginScene(GameEpochReason.GameStart, 70, resetVision: false, layoutRevision: 1);
++        Check(bags.Snapshot.HypothesisCount == 0, "a new game restarts the tracker");
++    }
++
++    private static void NoSeedMidGame()
++    {
++        using var fixture = new Fixture(new FakeEvaluator());
++        fixture.LoadModel();
++        fixture.Observe(startsGame: false);
++        var bags = fixture.Runtime.BagTracker!;
++        Equal(GameEpochPhase.Playing, fixture.Flow.EpochPhase);
++        var before = bags.Snapshot.RemainingBeforeNext;
++        Check(before.Count > 1, "position is ambiguous after connecting");
++        // The recovery restarts TurnId at 0 on an empty board: it must not look like the first turn.
++        fixture.LoseHistory(40);
++        fixture.Reseed(50);
++        Check(bags.Snapshot.RemainingBeforeNext.SequenceEqual(before), "recovery neither resets nor seeds");
++        fixture.Controller.Recovery.BeginScene(GameEpochReason.LayoutOrPlayerChanged, 60, resetVision: false, layoutRevision: 2);
++        Check(bags.Snapshot.HypothesisCount == 0, "another player restarts the tracker");
++    }
++
++    private static void ReadyRefreshesOnlyTheRow()
++    {
++        using var fixture = new Fixture(new FakeEvaluator());
++        fixture.StartGame();
++        var search = fixture.Runtime.Snapshot!.CurrentDecisionAnalysis;
++        Equal("モデル読み込み前", fixture.Runtime.Snapshot.CurrentContinuationProbability!.Reason);
++        fixture.LoadModel();
++        fixture.AwaitCompleted();
++        Check(ReferenceEquals(search, fixture.Runtime.Snapshot.CurrentDecisionAnalysis), "decision search untouched");
++    }
++
++    /// <summary>The recognizer republishes an unchanged NEXT every 50 ms; the first one after the load is no change.</summary>
++    private static void NextRefreshAfterLateLoad()
++    {
++        using var fixture = new Fixture(new FakeEvaluator());
++        fixture.StartGame();
++        fixture.LoadModel();
++        fixture.AwaitCompleted();
++        fixture.RefreshNext(Queue, 60);
++        Equal(ContinuationProbabilityState.Completed, fixture.Runtime.Snapshot!.CurrentContinuationProbability!.State);
++        fixture.RefreshNext([CellKind.I, CellKind.O, CellKind.J, CellKind.L, CellKind.Z], 70);
++        Check(fixture.Runtime.Snapshot!.CurrentContinuationProbability!.State != ContinuationProbabilityState.Completed, "a real change clears the value");
++    }
++
++    /// <summary>
++    /// HOLD pressed before the new epoch: Z is held and S is current, but the epoch only assumes an empty HOLD.
++    /// The dealt pieces are Z and S, so "all but S" would be wrong.
++    /// </summary>
++    private static void HeldBeforeFirstImage()
++    {
++        using var fixture = new Fixture(new FakeEvaluator());
++        fixture.LoadModel();
++        fixture.Controller.Recovery.BeginScene(GameEpochReason.GameStart, 10, resetVision: false, layoutRevision: 1);
++        fixture.Observe(startsGame: true, holdSeen: false);
++        var truth = 127 & ~(1 << ContinuationProbabilityRequest.PieceIndex(CellKind.S)) & ~(1 << ContinuationProbabilityRequest.PieceIndex(CellKind.Z));
++        var bags = fixture.Runtime.BagTracker!;
++        Check(bags.Snapshot.RemainingBeforeNext.Contains(truth), "true bag kept before HOLD is seen");
++        fixture.ObserveHold(CellKind.Z, 40);
++        Check(bags.Snapshot.RemainingBeforeNext.Contains(truth), "true bag kept after HOLD is seen");
++    }
++
++    /// <summary>Pieces were missed: the piece flow restarts (it needs two common pieces), so the bag must restart too.</summary>
++    private static void OnePieceOverlap()
++    {
++        using var fixture = new Fixture(new FakeEvaluator());
++        fixture.LoadModel();
++        fixture.StartGame();
++        Check(fixture.Runtime.BagTracker!.Snapshot.IsUnique, "known before the gap");
++        fixture.RefreshNext([CellKind.L, CellKind.Z, CellKind.S, CellKind.T, CellKind.I], 60);
++        Equal(GameEpochPhase.Recovering, fixture.Flow.EpochPhase);
++        Check(fixture.Runtime.BagTracker.Snapshot.RemainingBeforeNext.Contains(127), "L may open a new bag after a gap");
++    }
++
++    private sealed class FakeEvaluator : IContinuationProbabilityEvaluator
++    {
++        public string ModelId => "fake";
++        public string RulesId => "fake-rules";
++        public string Definition => "fake";
++        public int MaxBagHypotheses => 8;
++        public ContinuationEvaluation Evaluate(ContinuationRootRequest root, CancellationToken cancellationToken) =>
++            new(Same(0.5f), Same(0.5f), Same(0.5f), TimeSpan.FromMilliseconds(1));
++    }
++
++    private sealed class Fixture : IDisposable
++    {
++        private readonly LatestDecisionAnalysisCoordinator _decisions = new();
++        private readonly TetrioVisionSessionState _vision = new();
++        private readonly ConcurrentQueue<Action> _ui = new();
++        internal LiveAnalysisRuntime Runtime { get; } = new();
++        internal LiveAnalysisController Controller { get; }
++        internal CausalPieceFlowSnapshot Flow => Runtime.PieceFlowHistory!.Snapshot;
++
++        internal Fixture(FakeEvaluator? evaluator)
++        {
++            var host = new object();
++            Controller = new(() => new(host, null, _decisions, _vision, Runtime.LiveVisionSessionId, Runtime.LiveResetAtTicks, true),
++                _ui.Enqueue, Runtime, () => new(7, PersistentSearchOptions.ForProfile(SearchExecutionProfile.LivePreview)),
++                continuation: evaluator is null ? null : On, loadContinuationEvaluator: _ => evaluator!);
++            Controller.Recovery.Initialize(_vision, _decisions);
++        }
++
++        internal void LoadModel()
++        {
++            Runtime.Continuation!.EnsureLoading();
++            Pump(_ui, () => Runtime.Continuation.Coordinator is not null);
++        }
++
++        internal void StartGame()
++        {
++            Controller.Recovery.BeginScene(GameEpochReason.GameStart, 10, resetVision: false, layoutRevision: 1);
++            Observe(startsGame: true);
++        }
++
++        internal void Observe(bool startsGame, bool holdSeen = true)
++        {
++            var session = Runtime.LiveVisionSessionId;
++            Apply(null, new NextObservation(Queue, 1, 20, "test", SessionId: session, LayoutRevision: 1), null, 20);
++            if (holdSeen) ObserveHold(null, 21);
++            Apply(new BoardObservation(new BoardSnapshot(), 1, 30, "initial", Evidence: BoardEvidenceKind.InitialConsensus,
++                BoardRevision: 1, SessionId: session, PlacementCount: 0) { VisualCurrentPiece = CellKind.S }, null, null, 30);
++            Check(Flow is { Current: CellKind.S, EpochPhase: GameEpochPhase.Playing }, $"fixture is playing (new game: {startsGame})");
++            if (holdSeen) ObserveHold(null, 31); // The recognizer republishes an unchanged HOLD every 50 ms.
++        }
++
++        internal void ObserveHold(CellKind? piece, long at) => Apply(null, null, new HoldObservation(
++            piece is null ? HoldVisualState.Empty : HoldVisualState.Piece, piece, 1, at, "test", 1, Runtime.LiveVisionSessionId), at);
++
++        /// <summary>One NEXT publication: recognition thread (coordinator) first, then the UI thread.</summary>
++        internal void RefreshNext(CellKind[] pieces, long at)
++        {
++            var next = new NextObservation(pieces, 1, at, "test", SessionId: Runtime.LiveVisionSessionId, LayoutRevision: 1);
++            Runtime.Continuation!.Coordinator!.ObserveNext(next);
++            Apply(null, next, null, at);
++            while (_ui.TryDequeue(out var action)) action();
++        }
++
++        internal void LoseHistory(long at) => Apply(Lost(at), null, null, at);
++
++        internal void Reseed(long at) => Apply(Lost(at) with
++        {
++            Confidence = 1, SourceId = "tetrio-grid-lineage-v6:history-resync-consensus",
++            Evidence = BoardEvidenceKind.StableConsensus, ParentBoardRevision = 0,
++        }, null, null, at);
++
++        private BoardObservation Lost(long at) => new(new BoardSnapshot(), 0.9, at, "tetrio-grid-lineage-v6:history-lost",
++            Evidence: BoardEvidenceKind.HistoryLost, QueueEpoch: 1, ParentBoardRevision: 1, BoardRevision: 1,
++            SessionId: Runtime.LiveVisionSessionId, PlacementCount: 0);
++
++        private void Apply(BoardObservation? board, NextObservation? next, HoldObservation? hold, long at) =>
++            Controller.BoardObservations.ApplyLiveObservation(new RealtimeAnalysisUpdate(Runtime.Snapshot!, board, next, at, TimeSpan.Zero, hold));
++
++        internal ContinuationProbabilityTelemetry AwaitCompleted()
++        {
++            Pump(_ui, () => Runtime.Snapshot!.CurrentContinuationProbability?.State == ContinuationProbabilityState.Completed);
++            return Runtime.Snapshot!.CurrentContinuationProbability!;
++        }
++
++        public void Dispose()
++        {
++            _decisions.DisposeAsync().AsTask().GetAwaiter().GetResult();
++            if (Runtime.Continuation is { } feature) feature.DisposeAsync().AsTask().GetAwaiter().GetResult();
++        }
++    }
++
++    private static void Pump(ConcurrentQueue<Action> ui, Func<bool> done)
++    {
++        var limit = DateTime.UtcNow + Wait;
++        while (!done())
++        {
++            if (ui.TryDequeue(out var action)) { action(); continue; }
++            if (DateTime.UtcNow > limit) throw new InvalidOperationException("timeout");
++            Thread.Sleep(1);
++        }
++    }
++
++    private static void Equal<T>(T expected, T actual)
++    {
++        if (!EqualityComparer<T>.Default.Equals(expected, actual))
++            throw new InvalidOperationException($"expected '{expected}', got '{actual}'");
++    }
++
++    private static void Check(bool condition, string what)
++    {
++        if (!condition) throw new InvalidOperationException($"check failed: {what}");
++    }
++}
+diff --git a/tests/TetrioParity.Continuation.Tests/TetrioParity.Continuation.Tests.csproj b/tests/TetrioParity.Continuation.Tests/TetrioParity.Continuation.Tests.csproj
+new file mode 100644
+index 0000000000000000000000000000000000000000..80db5ed8dafefc49ee200e85a38211545ecd37f6
+--- /dev/null
++++ b/tests/TetrioParity.Continuation.Tests/TetrioParity.Continuation.Tests.csproj
+@@ -0,0 +1,13 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <!-- D1 display logic without any window: this project never creates a WPF object (unlike Desktop.Tests). -->
++  <PropertyGroup>
++    <OutputType>Exe</OutputType>
++    <TargetFramework>net9.0-windows</TargetFramework>
++    <ImplicitUsings>enable</ImplicitUsings>
++    <Nullable>enable</Nullable>
++    <LangVersion>latest</LangVersion>
++  </PropertyGroup>
++  <ItemGroup>
++    <ProjectReference Include="..\..\src\TetrioParity.Desktop\TetrioParity.Desktop.csproj" />
++  </ItemGroup>
++</Project>
+diff --git a/tests/TetrioParity.Tracking.Tests/ContinuationProbabilityCoordinatorTests.cs b/tests/TetrioParity.Tracking.Tests/ContinuationProbabilityCoordinatorTests.cs
+new file mode 100644
+index 0000000000000000000000000000000000000000..aca89035c2fdff189fd12d046837cc14edf068f9
+--- /dev/null
++++ b/tests/TetrioParity.Tracking.Tests/ContinuationProbabilityCoordinatorTests.cs
+@@ -0,0 +1,280 @@
++using TetrioParity.ContinuationRuntime;
++using TetrioParity.Core.Domain;
++using TetrioParity.Engine.Models;
++using TetrioParity.Engine.Ports;
++using TetrioParity.Engine.Realtime;
++
++/// <summary>D1 spec 9.2 T12 (coordinator with a fake evaluator) and an optional real-model smoke test.</summary>
++internal static class ContinuationProbabilityCoordinatorTests
++{
++    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
++
++    public static void RunAll()
++    {
++        CompletesAndMapsRequest();
++        SameInputDoesNotRestart();
++        NewSubmitCancelsRunningEvaluation();
++        InvalidateAndNextChangeSuppressStaleResults();
++        RejectedRootsAreUnavailable();
++        FailedEvaluationKeepsTheWorkerAndTheCause();
++        DisposeReturns();
++    }
++
++    private sealed class FakeEvaluator : IContinuationProbabilityEvaluator
++    {
++        public readonly List<ContinuationRootRequest> Calls = new();
++        public ManualResetEventSlim? Gate;
++        public int Cancelled;
++        public Exception? Failure;
++        public string ModelId => "fake";
++        public string RulesId => ContinuationValueConstants.RulesIdAsTrainedM5c2;
++        public string Definition => "fake value";
++        public int MaxBagHypotheses => 8;
++
++        public ContinuationEvaluation Evaluate(ContinuationRootRequest request, CancellationToken cancellationToken)
++        {
++            lock (Calls) Calls.Add(request);
++            if (Gate is { } gate)
++            {
++                try { gate.Wait(cancellationToken); }
++                catch (OperationCanceledException) { Interlocked.Increment(ref Cancelled); throw; }
++            }
++            cancellationToken.ThrowIfCancellationRequested();
++            if (Failure is { } failure) throw failure;
++            var v = 0.1f * (request.Current + 1);
++            var p = new ContinuationProbabilities(v, v, v, v, v);
++            return new ContinuationEvaluation(p, p, p, TimeSpan.FromMilliseconds(1))
++            {
++                SearchDeadEnds = 2,
++                Detail = "fake detail",
++                ExtraMetrics = [new ContinuationMetric("期待数", 3.25)],
++            };
++        }
++    }
++
++    private static ContinuationProbabilityRequest Request(CellKind current, long revision, CellKind? held = null, bool holdUsed = false,
++        IReadOnlyList<int>? bags = null, long nextTicks = 0)
++    {
++        var board = new BoardSnapshot().WithCell(0, 0, CellKind.Garbage).WithCell(9, 1, CellKind.Garbage);
++        return new ContinuationProbabilityRequest(board, current, held, holdUsed, [CellKind.I, CellKind.O, CellKind.S, CellKind.Z, CellKind.L],
++            bags ?? [ContinuationValueConstants.FullBag], revision, revision * 10, nextTicks, 1);
++    }
++
++    private static ContinuationProbabilityTelemetry AwaitPublication(ContinuationProbabilityCoordinator coordinator, Func<ContinuationProbabilityTelemetry, bool> match)
++    {
++        using var done = new ManualResetEventSlim();
++        ContinuationProbabilityTelemetry? found = null;
++        void Handler(object? sender, ContinuationProbabilityTelemetry telemetry)
++        {
++            if (!match(telemetry)) return;
++            found = telemetry;
++            done.Set();
++        }
++        coordinator.Updated += Handler;
++        try
++        {
++            if (coordinator.LatestTelemetry is { } latest && match(latest)) return latest;
++            if (!done.Wait(Wait)) throw new InvalidOperationException("no matching publication");
++            return found!;
++        }
++        finally { coordinator.Updated -= Handler; }
++    }
++
++    private static void CompletesAndMapsRequest()
++    {
++        var fake = new FakeEvaluator();
++        var coordinator = new ContinuationProbabilityCoordinator(fake);
++        try
++        {
++            var computing = coordinator.Submit(Request(CellKind.T, 1, held: CellKind.J, holdUsed: true, bags: [0b1011001, 127]));
++            Check(computing.State == ContinuationProbabilityState.Computing, "computing");
++            Check(computing.BagHypotheses == 2, "bag count");
++            var done = AwaitPublication(coordinator, t => t.ContextId == computing.ContextId && t.State == ContinuationProbabilityState.Completed);
++            Check(Math.Abs(done.P!.Value.P1 - 0.6f) < 1e-6, "value from fake (T = index 5)");
++            Check(done.BoardHeight == 2, "board height");
++            Check(done is { SearchDeadEnds: 2, Detail: "fake detail", Definition: "fake value", ModelId: "fake", Current: CellKind.T, BagHypotheses: 2 },
++                "evaluator facts reach the telemetry");
++            Check(done.ExtraMetrics is [{ Name: "期待数", Value: 3.25 }], "extra metrics reach the telemetry");
++            ContinuationRootRequest call;
++            lock (fake.Calls) call = fake.Calls.Single();
++            Check(call.Current == 5 && call.Hold == 1 && call.HoldUsed, "current / hold / hold-used mapping");
++            Check(call.Next.SequenceEqual([0, 3, 4, 6, 2]), "next mapping I O S Z L");
++            Check(call.Rows[0] == 1 && call.Rows[1] == 1 << 9 && call.Rows.Length == 40, "row masks");
++            Check(call.RemainingBagHypotheses.SequenceEqual([0b1011001, 127]), "hypotheses");
++        }
++        finally { coordinator.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
++    }
++
++    private static void SameInputDoesNotRestart()
++    {
++        var fake = new FakeEvaluator();
++        var coordinator = new ContinuationProbabilityCoordinator(fake);
++        try
++        {
++            var first = coordinator.Submit(Request(CellKind.S, 1));
++            AwaitPublication(coordinator, t => t.ContextId == first.ContextId && t.State == ContinuationProbabilityState.Completed);
++            var again = coordinator.Submit(Request(CellKind.S, 2));
++            Check(again.ContextId == first.ContextId && again.State == ContinuationProbabilityState.Completed, "same fingerprint returns the completed value");
++            Thread.Sleep(50);
++            lock (fake.Calls) Check(fake.Calls.Count == 1, "evaluated once");
++        }
++        finally { coordinator.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
++    }
++
++    private static void NewSubmitCancelsRunningEvaluation()
++    {
++        var fake = new FakeEvaluator { Gate = new ManualResetEventSlim(false) };
++        var coordinator = new ContinuationProbabilityCoordinator(fake);
++        var published = new List<ContinuationProbabilityTelemetry>();
++        coordinator.Updated += (_, t) => { lock (published) published.Add(t); };
++        try
++        {
++            var first = coordinator.Submit(Request(CellKind.S, 1));
++            SpinUntil(() => { lock (fake.Calls) return fake.Calls.Count == 1; }, "first evaluation started");
++            var second = coordinator.Submit(Request(CellKind.Z, 2));
++            Check(second.ContextId > first.ContextId, "new context");
++            SpinUntil(() => Volatile.Read(ref fake.Cancelled) == 1, "first evaluation cancelled");
++            fake.Gate.Set();
++            var done = AwaitPublication(coordinator, t => t.ContextId == second.ContextId && t.State == ContinuationProbabilityState.Completed);
++            Check(Math.Abs(done.P!.Value.P1 - 0.7f) < 1e-6, "second value (Z = index 6)");
++            lock (published) Check(published.All(t => t.ContextId != first.ContextId), "no stale publication");
++        }
++        finally { coordinator.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
++    }
++
++    private static void InvalidateAndNextChangeSuppressStaleResults()
++    {
++        var fake = new FakeEvaluator { Gate = new ManualResetEventSlim(false) };
++        var coordinator = new ContinuationProbabilityCoordinator(fake);
++        var published = new List<ContinuationProbabilityTelemetry>();
++        coordinator.Updated += (_, t) => { lock (published) published.Add(t); };
++        try
++        {
++            var first = coordinator.Submit(Request(CellKind.S, 1, nextTicks: 100));
++            SpinUntil(() => { lock (fake.Calls) return fake.Calls.Count == 1; }, "evaluation started");
++            var invalid = coordinator.Invalidate(1, 11, "盤面確定待ち");
++            Check(invalid.State == ContinuationProbabilityState.Unavailable && invalid.Reason == "盤面確定待ち", "invalidate reason");
++            SpinUntil(() => Volatile.Read(ref fake.Cancelled) == 1, "cancelled by invalidate");
++            fake.Gate.Set();
++            Thread.Sleep(50);
++            lock (published) Check(published.All(t => t.ContextId != first.ContextId), "invalidated context never published");
++
++            var next = new NextObservation([CellKind.T, CellKind.I, CellKind.O, CellKind.S, CellKind.Z], 0.95, 200, "test");
++            Check(coordinator.ObserveNext(next), "changed NEXT invalidates");
++            Check(!coordinator.ObserveNext(next with { TimestampTicks = 201 }), "unchanged NEXT keeps work");
++            Check(!coordinator.ObserveNext(next with { TimestampTicks = 150, Pieces = [CellKind.J] }), "older NEXT ignored");
++            Check(!coordinator.ObserveNext(next with { TimestampTicks = 300, Confidence = 0.5 }), "low confidence ignored");
++            var latest = coordinator.LatestTelemetry!;
++            Check(latest.State == ContinuationProbabilityState.Unavailable && latest.Reason == "NEXT変化 / 確定待ち", "NEXT change reason");
++            var stale = coordinator.Submit(Request(CellKind.L, 2, nextTicks: 100));
++            Check(stale.Reason == "新しいNEXTの反映待ち", "request older than the NEXT change");
++            var fresh = coordinator.Submit(Request(CellKind.L, 2, nextTicks: 200));
++            Check(fresh.State == ContinuationProbabilityState.Computing, "fresh request runs");
++            AwaitPublication(coordinator, t => t.ContextId == fresh.ContextId && t.State == ContinuationProbabilityState.Completed);
++        }
++        finally { coordinator.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
++    }
++
++    private static void RejectedRootsAreUnavailable()
++    {
++        var fake = new FakeEvaluator();
++        var coordinator = new ContinuationProbabilityCoordinator(fake);
++        try
++        {
++            var tooMany = coordinator.Submit(Request(CellKind.S, 1, bags: [1, 2, 3, 4, 5, 6, 7, 8, 9]));
++            Check(tooMany.State == ContinuationProbabilityState.Unavailable && tooMany.Reason == "袋の位置を確認中", "more than 8 hypotheses");
++            // Next[0] = I (bit 0) is not in {J} = 0b10.
++            var inconsistent = coordinator.Submit(Request(CellKind.S, 2, bags: [0b10]));
++            Check(inconsistent.Reason == "袋の同期待ち", "hypothesis inconsistent with NEXT");
++            Thread.Sleep(30);
++            lock (fake.Calls) Check(fake.Calls.Count == 0, "rejected roots are not evaluated");
++        }
++        finally { coordinator.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
++    }
++
++    private static void FailedEvaluationKeepsTheWorkerAndTheCause()
++    {
++        // Out of memory included: a dead worker would leave the row at "computing" forever.
++        foreach (var failure in new Exception[] { new InvalidOperationException("boom"), new OutOfMemoryException("boom") })
++        {
++            var fake = new FakeEvaluator { Failure = failure };
++            var coordinator = new ContinuationProbabilityCoordinator(fake);
++            try
++            {
++                var first = coordinator.Submit(Request(CellKind.S, 1));
++                var failed = AwaitPublication(coordinator, t => t.ContextId == first.ContextId && t.State != ContinuationProbabilityState.Computing);
++                Check(failed is { State: ContinuationProbabilityState.Unavailable, Reason: "継続確率の計算に失敗" }, "failure is unavailable");
++                Check(failed.Diagnostic == $"{failure.GetType().Name}: boom", "failure cause is kept for the log");
++                fake.Failure = null;
++                var second = coordinator.Submit(Request(CellKind.S, 2));
++                AwaitPublication(coordinator, t => t.ContextId == second.ContextId && t.State == ContinuationProbabilityState.Completed);
++            }
++            finally { coordinator.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
++        }
++    }
++
++    private static void DisposeReturns()
++    {
++        var fake = new FakeEvaluator { Gate = new ManualResetEventSlim(false) };
++        var coordinator = new ContinuationProbabilityCoordinator(fake);
++        coordinator.Submit(Request(CellKind.S, 1));
++        SpinUntil(() => { lock (fake.Calls) return fake.Calls.Count == 1; }, "evaluation started");
++        var dispose = coordinator.DisposeAsync().AsTask();
++        Check(dispose.Wait(Wait), "dispose returns while an evaluation is blocked");
++        var after = coordinator.Submit(Request(CellKind.Z, 2));
++        Check(after.State == ContinuationProbabilityState.Unavailable, "submit after dispose");
++    }
++
++    /// <summary>
++    /// Real model through the coordinator (spec 6.3 path). Returns null when it ran, else the NOT RUN reason.
++    /// Model folder: env D1_MODEL_DIR, else benchmarks/results/m2/m5c2-models/A_m5c2_final_seed0-f32 found walking up.
++    /// </summary>
++    public static string? RealModelSmoke()
++    {
++        var dir = Environment.GetEnvironmentVariable("D1_MODEL_DIR");
++        if (string.IsNullOrWhiteSpace(dir))
++        {
++            for (var d = new DirectoryInfo(Directory.GetCurrentDirectory()); d is not null; d = d.Parent)
++            {
++                var candidate = Path.Combine(d.FullName, "benchmarks", "results", "m2", "m5c2-models", "A_m5c2_final_seed0-f32");
++                if (Directory.Exists(candidate)) { dir = candidate; break; }
++            }
++        }
++        if (string.IsNullOrWhiteSpace(dir) || !ContinuationValueModel.Exists(dir)) return "model folder not found (set D1_MODEL_DIR)";
++        var model = ContinuationValueModel.Load(dir);
++        var search = new ContinuationRootSearch(model, new ContinuationMoveGenerator(ContinuationRulesTable.AsTrainedM5c2));
++        var options = new ContinuationSearchOptions(Precision: ContinuationNetPrecision.Fp32);
++        var coordinator = new ContinuationProbabilityCoordinator(new BeamContinuationEvaluator(search, options));
++        try
++        {
++            // Empty board, T current, NEXT I Z J O S, Next[0] opens a new bag.
++            var request = new ContinuationProbabilityRequest(new BoardSnapshot(), CellKind.T, null, false,
++                [CellKind.I, CellKind.Z, CellKind.J, CellKind.O, CellKind.S], [ContinuationValueConstants.FullBag], 1, 10, 0, 1);
++            var computing = coordinator.Submit(request);
++            Check(computing.State == ContinuationProbabilityState.Computing, $"real model computing ({computing.Reason})");
++            var done = AwaitPublication(coordinator, t => t.ContextId == computing.ContextId && t.State != ContinuationProbabilityState.Computing);
++            Check(done.State == ContinuationProbabilityState.Completed, $"real model completed ({done.Reason})");
++            request.TryCreateRoot(8, out var root, out _, out _);
++            var direct = search.Evaluate(root!, options, CancellationToken.None);
++            for (var n = 1; n <= 5; n++)
++            {
++                Check(done.P!.Value[n] == direct.Mean[n], $"coordinator P{n} equals the direct evaluation");
++                Check(done.P!.Value[n] is >= 0 and <= 1, $"P{n} in [0, 1]");
++            }
++            Console.WriteLine($"  real model {model.ModelId}: P = {string.Join(" ", Enumerable.Range(1, 5).Select(n => done.P!.Value[n].ToString("F4")))} " +
++                $"elapsed {done.Elapsed.TotalMilliseconds:F1} ms {done.Detail}");
++            return null;
++        }
++        finally { coordinator.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
++    }
++
++    private static void SpinUntil(Func<bool> condition, string what)
++    {
++        if (!SpinWait.SpinUntil(condition, Wait)) throw new InvalidOperationException($"timeout: {what}");
++    }
++
++    private static void Check(bool condition, string what)
++    {
++        if (!condition) throw new InvalidOperationException($"check failed: {what}");
++    }
++}
+diff --git a/tests/TetrioParity.Tracking.Tests/Program.cs b/tests/TetrioParity.Tracking.Tests/Program.cs
+index c4e00ca2b22800be7ea4db933194bd3a136ede03..2c6cad8bc901f9eef52d909de559bda2f67ff70f 100644
+--- a/tests/TetrioParity.Tracking.Tests/Program.cs
++++ b/tests/TetrioParity.Tracking.Tests/Program.cs
+@@ -47,6 +47,7 @@ var tests = new (string Name, Action Body)[]
+     ("Identical event streams are deterministic", DeterministicReplay),
+     ("Authoritative board commit gate scenarios", AuthoritativeBoardCommitGateTests.RunAll),
+     ("Committed terrain transition analyzer scenarios", CommittedTerrainTransitionAnalyzerTests.RunAll),
++    ("D1 continuation coordinator: latest-only, cancellation, mapping (fake evaluator)", ContinuationProbabilityCoordinatorTests.RunAll),
+ };
+ 
+ var failed = 0;
+@@ -65,6 +66,17 @@ foreach (var test in tests)
+ }
+ 
+ Console.WriteLine($"{tests.Length - failed}/{tests.Length} tracking tests passed.");
++try
++{
++    // Optional (needs the 13 MB weights outside git): reported NOT RUN, never counted as passed.
++    var notRun = ContinuationProbabilityCoordinatorTests.RealModelSmoke();
++    Console.WriteLine(notRun is null ? "PASS D1 continuation coordinator real-model smoke" : $"NOT RUN D1 continuation coordinator real-model smoke: {notRun}");
++}
++catch (Exception exception)
++{
++    failed++;
++    Console.Error.WriteLine($"FAIL D1 continuation coordinator real-model smoke: {exception.Message}");
++}
+ return failed == 0 ? 0 : 1;
+ 
+ static void InitialSynchronization()
