@@ -1,0 +1,929 @@
+//! Exact expectimax over (board, hold, window of 6 visible pieces, bag set) with sound bounds.
+//!
+//!   value(s, n) = max over plays of the current piece of chance(child, n or n - 1)
+//!   chance      = mean over the piece p that is revealed next of value(child with window shifted by p)
+//!
+//! Every number is a pair [lo, hi] that contains the true value; a search window (a, z) only allows stopping early, so
+//! a result outside the window is still a correct bound. The table keeps full 256-bit keys (no hash collisions) and
+//! may forget entries, which costs time but not correctness.
+use crate::movegen::*;
+use crate::net::Net;
+
+pub const T: u8 = 5;
+pub const NONE: u8 = 7;
+/// Added to the hold piece right after it was stored in an empty hold: the game allows one hold per piece, so the next
+/// piece has to be placed (no swap back), which unlocks the hold.
+pub const LOCKED: u8 = 8;
+const FULL: u8 = 255;
+pub const WIDTHS: [u8; 6] = [1, 2, 3, 5, 8, 14];
+const GENS: usize = 1 << 14;
+pub const TOL: f64 = 1e-6;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct State {
+    pub b: Board,
+    pub hold: u8,
+    pub w: [u8; 6],
+    pub bag: u8, // bag set left after w[5]
+}
+pub type Key = [u64; 4];
+
+/// 10 x 20 bits of board + 56 bits of tag = 256 bits.
+#[inline(always)]
+pub fn key(b: &Board, tag: u64) -> Key {
+    let p = |i: usize| b[i] as u64 | (b[i + 1] as u64) << 20 | (b[i + 2] as u64) << 40;
+    [p(0) | (tag & 15) << 60, p(3) | (tag >> 4 & 15) << 60, p(6) | (tag >> 8 & 15) << 60, b[9] as u64 | (tag >> 12) << 20]
+}
+#[inline(always)]
+fn hash(k: &Key) -> u64 {
+    let mut h = 0u64;
+    for v in k {
+        h = (h.rotate_left(23) ^ v).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        h ^= h >> 29;
+    }
+    h
+}
+#[inline(always)]
+pub fn bag_after(g: u8, p: u8) -> u8 {
+    let r = g & !(1 << p);
+    if r == 0 { 127 } else { r }
+}
+
+/// One entry per (board, hold, 5 visible pieces, bag set, n): bounds of the value for each piece that can be revealed next.
+/// Entries of the deterministic search use slot 0.
+#[derive(Clone, Copy)]
+#[repr(C, align(32))]
+struct Entry {
+    k: Key,
+    lo: [f32; 7],
+    hi: [f32; 7],
+    work: u32,
+    gen: u16,
+    /// Largest width at which the proof of "value = 1" failed, per revealed piece (0 = not tried).
+    tried: [u8; 8],
+}
+/// 2-way table; the entry with the least work behind it is replaced.
+pub struct Table {
+    e: Vec<Entry>,
+    mask: usize,
+    gen: u16,
+    pub used: u64,
+}
+impl Table {
+    pub fn new(mb: usize) -> Self {
+        let n = (mb << 20) / std::mem::size_of::<Entry>();
+        let n = 1usize << (usize::BITS - 1 - n.leading_zeros());
+        Table { e: vec![Entry { k: [0; 4], lo: [0.; 7], hi: [1.; 7], work: 0, gen: 0, tried: [0; 8] }; n], mask: n - 2, gen: 1, used: 0 }
+    }
+    pub fn clear(&mut self) {
+        if self.gen == u16::MAX {
+            for e in self.e.iter_mut() { e.gen = 0 }
+            self.gen = 0;
+        }
+        self.gen += 1;
+        self.used = 0;
+    }
+    #[inline(always)]
+    fn find(&self, k: &Key) -> Option<&Entry> {
+        let i = hash(k) as usize & self.mask;
+        self.e[i..i + 2].iter().find(|e| e.k == *k && e.gen == self.gen)
+    }
+    #[inline(always)]
+    fn put(&mut self, k: &Key, p: usize, lo: f64, hi: f64, work: u64) {
+        // round outwards
+        let (mut l, mut h) = (lo as f32, hi as f32);
+        if l as f64 > lo { l = l.next_down() }
+        if (h as f64) < hi { h = h.next_up() }
+        let e = self.slot(k, work);
+        e.lo[p] = l;
+        e.hi[p] = h;
+    }
+    #[inline(always)]
+    fn slot(&mut self, k: &Key, work: u64) -> &mut Entry {
+        let i = hash(k) as usize & self.mask;
+        let g = self.gen;
+        let s = &mut self.e[i..i + 2];
+        let w = work.min(u32::MAX as u64) as u32;
+        let j = match s.iter().position(|e| e.gen == g && e.k == *k) {
+            Some(j) => j,
+            None => {
+                let j = if s[0].gen != g { 0 } else if s[1].gen != g { 1 } else { (s[1].work < s[0].work) as usize };
+                self.used += (s[j].gen != g) as u64;
+                s[j] = Entry { k: *k, lo: [0.; 7], hi: [1.; 7], work: 0, gen: g, tried: [0; 8] };
+                j
+            }
+        };
+        s[j].work = s[j].work.saturating_add(w);
+        &mut s[j]
+    }
+}
+
+// ---------------------------------------------------- sound tests ----------------------------------------------------
+/// Extends the seeds f through the empty cells e (4-connected).
+#[inline(always)]
+fn grow(f: &mut Board, e: &Board) {
+    // whole vertical run of e that contains a seed, by carries
+    #[inline(always)]
+    fn run(s: u32, e: u32) -> u32 {
+        let up = |s: u32, e: u32| (((e + s) ^ e) & e) | s;
+        let u = up(s, e);
+        let (r, q) = (u.reverse_bits() >> 12, e.reverse_bits() >> 12);
+        up(r, q).reverse_bits() >> 12
+    }
+    // the seeds given to this function are whole vertical runs or are extended when they meet a neighbour
+    loop {
+        let mut more = 0;
+        for x in 0..10 {
+            let side = if x > 0 { f[x - 1] } else { 0 } | if x < 9 { f[x + 1] } else { 0 };
+            let s = side & e[x] & !f[x];
+            if s != 0 {
+                f[x] |= run(s, e[x]);
+                more = 1;
+            }
+        }
+        if more == 0 { return }
+    }
+}
+/// Is there an empty cell below a filled one?
+#[inline(always)]
+fn covered(b: &Board) -> bool {
+    let mut c = 0;
+    for x in 0..10 { c |= b[x] & (b[x] + 1) }
+    c != 0
+}
+/// Empty cells that a piece could ever cover before the next line clear: 4-connected to the space above row 19, or in a
+/// closed cavity of at least 4 cells (a kick can jump into one). The other empty cells are "dead" until a clear.
+pub fn open_cells(b: &Board) -> Board {
+    let mut e = [0u32; 10];
+    let mut f = [0u32; 10];
+    for x in 0..10 {
+        e[x] = !b[x] & FULL20;
+        f[x] = if b[x] == 0 { FULL20 } else { FULL20 & !((2u32 << (31 - b[x].leading_zeros())) - 1) };
+    }
+    if !covered(b) { return e }
+    grow(&mut f, &e);
+    let mut rest = [0u32; 10];
+    let mut n = 0;
+    for x in 0..10 {
+        rest[x] = e[x] & !f[x];
+        n += rest[x].count_ones();
+    }
+    while n >= 4 {
+        // a cavity of 4 or more cells has a cell with two neighbours
+        let (mut two, mut left) = (0, 0);
+        for x in 0..10 {
+            let (c, right) = (rest[x], if x < 9 { rest[x + 1] } else { 0 });
+            let (u, d) = (c << 1, c >> 1);
+            two |= c & ((u & d) | (left & right) | ((u | d) & (left | right)));
+            left = c;
+        }
+        if two == 0 { break }
+        let x = rest.iter().position(|&c| c != 0).unwrap();
+        let mut c = [0u32; 10];
+        let low = rest[x] & rest[x].wrapping_neg();
+        c[x] = rest[x] & !(rest[x] + low);          // lowest vertical run
+        grow(&mut c, &rest);
+        let k: u32 = c.iter().map(|v| v.count_ones()).sum();
+        for x in 0..10 {
+            rest[x] &= !c[x];
+            if k >= 4 { f[x] |= c[x] }
+        }
+        n -= k;
+    }
+    f
+}
+
+/// One representative for all boards that are the same as long as only the first T-spin counts (n = 1).
+/// A dead cell can matter in two ways: its row can not be completed, and it is an empty corner of a T whose centre
+/// is an open cell diagonal to it. Dead cells without an open diagonal neighbour are filled; a row that loses its last dead cell that way
+/// gets one hole back at a fixed place where no piece, corner test or cavity can notice it.
+pub fn canonical(b: &Board) -> Board {
+    if !covered(b) { return *b }
+    let o = open_cells(b);
+    let mut dead = [0u32; 10];
+    let mut any = 0;
+    for x in 0..10 {
+        dead[x] = !b[x] & FULL20 & !o[x];
+        any |= dead[x];
+    }
+    if any == 0 { return *b }
+    let at = |x: i32| if (0..10).contains(&x) { o[x as usize] } else { 0 };
+    let mut r = *b;
+    let (mut keep, mut near) = ([0u32; 10], [0u32; 10]);
+    let mut kept = 0;
+    for x in 0..10i32 {
+        let side = at(x - 1) | at(x + 1);
+        let diag = side << 1 | side >> 1;
+        let i = x as usize;
+        near[i] = diag | side | o[i] | o[i] << 1 | o[i] >> 1;
+        keep[i] = dead[i] & diag;
+        kept |= keep[i];
+        r[i] = (b[i] | dead[i]) & !keep[i];
+    }
+    let mut m = any & !kept;                    // blocked rows without a kept dead cell
+    let mut holes = keep;
+    while m != 0 {
+        let y = m.trailing_zeros();
+        m &= m - 1;
+        let free = |x: usize, h: &Board| {
+            let mut t = h[x] << 1 | h[x] >> 1 | near[x];
+            if x > 0 { t |= h[x - 1] }
+            if x < 9 { t |= h[x + 1] }
+            t >> y & 1 == 0
+        };
+        match (0..10).find(|&x| free(x, &holes)) {
+            Some(x) => { r[x] &= !(1 << y); holes[x] |= 1 << y }
+            None => return *b,
+        }
+    }
+    r
+}
+
+/// Upper limit of the number of non-T pieces that can still be placed before the m-th T-spin (m = 1..=5), by cells:
+/// a row can never be completed without a T, so each row keeps one empty cell; a T-spin removes at most 3 rows.
+pub fn room(b: &Board) -> [i32; 5] {
+    let top = 32 - b.iter().fold(0, |a, c| a | c).leading_zeros() as i32;
+    if top <= 12 { return [18; 5] }             // >= 72 free cells: more than any test can use
+    let o = open_cells(b);
+    let (mut open, mut empty, mut dead) = (0, 0, 0);
+    for x in 0..10 {
+        let e = !b[x] & FULL20;
+        empty += e.count_ones() as i32;
+        open += o[x].count_ones() as i32;
+        dead |= e & !o[x];
+    }
+    let mut r = [0; 5];
+    for (m, v) in r.iter_mut().enumerate() {
+        *v = if m == 0 { (open - (20 - dead.count_ones() as i32)) / 4 } else { (empty - 20 + 26 * m as i32) / 4 };
+    }
+    r
+}
+/// Probability that the m-th T piece comes early enough for the room, minimum over m <= n: an upper bound of the value.
+/// Non-T pieces drawn before it have to be placed, except one that may stay in hold.
+fn supply(room: &[i8; 5], hold: u8, w: &[u8], bag: Option<u8>, n: u32) -> f64 {
+    let hold = hold & 7;
+    let base = if hold == T { 1 } else { 0 };
+    let extra = if hold != T && hold != NONE { 1 } else { 0 };
+    let mut best = 1f64;
+    for m in (base + 1)..=n as i32 {
+        let need = m - base; // draws of T needed
+        let cap = room[m as usize - 1] as i32 + 1 - extra; // non-T draws that fit
+        let (mut t, mut other) = (0, 0);
+        let mut p = 2.;
+        for &c in w {
+            if c == T {
+                t += 1;
+                if t == need { p = (other <= cap) as u32 as f64; break }
+            } else {
+                other += 1;
+            }
+        }
+        if p > 1. {
+            let Some(mut g) = bag else { return 0. };
+            loop {
+                let s = g.count_ones() as i32;
+                if g >> T & 1 != 0 {
+                    t += 1;
+                    if t == need {
+                        // other + 0..s-1 non-T pieces before it, all equally likely
+                        p = (cap - other + 1).clamp(0, s) as f64 / s as f64;
+                        break;
+                    }
+                    other += s - 1;
+                } else {
+                    other += s;
+                }
+                if other > cap { p = 0.; break }
+                g = 127;
+            }
+        }
+        best = best.min(p);
+        if best == 0. { break }
+    }
+    best
+}
+
+/// FEAS[row pattern]: bit (i, j, k) = the empty cells of the row can be covered by one T (<= 3 contiguous cells),
+/// i pieces I (<= 4), j pieces J / L (<= 3) and k pieces O / S / Z (<= 2). Relaxed: only the footprint in this row counts.
+pub struct Feas(Vec<[u64; 3]>);
+#[inline(always)]
+fn fidx(i: usize, j: usize, k: usize) -> usize {
+    (i.min(3) * 6 + j.min(5)) * 8 + k.min(7)
+}
+impl Feas {
+    pub fn new() -> Self {
+        fn rec(e: u32, t: usize, i: usize, j: usize, k: usize) -> bool {
+            if e == 0 { return true }
+            let s = e.trailing_zeros();
+            let cut = |w: u32| {
+                let mut r = e;
+                for x in s..(s + w).min(10) {
+                    if e >> x & 1 == 0 { break }
+                    r &= !(1 << x);
+                }
+                r
+            };
+            (t > 0 && rec(cut(3), t - 1, i, j, k)) || (i > 0 && rec(cut(4), t, i - 1, j, k))
+                || (j > 0 && rec(cut(3), t, i, j - 1, k)) || (k > 0 && rec(cut(2), t, i, j, k - 1))
+        }
+        let mut v = vec![[0u64; 3]; 1024];
+        for (p, o) in v.iter_mut().enumerate() {
+            for i in 0..4 {
+                for j in 0..6 {
+                    for k in 0..8 {
+                        if rec(!(p as u32) & 1023, 1, i, j, k) {
+                            let x = fidx(i, j, k);
+                            o[x >> 6] |= 1 << (x & 63);
+                        }
+                    }
+                }
+            }
+        }
+        Feas(v)
+    }
+    #[inline(always)]
+    fn ok(&self, row: u16, x: usize) -> bool {
+        self.0[row as usize][x >> 6] >> (x & 63) & 1 != 0
+    }
+}
+
+pub struct Stats {
+    pub nodes: u64,
+    pub det: u64,
+    pub cut: u64,
+    pub leaf: u64,
+    pub gen: u64,
+    /// Width of the last stage and the nodes it took.
+    pub won: u8,
+    pub stage: u64,
+    pub etc: u64,
+}
+pub struct Solver<'a> {
+    pub tt: Table,
+    feas: &'a Feas,
+    net: Option<&'a Net>,
+    pub st: Stats,
+    pub limit: u64,
+    pub deadline: Option<std::time::Instant>,
+    pub aborted: bool,
+    /// Sound pruning tests on / off (off for the independent check).
+    pub prune: bool,
+    /// Merge boards that are equivalent for the first T-spin.
+    pub merge: bool,
+    pub net_from: usize,
+    pub etc: bool,
+    width: u8,
+    killer: [u8; 64],
+    gens: Vec<Gen>,
+    scratch: Vec<Board>,
+}
+
+/// Is there any T-spin placement? (cheap test first: a completable row needs its empty cells inside one T)
+#[inline(always)]
+pub fn spins(b: &Board) -> bool {
+    let (mut c1, mut c2, mut c3, mut c4) = (0u32, 0u32, 0u32, 0u32); // rows with at least 1, 2, 3, 4 empty cells
+    for x in 0..10 {
+        let e = !b[x];
+        c4 |= c3 & e;
+        c3 |= c2 & e;
+        c2 |= c1 & e;
+        c1 |= e;
+    }
+    if !c4 & FULL20 == 0 { return false }
+    let mut k = Vec::new();
+    expand(b, T as usize, &mut k);
+    !k.is_empty()
+}
+
+#[derive(Clone, Copy)]
+struct Kid {
+    b: Board,
+    room: [i8; 5],
+}
+/// Children of (board, piece), merged by `canonical` when only one more T-spin counts.
+struct Gen {
+    k: Key,
+    kids: Vec<Kid>,
+    acc: Vec<[f32; 32]>,
+}
+struct Move {
+    b: Board,
+    h: u8,
+    n: u32,
+    s: f32,
+    room: [i8; 5],
+}
+
+impl<'a> Solver<'a> {
+    pub fn new(mb: usize, feas: &'a Feas, net: Option<&'a Net>) -> Self {
+        Solver { tt: Table::new(mb), feas, net, st: Stats { nodes: 0, det: 0, cut: 0, leaf: 0, gen: 0, won: 0, stage: 0, etc: 0 }, limit: u64::MAX, deadline: None, aborted: false,
+            prune: true, merge: true, net_from: 3, etc: true, width: FULL, killer: [0; 64],
+            gens: (0..GENS).map(|_| Gen { k: [u64::MAX; 4], kids: Vec::new(), acc: Vec::new() }).collect(), scratch: Vec::new() }
+    }
+    fn tick(&mut self) {
+        let c = self.st.nodes + self.st.det;
+        if c >= self.limit || (c & 0xFFF == 0 && self.deadline.is_some_and(|d| std::time::Instant::now() >= d)) {
+            self.aborted = true;
+        }
+    }
+
+    /// May n T-spins still be possible? `first` = pieces that can be used up to the last chance for the first T-spin,
+    /// `all` = pieces up to the last chance for the n-th (None = not known yet).
+    fn possible(&mut self, b: &Board, hold: u8, n: u32, first: Option<&[u8]>, all: Option<&[u8]>) -> bool {
+        if !self.prune { return true }
+        let rows = to_rows(b);
+        let count = |w: &[u8]| {
+            let (mut i, mut j, mut k) = (0, 0, 0);
+            for &p in w.iter().chain(std::iter::once(&(hold & 7))) {
+                match p { 0 => i += 1, 1 | 2 => j += 1, 3 | 4 | 6 => k += 1, _ => {} }
+            }
+            (i, j, k)
+        };
+        if let Some(w) = first {
+            let (i, j, k) = count(w);
+            if i + j + k <= 4 {
+                let x = fidx(i, j, k);
+                // cheap pass without connectivity, then with it
+                let mut m = 0u32;
+                for y in 0..20 {
+                    m |= (self.feas.ok(rows[y], x) as u32) << y;
+                }
+                if m != 0 {
+                    let f = open_cells(b);
+                    let mut closed = 0;
+                    for c in 0..10 { closed |= !b[c] & !f[c] }
+                    m &= !closed;
+                }
+                if m == 0 { self.st.cut += 1; return false }
+            }
+        }
+        if let Some(w) = all {
+            if n >= 2 && w.len() <= 7 {
+                let (i, j, k) = count(w);
+                let x = fidx(i, j + n as usize - 1, k);
+                let mut e = [0u32; 11];
+                let mut ok = 0;
+                for r in rows {
+                    e[10 - r.count_ones() as usize] += 1;
+                    ok += self.feas.ok(r, x) as u32;
+                }
+                e[10] += 20; // rows above the field can come down
+                let (mut left, mut sum) = (n, 0u32);
+                for c in 1..11 {
+                    let t = left.min(e[c]);
+                    sum += t * c as u32;
+                    left -= t;
+                }
+                if (ok < n && !self.feas.ok(0, x)) || sum > 4 * w.len() as u32 { self.st.cut += 1; return false }
+            }
+        }
+        true
+    }
+
+    /// Index of the arrival by which `m` more T-spins must be done (a T piece can only be spun or held), if inside w.
+    #[inline(always)]
+    fn due(w: &[u8], hold: u8, m: u32) -> Option<usize> {
+        let need = if hold & 7 == T { m } else { m + 1 };
+        let mut k = 0;
+        for (i, &p) in w.iter().enumerate() {
+            if p == T {
+                k += 1;
+                if k == need { return Some(i) }
+            }
+        }
+        None
+    }
+
+    /// Children of the board for one piece, from the cache.
+    /// raw: no merging and no room (0 = not computed) for the width-limited stages, which only look at a few moves.
+    fn gen(&mut self, b: &Board, p: u8, last: bool, acc: bool, raw_only: bool) -> usize {
+        let k = key(b, p as u64 | (last as u64) << 3 | (raw_only as u64) << 4);
+        let i = hash(&k) as usize & (GENS - 1);
+        if self.gens[i].k != k {
+            self.st.gen += 1;
+            let mut raw = std::mem::take(&mut self.scratch);
+            raw.clear();
+            expand(b, p as usize, &mut raw);
+            if last {
+                for x in raw.iter_mut() { *x = canonical(x) }
+                raw.sort_unstable();
+                raw.dedup();
+            }
+            let g = &mut self.gens[i];
+            g.k = k;
+            g.acc.clear();
+            g.kids.clear();
+            g.kids.extend(raw.iter().map(|x| Kid { b: *x, room: if raw_only { [0; 5] } else { room(x).map(|v| v.min(100) as i8) } }));
+            self.scratch = raw;
+        }
+        if acc {
+            let g = &mut self.gens[i];
+            if g.acc.is_empty() {
+                let net = self.net.unwrap();
+                if p == T || g.kids.is_empty() {
+                    g.acc.extend(g.kids.iter().map(|x| net.board(&x.b)));
+                } else {
+                    let base = net.board(b);
+                    g.acc.extend(g.kids.iter().map(|x| net.board_from(b, &base, &x.b)));
+                }
+            }
+        }
+        i
+    }
+
+    /// All moves of a decision, best first by the net (or a simple rule near the end of the visible window).
+    /// c = 7 stands for "some non-T piece whose kind does not matter": it can only be swapped into hold.
+    fn moves(&mut self, b: &Board, hold: u8, n: u32, c: u8, w: &[u8], bag: u8) -> Vec<Move> {
+        let mut out = Vec::with_capacity(64);
+        let net = if w.len() >= self.net_from { self.net } else { None };
+        let raw = self.width != FULL;
+        for i in 0..2 {
+            let (p, h) = if i == 0 { (c, if hold >= LOCKED { hold - LOCKED } else { hold }) } else { (hold, c) };
+            if i == 1 && (hold >= NONE || hold == c) { break }
+            let m = n - (p == T) as u32;
+            let g = self.gen(b, p, m == 1 && self.merge && !raw, net.is_some() && m > 0, raw);
+            let g = &self.gens[g];
+            let ctx = net.map(|x| x.context(h, w, bag));
+            out.extend(g.kids.iter().enumerate().map(|(j, x)| Move { b: x.b, h, n: m, room: x.room, s: match (net, &ctx) {
+                _ if m == 0 => f32::MAX,
+                (Some(net), Some(ctx)) => net.finish(&g.acc[j], ctx, m),
+                _ => heuristic(&x.b),
+            } }));
+        }
+        if hold == NONE {
+            let s = match net { Some(net) => net.finish(&net.board(b), &net.context(c, w, bag), n), None => heuristic(b) };
+            out.push(Move { b: *b, h: c + LOCKED, n, s, room: room(b).map(|v| v.min(100) as i8) });
+        }
+        let k = self.width as usize;
+        if raw && k < out.len() { out.select_nth_unstable_by(k - 1, |x, y| y.s.total_cmp(&x.s)); out.truncate(k) }
+        out.sort_unstable_by(|x, y| y.s.total_cmp(&x.s));
+        if raw {
+            out.truncate(self.width as usize);
+            for m in out.iter_mut() {
+                if m.n == 1 && self.merge { m.b = canonical(&m.b) }
+                m.room = room(&m.b).map(|v| v.min(100) as i8);
+            }
+        }
+        out
+    }
+
+    /// The visible pieces w alone suffice for n T-spins.
+    pub fn det(&mut self, b: &Board, hold: u8, n: u32, w: &[u8]) -> bool {
+        if n == 0 { return true }
+        let ts = w.iter().filter(|&&p| p == T).count() as u32 + (hold & 7 == T) as u32;
+        if ts < n || w.is_empty() { return false }
+        let due_n = Self::due(w, hold, n);
+        let w = &w[..=due_n.unwrap_or(w.len() - 1)];
+        if w.len() == 1 {
+            // last chance: only a T-spin now helps, and only one is possible
+            if n > 1 || !(hold == T || w[0] == T) { return false }
+            self.st.leaf += 1;
+            return spins(b);
+        }
+        // a last piece that is not T can only be swapped for a held T, so its kind does not matter
+        let mut v = [0u8; 8];
+        v[..w.len()].copy_from_slice(w);
+        if v[w.len() - 1] != T { v[w.len() - 1] = 3 }
+        let w = &v[..w.len()];
+        let mut tag = hold as u64 | (n as u64) << 4 | 1 << 55;
+        for (i, &p) in w.iter().enumerate() { tag |= ((p + 1) as u64) << (7 + 4 * i) }
+        let ky = key(b, tag);
+        if let Some(e) = self.tt.find(&ky) {
+            if e.hi[0] < 0.5 || e.lo[0] > 0.5 || e.tried[0] >= self.width { return e.lo[0] > 0.5 }
+        }
+        self.st.det += 1;
+        self.tick();
+        if self.aborted { return false }
+        let t0 = self.st.det;
+        let first = Self::due(w, hold, 1).map_or(w, |i| &w[..=i]);
+        let mut r = false;
+        if self.possible(b, hold, n, Some(first), Some(w)) {
+            let mv = self.moves(b, hold, n, w[0], &w[1..], 127);
+            if mv.iter().any(|m| m.n == 0) {
+                r = true;
+            } else if w.len() > 1 {
+                for m in &mv {
+                    if self.prune && supply(&m.room, m.h, &w[1..], None, m.n) == 0. { self.st.cut += 1; continue }
+                    if self.det(&m.b, m.h, m.n, &w[1..]) { r = true; break }
+                    if self.aborted { return false }
+                }
+            }
+        }
+        if self.aborted && !r { return false }
+        if r || self.width == FULL {
+            let v = r as u32 as f64;
+            self.tt.put(&ky, 0, v, v, self.st.det - t0);
+        } else {
+            let wd = self.width;
+            self.tt.slot(&ky, self.st.det - t0).tried[0] = wd;
+        }
+        r
+    }
+
+    fn ckey(b: &Board, h: u8, n: u32, w: &[u8], bag: u8) -> Key {
+        let mut tag = h as u64 | (n as u64) << 4 | (bag as u64) << 7;
+        for i in 0..5 { tag |= (w[i] as u64) << (14 + 3 * i) }
+        key(b, tag)
+    }
+
+    /// Bounds of the value of a decision state, given bounds that are already known. The difference is at most TOL when
+    /// the value lies inside (a, z) and nothing was aborted.
+    fn decide(&mut self, s: &State, n: u32, known: (f64, f64), a: f64, z: f64, ply: usize) -> (f64, f64) {
+        let (lo0, hi0) = known;
+        self.st.nodes += 1;
+        self.tick();
+        if self.aborted { return known }
+        // all chances for the T-spins are visible: the value is 0 or 1
+        let sure = Self::due(&s.w, s.hold, n).is_some();
+        if lo0 == 0. || sure {
+            if self.det(&s.b, s.hold, n, &s.w) { return (1., 1.) }
+            if self.aborted { return known }
+        }
+        let first = Self::due(&s.w, s.hold, 1).map(|i| &s.w[..=i]);
+        if sure || !self.possible(&s.b, s.hold, n, first, None) { return (0., 0.) }
+        let mv = self.moves(&s.b, s.hold, n, s.w[0], &s.w[1..], s.bag);
+        let (mut lo, mut hi) = (lo0, 0f64);
+        for m in &mv {
+            let (l, u) = self.chance(m, &s.w[1..], s.bag, a.max(lo), z.min(hi0), ply);
+            lo = lo.max(l);
+            hi = hi.max(u);
+            if self.aborted || lo >= z || lo >= hi0 - TOL { hi = hi0; break }
+        }
+        (lo.max(lo0), hi.max(lo).min(hi0))
+    }
+
+    /// Mean over the revealed piece; w = 5 visible pieces, bag = set the reveal is drawn from.
+    fn chance(&mut self, m: &Move, w: &[u8], bag: u8, a: f64, z: f64, ply: usize) -> (f64, f64) {
+        if m.n == 0 { return (1., 1.) }
+        let k = bag.count_ones() as f64;
+        let (a, z) = (a * k + 1e-9, z * k - 1e-9);
+        let (mut l, mut u) = ([0f64; 7], [0f64; 7]);
+        let mut t = State { b: m.b, hold: m.h, w: [0; 6], bag: 0 };
+        t.w[..5].copy_from_slice(w);
+        let mut hi = 0.;
+        for p in 0..7u8 {
+            if bag >> p & 1 == 0 { continue }
+            t.w[5] = p;
+            u[p as usize] = if self.prune { supply(&m.room, m.h, &t.w, Some(bag_after(bag, p)), m.n) } else { 1. };
+            hi += u[p as usize];
+        }
+        if hi <= a { return (0., hi / k) }
+        let ky = Self::ckey(&m.b, m.h, m.n, w, bag);
+        let mut known = false;
+        if let Some(e) = self.tt.find(&ky) {
+            known = true;
+            for p in 0..7 { if bag >> p & 1 != 0 { l[p] = e.lo[p] as f64; u[p] = u[p].min(e.hi[p] as f64) } }
+        }
+        if !known && m.n > 1 {
+            if let Some(e) = self.tt.find(&Self::ckey(&m.b, m.h, m.n - 1, w, bag)) {
+                for p in 0..7 { if bag >> p & 1 != 0 { u[p] = u[p].min(e.hi[p] as f64) } }
+            }
+        }
+        let (mut lo, mut hi) = (l.iter().sum::<f64>(), u.iter().sum::<f64>());
+        let kl = self.killer[ply.min(63)];
+        for i in 0..8u8 {
+            if hi <= a || lo >= z || hi - lo <= TOL * 0.5 { break }
+            let p = if i == 0 { kl } else { i - 1 };
+            if bag >> p & 1 == 0 || (i > 0 && p == kl) { continue }
+            let q = p as usize;
+            if u[q] - l[q] <= TOL { continue }
+            t.w[5] = p;
+            t.bag = bag_after(bag, p);
+            let t0 = self.st.nodes + self.st.det;
+            let (x, y) = self.decide(&t, m.n, (l[q], u[q]), a - (hi - u[q]), z - (lo - l[q]), ply + 1);
+            if self.aborted && x <= l[q] { break }
+            self.tt.put(&ky, q, x, y, self.st.nodes + self.st.det - t0);
+            lo += x - l[q];
+            hi += y - u[q];
+            if self.aborted { break }
+            if hi <= a { self.killer[ply.min(63)] = p }
+        }
+        (lo.max(0.) / k, (hi / k).min(1.))
+    }
+
+    /// Tries to prove "value = 1" looking only at the `width` best moves of every position (a failure proves nothing).
+    fn prove(&mut self, s: &State, n: u32, ply: usize) -> bool {
+        self.st.nodes += 1;
+        self.tick();
+        if self.aborted { return false }
+        if self.det(&s.b, s.hold, n, &s.w) { return true }
+        if self.aborted || Self::due(&s.w, s.hold, n).is_some() { return false }
+        let first = Self::due(&s.w, s.hold, 1).map(|i| &s.w[..=i]);
+        if !self.possible(&s.b, s.hold, n, first, None) { return false }
+        let wd = std::mem::replace(&mut self.width, FULL);
+        let mut mv = self.moves(&s.b, s.hold, n, s.w[0], &s.w[1..], s.bag);
+        self.width = wd;
+        // a move into a position that is already proven for every reveal ends the search at once
+        if n > 1 && self.etc {
+            for m in &mv {
+                if m.n == 0 { return true }
+                if let Some(e) = self.tt.find(&Self::ckey(&m.b, m.h, m.n, &s.w[1..], s.bag)) {
+                    if (0..7).all(|p| s.bag >> p & 1 == 0 || e.lo[p] > 1. - 1e-6) { self.st.etc += 1; return true }
+                }
+            }
+        }
+        mv.truncate(wd as usize);
+        for m in &mv {
+            if self.prove_chance(m, &s.w[1..], s.bag, ply) { return true }
+            if self.aborted { return false }
+        }
+        false
+    }
+    fn prove_chance(&mut self, m: &Move, w: &[u8], bag: u8, ply: usize) -> bool {
+        if m.n == 0 { return true }
+        let mut t = State { b: m.b, hold: m.h, w: [0; 6], bag: 0 };
+        t.w[..5].copy_from_slice(w);
+        if self.prune {
+            for p in 0..7u8 {
+                t.w[5] = p;
+                if bag >> p & 1 != 0 && supply(&m.room, m.h, &t.w, Some(bag_after(bag, p)), m.n) < 1. { return false }
+            }
+        }
+        let ky = Self::ckey(&m.b, m.h, m.n, w, bag);
+        let mut todo = bag;
+        if let Some(e) = self.tt.find(&ky) {
+            for p in 0..7 {
+                if bag >> p & 1 == 0 { continue }
+                if e.lo[p] > 1. - 1e-6 { todo &= !(1 << p) }
+                else if e.hi[p] < 1. - 1e-6 || e.tried[p] >= self.width { return false }
+            }
+        }
+        let kl = self.killer[ply.min(63)];
+        for i in 0..8u8 {
+            let p = if i == 0 { kl } else { i - 1 };
+            if todo >> p & 1 == 0 || (i > 0 && p == kl) { continue }
+            t.w[5] = p;
+            t.bag = bag_after(bag, p);
+            let t0 = self.st.nodes + self.st.det;
+            let ok = self.prove(&t, m.n, ply + 1);
+            if self.aborted && !ok { return false }
+            let (work, wd) = (self.st.nodes + self.st.det - t0, self.width);
+            let e = self.tt.slot(&ky, work);
+            if ok { e.lo[p as usize] = 1. } else {
+                e.tried[p as usize] = wd;
+                self.killer[ply.min(63)] = p;
+                return false;
+            }
+        }
+        true
+    }
+
+    /// A move that reaches the value v of the state (exact play), as (board, hold, remaining n). None: v = 0 or not found.
+    pub fn best_move(&mut self, s: &State, n: u32, v: f64) -> Option<(Board, u8, u32)> {
+        self.width = FULL;
+        let mv = self.moves(&s.b, s.hold, n, s.w[0], &s.w[1..], s.bag);
+        let mut best: (f64, Option<(Board, u8, u32)>) = (-1., None);
+        // moves whose value is already known to be v come first
+        for m in &mv {
+            let (l, _) = self.chance(m, &s.w[1..], s.bag, v - 1e-5, v - 1e-6, 0);
+            if self.aborted { return best.1 }
+            if l > best.0 { best = (l, Some((m.b, m.h, m.n))) }
+            if l >= v - 2e-5 { break }
+        }
+        best.1
+    }
+
+    /// Strong but not optimal play: beam search over the visible pieces with the ordering net at the leaves. Returns the
+    /// first moves of the final beam, best first.
+    fn beam(&mut self, s: &State, n: u32, beam: usize) -> Vec<Move> {
+        struct Node { b: Board, h: u8, n: u32, s: f32, first: usize }
+        let from = std::mem::replace(&mut self.net_from, 0);
+        self.width = FULL;
+        let roots = self.moves(&s.b, s.hold, n, s.w[0], &s.w[1..], s.bag);
+        let mut order: Vec<usize> = Vec::new();
+        let mut cur: Vec<Node> = roots.iter().enumerate().map(|(i, m)| Node { b: m.b, h: m.h, n: m.n, s: m.s, first: i }).collect();
+        let rank = |v: &[Node], order: &mut Vec<usize>| {
+            let mut o: Vec<usize> = Vec::new();
+            for x in v { if !o.contains(&x.first) { o.push(x.first) } }
+            for x in order.iter() { if !o.contains(x) { o.push(*x) } }
+            *order = o;
+        };
+        for i in 1..=6 {
+            cur.sort_by(|x, y| y.s.total_cmp(&x.s));
+            cur.truncate(beam);
+            if cur.is_empty() { break }
+            rank(&cur, &mut order);
+            if i == 6 || cur[0].n == 0 { break }
+            let mut next: Vec<Node> = Vec::new();
+            let mut seen = std::collections::HashSet::new();
+            for c in &cur {
+                for m in self.moves(&c.b, c.h, c.n, s.w[i], &s.w[i + 1..], 0) {
+                    if seen.insert((m.b, m.h, m.n)) { next.push(Node { b: m.b, h: m.h, n: m.n, s: m.s, first: c.first }) }
+                }
+            }
+            cur = next;
+        }
+        self.net_from = from;
+        let mut take: Vec<Option<Move>> = roots.into_iter().map(Some).collect();
+        order.into_iter().map(|i| take[i].take().unwrap()).collect()
+    }
+
+    /// Move of the strong player: a proven win for all n if one is found within `nodes`; else the beam's favourite among
+    /// its first moves that keep min(n, `keep`) further T-spins certain (as far as that can be proven quickly).
+    pub fn strong_move(&mut self, s: &State, n: u32, beam: usize, nodes: u64, keep: u32) -> Option<(Board, u8, u32)> {
+        self.limit = self.st.nodes + self.st.det + nodes;
+        let sure = self.quick(s, n, &[1, 2]);
+        self.limit = u64::MAX;
+        self.aborted = false;
+        if sure { return self.proven_move(s, n) }
+        let mv = self.beam(s, n, beam);
+        if mv.is_empty() { return None }
+        if mv[0].n == 0 { return Some((mv[0].b, mv[0].h, 0)) }
+        for k in (1..=keep.min(n)).rev() {
+            for m in mv.iter().take(5) {
+                let j = (k + m.n).saturating_sub(n);        // a T-spin now counts towards k
+                let c = Move { b: m.b, h: m.h, n: j, s: 0., room: m.room };
+                let mut ok = j == 0;
+                self.limit = self.st.nodes + self.st.det + nodes / 4;
+                for wd in [1, 2] {
+                    if ok || self.aborted { break }
+                    self.width = wd;
+                    ok = self.prove_chance(&c, &s.w[1..], s.bag, 0);
+                }
+                self.width = FULL;
+                self.limit = u64::MAX;
+                self.aborted = false;
+                if ok { return Some((m.b, m.h, m.n)) }
+            }
+        }
+        Some((mv[0].b, mv[0].h, mv[0].n))
+    }
+
+    /// First move of a proof found by `quick` just before.
+    pub fn proven_move(&mut self, s: &State, n: u32) -> Option<(Board, u8, u32)> {
+        self.width = FULL;
+        let mv = self.moves(&s.b, s.hold, n, s.w[0], &s.w[1..], s.bag);
+        if let Some(m) = mv.iter().find(|m| m.n == 0) { return Some((m.b, m.h, 0)) }
+        for m in &mv {
+            if let Some(e) = self.tt.find(&Self::ckey(&m.b, m.h, m.n, &s.w[1..], s.bag)) {
+                if (0..7).all(|p| s.bag >> p & 1 == 0 || e.lo[p] > 1. - 1e-6) { return Some((m.b, m.h, m.n)) }
+            }
+        }
+        for m in &mv { if self.det_narrow(&m.b, m.h, m.n, &s.w[1..]) { return Some((m.b, m.h, m.n)) } }
+        // the table lost the entry: search again without a limit
+        for wd in WIDTHS {
+            for m in &mv {
+                self.width = wd;
+                let ok = self.prove_chance(m, &s.w[1..], s.bag, 0);
+                self.width = FULL;
+                if ok { return Some((m.b, m.h, m.n)) }
+            }
+        }
+        None
+    }
+    fn det_narrow(&mut self, b: &Board, h: u8, n: u32, w: &[u8]) -> bool {
+        for wd in [1, 2] {
+            self.width = wd;
+            let r = self.det(b, h, n, w);
+            self.width = FULL;
+            if r { return true }
+        }
+        false
+    }
+
+    /// Quick proof attempt: "value = 1" with narrow widths only.
+    pub fn quick(&mut self, s: &State, n: u32, widths: &[u8]) -> bool {
+        self.aborted = false;
+        let mut ok = false;
+        for &wd in widths {
+            self.width = wd;
+            ok = self.prove(s, n, 0);
+            if ok || self.aborted { break }
+        }
+        self.width = FULL;
+        ok
+    }
+
+    /// Exact value (or the best bounds found before the limit).
+    pub fn solve(&mut self, s: &State, n: u32) -> (f64, f64) {
+        self.aborted = false;
+        for wd in WIDTHS {
+            self.width = wd;
+            let t0 = self.st.nodes + self.st.det;
+            let ok = self.prove(s, n, 0);
+            self.width = FULL;
+            self.st.won = wd;
+            self.st.stage = self.st.nodes + self.st.det - t0;
+            if ok { return (1., 1.) }
+            if self.aborted { return (0., 1.) }
+        }
+        self.st.won = FULL;
+        let (l, h) = self.decide(s, n, (0., 1.), 1. - 1e-5, 1., 0);
+        if self.aborted || l >= 1. - 1e-5 { return (l, h) }
+        let (l2, h2) = self.decide(s, n, (l, h), -1., 2., 0);
+        (l.max(l2), h.min(h2))
+    }
+}
+
+/// Move ordering without a net: few holes, low and even surface.
+fn heuristic(b: &Board) -> f32 {
+    let (mut holes, mut bump, mut sum, mut prev) = (0, 0, 0, -1i32);
+    for x in 0..10 {
+        let h = 32 - b[x].leading_zeros() as i32;
+        holes += h - b[x].count_ones() as i32;
+        if prev >= 0 { bump += (h - prev).abs().min(4) }
+        sum += h;
+        prev = h;
+    }
+    -(4 * holes + bump) as f32 - 0.1 * sum as f32
+}

@@ -1,0 +1,294 @@
+mod movegen;
+mod net;
+mod solver;
+mod tables;
+use movegen::*;
+use std::io::{Read, Write};
+
+fn read(path: &str) -> Vec<u8> {
+    let mut v = Vec::new();
+    std::fs::File::open(path).unwrap().read_to_end(&mut v).unwrap();
+    v
+}
+
+/// expand <boards.u16x20> <out.bin>: all 7 pieces per board; out = [u32 board, u32 piece, 20 x u16 rows] per child
+fn cmd_expand(a: &[String]) {
+    let raw = read(&a[0]);
+    let boards: Vec<Board> = raw.chunks_exact(40).map(|c| {
+        let r: Vec<u16> = c.chunks_exact(2).map(|x| u16::from_le_bytes([x[0], x[1]])).collect();
+        from_rows(&r)
+    }).collect();
+    let mut kids = Vec::new();
+    let t = std::time::Instant::now();
+    let mut total = 0;
+    for b in &boards {
+        for p in 0..7 {
+            kids.clear();
+            expand(b, p, &mut kids);
+            total += kids.len();
+        }
+    }
+    let s = t.elapsed().as_secs_f64();
+    println!("{} boards, {} children, {:.0} board x piece / s (1 thread)", boards.len(), total, boards.len() as f64 * 7.0 / s);
+    let mut f = std::io::BufWriter::new(std::fs::File::create(&a[1]).unwrap());
+    for (i, b) in boards.iter().enumerate() {
+        for p in 0..7 {
+            kids.clear();
+            expand(b, p, &mut kids);
+            for k in &kids {
+                f.write_all(&(i as u32).to_le_bytes()).unwrap();
+                f.write_all(&(p as u32).to_le_bytes()).unwrap();
+                for r in to_rows(k) {
+                    f.write_all(&r.to_le_bytes()).unwrap();
+                }
+            }
+        }
+    }
+}
+
+pub fn load_states(path: &str) -> Vec<solver::State> {
+    read(path).chunks_exact(48).map(|c| {
+        let r: Vec<u16> = c[..40].chunks_exact(2).map(|x| u16::from_le_bytes([x[0], x[1]])).collect();
+        solver::State { b: from_rows(&r), hold: c[40], w: c[41..47].try_into().unwrap(), bag: c[47] }
+    }).collect()
+}
+
+/// probe <states> <n> <node limit> [noprune]
+fn cmd_probe(a: &[String]) {
+    let st = load_states(&a[0]);
+    let n: u32 = a[1].parse().unwrap();
+    let feas = solver::Feas::new();
+    let net = std::env::var("ORDER_NET").ok().map(|p| net::Net::load(&p));
+    let mut v = solver::Solver::new(1024, &feas, net.as_ref());
+    v.prune = a.len() < 4;
+    v.merge = std::env::var("NOMERGE").is_err();
+    if let Ok(x) = std::env::var("NET_FROM") { v.net_from = x.parse().unwrap() }
+    let mut c = [0; 4];
+    let t0 = std::time::Instant::now();
+    for (i, s) in st.iter().enumerate() {
+        let t = std::time::Instant::now();
+        v.tt.clear();
+        v.st = solver::Stats { nodes: 0, det: 0, cut: 0, leaf: 0, gen: 0, won: 0, stage: 0, etc: 0 };
+        v.limit = a[2].parse().unwrap();
+        let (l, h) = v.solve(s, n);
+        c[if h - l > 1e-4 { 3 } else if l > 0.9999 { 2 } else if h < 0.0001 { 0 } else { 1 }] += 1;
+        println!("{i} top {} lo {l:.5} hi {h:.5} {} nodes {} det {} cut {} leaf {} gen {} {:.2}s", 32 - s.b.iter().fold(0, |a, b| a | b).leading_zeros(),
+            if v.aborted { "ABORT" } else { "ok" }, v.st.nodes, v.st.det, v.st.cut, v.st.leaf, v.st.gen, t.elapsed().as_secs_f64());
+    }
+    println!("SUM n {n}: zero {} mid {} one {} open {}  {:.1}s", c[0], c[1], c[2], c[3], t0.elapsed().as_secs_f64());
+}
+
+/// solve <states> <out.tsv> <threads> <table MB per thread> <seconds per layer> <max n> [first] [count]
+/// One line per (state, n): index n lo hi nodes det gen seconds status. Lines already in <out> are not computed again, so
+/// a stopped run continues with the same command. After a layer that did not finish, higher layers are only bounded.
+fn cmd_solve(a: &[String]) {
+    use std::collections::HashSet;
+    use std::sync::{atomic::{AtomicUsize, Ordering}, Mutex};
+    let st = load_states(&a[0]);
+    let (threads, mb, secs, nmax): (usize, usize, f64, u32) = (a[2].parse().unwrap(), a[3].parse().unwrap(), a[4].parse().unwrap(), a[5].parse().unwrap());
+    let first: usize = a.get(6).map_or(0, |v| v.parse().unwrap());
+    let end = a.get(7).map_or(st.len(), |v| (first + v.parse::<usize>().unwrap()).min(st.len()));
+    let mut done = HashSet::new();
+    if let Ok(t) = std::fs::read_to_string(&a[1]) {
+        for l in t.lines() { if l.ends_with("end") { done.insert(l.split('\t').next().unwrap().parse::<usize>().unwrap()); } }
+    }
+    let out = Mutex::new(std::fs::OpenOptions::new().create(true).append(true).open(&a[1]).unwrap());
+    let feas = solver::Feas::new();
+    let net = std::env::var("ORDER_NET").ok().map(|p| net::Net::load(&p));
+    let next = AtomicUsize::new(first);
+    std::thread::scope(|sc| {
+        for _ in 0..threads {
+            sc.spawn(|| {
+                let mut v = solver::Solver::new(mb, &feas, net.as_ref());
+                v.etc = std::env::var("NOETC").is_err();
+                v.merge = std::env::var("NOMERGE").is_err();
+                v.prune = std::env::var("NOPRUNE").is_err();
+                if let Ok(x) = std::env::var("NET_FROM") { v.net_from = x.parse().unwrap() }
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    if i >= end { return }
+                    if done.contains(&i) { continue }
+                    v.tt.clear();
+                    let mut text = String::new();
+                    let mut cap = 1f64;
+                    let mut stop = false;
+                    for n in 1..=nmax {
+                        v.st = solver::Stats { nodes: 0, det: 0, cut: 0, leaf: 0, gen: 0, won: 0, stage: 0, etc: 0 };
+                        let t = std::time::Instant::now();
+                        v.deadline = Some(t + std::time::Duration::from_secs_f64(if stop { secs * 0.02 } else { secs }));
+                        let (l, h) = v.solve(&st[i], n);
+                        cap = cap.min(h);
+                        stop |= v.aborted;
+                        text += &format!("{i}\t{n}\t{l:.7}\t{cap:.7}\t{}\t{}\t{}\t{:.3}\t{}\t{}\t{}\n", v.st.nodes, v.st.det, v.st.gen, t.elapsed().as_secs_f64(),
+                            if v.aborted { "open" } else { "exact" }, v.st.won, v.st.stage);
+                    }
+                    text += &format!("{i}\tend\n");
+                    out.lock().unwrap().write_all(text.as_bytes()).unwrap();
+                }
+            });
+        }
+    });
+}
+
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self, n: u32) -> u32 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        (((z ^ (z >> 31)) >> 32) * n as u64 >> 32) as u32
+    }
+    fn draw(&mut self, bag: u8) -> u8 {
+        let k = self.next(bag.count_ones());
+        (0..7u8).filter(|p| bag >> p & 1 != 0).nth(k as usize).unwrap()
+    }
+}
+
+/// mc <states> <jobs.txt: "index n value" per line> <out.tsv> <games> <threads> <table MB> <seconds per decision>
+/// Plays the policy of the solver with random pieces: every decision takes a move whose exact value equals the value of
+/// the state. The share of games with n T-spins must agree with the value. Column 5 = decisions not solved in time.
+fn cmd_mc(a: &[String]) {
+    use std::sync::{atomic::{AtomicUsize, Ordering}, Mutex};
+    let st = load_states(&a[0]);
+    let jobs: Vec<(usize, u32, f64)> = std::fs::read_to_string(&a[1]).unwrap().lines().map(|l| {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        (f[0].parse().unwrap(), f[1].parse().unwrap(), f[2].parse().unwrap())
+    }).collect();
+    let (games, threads, mb, secs): (u32, usize, usize, f64) = (a[3].parse().unwrap(), a[4].parse().unwrap(), a[5].parse().unwrap(), a[6].parse().unwrap());
+    let out = Mutex::new(std::fs::File::create(&a[2]).unwrap());
+    let feas = solver::Feas::new();
+    let net = std::env::var("ORDER_NET").ok().map(|p| net::Net::load(&p));
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|sc| {
+        for _ in 0..threads {
+            sc.spawn(|| {
+                let mut v = solver::Solver::new(mb, &feas, net.as_ref());
+                loop {
+                    let j = next.fetch_add(1, Ordering::Relaxed);
+                    if j >= jobs.len() { return }
+                    let (i, n0, val) = jobs[j];
+                    v.tt.clear();
+                    let mut rng = Rng(0x5EED ^ (j as u64) << 32);
+                    let (mut won, mut open) = (0u32, 0u32);
+                    for _ in 0..games {
+                        let (mut s, mut n) = (st[i], n0);
+                        loop {
+                            v.deadline = Some(std::time::Instant::now() + std::time::Duration::from_secs_f64(secs));
+                            let (l, h) = v.solve(&s, n);
+                            if v.aborted { open += 1 }
+                            if h < 1e-6 { break }
+                            v.aborted = false;
+                            let Some((b, hold, m)) = v.best_move(&s, n, if h - l < 1e-4 { l } else { h }) else { break };
+                            if m == 0 { won += 1; break }
+                            let p = rng.draw(s.bag);
+                            let mut w = [p; 6];
+                            w[..5].copy_from_slice(&s.w[1..]);
+                            s = solver::State { b, hold, w, bag: solver::bag_after(s.bag, p) };
+                            n = m;
+                        }
+                    }
+                    writeln!(out.lock().unwrap(), "{i}\t{n0}\t{val:.6}\t{:.6}\t{open}\t{games}", won as f64 / games as f64).unwrap();
+                }
+            });
+        }
+    });
+}
+
+/// play <states> <out.tsv> <games> <threads> <table MB> <nodes per proof attempt> <beam> <keep> [first] [count]
+/// Lower bounds of P_1..P_5: random games of a player that follows a proof of "value = 1" once it finds one and plays a
+/// beam search with the ordering net before that. Line: index games c1 c2 c3 c4 c5 (games with at least k T-spins).
+fn cmd_play(a: &[String]) {
+    use std::sync::{atomic::{AtomicUsize, Ordering}, Mutex};
+    let st = load_states(&a[0]);
+    let (games, threads, mb, nodes, beam, keep): (u32, usize, usize, u64, usize, u32) =
+        (a[2].parse().unwrap(), a[3].parse().unwrap(), a[4].parse().unwrap(), a[5].parse().unwrap(), a[6].parse().unwrap(), a[7].parse().unwrap());
+    let first: usize = a.get(8).map_or(0, |v| v.parse().unwrap());
+    let end = a.get(9).map_or(st.len(), |v| (first + v.parse::<usize>().unwrap()).min(st.len()));
+    let done: std::collections::HashSet<usize> = std::fs::read_to_string(&a[1]).unwrap_or_default().lines()
+        .map(|l| l.split('\t').next().unwrap().parse().unwrap()).collect();
+    let out = Mutex::new(std::fs::OpenOptions::new().create(true).append(true).open(&a[1]).unwrap());
+    let feas = solver::Feas::new();
+    let net = std::env::var("ORDER_NET").ok().map(|p| net::Net::load(&p));
+    let next = AtomicUsize::new(first);
+    std::thread::scope(|sc| {
+        for _ in 0..threads {
+            sc.spawn(|| {
+                let mut v = solver::Solver::new(mb, &feas, net.as_ref());
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    if i >= end { return }
+                    if done.contains(&i) { continue }
+                    v.tt.clear();
+                    let t = std::time::Instant::now();
+                    let mut rng = Rng(0x91A7 ^ (i as u64) << 32);
+                    let mut c = [0u32; 6];
+                    for _ in 0..games {
+                        let (mut s, mut n) = (st[i], 5u32);
+                        loop {
+                            let mv = v.strong_move(&s, n, beam, nodes, keep);
+                            let Some((b, hold, m)) = mv else { break };
+                            n = m;
+                            if m == 0 { break }
+                            let p = rng.draw(s.bag);
+                            let mut w = [p; 6];
+                            w[..5].copy_from_slice(&s.w[1..]);
+                            s = solver::State { b, hold, w, bag: solver::bag_after(s.bag, p) };
+                        }
+                        for k in 1..=5 { if 5 - n >= k { c[k as usize] += 1 } }
+                    }
+                    writeln!(out.lock().unwrap(), "{i}\t{games}\t{}\t{}\t{}\t{}\t{}\t{:.1}", c[1], c[2], c[3], c[4], c[5], t.elapsed().as_secs_f64()).unwrap();
+                }
+            });
+        }
+    });
+}
+
+/// time <states>: cost of the building blocks on the children of real states
+fn cmd_time(a: &[String]) {
+    let st = load_states(&a[0]);
+    let net = net::Net::load(&std::env::var("ORDER_NET").unwrap());
+    let mut kids = Vec::new();
+    let t = std::time::Instant::now();
+    for s in &st { for p in 0..7 { expand(&s.b, p, &mut kids) } }
+    let e = t.elapsed().as_secs_f64();
+    println!("expand {:.0} ns per board x piece, {} children", e * 1e9 / (7 * st.len()) as f64, kids.len());
+    let run = |name: &str, f: &dyn Fn(&Board) -> u64| {
+        let t = std::time::Instant::now();
+        let mut z = 0u64;
+        for k in &kids { z = z.wrapping_add(f(k)) }
+        println!("{name} {:.0} ns ({z})", t.elapsed().as_secs_f64() * 1e9 / kids.len() as f64);
+    };
+    run("open_cells", &|b| solver::open_cells(b)[3] as u64);
+    run("canonical", &|b| solver::canonical(b)[3] as u64);
+    run("room", &|b| solver::room(b)[0] as u64);
+    run("spins", &|b| solver::spins(b) as u64);
+    run("net board", &|b| net.board(b)[0].to_bits() as u64);
+    let base = net.board(&kids[0]);
+    run("net finish", &|b| net.finish(&base, &base, 1 + (b[0] & 3)).to_bits() as u64);
+}
+
+/// netcheck <net> <file of (20 u16 rows, hold, 5 queue, bag, pad) records> -> logits
+fn cmd_netcheck(a: &[String]) {
+    let n = net::Net::load(&a[0]);
+    for c in read(&a[1]).chunks_exact(48) {
+        let r: Vec<u16> = c[..40].chunks_exact(2).map(|x| u16::from_le_bytes([x[0], x[1]])).collect();
+        let w: Vec<u8> = c[41..46].iter().copied().take_while(|&p| p < 7).collect();
+        let o = n.logits(&from_rows(&r), c[40], &w, c[46]);
+        println!("{:.5} {:.5} {:.5} {:.5} {:.5}", o[0], o[1], o[2], o[3], o[4]);
+    }
+}
+
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    match a.get(1).map(|s| s.as_str()) {
+        Some("expand") => cmd_expand(&a[2..]),
+        Some("probe") => cmd_probe(&a[2..]),
+        Some("solve") => cmd_solve(&a[2..]),
+        Some("mc") => cmd_mc(&a[2..]),
+        Some("play") => cmd_play(&a[2..]),
+        Some("time") => cmd_time(&a[2..]),
+        Some("netcheck") => cmd_netcheck(&a[2..]),
+        _ => eprintln!("commands: expand"),
+    }
+}

@@ -1,0 +1,1 @@
+E:/TetrioParityOverlay/benchmarks/exact_fullboard/target2\release\exact_fullboard.exe: E:\TetrioParityOverlay\benchmarks\exact_fullboard\src\main.rs E:\TetrioParityOverlay\benchmarks\exact_fullboard\src\movegen.rs E:\TetrioParityOverlay\benchmarks\exact_fullboard\src\solver1.rs E:\TetrioParityOverlay\benchmarks\exact_fullboard\src\tables.rs
