@@ -123,6 +123,8 @@ public sealed class ContinuationProver : IDisposable
         for (var i = 0; i < 6; i++) Prove(request, new ContinuationProofOptions(60, threads), CancellationToken.None);
     }
 
+    internal ProverTable Table => _table;
+
     /// <summary>Forgets everything (measurements only; the entries never become wrong).</summary>
     public void Clear()
     {
@@ -166,8 +168,8 @@ public sealed class ContinuationProver : IDisposable
             double lows = 0, highs = 0, minLo = 1, minHi = 1, maxLo = 0, maxHi = 0;
             for (var h = 0; h < hypotheses; h++)
             {
-                // the weights of a hypothesis sum to 1 up to rounding
-                var (l, u) = (lo[h] > 1 - 1e-12 ? 1 : lo[h], Math.Min(hi[h], 1));
+                // the weights of a hypothesis sum to 1 up to rounding (7 x 1/7 is a little less); the same for both, or Lo > Hi
+                var (l, u) = (lo[h] > 1 - 1e-12 ? 1 : lo[h], hi[h] > 1 - 1e-12 ? 1 : hi[h]);
                 lows += l;
                 highs += u;
                 (minLo, minHi, maxLo, maxHi) = (Math.Min(minLo, l), Math.Min(minHi, u), Math.Max(maxLo, l), Math.Max(maxHi, u));

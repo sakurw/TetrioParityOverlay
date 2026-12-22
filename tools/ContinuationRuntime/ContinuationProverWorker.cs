@@ -27,14 +27,26 @@ internal sealed class ProverStop(long deadline, CancellationToken token)
     public bool Expired => Done || token.IsCancellationRequested || Stopwatch.GetTimestamp() >= deadline;
 }
 
-internal sealed class ProverWorker
+internal sealed partial class ProverWorker
 {
     public const double Tolerance = 1e-6;
     private const int T = ProverMoves.T, None = 7, Locked = 8, Full = 255, Generations = 1 << 10, NetFrom = 3;
-    /// <summary>Budgets of the attempts to prove "value = 1", see Prove.</summary>
-    private static ReadOnlySpan<byte> Budgets => [0, 1, 2, 3, 4, 6, 8, 11, 15];
-    /// <summary>Extra budget of a search among visible pieces only, and its limit while a T piece is missing.</summary>
-    private const int VisibleBonus = 2, WaitBudget = 3;
+    /// <summary>
+    /// Attempts to prove "value = 1" per thread, as (ahead, budget): ahead 0 = Prove (whole window), else Lazy. The threads differ
+    /// because some positions are proven much faster in one of the ways.
+    /// </summary>
+    private static readonly (int Ahead, int Budget)[][] Attempts =
+    [
+        [(0, 0), (0, 1), (0, 2), (0, 3), (0, 4), (0, 6), (0, 8), (0, 11), (0, 15)],
+        [(1, 0), (1, 1), (1, 2), (1, 3), (1, 4), (1, 6), (1, 9)],
+        [(0, 0), (0, 1), (0, 2), (0, 3), (0, 4), (0, 6), (0, 8), (0, 11), (0, 15)],
+        [(2, 0), (2, 1), (2, 2), (2, 3), (2, 4), (2, 6), (2, 9)],
+    ];
+
+    /// <summary>
+    /// Extra budget of a search among visible pieces only, and its limit while one or two T pieces are missing for the T-spins.
+    /// </summary>
+    private const int VisibleBonus = 2, WaitBudget = 3, MaxMissing = 2;
 
     private struct Move
     {
@@ -94,9 +106,9 @@ internal sealed class ProverWorker
     public (double Lo, double Hi) Solve(in ProverState s, int n, ProverStop stop)
     {
         Begin(stop);
-        foreach (var budget in Budgets)
+        foreach (var (ahead, budget) in Attempts[_id % Attempts.Length])
         {
-            if (Prove(s, n, budget, 0)) return (1, 1);
+            if (ahead == 0 ? Prove(s, n, budget, 0) : Lazy(ref Unsafe.AsRef(in s.Board), s.Hold, n, s.Window, 6, s.Bag, ahead, budget, 0)) return (1, 1);
             if (_aborted) return (0, 1);
         }
         var (lo, hi) = Decide(s, n, 0, 1, 1 - 1e-5, 1, 0);
@@ -125,6 +137,23 @@ internal sealed class ProverWorker
                     list.Add(new ProverState { Board = _stack[from + i].Board, Hold = _stack[from + i].Hold, Window = s.Window >> 4 | (uint)p << 20, Bag = BagAfter(s.Bag, p) });
         _top = 0;
         return list;
+    }
+
+    /// <summary>
+    /// Tests: a placement after which "P_n = 1" is proven for every revealed piece; N = T-spins still to do after it. Null: not found.
+    /// </summary>
+    internal (ProverBoard Board, int Hold, int N)? ProvenMove(in ProverState s, int n, ProverStop stop)
+    {
+        Begin(stop);
+        var (from, count) = Moves(ref Unsafe.AsRef(in s.Board), s.Hold, n, s.Window, 6, s.Bag, Full);
+        for (var i = 0; i < count; i++) if (_stack[from + i].N == 0) return (_stack[from + i].Board, _stack[from + i].Hold, 0);
+        foreach (var budget in (ReadOnlySpan<int>)[0, 1, 2, 3, 4, 6, 9, 15])
+            for (var i = 0; i < count && !_aborted; i++)
+            {
+                var m = _stack[from + i];
+                if (ProveChance(ref m, s.Window >> 4, s.Bag, budget, 0)) return (m.Board, m.Hold, m.N);
+            }
+        return null;
     }
 
     private void Begin(ProverStop stop)
@@ -437,17 +466,16 @@ internal sealed class ProverWorker
     // ------------------------------------------------------------------ search
 
     /// <summary>
-    /// The visible pieces suffice for n T-spins whatever comes later (false with a limited budget: not found). With one T piece too few
-    /// among them the n-th T-spin has to be certain by ProverMoves.Wait; `later` = most non-T pieces that can come between the
-    /// window and the next T.
+    /// The visible pieces suffice for n T-spins whatever comes later (false with a limited budget: not found). With one or two T
+    /// pieces too few among them the last T-spins have to be certain by ProverMoves.Wait; `bag` = set the pieces after the window come from.
     /// </summary>
-    private bool Visible(ref ProverBoard b, int hold, int n, uint window, int length, int later, int budget)
+    private bool Visible(ref ProverBoard b, int hold, int n, uint window, int length, int bag, int budget)
     {
         if (n == 0) return true;
         var spins = (hold & 7) == T ? 1 : 0;
         for (var i = 0; i < length; i++) if ((window >> 4 * i & 7) == T) spins++;
         if (length == 0) return false;
-        if (spins < n) return spins == n - 1 && !Plain && VisibleWait(ref b, hold, n, window, length, later, Math.Min(budget, WaitBudget));
+        if (spins < n) return spins >= n - MaxMissing && !Plain && VisibleWait(ref b, hold, n, window, length, bag, n - spins, Math.Min(budget, WaitBudget));
         var due = Due(window, length, hold, n);
         if (due >= 0) length = due + 1;
         if (length == 1) // last chance: only a T-spin now helps, and only one is possible
@@ -472,7 +500,7 @@ internal sealed class ProverWorker
             {
                 var m = _stack[from + i];
                 if (!Plain && ProverBounds.Supply(m.Room, m.Hold, window >> 4, length - 1, 0, m.N) == 0) continue;
-                r = Visible(ref m.Board, m.Hold, m.N, window >> 4, length - 1, later, budget == Full ? Full : budget - i);
+                r = Visible(ref m.Board, m.Hold, m.N, window >> 4, length - 1, bag, budget == Full ? Full : budget - i);
             }
             _top = from;
         }
@@ -481,28 +509,33 @@ internal sealed class ProverWorker
         return r;
     }
 
-    private static ProverKey VisibleKey(ref ProverBoard b, int hold, int n, uint window, int length, int later) =>
-        ProverKey.Make(ref b, (uint)hold | (ulong)n << 4 | (ulong)(window + (0x111111u >> 4 * (6 - length))) << 7 | (ulong)later << 31 | 1UL << 55);
+    private static ProverKey VisibleKey(ref ProverBoard b, int hold, int n, uint window, int length, int bag) =>
+        ProverKey.Make(ref b, (uint)hold | (ulong)n << 4 | (ulong)(window + (0x111111u >> 4 * (6 - length))) << 7 | (ulong)bag << 31 | 1UL << 55);
 
-    /// <summary>Part of Visible with one T piece too few: never proves that something is impossible.</summary>
-    private bool VisibleWait(ref ProverBoard b, int hold, int n, uint window, int length, int later, int budget)
+    /// <summary>Part of Visible with `missing` T pieces too few: never proves that something is impossible.</summary>
+    private bool VisibleWait(ref ProverBoard b, int hold, int n, uint window, int length, int bag, int missing, int budget)
     {
-        var key = VisibleKey(ref b, hold, n, window, length, later + 1);
+        var key = VisibleKey(ref b, hold, n, window, length, bag);
         if (_table.Find(key, out var known) && (known.Lo(0) > 0.5 || known.Tried(0) > budget)) return known.Lo(0) > 0.5;
         Tick();
         if (_aborted) return false;
         var before = Nodes;
         var r = false;
         var current = (int)(window & 7);
-        // every placement that leaves one T-spin to do; the pieces after this one are parked until the T comes
+        var games = _moves.GamesPlayed;
+        // every placement that leaves only the T-spins to do whose T is missing; the pieces after this one are parked until it comes
         for (var i = 0; i < 2 && !r; i++)
         {
             if (i == 1 && (hold >= None || hold == current)) break;
             var piece = i == 0 ? current : hold;
-            if (n - (piece == T ? 1 : 0) != 1) continue;
-            var wait = length - 1 + later;
+            if (n - (piece == T ? 1 : 0) != missing) continue;
             var g = Children(ref b, piece, false, true, false, null);
-            for (var c = 0; c < g.Count && !r; c++) r = _moves.Wait(ref g.Children[c].Board, wait) >= wait;
+            for (var c = 0; c < g.Count && !r && !_aborted; c++)
+            {
+                r = _moves.Wait(ref g.Children[c].Board, i == 1 ? current : hold >= Locked ? hold - Locked : hold, window >> 4, length - 1, bag, missing);
+                // boards with several T-spins and new parking games can take a millisecond each
+                if (!r && ((c & 3) == 3 || _moves.GamesPlayed != games)) (games, _aborted) = (_moves.GamesPlayed, _stop.Expired);
+            }
         }
         if (!r && length > 1)
         {
@@ -510,7 +543,7 @@ internal sealed class ProverWorker
             for (var i = 0; i < count && !r && !_aborted; i++)
             {
                 var m = _stack[from + i];
-                r = Visible(ref m.Board, m.Hold, m.N, window >> 4, length - 1, later, budget - i);
+                r = Visible(ref m.Board, m.Hold, m.N, window >> 4, length - 1, bag, budget - i);
             }
             _top = from;
         }
@@ -520,7 +553,7 @@ internal sealed class ProverWorker
     }
 
     /// <summary>Most non-T pieces that can come before the next T when the bag set is `bag`.</summary>
-    private static int LongestWait(int bag) => BitOperations.PopCount((uint)bag) + ((bag >> T & 1) != 0 ? -1 : 6);
+    internal static int LongestWait(int bag) => BitOperations.PopCount((uint)bag) + ((bag >> T & 1) != 0 ? -1 : 6);
 
     /// <summary>Visible for two pieces, all moves: for one placement the T-spin test is faster than ordering and the table.</summary>
     private bool VisibleTwo(ref ProverBoard b, int hold, int n, uint window)
@@ -552,7 +585,7 @@ internal sealed class ProverWorker
         var sure = Due(s.Window, 6, s.Hold, n) >= 0; // all chances for the T-spins are visible: the value is 0 or 1
         if (lo0 == 0 || sure)
         {
-            if (Visible(ref board, s.Hold, n, s.Window, 6, LongestWait(s.Bag), Full)) return (1, 1);
+            if (Visible(ref board, s.Hold, n, s.Window, 6, s.Bag, Full)) return (1, 1);
             if (_aborted) return (lo0, hi0);
         }
         if (sure || !Possible(ref board, s.Hold, n, s.Window, FirstChances(s.Window, 6, s.Hold), 0)) return (0, 0);
@@ -627,7 +660,7 @@ internal sealed class ProverWorker
         Tick();
         if (_aborted) return false;
         ref var board = ref Unsafe.AsRef(in s.Board);
-        if (Visible(ref board, s.Hold, n, s.Window, 6, LongestWait(s.Bag), budget + VisibleBonus)) return true;
+        if (Visible(ref board, s.Hold, n, s.Window, 6, s.Bag, budget + VisibleBonus)) return true;
         if (_aborted || Due(s.Window, 6, s.Hold, n) >= 0) return false;
         if (!Possible(ref board, s.Hold, n, s.Window, FirstChances(s.Window, 6, s.Hold), 0)) return false;
         var (from, count) = Moves(ref board, s.Hold, n, s.Window, 6, s.Bag, Full);
@@ -642,6 +675,8 @@ internal sealed class ProverWorker
                 r = true;
                 for (var p = 0; p < 7 && r; p++) r = (s.Bag >> p & 1) == 0 || known.Lo(p) >= 1;
             }
+            // found by a thread that proves with Lazy, or a fact about the board for any queue
+            if (!r && n > 1) r = LazyKnown(ref m.Board, m.Hold, m.N, s.Window >> 4, 5, s.Bag);
         }
         for (var i = 0; i < Math.Min(count, budget + 1) && !r && !_aborted; i++)
         {

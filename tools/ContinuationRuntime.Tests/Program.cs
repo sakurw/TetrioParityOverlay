@@ -144,6 +144,7 @@ internal static class Program
             return;
         }
         Run("prover P4 vs the Rust solver (real boards)", t.MatchesTheRustSolver);
+        Run("prover P9 proven ones are won when played", t.ProvenOnesAreWonWhenPlayed);
         Run("prover P5 budget, cancellation, bags, short NEXT, reuse, clamping", t.ProverApi);
         Run("prover P6 certified evaluator", t.CertifiedEvaluator);
     }

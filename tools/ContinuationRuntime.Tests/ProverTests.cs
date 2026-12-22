@@ -98,77 +98,110 @@ internal sealed class ProverTests(string fixtures, string? truthPath, string? or
     }
 
     /// <summary>
-    /// The certificate says "after any k non-T pieces a T-spin is there". Plays it out: random and repeated pieces, each parked at a place
-    /// that the reference generator offers and that keeps room for the rest; then the reference generator has to find the T-spin.
+    /// The certificate says "whatever comes before the T, a T-spin is there" (or two, one after the other). Plays it out on boards where it
+    /// is claimed: the pieces come from the bag in random order, half of the time with the T last; every piece is parked at a place that the
+    /// reference generator offers and for which the claim still holds; when a T comes the reference generator has to find the T-spin.
     /// </summary>
     public void WaitCertificateHoldsWhenPlayedOut()
     {
+        const int T = ProverMoves.T;
         var rng = new Random(2);
         var (reference, moves) = (new ContinuationMoveGenerator(ContinuationRulesTable.TetrioCorrected), new ProverMoves());
         var list = new List<ContinuationMove>();
         var to = new ProverBoards();
-        var (ready, certain, parked) = (0, new int[25], 0);
+        var (ready, games, parked, spun) = (0, new int[3], 0, 0);
         int[] pieces = [0, 1, 2, 3, 4, 6];
-        foreach (var rows in Boards(6, rng))
+        foreach (var rows in Boards(8, rng))
         {
             // also the boards one piece later, where most certificates are used
             var starts = new List<ProverBoard> { ProverBoard.FromRows(rows) };
             to.Count = 0;
             var root = starts[0];
             moves.Expand(ref root, pieces[rng.Next(6)], to);
-            for (var i = 0; i < Math.Min(to.Count, 6); i++) starts.Add(to.Items[rng.Next(to.Count)]);
+            for (var i = 0; i < Math.Min(to.Count, 12); i++) starts.Add(to.Items[rng.Next(to.Count)]);
             for (var s = 0; s < starts.Count; s++)
             {
                 var start = starts[s];
                 if (!moves.HasSpin(ref start)) continue;
                 ready++;
-                var k = Math.Min(moves.Wait(ref start, ProverParking.MaxPieces), 24);
-                if (k < 0) continue;
-                certain[k]++;
-                var (lo, hi) = moves.WaitColumns; // columns lo..hi - 1 are not used for parking
-                for (var game = 0; game < 4; game++)
-                {
-                    var b = start;
-                    var same = pieces[rng.Next(6)];
-                    for (var left = k; ; left--)
+                foreach (var spins in new[] { 1, 2 })
+                    for (var trial = 0; trial < (spins == 1 ? 2 : 12); trial++)
                     {
-                        var full = new ushort[40];
-                        ProverBoard.ToRows(b, full);
-                        list.Clear();
-                        reference.Generate(full, ProverMoves.T, list);
-                        Assert.True(list.Count > 0, $"no T-spin with {left} of {k} pieces left");
-                        if (left == 0) break;
-                        list.Clear();
-                        reference.Generate(full, game < 2 ? pieces[rng.Next(6)] : game == 2 ? same : left % 2 == 0 ? 4 : 6, list);
-                        ProverBoard? next = null;
-                        foreach (var m in list.OrderBy(_ => rng.Next()))
-                        {
-                            var r = new ushort[40];
-                            m.After.Rows(r);
-                            var c = ProverBoard.FromRows(r);
-                            var inside = true;
-                            for (var x = lo; x < hi; x++) inside &= c[x] == b[x];
-                            if (inside && ProverMoves.ParkingRoom(c, lo, hi) >= left - 1) { next = c; break; }
-                        }
-                        Assert.True(next is not null, $"no parking place with {left} of {k} pieces left");
-                        b = next!.Value;
-                        parked++;
+                        var (bag, length, rest) = (rng.Next(1, 128), rng.Next(6), 0u);
+                        for (var i = 0; i < length; i++) rest |= (uint)pieces[rng.Next(6)] << 4 * i;
+                        var hold = rng.Next(3) == 0 ? 7 : pieces[rng.Next(6)];
+                        if (hold < 7 && rng.Next(4) == 0) hold += 8;
+                        if (!moves.Wait(ref start, hold, rest, length, bag, spins)) continue;
+                        games[spins]++;
+                        Play(start, moves.WaitFree, hold, rest, length, bag, spins, rng.Next(2) == 0);
                     }
-                }
             }
         }
-        Program.Info($"{ready} boards with a T-spin ready, certain for k pieces: {string.Join(" ", certain.Select((c, i) => (c, i)).Where(x => x.c > 0).Select(x => $"{x.i}:{x.c}"))}; {parked} pieces parked");
-        Assert.True(certain.Skip(6).Sum() > 100, "too few certificates to test");
+        Program.Info($"{ready} boards with a T-spin ready; claims played out: {games[1]} for one T-spin, {games[2]} for two; {parked} pieces parked, {spun} T-spins");
+        Assert.True(games[1] > 1000 && games[2] > 500, "too few certificates to test");
+
+        void Play(ProverBoard b, int free, int hold, uint rest, int length, int bag, int spins, bool late)
+        {
+            while (spins > 0)
+            {
+                int piece;
+                if (length > 0) (piece, rest, length) = ((int)(rest & 7), rest >> 4, length - 1);
+                else
+                {
+                    var set = Enumerable.Range(0, 7).Where(p => (bag >> p & 1) != 0 && (p != T || !late || bag == 1 << T)).ToArray();
+                    piece = set[rng.Next(set.Length)];
+                    bag = ContinuationQueueModel.BagAfter(bag, piece);
+                }
+                var next = new List<(ProverBoard Board, int Hold)>();
+                var after = hold > 7 ? hold - 8 : hold;
+                foreach (var c in Children(b, piece)) next.Add((c, after));
+                if (piece == T)
+                {
+                    Assert.True(next.Count > 0, "no T-spin when the T came");
+                    spun++;
+                    if (--spins == 0) return;
+                }
+                else
+                {
+                    if (hold < 7 && hold != piece) foreach (var c in Children(b, hold)) next.Add((c, piece));
+                    if (hold == 7) next.Add((b, piece + 8));
+                }
+                var found = false;
+                foreach (var (board, keep) in next.OrderBy(_ => rng.Next()))
+                {
+                    var c = board;
+                    if (!moves.StillWaits(ref c, free, keep, rest, length, bag, spins)) continue;
+                    (b, hold, found) = (c, keep, true);
+                    break;
+                }
+                Assert.True(found, $"no way to go on after piece {piece}, {spins} T-spins to do, bag {bag}");
+                parked++;
+            }
+        }
+
+        List<ProverBoard> Children(ProverBoard b, int piece)
+        {
+            var full = new ushort[40];
+            ProverBoard.ToRows(b, full);
+            list.Clear();
+            reference.Generate(full, piece, list);
+            return list.Select(m =>
+            {
+                var r = new ushort[40];
+                m.After.Rows(r);
+                return ProverBoard.FromRows(r);
+            }).ToList();
+        }
     }
 
     /// <summary>Brute force values: with the order net (all solved), without it, without prunings, and with 4 threads.</summary>
     public void MatchesBruteForce()
     {
         var (values, middle) = (0, 0);
-        foreach (var (net, plain) in new[] { (_net, false), (null, false), (_net, true) })
+        foreach (var (net, plain, id) in new[] { (_net, false, 0), (_net, false, 1), (_net, false, 3), (null, false, 0), (_net, true, 0) }) // id: way of proving
         {
             var table = new ProverTable(64);
-            var w = new ProverWorker(table, net, 0) { Plain = plain };
+            var w = new ProverWorker(table, net, id) { Plain = plain };
             foreach (var s in _small)
             {
                 var state = State(s.Rows, s.Hold, s.Used, s.W, s.Bag);
@@ -218,6 +251,85 @@ internal sealed class ProverTests(string fixtures, string? truthPath, string? or
         }
         Program.Info($"{truth.Count} real boards, 60 ms: solved per P_n {string.Join(" ", solved)}; {both} values solved by both");
         Assert.True(both > 600, $"only {both} values compared");
+    }
+
+    /// <summary>
+    /// "P_n = 1" as shown after 60 ms, played: random pieces, in every position a placement that is proven to keep the value at 1, and only
+    /// boards that the reference generator offers. A wrong proof ends in a position where the opposite can be proven, or in a lost game.
+    /// </summary>
+    public void ProvenOnesAreWonWhenPlayed()
+    {
+        var reference = new ContinuationMoveGenerator(ContinuationRulesTable.TetrioCorrected);
+        var rng = new Random(9);
+        using var prover = new ContinuationProver(_net);
+        var worker = new ProverWorker(new ProverTable(256), _net, 0);
+        var (won, open, decisions) = (new int[6], new int[6], 0);
+        var low = Boards(3, rng).Where(r => r.AsSpan(12).IndexOfAnyExcept((ushort)0) < 0).Take(150).Select(rows =>
+        {
+            // low boards with random pieces
+            var bag = rng.Next(1, 128);
+            var w = new int[6];
+            for (var i = 0; i < 6; i++)
+            {
+                var set = Enumerable.Range(0, 7).Where(p => (bag >> p & 1) != 0).ToArray();
+                w[i] = set[rng.Next(set.Length)];
+                bag = ContinuationQueueModel.BagAfter(bag, w[i]);
+            }
+            var hold = rng.Next(8);
+            return (State: State(rows, hold, false, w, bag), Request: Request(rows, hold, false, w, bag));
+        });
+        foreach (var (state, request) in ReadTruth().Take(250).Select(t => (t.State, t.Request)).Concat(low))
+        {
+            var proof = prover.Prove(request, new ContinuationProofOptions(60, 4, 3), CancellationToken.None);
+            for (var n = 1; n <= 5; n++)
+            {
+                if (!proof.Bounds[n - 1].IsOne) continue;
+                var (s, left) = (state, n);
+                while (left > 0)
+                {
+                    decisions++;
+                    var move = worker.ProvenMove(s, left, new ProverStop(Stopwatch.GetTimestamp() + Stopwatch.Frequency / 2, CancellationToken.None));
+                    if (move is null)
+                    {
+                        var (_, hi) = worker.Solve(s, left, new ProverStop(Stopwatch.GetTimestamp() + Stopwatch.Frequency / 2, CancellationToken.None));
+                        Assert.True(hi >= 1, $"P_{n} = 1 was shown, but a position after proven moves has P_{left} <= {hi}");
+                        break;
+                    }
+                    var (board, hold, rest) = move.Value;
+                    CheckMove(s, board, hold, left - rest);
+                    var set = Enumerable.Range(0, 7).Where(p => (s.Bag >> p & 1) != 0).ToArray();
+                    var next = set[rng.Next(set.Length)];
+                    s = new ProverState { Board = board, Hold = hold, Window = s.Window >> 4 | (uint)next << 20, Bag = ContinuationQueueModel.BagAfter(s.Bag, next) };
+                    left = rest;
+                }
+                if (left == 0) won[n]++; else open[n]++;
+            }
+        }
+        Program.Info($"games won for P_1..P_5 = 1: {string.Join(" ", won[1..])}; not finished (no proven placement within 0.5 s): {string.Join(" ", open[1..])}; {decisions} decisions");
+        Assert.True(won.Sum() > 500 && open.Sum() * 10 < won.Sum(), "too many games not finished");
+
+        // with one T-spin left the board may be the representative of all boards with the same value
+        void CheckMove(in ProverState s, in ProverBoard board, int hold, int spins)
+        {
+            var current = (int)(s.Window & 7);
+            var piece = hold == current + 8 && s.Hold == 7 ? -1 : hold == (s.Hold & 7) && !(s.Hold < 7 && hold == current && s.Hold != current) ? current : s.Hold;
+            if (piece < 0) { Assert.True(ProverBoard.Same(board, s.Board), "storing a piece changed the board"); return; }
+            Assert.True((piece == ProverMoves.T ? 1 : 0) == spins, "T-spin count");
+            var rows = new ushort[40];
+            ProverBoard.ToRows(s.Board, rows);
+            var list = new List<ContinuationMove>();
+            reference.Generate(rows, piece, list);
+            var found = false;
+            foreach (var m in list)
+            {
+                m.After.Rows(rows);
+                var after = ProverBoard.FromRows(rows);
+                found |= ProverBoard.Same(after, board);
+                ProverBounds.Room(ref after, canonical: true);
+                found |= ProverBoard.Same(after, board);
+            }
+            Assert.True(found, $"piece {piece}: a board that no placement gives");
+        }
     }
 
     /// <summary>Budget, cancellation, several bags, short NEXT, table reuse, pondering, clamping.</summary>
@@ -272,6 +384,18 @@ internal sealed class ProverTests(string fixtures, string? truthPath, string? or
             var shorter = prover.Prove(request with { Next = four }, options, CancellationToken.None);
             Assert.True(Math.Abs(shorter.Bounds[0].Lo - filled.Average(p => p.Bounds[0].Lo)) < 1e-5, "short NEXT");
         }
+
+        // 3 and 4 NEXT pieces with a proven 1: the weights of the completions do not add up to exactly 1
+        var ones = 0;
+        foreach (var t in truth.Where(t => t.Lo[0] >= 1).Take(60))
+            foreach (var known in new[] { 3, 4 })
+            {
+                var p = prover.Prove(t.Request with { Next = [.. t.Request.Next.Take(known)] }, new ContinuationProofOptions(100, 4, 1), CancellationToken.None);
+                Assert.True(p.Bounds.Concat(p.Min).Concat(p.Max).All(b => b.Lo <= b.Hi && b.Hi <= 1), "Lo > Hi");
+                p.Clamp(new ContinuationProbabilities(0.9f, 0.8f, 0.7f, 0.6f, 0.5f));
+                if (p.Bounds[0].IsOne) ones++;
+            }
+        Assert.True(ones > 20, $"only {ones} proven ones with a short NEXT list");
 
         // what is proven stays: a second call is at least as good, after pondering too
         foreach (var t in truth.Take(30))

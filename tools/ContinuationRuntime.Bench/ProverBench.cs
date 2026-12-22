@@ -1,10 +1,14 @@
 // Measurements of ContinuationProver (docs/RUNTIME_PROVER_20261222.md).
-//   prover-solve <states.bin> <out.tsv> [--threads 1] [--ms 1000] [--n 3] [--table <MB>] [--order <net.f32>]
-//        single worker per state on an empty table, same lines as `exact_fullboard solve`, so its scripts can compare them
+//   prover-solve <states.bin> <out.tsv> [--threads 1] [--ms 1000] [--n 3] [--table <MB>] [--id 0] [--order <net.f32>]
+//        single worker per state on an empty table, same lines as `exact_fullboard solve`, so its scripts can compare them.
+//        --id: which thread of the prover (0 whole window, 1 / 3 lazy with 1 / 2 pieces known)
 //   prover-budget <states.bin> <out.json> [--budgets 20,60,100,300] [--threads 4] [--n 5] [--order <net.f32>] [--count N]
 //        ContinuationProver.Prove on an empty table: share of exact values, of proven 1 and 0, and mean width per budget and P_n
+//   prover-lemma <boards.bin> <out.tsv> [--ms 5000] [--n 3] [--threads 5] [--table <MB>] [--stages ahead:budget,...] [--order <net.f32>]
+//        proofs of "P_n = 1 for any queue"; records as above, bag = set before the first piece, pieces ignored.
+//        Lines: index n proven nodes seconds. prover-budget --lemmas <path without .bin / .tsv> puts them into the table first
 //   prover-net <states.bin> <values.tsv> <out.json> --model <queue model dir> [--budgets ...] [--threads 4] [--order <net.f32>]
-//        display values of the net search against the exact values of prover-solve, before and after clamping into the bounds
+//        display values of the net search (and the time of ContinuationCertifiedEvaluator) against the exact values of prover-solve, before and after clamping into the bounds
 //   prover-live <boards_full.jsonl> <out.json> [--rounds 40] [--turns 15] [--ms 60] [--threads 4] [--ponder 2] [--order <net.f32>]
 //        consecutive decisions of recorded rounds at their recorded pace: empty table, table kept, table kept + Ponder in between
 using System.Diagnostics;
@@ -43,6 +47,7 @@ internal static class ProverBench
     {
         "prover-solve" => Solve(a),
         "prover-budget" => Budget(a),
+        "prover-lemma" => Lemma(a),
         "prover-net" => Net(a),
         "prover-live" => Live(a),
         _ => throw new ArgumentException(a[0]),
@@ -55,6 +60,7 @@ internal static class ProverBench
         var maxN = int.Parse(Text(a, "--n") ?? "3");
         var threads = int.Parse(Text(a, "--threads") ?? "1");
         var plain = Text(a, "--plain") == "1";
+        var id = int.Parse(Text(a, "--id") ?? "0");
         var net = Text(a, "--order") is { } p ? ContinuationProverOrderNet.Load(p) : null;
         var lines = new string[states.Count];
         var next = -1;
@@ -63,7 +69,7 @@ internal static class ProverBench
         Task.WaitAll(Enumerable.Range(0, threads).Select(_ => Task.Factory.StartNew(() =>
         {
             var table = new ProverTable(int.Parse(Text(a, "--table") ?? "256"));
-            var w = new ProverWorker(table, net, 0) { Plain = plain };
+            var w = new ProverWorker(table, net, id) { Plain = plain };
             while (true)
             {
                 var i = Interlocked.Increment(ref next);
@@ -102,6 +108,13 @@ internal static class ProverBench
 
     private static int Budget(string[] a)
     {
+        var lemmas = new List<(ProverState S, int N)>();
+        if (Text(a, "--lemmas") is { } lp)
+        {
+            var from = ReadStates(lp + ".bin");
+            foreach (var l in File.ReadLines(lp + ".tsv")) { var f = l.Split('\t'); if (f[2] == "1" && int.Parse(f[1]) > 1) lemmas.Add((from[int.Parse(f[0])], int.Parse(f[1]))); }
+            Console.WriteLine($"{lemmas.Count} lemmas");
+        }
         var states = ReadStates(a[1]);
         states = states.Take(int.Parse(Text(a, "--count") ?? "1000000")).ToList();
         var maxN = int.Parse(Text(a, "--n") ?? "5");
@@ -111,12 +124,17 @@ internal static class ProverBench
         var requests = states.Select(x => Request(x)).ToList();
         prover.WarmUp(threads);
         var json = new JsonArray();
+        void AddLemmas()
+        {
+            foreach (var (s, n) in lemmas) { var b = s.Board; ProverWorker.AddLemma(prover.Table, ref b, s.Hold, n, s.Bag); }
+        }
         foreach (var ms in (Text(a, "--budgets") ?? "20,60,100,300").Split(',').Select(x => double.Parse(x, CultureInfo.InvariantCulture)))
         {
             var proofs = new List<ContinuationProof>();
             foreach (var r in requests)
             {
                 prover.Clear();
+                AddLemmas();
                 proofs.Add(prover.Prove(r, new ContinuationProofOptions(ms, threads, maxN), CancellationToken.None));
             }
             var times = proofs.Select(x => x.Elapsed.TotalMilliseconds).Order().ToArray();
@@ -124,6 +142,7 @@ internal static class ProverBench
             Add("exact", b => b.IsExact ? 1 : 0);
             Add("one", b => b.IsOne ? 1 : 0);
             Add("zero", b => b.IsZero ? 1 : 0);
+            Add("below1", b => b.Hi < 1 ? 1 : 0);
             Add("meanLo", b => b.Lo);
             Add("meanHi", b => b.Hi);
             Console.WriteLine(o.ToJsonString());
@@ -145,13 +164,22 @@ internal static class ProverBench
         {
             var f = line.Split('\t');
             if (f[1] == "end" || double.Parse(f[3], CultureInfo.InvariantCulture) - double.Parse(f[2], CultureInfo.InvariantCulture) > 1e-4) continue;
-            truth[int.Parse(f[0])][int.Parse(f[1]) - 1] = double.Parse(f[2], CultureInfo.InvariantCulture);
+            if (int.Parse(f[0]) < truth.Length) truth[int.Parse(f[0])][int.Parse(f[1]) - 1] = double.Parse(f[2], CultureInfo.InvariantCulture);
         }
-        var search = new ContinuationQueueRootSearch(ContinuationQueueModel.Load(Text(a, "--model")!));
+        var search = ContinuationQueueRootSearch.Load(Text(a, "--model")!);
+        var options = search.DisplayFor(1);
+        search.WarmUp();
         using var prover = new ContinuationProver(Text(a, "--order") is { } p ? ContinuationProverOrderNet.Load(p) : null);
         var requests = states.Select(x => Request(x)).ToList();
-        var plain = requests.Select(r => search.Evaluate(r, ContinuationQueueRootSearch.DisplayOptions, CancellationToken.None).Mean).ToList();
-        var json = new JsonObject { ["model"] = search.ModelId, ["options"] = ContinuationQueueRootSearch.DisplayOptions.ToString() };
+        var alone = new List<double>();
+        var plain = requests.Select(r =>
+        {
+            var sw = Stopwatch.StartNew();
+            var v = search.Evaluate(r, options, CancellationToken.None).Mean;
+            alone.Add(sw.Elapsed.TotalMilliseconds);
+            return v;
+        }).ToList();
+        var json = new JsonObject { ["model"] = search.ModelId, ["options"] = options.ToString() };
         Add("net", plain);
         prover.WarmUp(threads);
         foreach (var ms in (Text(a, "--budgets") ?? "20,60,100,300").Split(',').Select(x => double.Parse(x, CultureInfo.InvariantCulture)))
@@ -160,6 +188,25 @@ internal static class ProverBench
                 prover.Clear();
                 return prover.Prove(r, new ContinuationProofOptions(ms, threads), CancellationToken.None).Clamp(plain[i]);
             }).ToList());
+        // the call of the app: net search and proof at the same time
+        prover.Clear();
+        using (var app = new ContinuationCertifiedEvaluator(search, prover))
+        {
+            var time = new List<double>();
+            Add("app", requests.Select(r =>
+            {
+                var sw = Stopwatch.StartNew();
+                var v = app.Evaluate(r, options, CancellationToken.None).Mean;
+                time.Add(sw.Elapsed.TotalMilliseconds);
+                return v;
+            }).ToList());
+            foreach (var (name, t) in new[] { ("netMs", alone), ("appMs", time) })
+            {
+                t.Sort();
+                json[name] = new JsonObject { ["median"] = Math.Round(t[t.Count / 2], 1), ["p95"] = Math.Round(t[t.Count * 95 / 100], 1), ["max"] = Math.Round(t[^1], 1) };
+                Console.WriteLine(name + json[name]!.ToJsonString());
+            }
+        }
         File.WriteAllText(a[3], json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         return 0;
 
@@ -252,5 +299,39 @@ internal static class ProverBench
         return 0;
 
         static JsonArray Share(int[] v, int count) => new(v.Select(x => (JsonNode)Math.Round(x / (double)Math.Max(count, 1), 4)).ToArray());
+    }
+
+    private static int Lemma(string[] a)
+    {
+        // records: rows, hold, (ignored), bag = set before the first piece
+        var states = ReadStates(a[1]);
+        var ms = double.Parse(Text(a, "--ms") ?? "5000", CultureInfo.InvariantCulture);
+        var maxN = int.Parse(Text(a, "--n") ?? "3");
+        var threads = int.Parse(Text(a, "--threads") ?? "5");
+        var net = Text(a, "--order") is { } p ? ContinuationProverOrderNet.Load(p) : null;
+        var stages = (Text(a, "--stages") ?? "1:0,1:1,2:0,2:1,1:2,2:2,3:1,3:2,2:3,3:3,4:2,4:4,5:4").Split(',').Select(x => (int.Parse(x.Split(':')[0]), int.Parse(x.Split(':')[1]))).ToArray();
+        var lines = new string[states.Count];
+        var next = -1;
+        Task.WaitAll(Enumerable.Range(0, threads).Select(_ => Task.Factory.StartNew(() =>
+        {
+            var table = new ProverTable(int.Parse(Text(a, "--table") ?? "256"));
+            var w = new ProverWorker(table, net, 0);
+            while (true)
+            {
+                var i = Interlocked.Increment(ref next);
+                if (i >= states.Count) break;
+                var s = states[i];
+                lines[i] = "";
+                for (var n = 1; n <= maxN; n++)
+                {
+                    var (from, t) = (w.Nodes, Stopwatch.GetTimestamp());
+                    var ok = w.Lemma(ref s.Board, s.Hold, n, s.Bag, stages, new ProverStop(t + (long)(ms / 1000 * Stopwatch.Frequency), CancellationToken.None));
+                    lines[i] += string.Create(CultureInfo.InvariantCulture, $"{i}\t{n}\t{(ok ? 1 : 0)}\t{w.Nodes - from}\t{Stopwatch.GetElapsedTime(t).TotalSeconds:F4}\n");
+                    if (!ok) break;
+                }
+            }
+        }, TaskCreationOptions.LongRunning)).ToArray());
+        File.WriteAllText(a[2], string.Concat(lines));
+        return 0;
     }
 }

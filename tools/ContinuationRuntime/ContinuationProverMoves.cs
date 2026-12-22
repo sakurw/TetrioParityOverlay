@@ -43,6 +43,14 @@ internal struct ProverBoard
         return 32 - BitOperations.LeadingZeroCount(all);
     }
 
+    /// <summary>Number of filled cells.</summary>
+    public static int Cells(in ProverBoard b)
+    {
+        var n = 0;
+        for (var x = 0; x < 10; x++) n += BitOperations.PopCount(b[x]);
+        return n;
+    }
+
     public static bool Same(in ProverBoard a, in ProverBoard b)
     {
         ref var p = ref Unsafe.As<ProverBoard, byte>(ref Unsafe.AsRef(in a));
