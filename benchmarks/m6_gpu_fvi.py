@@ -40,6 +40,7 @@ ap.add_argument("--deep-k", type=int, default=4); ap.add_argument("--deep-margin
 ap.add_argument("--beam", type=float, default=0.35, help="share of the games played by a beam search over the visible queue; their target is "
                 "the value of that policy (own move, lambda return, no max over the net's other moves)")
 ap.add_argument("--beam-net", default="", help="old m5c2 net for the beam (default: the target net itself, needs --mask > 0)")
+ap.add_argument("--actor", default="", help="checkpoint of a frozen net for the beam: the trained net then only learns the value of this fixed player")
 ap.add_argument("--beam-spec", default="8:4", help="width:depth, or stages 4:3>16:5 (C.pick_spec)"); ap.add_argument("--beam-top", type=int, default=32, help="leaves valued by the target net; the proxy ranks the rest")
 ap.add_argument("--need5", type=float, default=0.0, help="share of the games that start aiming at 5 T-spins (the rest: uniform 1..5)")
 ap.add_argument("--hard", type=float, default=0.0, help="share of the restarts that continue from an earlier state with an undecided P_5 (new pieces)")
@@ -114,10 +115,15 @@ elif A.init_proxy:
     x = C.load_net(A.init_proxy)
     prox.load_state_dict(C.add_look(x.state_dict()) if A.look and not x.look else x.state_dict())
 BEAM = C.OldNet(A.beam_net) if A.beam_net else None
+ACTOR = None
+if A.actor:
+    x = torch.load(A.actor, map_location=dev)
+    ACTOR = C.load_net(A.actor), C.Net(**x["pcfg"]).to(dev).eval()
+    ACTOR[1].load_state_dict(x["proxy"])
 opt = torch.optim.AdamW(net.parameters(), lr=A.lr, weight_decay=A.wd, fused=True)
 if resume:
     opt.load_state_dict(resume["opt"])
-json.dump({**vars(A), "init": os.path.basename(A.init), "init_ckpt": "/".join(A.init_ckpt.replace("\\", "/").split("/")[-2:]), "init_proxy": os.path.basename(A.init_proxy), "params": sum(p.numel() for p in net.parameters())},
+json.dump({**vars(A), "init": os.path.basename(A.init), "init_ckpt": "/".join(A.init_ckpt.replace("\\", "/").split("/")[-2:]), "init_proxy": os.path.basename(A.init_proxy), "actor": "/".join(A.actor.replace("\\", "/").split("/")[-2:]), "params": sum(p.numel() for p in net.parameters())},
           open(os.path.join(D, "config.json"), "w"), indent=1)
 
 # ------------------------------------------------ reset boards ------------------------------------------------
@@ -248,7 +254,7 @@ def segment(ix):
             for k in range(6):
                 a_ = C.bag_after(a_, sq[:, k])
                 af.append(a_)
-            pick = C.pick_spec(BEAM or ema, rows[bi], hold[bi], need[bi], sq, torch.stack(af, 1), A.beam_spec, inner=None if BEAM else prox, top=A.beam_top)[0]
+            pick = C.pick_spec(ACTOR[0] if ACTOR else BEAM or ema, rows[bi], hold[bi], need[bi], sq, torch.stack(af, 1), A.beam_spec, inner=ACTOR[1] if ACTOR else None if BEAM else prox, top=A.beam_top)[0]
             inb = torch.zeros(n, dtype=torch.bool, device=dev); inb[bi] = True
             bi = bi[pick >= 0]
             bz = torch.nonzero(inb[o]).squeeze(1)[pick[pick >= 0]]   # children() keeps the order of the states

@@ -410,6 +410,9 @@ def test():
     play = out.view(len(s), G, NOUT)
     pred = pred.clone()
     pred[:, A_:A_ + NA] *= ASCALE
+    if opt("--dump", ""):                                          # per state: inputs, move values at the root, mean of the games
+        np.savez(opt("--dump", ""), rows=R["rows"][s].cpu().numpy().astype(np.uint16), hold=R["hold"][s].cpu().numpy(), g0=g0.cpu().numpy(), pieces=win.cpu().numpy(), band=bd.cpu().numpy(),
+                 band_share=np.array(share), pred=pred.cpu().numpy(), played=play.mean(1).cpu().numpy(), names=np.array(NAMES), games=G)
     cols = {"T-spin within 7": F_ + 6, "T-spin within 14": F_ + 13, "Q1 (1+ TSD/TST)": Q_, "Q2 (2+ TSD/TST)": Q_ + 1, "D1 (next T spun)": D_,
             "K mini": K_, "K single": K_ + 1, "K double": K_ + 2, "K triple": K_ + 3, "S1": 0, "S5": 4, "S10": 9, "attack next 10 T-spins": A_ + 9}
     res = {"checkpoint_updates": ck["updates"], "policy": ck["policy"], "spec": opt("--spec", ck["spec"]), "starts_per_band": M, "games": G, "share_at_300_moves": round(cap, 4),

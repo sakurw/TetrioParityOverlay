@@ -340,7 +340,7 @@ def set_grads(net, x, e, qf, y, first):
 
 
 # ------------------------------------------------ the trainer's functions ------------------------------------------------
-KNOWN = set("""tag hours wall init init_ckpt arch width depth heads deep deep_k deep_margin deep_topk beam beam_net beam_spec beam_top need5 hard off_layer fast look init_proxy topk sym mask
+KNOWN = set("""tag hours wall init init_ckpt arch width depth heads deep deep_k deep_margin deep_topk beam beam_net beam_spec beam_top need5 hard off_layer actor fast look init_proxy topk sym mask
 max_moves proxy mono tfeat mirror envs group seg lam tol eps_soft eps_uni tau reset ring reuse batch lr lr_end wd ema save_min log_min eval_min eval_eps
 snap_min gpu_gb seed""".split())
 
@@ -420,7 +420,7 @@ def install(g):
                 for k in range(6):
                     a = C.bag_after(a, sq[:, k])
                     af.append(a)
-                pick = C.pick_spec(g["BEAM"] or g["ema"], rows[bi], hold[bi].long(), need[bi].long(), sq, torch.stack(af, 1), A.beam_spec, inner=None if g["BEAM"] else g["prox"], top=A.beam_top)[0]
+                pick = C.pick_spec(g["ACTOR"][0] if g.get("ACTOR") else g["BEAM"] or g["ema"], rows[bi], hold[bi].long(), need[bi].long(), sq, torch.stack(af, 1), A.beam_spec, inner=g["ACTOR"][1] if g.get("ACTOR") else None if g["BEAM"] else g["prox"], top=A.beam_top)[0]
                 sub = cnt[bi].long()                                     # pick counts through the children of all beam states
                 bz = start[bi] + pick - (torch.cumsum(sub, 0) - sub)
                 bi, bz = bi[pick >= 0], bz[pick >= 0]
