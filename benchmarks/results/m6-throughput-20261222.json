@@ -1,0 +1,313 @@
+{
+ "note": "Shared GPU (run9 and other jobs were running): only ratios inside one entry are meaningful. Each entry: one process, variants alternating, first round dropped, memory cap 1.5 GB. samples_s counts stored training states.",
+ "variants": {
+  "reference": "m6_gpu_fvi.py / m6_common.py as they were at that time",
+  "reference+move_feats": "the same with C.move_feats = m6_fast.move_feats (what run9 used)",
+  "install": "m6_fast.install(globals())"
+ },
+ "timing": {
+  "task_loop_deep0_group2048": {
+   "deep": 0.0,
+   "group": 2048,
+   "max_reserved_gb": 1.15,
+   "reference": {
+    "samples_s": 4569,
+    "net_evals_M_s": 0.066,
+    "selfplay_s_per_65536": 8.762,
+    "train_s_per_65536": 2.887,
+    "round_s": [
+     9.0,
+     10.39,
+     12.9,
+     13.03,
+     12.92
+    ]
+   },
+   "reference+move_feats": {
+    "samples_s": 7064,
+    "net_evals_M_s": 0.102,
+    "selfplay_s_per_65536": 6.087,
+    "train_s_per_65536": 1.454,
+    "round_s": [
+     5.62,
+     7.94,
+     8.01,
+     8.04,
+     8.1
+    ]
+   },
+   "install": {
+    "samples_s": 20003,
+    "net_evals_M_s": 0.292,
+    "selfplay_s_per_65536": 2.021,
+    "train_s_per_65536": 0.642,
+    "round_s": [
+     1.92,
+     2.85,
+     2.86,
+     2.87,
+     2.82
+    ]
+   },
+   "speedup": 4.38,
+   "speedup_over_move_feats_only": 2.83
+  },
+  "task_loop_deep0_first_measurement": {
+   "note": "original look_feat without the later argsort line; original at group 2048 (does not fit at 4096 under 1.5 GB)",
+   "original_group2048": {
+    "samples_s": 6199,
+    "net_evals_M_s": 0.092,
+    "selfplay_s_per_65536": 6.54,
+    "train_s_per_65536": 2.057,
+    "rounds_s": [
+     8.65,
+     8.82,
+     8.56,
+     8.47,
+     8.47,
+     8.6
+    ]
+   },
+   "fast_group2048": {
+    "samples_s": 27000,
+    "net_evals_M_s": 0.392,
+    "selfplay_s_per_65536": 1.518,
+    "train_s_per_65536": 0.451,
+    "rounds_s": [
+     1.94,
+     1.95,
+     1.99,
+     1.98,
+     2.04,
+     1.93
+    ]
+   },
+   "fast_group4096": {
+    "samples_s": 27804,
+    "net_evals_M_s": 0.403,
+    "selfplay_s_per_65536": 1.461,
+    "train_s_per_65536": 0.455,
+    "rounds_s": [
+     1.94,
+     1.82,
+     1.95,
+     1.92,
+     1.96,
+     1.91
+    ]
+   }
+  },
+  "deep0.5_group1024": {
+   "note": "reference net chunk 16384 instead of 65536 to fit 1.5 GB, which slows the reference by an unmeasured amount",
+   "deep": 0.5,
+   "group": 1024,
+   "reference_net_chunk": 16384,
+   "max_reserved_gb": 1.5,
+   "reference": {
+    "samples_s": 498,
+    "net_evals_M_s": 0.177,
+    "selfplay_s_per_65536": 104.957,
+    "train_s_per_65536": 2.229,
+    "round_s": [
+     99.02,
+     102.38,
+     120.16
+    ]
+   },
+   "reference+move_feats": {
+    "samples_s": 821,
+    "net_evals_M_s": 0.298,
+    "selfplay_s_per_65536": 63.741,
+    "train_s_per_65536": 1.271,
+    "round_s": [
+     52.83,
+     61.01,
+     81.19
+    ]
+   },
+   "install": {
+    "samples_s": 6731,
+    "net_evals_M_s": 0.437,
+    "selfplay_s_per_65536": 7.322,
+    "train_s_per_65536": 0.576,
+    "round_s": [
+     6.24,
+     8.11,
+     9.35
+    ]
+   },
+   "speedup": 13.52,
+   "speedup_over_move_feats_only": 8.2
+  },
+  "deep0.5_beam0.35_queue_beam_of_target_net_seg1": {
+   "deep": 0.5,
+   "beam": 0.35,
+   "group": 1024,
+   "reference_net_chunk": 16384,
+   "max_reserved_gb": 1.41,
+   "reference": {
+    "samples_s": 367,
+    "net_evals_M_s": 0.118,
+    "selfplay_s_per_65536": 8.895,
+    "train_s_per_65536": 0.149,
+    "round_s": [
+     9.04,
+     9.88,
+     8.2
+    ]
+   },
+   "reference+move_feats": {
+    "samples_s": 643,
+    "net_evals_M_s": 0.219,
+    "selfplay_s_per_65536": 5.084,
+    "train_s_per_65536": 0.078,
+    "round_s": [
+     5.61,
+     4.86,
+     5.01
+    ]
+   },
+   "install": {
+    "samples_s": 1680,
+    "net_evals_M_s": 0.571,
+    "selfplay_s_per_65536": 1.944,
+    "train_s_per_65536": 0.043,
+    "round_s": [
+     1.87,
+     2.25,
+     1.84
+    ]
+   },
+   "speedup": 4.58,
+   "speedup_over_move_feats_only": 2.61
+  },
+  "deep0.5_beam0.5_old_beam_net_seg2": {
+   "deep": 0.5,
+   "beam": 0.5,
+   "group": 1024,
+   "reference_net_chunk": 16384,
+   "max_reserved_gb": 1.5,
+   "reference": {
+    "samples_s": 622,
+    "net_evals_M_s": 0.278,
+    "selfplay_s_per_65536": 10.361,
+    "train_s_per_65536": 0.34,
+    "round_s": [
+     10.74,
+     11.28,
+     10.08
+    ]
+   },
+   "reference+move_feats": {
+    "samples_s": 796,
+    "net_evals_M_s": 0.364,
+    "selfplay_s_per_65536": 8.157,
+    "train_s_per_65536": 0.192,
+    "round_s": [
+     8.14,
+     8.34,
+     8.58
+    ]
+   },
+   "install": {
+    "samples_s": 1619,
+    "net_evals_M_s": 0.748,
+    "selfplay_s_per_65536": 4.018,
+    "train_s_per_65536": 0.079,
+    "round_s": [
+     4.13,
+     4.05,
+     4.11
+    ]
+   },
+   "speedup": 2.6,
+   "speedup_over_move_feats_only": 2.03
+  },
+  "deep0.5_beam0.5_proxy_ranked_8:4_seg2": {
+   "deep": 0.5,
+   "beam": 0.5,
+   "group": 1024,
+   "reference_net_chunk": 16384,
+   "max_reserved_gb": 1.39,
+   "reference": {
+    "samples_s": 428,
+    "net_evals_M_s": 0.244,
+    "selfplay_s_per_65536": 15.151,
+    "train_s_per_65536": 0.406,
+    "round_s": [
+     15.04,
+     16.26,
+     15.37
+    ]
+   },
+   "reference+move_feats": {
+    "samples_s": 660,
+    "net_evals_M_s": 0.396,
+    "selfplay_s_per_65536": 9.862,
+    "train_s_per_65536": 0.189,
+    "round_s": [
+     9.79,
+     10.38,
+     9.99
+    ]
+   },
+   "install": {
+    "samples_s": 1523,
+    "net_evals_M_s": 0.936,
+    "selfplay_s_per_65536": 4.293,
+    "train_s_per_65536": 0.072,
+    "round_s": [
+     4.66,
+     4.51,
+     3.93
+    ]
+   },
+   "speedup": 3.56,
+   "speedup_over_move_feats_only": 2.31
+  }
+ },
+ "main_loop_smoke": {
+  "settings": "deep 0.5, beam 0.5, mask 0.3, group 4096",
+  "samples_s": 3282,
+  "net_evals_M_s": 2.05,
+  "updates": 78,
+  "gpu_gb": 1.41,
+  "exit_code": 0
+ },
+ "where_the_time_went": {
+  "loop": "original, --group 2048, one segment + 9 updates",
+  "gpu_kernel_s": "about 0.6-0.7 (1.003 s in the profiler table, which lists some ops twice)",
+  "wall_s_under_profiler": 4.2,
+  "cause": "thousands of small torch calls and many host syncs per segment, each waiting on a shared GPU; not the net and not the move generator"
+ },
+ "checks": {
+  "move_features": "0 of 1,478,779 states differ from look_feat with its subsampling index fixed; 4,985 (0.34%) differ from look_feat as it was at the start (index bug)",
+  "segment_logic": "nets replaced by an integer hash, random numbers fixed: 32,768 states, games, counters identical; largest target difference 2.4e-07; for deep 0, deep 0.5, deep 0.5 + beam (4:2)",
+  "net_values": {
+   "ema fast-reference": {
+    "mean": -1.7e-06,
+    "abs": 4.5e-06,
+    "max": 0.0008
+   },
+   "ema reference-float32": {
+    "mean": -9.8e-06,
+    "abs": 0.00012,
+    "max": 0.0076
+   },
+   "proxy fast-reference": {
+    "mean": 2.2e-06,
+    "abs": 4.8e-06,
+    "max": 0.0002
+   }
+  },
+  "real_nets_segment": "same fixed random numbers, deep 0: targets on equal states differ by 4.5e-05 on average (mean -8.4e-06), 0.12% by more than 0.005; 16% of states differ because a near-tie move flipped earlier in the game",
+  "gradients": "worst tensor: 0.18% from the reference, both 0.32% from float32; one full training step: updates within 0.32%"
+ },
+ "not_checked": [
+  "training quality over a long run",
+  "tiny exact world",
+  "sym 1, tfeat 0 (refused)",
+  "mono none/min in training (falls back to autograd, not run)",
+  "heads other than any"
+ ]
+}
