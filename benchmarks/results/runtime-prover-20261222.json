@@ -1,0 +1,906 @@
+{
+ "tool": "tools/ContinuationRuntime/ContinuationProver.cs, measured by tools/ContinuationRuntime.Bench (prover-budget, prover-net, prover-live)",
+ "conditions": "i9-14900K shared with other jobs (about 22 of 32 hardware threads busy when checked); no GPU; empty table per state unless noted; arrays are P_1..P_5",
+ "samples": {
+  "all": "600 random replay decision states, all heights (every state equally likely); not the states used for tuning",
+  "height10": "600 random states with highest column >= 10 (group A of the exact solver); not used for tuning"
+ },
+ "exactShareByBudget": {
+  "all": [
+   {
+    "budgetMs": 20,
+    "threads": 4,
+    "states": 600,
+    "medianMs": 19.1,
+    "p95Ms": 21.2,
+    "maxMs": 34.8,
+    "exact": [
+     0.9867,
+     0.8717,
+     0.2533,
+     0.0133,
+     0.0117
+    ],
+    "one": [
+     0.975,
+     0.86,
+     0.2417,
+     0.0017,
+     0
+    ],
+    "zero": [
+     0.0117,
+     0.0117,
+     0.0117,
+     0.0117,
+     0.0117
+    ],
+    "meanLo": [
+     0.9761,
+     0.8745,
+     0.27,
+     0.0022,
+     0
+    ],
+    "meanHi": [
+     0.9875,
+     0.987,
+     0.987,
+     0.987,
+     0.987
+    ]
+   },
+   {
+    "budgetMs": 60,
+    "threads": 4,
+    "states": 600,
+    "medianMs": 56.1,
+    "p95Ms": 58.8,
+    "maxMs": 71.9,
+    "exact": [
+     0.9883,
+     0.9033,
+     0.3033,
+     0.015,
+     0.0133
+    ],
+    "one": [
+     0.975,
+     0.89,
+     0.29,
+     0.0017,
+     0
+    ],
+    "zero": [
+     0.0133,
+     0.0133,
+     0.0133,
+     0.0133,
+     0.0133
+    ],
+    "meanLo": [
+     0.9778,
+     0.9053,
+     0.3313,
+     0.0032,
+     0
+    ],
+    "meanHi": [
+     0.9858,
+     0.9858,
+     0.9858,
+     0.9858,
+     0.9858
+    ]
+   },
+   {
+    "budgetMs": 100,
+    "threads": 4,
+    "states": 600,
+    "medianMs": 94.1,
+    "p95Ms": 97.8,
+    "maxMs": 106.5,
+    "exact": [
+     0.9917,
+     0.9217,
+     0.3383,
+     0.015,
+     0.0133
+    ],
+    "one": [
+     0.9783,
+     0.9083,
+     0.325,
+     0.0017,
+     0
+    ],
+    "zero": [
+     0.0133,
+     0.0133,
+     0.0133,
+     0.0133,
+     0.0133
+    ],
+    "meanLo": [
+     0.9809,
+     0.9183,
+     0.3622,
+     0.0041,
+     0
+    ],
+    "meanHi": [
+     0.9858,
+     0.9858,
+     0.9858,
+     0.9858,
+     0.9858
+    ]
+   },
+   {
+    "budgetMs": 300,
+    "threads": 4,
+    "states": 600,
+    "medianMs": 283.7,
+    "p95Ms": 292.5,
+    "maxMs": 310.4,
+    "exact": [
+     0.9967,
+     0.94,
+     0.4,
+     0.02,
+     0.0133
+    ],
+    "one": [
+     0.9833,
+     0.9267,
+     0.3867,
+     0.0067,
+     0
+    ],
+    "zero": [
+     0.0133,
+     0.0133,
+     0.0133,
+     0.0133,
+     0.0133
+    ],
+    "meanLo": [
+     0.9843,
+     0.9331,
+     0.4267,
+     0.0084,
+     0
+    ],
+    "meanHi": [
+     0.9858,
+     0.9858,
+     0.9858,
+     0.9858,
+     0.9858
+    ]
+   }
+  ],
+  "height10": [
+   {
+    "budgetMs": 20,
+    "threads": 4,
+    "states": 600,
+    "medianMs": 19.2,
+    "p95Ms": 21.7,
+    "maxMs": 31.8,
+    "exact": [
+     0.9767,
+     0.765,
+     0.2117,
+     0.0217,
+     0.02
+    ],
+    "one": [
+     0.96,
+     0.745,
+     0.1917,
+     0.0017,
+     0
+    ],
+    "zero": [
+     0.0167,
+     0.02,
+     0.02,
+     0.02,
+     0.02
+    ],
+    "meanLo": [
+     0.961,
+     0.7595,
+     0.2127,
+     0.0037,
+     0
+    ],
+    "meanHi": [
+     0.9753,
+     0.9695,
+     0.9695,
+     0.9695,
+     0.9695
+    ]
+   },
+   {
+    "budgetMs": 60,
+    "threads": 4,
+    "states": 600,
+    "medianMs": 56.3,
+    "p95Ms": 59.5,
+    "maxMs": 69,
+    "exact": [
+     0.98,
+     0.8033,
+     0.265,
+     0.0283,
+     0.0233
+    ],
+    "one": [
+     0.9617,
+     0.78,
+     0.2417,
+     0.005,
+     0
+    ],
+    "zero": [
+     0.0183,
+     0.0233,
+     0.0233,
+     0.0233,
+     0.0233
+    ],
+    "meanLo": [
+     0.963,
+     0.7921,
+     0.2672,
+     0.0068,
+     0
+    ],
+    "meanHi": [
+     0.9736,
+     0.9661,
+     0.9661,
+     0.9661,
+     0.9661
+    ]
+   },
+   {
+    "budgetMs": 100,
+    "threads": 4,
+    "states": 600,
+    "medianMs": 94.3,
+    "p95Ms": 98.4,
+    "maxMs": 111.5,
+    "exact": [
+     0.98,
+     0.8133,
+     0.2867,
+     0.0283,
+     0.0233
+    ],
+    "one": [
+     0.9617,
+     0.79,
+     0.2633,
+     0.005,
+     0
+    ],
+    "zero": [
+     0.0183,
+     0.0233,
+     0.0233,
+     0.0233,
+     0.0233
+    ],
+    "meanLo": [
+     0.963,
+     0.802,
+     0.2825,
+     0.0071,
+     0
+    ],
+    "meanHi": [
+     0.9736,
+     0.9661,
+     0.9661,
+     0.9661,
+     0.9661
+    ]
+   },
+   {
+    "budgetMs": 300,
+    "threads": 4,
+    "states": 600,
+    "medianMs": 284.2,
+    "p95Ms": 292.6,
+    "maxMs": 305.5,
+    "exact": [
+     0.985,
+     0.855,
+     0.3317,
+     0.0367,
+     0.0283
+    ],
+    "one": [
+     0.9633,
+     0.8267,
+     0.3033,
+     0.0083,
+     0
+    ],
+    "zero": [
+     0.0217,
+     0.0283,
+     0.0283,
+     0.0283,
+     0.0283
+    ],
+    "meanLo": [
+     0.9646,
+     0.8315,
+     0.3292,
+     0.0132,
+     0
+    ],
+    "meanHi": [
+     0.9714,
+     0.9624,
+     0.9624,
+     0.9624,
+     0.9624
+    ]
+   }
+  ]
+ },
+ "oneThread": {
+  "all": [
+   {
+    "budgetMs": 60,
+    "threads": 1,
+    "states": 600,
+    "medianMs": 56.3,
+    "p95Ms": 58.5,
+    "maxMs": 72,
+    "exact": [
+     0.9883,
+     0.875,
+     0.2583,
+     0.015,
+     0.0133
+    ],
+    "one": [
+     0.975,
+     0.8617,
+     0.245,
+     0.0017,
+     0
+    ],
+    "zero": [
+     0.0133,
+     0.0133,
+     0.0133,
+     0.0133,
+     0.0133
+    ],
+    "meanLo": [
+     0.9765,
+     0.8754,
+     0.2672,
+     0.0017,
+     0
+    ],
+    "meanHi": [
+     0.9858,
+     0.9858,
+     0.9858,
+     0.9858,
+     0.9858
+    ]
+   }
+  ],
+  "height10": [
+   {
+    "budgetMs": 60,
+    "threads": 1,
+    "states": 600,
+    "medianMs": 56.4,
+    "p95Ms": 58.5,
+    "maxMs": 64.4,
+    "exact": [
+     0.9783,
+     0.7683,
+     0.215,
+     0.0217,
+     0.02
+    ],
+    "one": [
+     0.9617,
+     0.7483,
+     0.195,
+     0.0017,
+     0
+    ],
+    "zero": [
+     0.0167,
+     0.02,
+     0.02,
+     0.02,
+     0.02
+    ],
+    "meanLo": [
+     0.9617,
+     0.7611,
+     0.2165,
+     0.0029,
+     0
+    ],
+    "meanHi": [
+     0.9753,
+     0.9694,
+     0.9694,
+     0.9694,
+     0.9694
+    ]
+   }
+  ]
+ },
+ "withoutOrderNet": {
+  "all": [
+   {
+    "budgetMs": 60,
+    "threads": 4,
+    "states": 600,
+    "medianMs": 55.6,
+    "p95Ms": 57.3,
+    "maxMs": 65.2,
+    "exact": [
+     0.9883,
+     0.7417,
+     0.1883,
+     0.0117,
+     0.0117
+    ],
+    "one": [
+     0.9767,
+     0.73,
+     0.1767,
+     0,
+     0
+    ],
+    "zero": [
+     0.0117,
+     0.0117,
+     0.0117,
+     0.0117,
+     0.0117
+    ],
+    "meanLo": [
+     0.9778,
+     0.764,
+     0.2166,
+     0.0006,
+     0
+    ],
+    "meanHi": [
+     0.9875,
+     0.987,
+     0.987,
+     0.987,
+     0.987
+    ]
+   }
+  ],
+  "height10": [
+   {
+    "budgetMs": 60,
+    "threads": 4,
+    "states": 600,
+    "medianMs": 55.8,
+    "p95Ms": 57.6,
+    "maxMs": 61.2,
+    "exact": [
+     0.9817,
+     0.6683,
+     0.17,
+     0.0233,
+     0.0233
+    ],
+    "one": [
+     0.9617,
+     0.645,
+     0.1467,
+     0,
+     0
+    ],
+    "zero": [
+     0.0183,
+     0.0233,
+     0.0233,
+     0.0233,
+     0.0233
+    ],
+    "meanLo": [
+     0.9631,
+     0.6749,
+     0.1686,
+     0.0025,
+     0
+    ],
+    "meanHi": [
+     0.9737,
+     0.9661,
+     0.9661,
+     0.9661,
+     0.9661
+    ]
+   }
+  ]
+ },
+ "netError": {
+  "truth": "values solved by this prover with 3 s per layer (P_1..P_3); on height10 1121 values of P_1, P_2 also solved by the Rust solver, no contradiction. States that were not solved are missing, so easy states are over-represented.",
+  "all": {
+   "m5e-run4-seed0": {
+    "model": "m5e-run4-seed0",
+    "options": "ContinuationSearchOptions { Beam = 4, Depth = 1, Threads = 4, Precision = Auto, MaxBagHypotheses = 8, ValueDefinition = DeadEndIsZero, RootMonotone = Raise, InnerBeam = 3 }",
+    "net": {
+     "P1": {
+      "states": 599,
+      "bias": -0.00052,
+      "meanAbs": 0.00087,
+      "max": 0.2307,
+      "over0.005": 0.01
+     },
+     "P2": {
+      "states": 576,
+      "bias": -0.00063,
+      "meanAbs": 0.00063,
+      "max": 0.1372,
+      "over0.005": 0.0104
+     },
+     "P3": {
+      "states": 291,
+      "bias": -0.00032,
+      "meanAbs": 0.00032,
+      "max": 0.0328,
+      "over0.005": 0.0103
+     }
+    },
+    "clamped 60 ms": {
+     "P1": {
+      "states": 599,
+      "bias": -0.00027,
+      "meanAbs": 0.00062,
+      "max": 0.2307,
+      "over0.005": 0.005
+     },
+     "P2": {
+      "states": 576,
+      "bias": -0.00034,
+      "meanAbs": 0.00034,
+      "max": 0.1372,
+      "over0.005": 0.0035
+     },
+     "P3": {
+      "states": 291,
+      "bias": -3e-05,
+      "meanAbs": 3e-05,
+      "max": 0.0032,
+      "over0.005": 0
+     }
+    }
+   },
+   "m6-run4": {
+    "model": "m6-run4",
+    "options": "ContinuationSearchOptions { Beam = 4, Depth = 1, Threads = 4, Precision = Auto, MaxBagHypotheses = 8, ValueDefinition = DeadEndIsZero, RootMonotone = Raise, InnerBeam = 3 }",
+    "net": {
+     "P1": {
+      "states": 599,
+      "bias": -0.007,
+      "meanAbs": 0.00737,
+      "max": 0.5655,
+      "over0.005": 0.0935
+     },
+     "P2": {
+      "states": 576,
+      "bias": -0.00917,
+      "meanAbs": 0.00917,
+      "max": 0.5801,
+      "over0.005": 0.1927
+     },
+     "P3": {
+      "states": 291,
+      "bias": -0.01246,
+      "meanAbs": 0.01246,
+      "max": 0.5804,
+      "over0.005": 0.268
+     }
+    },
+    "clamped 60 ms": {
+     "P1": {
+      "states": 599,
+      "bias": -0.00036,
+      "meanAbs": 0.00071,
+      "max": 0.1529,
+      "over0.005": 0.0117
+     },
+     "P2": {
+      "states": 576,
+      "bias": -0.00078,
+      "meanAbs": 0.00079,
+      "max": 0.2736,
+      "over0.005": 0.0122
+     },
+     "P3": {
+      "states": 291,
+      "bias": -0.00191,
+      "meanAbs": 0.00191,
+      "max": 0.0591,
+      "over0.005": 0.0756
+     }
+    }
+   }
+  },
+  "height10": {
+   "m5e-run4-seed0": {
+    "model": "m5e-run4-seed0",
+    "options": "ContinuationSearchOptions { Beam = 4, Depth = 1, Threads = 4, Precision = Auto, MaxBagHypotheses = 8, ValueDefinition = DeadEndIsZero, RootMonotone = Raise, InnerBeam = 3 }",
+    "net": {
+     "P1": {
+      "states": 592,
+      "bias": -0.00338,
+      "meanAbs": 0.00535,
+      "max": 0.5655,
+      "over0.005": 0.0321
+     },
+     "P2": {
+      "states": 533,
+      "bias": -0.0056,
+      "meanAbs": 0.00933,
+      "max": 0.6721,
+      "over0.005": 0.0769
+     },
+     "P3": {
+      "states": 249,
+      "bias": -0.00142,
+      "meanAbs": 0.00482,
+      "max": 0.4154,
+      "over0.005": 0.0321
+     }
+    },
+    "clamped 60 ms": {
+     "P1": {
+      "states": 592,
+      "bias": 0.0001,
+      "meanAbs": 0.00019,
+      "max": 0.0319,
+      "over0.005": 0.0068
+     },
+     "P2": {
+      "states": 533,
+      "bias": -0.00205,
+      "meanAbs": 0.00262,
+      "max": 0.4679,
+      "over0.005": 0.03
+     },
+     "P3": {
+      "states": 249,
+      "bias": -0.00278,
+      "meanAbs": 0.00281,
+      "max": 0.4042,
+      "over0.005": 0.012
+     }
+    }
+   },
+   "m6-run4": {
+    "model": "m6-run4",
+    "options": "ContinuationSearchOptions { Beam = 4, Depth = 1, Threads = 4, Precision = Auto, MaxBagHypotheses = 8, ValueDefinition = DeadEndIsZero, RootMonotone = Raise, InnerBeam = 3 }",
+    "net": {
+     "P1": {
+      "states": 592,
+      "bias": -0.0077,
+      "meanAbs": 0.01019,
+      "max": 0.8662,
+      "over0.005": 0.098
+     },
+     "P2": {
+      "states": 533,
+      "bias": -0.01443,
+      "meanAbs": 0.01612,
+      "max": 0.8806,
+      "over0.005": 0.2026
+     },
+     "P3": {
+      "states": 249,
+      "bias": -0.0102,
+      "meanAbs": 0.01038,
+      "max": 0.6786,
+      "over0.005": 0.1767
+     }
+    },
+    "clamped 60 ms": {
+     "P1": {
+      "states": 592,
+      "bias": 0.00066,
+      "meanAbs": 0.00079,
+      "max": 0.1906,
+      "over0.005": 0.0068
+     },
+     "P2": {
+      "states": 533,
+      "bias": -0.00407,
+      "meanAbs": 0.00449,
+      "max": 0.4967,
+      "over0.005": 0.0488
+     },
+     "P3": {
+      "states": 249,
+      "bias": -0.00444,
+      "meanAbs": 0.00446,
+      "max": 0.5,
+      "over0.005": 0.0482
+     }
+    }
+   }
+  }
+ },
+ "consecutiveDecisions": {
+  "60ms": {
+   "rounds": 40,
+   "turns": 15,
+   "budgetMs": 60,
+   "threads": 4,
+   "ponderThreads": 2,
+   "medianMsBetweenDecisions": 300,
+   "empty table": {
+    "decisions": 560,
+    "exact": [
+     0.9875,
+     0.9125,
+     0.3304,
+     0.0143,
+     0.0089
+    ],
+    "decisionsHeight10": 253,
+    "exactHeight10": [
+     0.9723,
+     0.8617,
+     0.3083,
+     0.0237,
+     0.0158
+    ]
+   },
+   "table kept": {
+    "decisions": 560,
+    "exact": [
+     0.9911,
+     0.9161,
+     0.3429,
+     0.0179,
+     0.0125
+    ],
+    "decisionsHeight10": 253,
+    "exactHeight10": [
+     0.9802,
+     0.8656,
+     0.3281,
+     0.0316,
+     0.0237
+    ]
+   },
+   "table kept + ponder": {
+    "decisions": 560,
+    "exact": [
+     0.9929,
+     0.9161,
+     0.3518,
+     0.0179,
+     0.0125
+    ],
+    "decisionsHeight10": 253,
+    "exactHeight10": [
+     0.9842,
+     0.8656,
+     0.3241,
+     0.0316,
+     0.0237
+    ]
+   }
+  },
+  "20ms": {
+   "rounds": 40,
+   "turns": 15,
+   "budgetMs": 20,
+   "threads": 4,
+   "ponderThreads": 2,
+   "medianMsBetweenDecisions": 300,
+   "empty table": {
+    "decisions": 560,
+    "exact": [
+     0.9857,
+     0.8839,
+     0.2643,
+     0.0089,
+     0.0089
+    ],
+    "decisionsHeight10": 253,
+    "exactHeight10": [
+     0.9684,
+     0.8221,
+     0.249,
+     0.0158,
+     0.0158
+    ]
+   },
+   "table kept": {
+    "decisions": 560,
+    "exact": [
+     0.9875,
+     0.8839,
+     0.2768,
+     0.0107,
+     0.0089
+    ],
+    "decisionsHeight10": 253,
+    "exactHeight10": [
+     0.9723,
+     0.8182,
+     0.2727,
+     0.0158,
+     0.0158
+    ]
+   },
+   "table kept + ponder": {
+    "decisions": 560,
+    "exact": [
+     0.9893,
+     0.8911,
+     0.2982,
+     0.0125,
+     0.0107
+    ],
+    "decisionsHeight10": 253,
+    "exactHeight10": [
+     0.9763,
+     0.83,
+     0.2964,
+     0.0198,
+     0.0198
+    ]
+   }
+  }
+ },
+ "verification": {
+  "rustSolver60s_height10": {
+   "valuesSolvedByBoth": {
+    "P1": 592,
+    "P2": 529,
+    "P3": 170
+   },
+   "contradictions": 0,
+   "note": "P3 values of the Rust solver before its fix of 2026-12-22"
+  },
+  "rustSolver_all_0.5s": {
+   "states": 600,
+   "valuesSolvedByBoth": 1020,
+   "contradictions": 0,
+   "layers": "P1, P2"
+  },
+  "fixedRustSolver_lowBoards": {
+   "states": 300,
+   "highestColumn": "3..12",
+   "valuesSolvedByBoth": 473,
+   "contradictions": 0,
+   "layers": "P1..P5"
+  },
+  "fixedRustSolver_middleValues": {
+   "states": 53,
+   "valuesSolvedByBoth": 110,
+   "contradictions": 0
+  },
+  "fixture": "tools/ContinuationRuntime.Tests/Fixtures/prover-brute.json: 229 small positions, 184 by brute force (5 values strictly between 0 and 1), 45 by the fixed Rust solver (P_1 strictly between 0 and 1)",
+  "waitCertificate": "played out on the reference move generator: 5,696 boards with a T-spin ready, 77,428 parked pieces, no failure"
+ }
+}

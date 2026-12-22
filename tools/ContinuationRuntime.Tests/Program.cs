@@ -71,6 +71,7 @@ internal static class Program
             Run("latency (546 starts, b8d1)", g.Latency);
         }
         RunQueue(opts, fixtures, threads, b8d1);
+        RunProver(opts, fixtures);
         return Finish();
     }
 
@@ -79,17 +80,24 @@ internal static class Program
         var q = new QueueTests(fixtures, threads);
         Run("queue Q1 small nets (mlp / res / row, T-spin counts, two heads, output rules) vs Python", q.TinyNetsMatchPython);
         Run("queue Q2 queue model load errors", q.LoadErrors);
+        Run("queue Q12 T-spin counts and look-ahead inputs vs Python (2,000 states)", () => q.MoveFeaturesMatchPython(Path.Combine(fixtures, "queue", "look-states.bin")));
+        Run("queue Q16 T-spin counts vs the move generator", q.SpinCountsMatchGenerator);
+        Run("queue Q13 small net with look-ahead, beam vs Python", () => q.BeamMatchesPython(Path.Combine(fixtures, "queue", "tiny-look"), "tiny-look"));
+        Run("queue Q10 int8 layer vs plain integer sums", q.Int8KernelIsExact);
         var dir = opts.GetValueOrDefault("queue-model") ?? Environment.GetEnvironmentVariable("D1_QUEUE_MODEL_DIR")
             ?? FindUp(Path.Combine("benchmarks", "results", "m2", "queue-runtime", "m5e-run4-seed0"));
         if (dir is null || !ContinuationQueueModel.IsQueueModel(dir))
         {
-            foreach (var t in new[] { "Q3", "Q4", "Q5", "Q6", "Q7", "Q8", "Q9", "queue latency" }) NotRun(t, "queue model directory not found");
+            foreach (var t in new[] { "Q3", "Q4", "Q5", "Q6", "Q7", "Q8", "Q9", "Q11", "queue latency" }) NotRun(t, "queue model directory not found");
             return;
         }
         var m = ContinuationQueueModel.Load(dir);
         Console.WriteLine($"queue model {m.ModelId} rules={m.RulesId} encoding={m.Manifest.Encoding} int8={m.HasInt8}");
+        var beam = Path.Combine(dir, "golden-beam8d3-small-zero.f32");
+        if (File.Exists(beam)) Run($"queue Q14 {m.ModelId}, beam vs Python", () => q.BeamMatchesPython(dir, Path.GetFullPath(Path.Combine(dir, "golden"))));
+        if (opts.GetValueOrDefault("look-states") is { } states) Run("queue Q15 look-ahead inputs vs Python (all states of the file)", () => q.MoveFeaturesMatchPython(states));
         if (m.ModelId == "m5e-run4-seed0") Run("queue Q3 m5e run4 vs Python (modes 0 and 1, 546 starts)", () => q.MatchesPython(m));
-        else if (File.Exists(Path.Combine(dir, "golden-sym-mode1-all.f32")))
+        else if (File.Exists(Path.Combine(dir, "golden-mode1-all.f32")))
             Run($"queue Q3 {m.ModelId} vs Python (greedy, one backup, mirror average, 39 starts)", () => q.MatchesM6(m, Path.GetFullPath(Path.Combine(dir, "golden"))));
         else NotRun("queue Q3 model vs Python", $"no golden-*.f32 next to {m.ModelId} (benchmarks/queue_runtime_fixtures.py m6)");
         Run("queue Q4 P_1 >= P_2 >= ... >= P_5 (queue-aware and b8d1)", () => q.ValuesNeverIncreaseInN(m, b8d1));
@@ -98,7 +106,29 @@ internal static class Program
         if (m.HasInt8) Run("queue Q7 int8 vs fp32", () => q.Int8IsClose(m)); else NotRun("queue Q7 int8", "AVX-VNNI not available");
         Run("queue Q8 beams, hold used, short NEXT, dead ends, refused inputs", () => q.SearchProperties(m));
         Run("queue Q9 hold lock", () => q.HoldLockForcesTheNextPiece(m));
-        Run("queue latency (546 starts)", () => q.Latency(m, threads));
+        Run("queue Q11 all bag remainders in one search vs one by one (display options)", () => q.ManyBagsMatchSingleBags(m));
+        Run("queue latency (546 starts)", () => q.Latency(m, threads, dir));
+    }
+
+    /// <summary>--truth / --order-net: default found by walking up. Without the order net the tests run with the simple move order.</summary>
+    private static void RunProver(Dictionary<string, string> opts, string fixtures)
+    {
+        if (!ContinuationProver.IsSupported) { NotRun("prover", "AVX2 / BMI2 not available"); return; }
+        var truth = opts.GetValueOrDefault("truth") ?? FindUp(Path.Combine("benchmarks", "fixtures", "exact-fullboard-truth-v3.json"));
+        var order = opts.GetValueOrDefault("order-net") ?? FindUp(Path.Combine("benchmarks", "results", "m2", "exact-fullboard", "order2.f32"));
+        Console.WriteLine($"prover: order net {(order is null ? "not found" : Path.GetFileName(order))}");
+        var t = new ProverTests(fixtures, truth, order);
+        Run("prover P1 moves vs ContinuationMoveGenerator", t.MovesMatchTheGenerator);
+        Run("prover P2 waiting certificate played out", t.WaitCertificateHoldsWhenPlayedOut);
+        Run("prover P3 vs brute force", t.MatchesBruteForce);
+        if (truth is null)
+        {
+            foreach (var n in new[] { "prover P4", "prover P5", "prover P6" }) NotRun(n, "truth fixture not found");
+            return;
+        }
+        Run("prover P4 vs the Rust solver (real boards)", t.MatchesTheRustSolver);
+        Run("prover P5 budget, cancellation, bags, short NEXT, reuse, clamping", t.ProverApi);
+        Run("prover P6 certified evaluator", t.CertifiedEvaluator);
     }
 
     private static int Finish()

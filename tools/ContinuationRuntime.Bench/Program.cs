@@ -10,6 +10,8 @@
 //        benchmarks/d1_hold_used_mc.py), compared with the Python values hold-py.f64.
 //   monotone <repo> <out.json> --model <queue model dir> [--threads N] [--deep-states N]   (MonotoneBench.cs)
 //   beams <repo> <out.json> --model <queue model dir> [--threads N]   (BeamBench.cs)
+//   prover-...   (ProverBench.cs)
+//   search ...   value error against time of the queue-net searches (SearchBench.cs)
 // Round ids are mapped to integers in memory; no id or name is written.
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -26,13 +28,16 @@ internal static class Program
     private static int Main(string[] args)
     {
         var cmd = args[0];
+        if (cmd.StartsWith("prover", StringComparison.Ordinal)) return ProverBench.Run(args);
         var repo = args[1];
         var outPath = args[2];
         var threads = Opt(args, "--threads", 2);
-        if (cmd is "monotone" or "beams")
+        if (cmd == "search") return SearchBench.Run(args);
+        if (cmd is "monotone" or "beams" or "join")
         {
             var queueModel = args[Array.IndexOf(args, "--model") + 1];
-            var r = cmd == "beams" ? BeamBench.Run(repo, queueModel, threads) : MonotoneBench.Run(repo, queueModel, threads, Opt(args, "--deep-states", 100));
+            var r = cmd == "beams" ? BeamBench.Run(repo, queueModel, threads)
+                : cmd == "join" ? JoinBench.Run(repo, queueModel, threads, Opt(args, "--repeat", 1)) : MonotoneBench.Run(repo, queueModel, threads, Opt(args, "--deep-states", 100));
             File.WriteAllText(outPath, r.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             Console.WriteLine(r.ToJsonString());
             return 0;
