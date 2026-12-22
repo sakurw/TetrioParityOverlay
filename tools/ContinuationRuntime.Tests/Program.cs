@@ -85,6 +85,7 @@ internal static class Program
         var look = Path.Combine(fixtures, "queue", "tiny-look");
         Run("queue D2 a late thread is replaced, precise waits", DeadlineTests.LateHelperIsReplaced);
         Run("queue D3 search with a time limit", () => DeadlineTests.ResultInTime(look, Path.Combine(fixtures, "e1-states.bin")));
+        Run("queue D5 P_2 from its own depth", () => DeadlineTests.PairDepthChangesOnlyP2(look, Path.Combine(fixtures, "queue", "tiny-metrics"), Path.Combine(fixtures, "e1-states.bin")));
         if (ContinuationProver.IsSupported) Run("queue D4 proof with a time limit", () => DeadlineTests.ProofInTime(look, Path.Combine(fixtures, "e1-states.bin")));
         Run("queue Q16 T-spin counts vs the move generator", q.SpinCountsMatchGenerator);
         Run("queue Q13 small net with look-ahead, beam vs Python", () => q.BeamMatchesPython(Path.Combine(fixtures, "queue", "tiny-look"), "tiny-look"));

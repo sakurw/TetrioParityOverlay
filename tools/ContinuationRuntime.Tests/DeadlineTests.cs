@@ -108,7 +108,7 @@ internal static class DeadlineTests
         var search = ContinuationQueueRootSearch.Load(model);
         var requests = GoldenTests.ReadStarts(starts).Where((_, i) => i % 14 == 0).Select(s => GoldenTests.ToRequest(s)).ToArray();
         var shown = search.DisplayFor(1);
-        Assert.True(shown is { BudgetMilliseconds: > 0 and <= 90, PairDepth: 3 } && search.DisplayFor(3).BudgetMilliseconds == shown.BudgetMilliseconds, "display settings");
+        Assert.True(shown is { BudgetMilliseconds: > 0 and <= 90, PairDepth: 0 } && search.DisplayFor(3).BudgetMilliseconds == shown.BudgetMilliseconds, "display settings");
         var whole = shown with { Threads = 2, BudgetMilliseconds = 60_000, WidestBeam = 48 };
         var steps = ContinuationQueueRootSearch.Steps(whole.Depth, whole);
         Assert.True(steps[0].Depth == 0 && steps[^1] == (whole.Depth, whole.WidestBeam) && steps[^2] == (whole.Depth, whole.Beam) && steps.Distinct().Count() == steps.Count, "steps");
@@ -156,6 +156,30 @@ internal static class DeadlineTests
             Assert.True(search.Evaluate(requests[i], whole, none).Mean == first[i].Mean, $"start {i}: another value after a cancelled search");
         }
         Assert.Throws<ArgumentException>(() => search.Evaluate(requests[0] with { Next = [1] }, whole, none), "refused input");
+    }
+
+    /// <summary>PairDepth: P_2 is the value of the shallow beam, everything else (the chosen move and its metrics too) that of the deep one.</summary>
+    public static void PairDepthChangesOnlyP2(string model, string metrics, string starts)
+    {
+        var search = new ContinuationQueueRootSearch(ContinuationQueueModel.Load(model), null, ContinuationQueueModel.Load(Path.Combine(model, "small")))
+            { Metrics = ContinuationQueueModel.Load(metrics, buildInt8: false) };
+        var deep = search.DisplayFor(1) with { Threads = 2, BudgetMilliseconds = 0, RootMonotone = ContinuationMonotone.None };
+        var (changed, count) = (0, 0);
+        foreach (var s in GoldenTests.ReadStarts(starts).Where((_, i) => i % 14 == 0))
+        {
+            var request = GoldenTests.ToRequest(s);
+            ContinuationRootResult Run(ContinuationSearchOptions o) => search.Evaluate(request, o, CancellationToken.None);
+            var (five, three, both) = (Run(deep), Run(deep with { Depth = 3 }), Run(deep with { PairDepth = 3 }));
+            for (var n = 1; n <= 5; n++)
+                Assert.True(Math.Abs(both.Mean[n] - (n == 2 ? three : five).Mean[n]) <= 1e-6, $"P{n}: {both.Mean[n]}");
+            Assert.True(both.Metrics is { } a && five.Metrics is { } b && a.Attack.Concat(a.Within).Zip(b.Attack.Concat(b.Within)).All(x => Math.Abs(x.First - x.Second) <= 1e-5), "metrics of another move");
+            if (Math.Abs(three.Mean.P2 - five.Mean.P2) > 1e-4) changed++;
+            var shown = Run(search.DisplayFor(1) with { Threads = 2, BudgetMilliseconds = 0, PairDepth = 3 }).Mean;
+            for (var n = 1; n < 5; n++) Assert.True(shown[n] >= shown[n + 1], "P_n increases");
+            count++;
+        }
+        Program.Info($"{count} starts, P_2 of the two depths differs in {changed}");
+        Assert.True(changed > 0, "the depths give the same P_2");
     }
 
     /// <summary>A proof that takes too long is given up: the call ends in time with the value of the search and says so.</summary>

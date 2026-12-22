@@ -218,7 +218,7 @@ public enum ContinuationQueueMethod
 /// BudgetMilliseconds (Beam method only; 0 = none): Evaluate returns after this time with the best result finished until then, whatever the
 /// load of the PC. It searches in steps, see ContinuationQueueRootSearch.Steps, the last one WidestBeam wide (0 = Beam). A result is the
 /// same every time unless it is cut (ContinuationRootResult.IsCut).
-/// PairDepth (Beam method only; 0 = Depth): NEXT pieces for P_2. Its error grows with the depth, because the best of many lines is taken as
+/// PairDepth (Beam method only; 0 = Depth): NEXT pieces for P_2. Its mean error grows with the depth, because the best of many lines is taken as
 /// if every later piece were known when it is chosen.
 /// </summary>
 public sealed record ContinuationSearchOptions(

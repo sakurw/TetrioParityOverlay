@@ -42,14 +42,15 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
     /// Search of the display for this net. A net with the look-ahead inputs was trained with hidden queue pieces and is acted on by a
     /// beam, so it is searched the same way, within DisplayBudgetMilliseconds; the other nets keep DisplayOptions. Mean error of P_1..P_5
     /// after the proven bounds, against the acceptance references of 2026-12-22 23:40 for min height 6 and more (m6 run9 final,
-    /// benchmarks/deadline_error.py): 8 wide with 3 NEXT pieces 0.0158, 24 with 5 0.0128, 48 with 5 0.0115; PairDepth 3 makes it 0.0125 and
-    /// 0.0111 (at 24 wide within the uncertainty). WidestBeam 48 is off although it is better: it takes about twice the processor time, and
-    /// without the fast cores it was cut in 40 - 47% of the calls on a busy PC, so that the value depended on the load.
+    /// benchmarks/deadline_error.py): 8 wide with 3 NEXT pieces 0.0158, 24 with 5 0.0128, 48 with 5 0.0115.
+    /// WidestBeam 48 is off although it is better: it takes about twice the processor time, and without the fast cores it was cut in
+    /// 40 - 47% of the calls on a busy PC, so that the value depended on the load. PairDepth 3 is off: it makes the mean error of P_2 smaller
+    /// but more values of P_2 wrong in the 2 decimals shown (benchmarks/depth_choice.py).
     /// </summary>
     public ContinuationSearchOptions DisplayFor(int bags)
     {
         if (!_model.HasLook) return bags > 1 ? DisplayOptions with { Threads = DisplayThreadsManyBags } : DisplayOptions;
-        var beam = DisplayOptions with { Method = ContinuationQueueMethod.Beam, BudgetMilliseconds = DisplayBudgetMilliseconds, PairDepth = 3 };
+        var beam = DisplayOptions with { Method = ContinuationQueueMethod.Beam, BudgetMilliseconds = DisplayBudgetMilliseconds };
         return _smallModel is null
             ? bags > 1 ? beam with { Beam = 4, Depth = 2 } : beam with { Beam = 8, Depth = 3 }
             : bags > 1 ? beam with { Beam = 8, Depth = 3, Leaves = 16 } : beam with { Beam = 24, Depth = 5, Leaves = 32 };
