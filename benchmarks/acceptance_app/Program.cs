@@ -11,7 +11,8 @@
 //       The display path of the app with its default threads (ContinuationProbabilityFeature.LoadEvaluator, QueueNetContinuationEvaluator):
 //       search DisplayFor(number of bag hypotheses), proof 60 ms on 2 threads. Input per line: index, rows[20], current, hold, hold used,
 //       next[5], bag before next[0], NEXT windows seen since joining (";" between windows; "-" = bag known). Output: index, hypotheses, shown
-//       (0: more than 8 hypotheses or spread over 0.02), mean[5], min[5], max[5], proven[5], cut by the time limit, milliseconds
+//       (0: more than 8 hypotheses or spread over 0.02), mean[5], min[5], max[5], proven[5], cut by the time limit, milliseconds,
+//       T-spin metrics present
 using System.Diagnostics;
 using System.Globalization;
 using TetrioParity.ContinuationRuntime;
@@ -103,7 +104,7 @@ static int Display(string model, string input, string outputPath)
         }
         if (bags.Count > search.DisplayFor(2).MaxBagHypotheses)
         {
-            output.WriteLine(string.Join('\t', [f[0], $"{bags.Count}", "0", .. Enumerable.Repeat("0", 22)]));
+            output.WriteLine(string.Join('\t', [f[0], $"{bags.Count}", "0", .. Enumerable.Repeat("0", 23)]));
             continue;
         }
         var request = new ContinuationRootRequest(rows, int.Parse(f[2]), int.Parse(f[3]), f[4] == "1", Ints(f[5]), bags);
@@ -113,7 +114,7 @@ static int Display(string model, string input, string outputPath)
         if (certified.LastProof is null && certified.LastError is not TimeoutException) throw new InvalidOperationException("proof failed", certified.LastError);
         var shown = bags.Count == 1 || Enumerable.Range(1, 5).All(n => (double)r.Max[n] - r.Min[n] <= 0.02 + 1e-6);
         output.WriteLine(string.Join('\t', [f[0], $"{bags.Count}", shown ? "1" : "0", .. N(n => r.Mean[n]), .. N(n => r.Min[n]), .. N(n => r.Max[n]),
-            .. N(n => certified.LastProof?.IsCertified(n) == true ? 1 : 0), r.IsCut ? "1" : "0", $"{ms:F1}"]));
+            .. N(n => certified.LastProof?.IsCertified(n) == true ? 1 : 0), r.IsCut ? "1" : "0", $"{ms:F1}", r.Metrics is null ? "0" : "1"]));
     }
     return 0;
 }
