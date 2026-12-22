@@ -117,6 +117,21 @@ def make_cal():
     print("states", len(ids), "mean label", lab.mean(), "sd", lab.std())
 
 
+def make_cal_team():
+    """calteam <out.pt> <player.pt>[,...] [--team vote:64]: the states of fit-cal.pt with the result of one game (P_5) of another player."""
+    a = sys.argv[2:]
+    kind, w = (a[a.index("--team") + 1] if "--team" in a else "vote:64").split(":")
+    torch.cuda.set_per_process_memory_fraction(4 / 16)
+    team, K = m6_team.Team(a[1].split(","), kind, int(w)), torch.load(os.path.join(X, "fit-cal.pt"), map_location=dev)
+    n, t = len(K["rows"]), time.time()
+    sq, at = C.make_sequences(K["g0"], K["win"], 308, 5150)
+    x = C.play(team.pick, K["rows"], K["hold"], torch.full((n,), 5, device=dev), sq, at, 300, 1024)[0].float()
+    old = K["label"].mean().item()
+    K["label"], K["player"] = x, f"{kind}:{w} of {a[1]}"
+    torch.save({k: v.cpu() if torch.is_tensor(v) else v for k, v in K.items()}, a[0])
+    print("states", n, "won", x.mean().item(), "run9 labels", old, round(time.time() - t), "s")
+
+
 def score(T, pl, net, prox, K=None):
     """Errors of the plain search maximum; with K also of the fitted shown value ("shown", the criterion J)."""
     out = _score(T, pl, net, prox)
@@ -244,6 +259,8 @@ def train():
     ap.add_argument("--hard", type=float, default=0.3); ap.add_argument("--anchor", type=float, default=0.1, help="weight of the start net's values on the layers without a label")
     ap.add_argument("--leaf", type=float, default=0.0, help="share of the restarts that begin at a leaf of the display search or after its chosen move")
     ap.add_argument("--leaf-moves", type=int, default=5); ap.add_argument("--leaf-batch", type=float, default=0.2); ap.add_argument("--leaf-roots", type=int, default=192); ap.add_argument("--proof", type=int, default=0)
+    ap.add_argument("--wproof", type=int, default=0, help="also the certified W-form bounds (w-labels-v*.npz)"); ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--rest", type=float, default=0.0, help="idle time after every segment, as a multiple of its duration: leaves the GPU to another run")
     ap.add_argument("--val-min", type=float, default=30.0); ap.add_argument("--save-min", type=float, default=3.0); ap.add_argument("--gpu-gb", type=float, default=6.0)
     A = ap.parse_args(sys.argv[2:])
     torch.cuda.set_per_process_memory_fraction(A.gpu_gb / 16)
@@ -253,7 +270,7 @@ def train():
     CK, STOP, BEST = (os.path.join(D, x) for x in ("ckpt.pt", "STOP", "best.pt"))
     open(os.path.join(D, "pid"), "w").write(str(os.getpid()))
     old = torch.load(CK, map_location=dev) if os.path.exists(CK) else None
-    torch.manual_seed(old["iters"] if old else 0)
+    torch.manual_seed(A.seed * 1_000_003 + (old["iters"] if old else 0))
     kind, width = A.team.split(":")
     team = m6_team.Team(A.actor.split(","), kind, int(width))
     pl = team.pl
@@ -397,6 +414,27 @@ def train():
         PF = {k: torch.from_numpy(q[k][u].astype(np.int16 if k == "rows" else np.int64)).to(dev) for k in ("rows", "hold", "win", "g0")} | {k: torch.from_numpy(q[k][u]).to(dev) for k in ("lo", "hi")}
         emit({"proofs": PV, "states": int(u.sum()), "dropped": int((~u).sum()), "upper bounds < .999": int((q["hi"][u] < .999).sum()), "proven 1": int((q["lo"][u] > .99999).sum())})
 
+    WF, WV = None, ""
+
+    def load_wproofs():
+        """Newest exact-labels/w-labels-v*.npz: certified bounds of the net's own quantity W_1..W_3 (state before the reveal)."""
+        nonlocal WF, WV
+        d = os.path.join(C.M2, "exact-labels")
+        f = sorted((x for x in os.listdir(d) if x.startswith("w-labels-v") and x.endswith(".npz")), key=lambda x: int(x[10:-4]))
+        if not f or f[-1] == WV:
+            return
+        q = np.load(os.path.join(d, f[-1]))
+        u = (q["row"] >= 0) & ~np.isin(q["row"], np.nonzero(~keep)[0]) & np.isfinite(q["lo"]).all(1) & np.isfinite(q["hi"]).all(1)
+        t = {k: torch.from_numpy(q[k][u].astype(np.int16 if k == "rows" else np.int64)).to(dev) for k in ("rows", "hold", "q", "bag")}
+        g = t["bag"]
+        for k in range(4, -1, -1):                                 # bag set before q1 from the set after q5 (a full set = just refilled)
+            g = torch.where(g == 127, 0, g) | (1 << t["q"][:, k])
+        assert bool((C.tail(g, t["q"]) == t["bag"]).all()), "bag of a W-form label"
+        WV, WF = f[-1], {**t, "g0": g, "lo": torch.from_numpy(q["lo"][u].astype(np.float32)).to(dev), "hi": torch.from_numpy(q["hi"][u].astype(np.float32)).to(dev)}
+        emit({"W proofs": WV, "states": int(u.sum()), "upper bounds < .999": int((q["hi"][u] < .999).sum()), "proven 1": int((q["lo"][u] > .99999).sum())})
+
+    if A.wproof:
+        load_wproofs()
     if A.proof:
         load_proofs()
     PR = None
@@ -424,6 +462,14 @@ def train():
                 q, t = torch.cat(q), torch.cat(t)
                 broken += len(q)
                 out.append([cr[q], ch[q].to(u8), g1[o[q]].to(u8), w[o[q], 1:6].to(u8), nn_[q].to(u8), t])
+        if WF is not None and len(WF["rows"]):
+            ar_ = torch.arange(len(WF["rows"]), device=dev)
+            v = C.child_values(ema, ar_, WF["rows"], WF["hold"], WF["g0"], WF["q"])
+            for n in range(3):
+                x, lo_, hi_ = v[:, n], WF["lo"][:, n], WF["hi"][:, n]
+                q = torch.nonzero((x > hi_ + .01) | (x < lo_ - .01)).squeeze(1)
+                broken += len(q)
+                out.append([WF["rows"][q], WF["hold"][q].to(u8), WF["g0"][q].to(u8), WF["q"][q].to(u8), torch.full((len(q),), n + 1, dtype=u8, device=dev), torch.minimum(torch.maximum(x[q], lo_[q]), hi_[q])])
         return [torch.cat([x[i] for x in out]) for i in range(6)], broken
 
     st = torch.zeros(12, dtype=torch.float64, device=dev)
@@ -534,7 +580,11 @@ def train():
             save(CK)
         if order is None or s["iters"] % len(order) == 0:
             order = torch.randperm(A.envs, device=dev).view(-1, A.group)
+        t_seg = time.time()
         *x, L, fl = segment(order[s["iters"] % len(order)])
+        if A.rest:
+            torch.cuda.synchronize()
+            time.sleep(A.rest * (time.time() - t_seg))
         s["iters"] += 1
         k = ~C.held_out(x[0]) | (x[0] == 0).all(1)
         i = (rp + torch.arange(int(k.sum()), device=dev)) % A.ring
@@ -547,6 +597,8 @@ def train():
         lrp, lrn = (lrp + len(z)) % len(lring[0]), min(len(lring[0]), lrn + len(z))
         if PF is not None and (PR is None or s["iters"] % 60 == 0):
             load_proofs()
+            if A.wproof:
+                load_wproofs()
             PR, PG = proofs()
         rp, rn = (rp + len(i)) % A.ring, min(A.ring, rn + len(i))
         s["samples"] += len(i)
@@ -605,7 +657,7 @@ def train():
             m6_fast.check()
             emit({"samples_M": round(s["samples"] / 1e6, 2), "updates": s["updates"], "samples_s": round((s["samples"] - mark[0]) / dt), "loss": [round(z / du, 4) for z in ls.tolist()],
                   "undecided": round(v[1] / v[0], 3), "luck_mean": round(v[2] / v[0], 5), "luck_sd": round((v[3] / v[0]) ** .5, 4), "label_minus_net_sd": round((v[5] / v[0]) ** .5, 4),
-                  "dead": round(v[4] / v[0], 4), "leaf games": int(v[8]), "leaf label - net": round(v[9] / max(v[8], 1), 4), "chosen-move games": int(v[6]), "chosen label - net": round(v[7] / max(v[6], 1), 4), "leaf memory": lrn, "broken proofs": PG, "gpu_gb": round(torch.cuda.max_memory_reserved() / 2 ** 30, 2)})
+                  "dead": round(v[4] / v[0], 4), "leaf games": int(v[8]), "leaf label - net": round(v[9] / max(v[8], 1), 4), "chosen-move games": int(v[6]), "chosen label - net": round(v[7] / max(v[6], 1), 4), "leaf memory": lrn, "net outside proven bounds": PG, "gpu_gb": round(torch.cuda.max_memory_reserved() / 2 ** 30, 2)})
             st.zero_(); ls.zero_()
             mark, tl = (s["samples"], s["updates"], time.time()), time.time()
         if time.time() - ts > A.save_min * 60:
@@ -628,4 +680,4 @@ def score_nets():
 
 
 if __name__ == "__main__":
-    {"train": train, "val": make_val, "wins": make_wins, "cal": make_cal, "score": score_nets}[sys.argv[1]]()
+    {"train": train, "val": make_val, "wins": make_wins, "cal": make_cal, "calteam": make_cal_team, "score": score_nets}[sys.argv[1]]()

@@ -24,7 +24,7 @@ for d in sorted(glob.glob(os.path.join(M6, "run*", ""))):
     ex = lines(os.path.join(d, "starts.jsonl"))
     keep = ("min", "samples_M", "updates", "samples_s", "miss", "adj", "deep_gain", "beam_loss", "probe_res", "probe_abs", "starts", "mono", "y_mono")
     runs[tag] = {"config": json.load(open(os.path.join(d, "config.json"))) if os.path.exists(os.path.join(d, "config.json")) else None,
-                 "evals": [r for r in log if "eval" in r], "progress": [{k: r[k] for k in keep if k in r} for r in log if "starts" in r],
+                 "evals": [r for r in log if "eval" in r], "validation": [r for r in log if "val" in r], "progress": [{k: r[k] for k in keep if k in r} for r in log if "starts" in r],
                  "exits": ex, "crashes_logged_by_supervisor": sum(e["exit_code"] != 0 for e in ex)}
 
 out = {
