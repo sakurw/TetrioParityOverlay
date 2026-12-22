@@ -383,7 +383,7 @@ def evaluate():
 
 if A.fast:
     import m6_fast
-    C.move_feats = m6_fast.move_feats                                   # same values as the reference, about 5x faster
+    m6_fast.install(globals())                                          # segment, store, train_step, move features as single kernels
 last = {k: time.time() for k in ("log", "save", "snap")}
 debt, mark = 0.0, (samples, updates, C.EVALS, time.time())
 loss = torch.zeros((), device=dev)
