@@ -81,6 +81,8 @@ internal static class MetricTests
             var bags = Enumerable.Range(1, 127).Where(b => ContinuationRootRequest.IsConsistent(b, r.Next)).Take(3).ToArray();
             var many = All(Run(r with { RemainingBagHypotheses = bags }));
             var single = bags.Select(b => All(Run(r with { RemainingBagHypotheses = [b] }))).ToArray();
+            var perBag = Run(r with { RemainingBagHypotheses = bags }).PerBag;
+            Assert.True(m.PerBag.Count == 0 && (bags.Length == 1 ? perBag.Count == 0 : perBag.Count == bags.Length && perBag.Select((v, i) => All(v).Zip(single[i]).All(d => double.IsNaN(d.First) || Math.Abs(d.First - d.Second) < 1e-6)).All(ok => ok)), "values per bag");
             for (var k = 0; k < many.Length; k++) Assert.True(k is >= 24 and < 38 || Math.Abs(many[k] - single.Average(v => v[k])) < 1e-6, $"bags, value {k}");
             Ordered(Run(r with { Next = r.Next.Take(3).ToArray() }));
             var used = Run(r with { HoldUsed = true });
@@ -91,7 +93,7 @@ internal static class MetricTests
         var tall = new ushort[40];
         for (var y = 0; y < 20; y++) tall[y] = (ushort)(0x3FF & ~(1 << (y % 2 == 0 ? 0 : 9)));
         var dead = Run(new ContinuationRootRequest(tall, 0, 1, true, [2, 3, 4, 6, 5], [0b1111100]));
-        Assert.True(dead.Hopeless && All(dead).All(v => v == 0), "dead end");
+        Assert.True(All(dead).All(v => v == 0), "dead end");
 
         // a move that is a T-spin, by hand
         var v0 = Enumerable.Range(1, ContinuationMetrics.Count).Select(k => k / 100.0).ToArray();
@@ -103,18 +105,41 @@ internal static class MetricTests
         var plain = ContinuationMetrics.From(ContinuationMetrics.AfterMove(v0, 0, false, true), true);
         Assert.True(plain.Within[0] == 0 && plain.Within[13] == v0[36] && plain.NextT == 0, "no spin");
 
-        // proven upper bounds of the best play also bound this play
-        ContinuationBounds[] bounds = [new(0, 0.5), new(0, 0.2), new(0, 0), new(0, 0), new(0, 0)];
-        var clamped = triple.Clamp(new ContinuationProof(bounds, bounds, bounds, 0, TimeSpan.Zero));
-        Assert.True(clamped.Spins[0] == 0.5 && clamped.Spins[1] <= 0.2 && clamped.Spins.Skip(2).All(v => v == 0) && clamped.Kinds[3] == 0.5 && clamped.Within.All(v => v == 0.5) && clamped.Big[1] <= 0.2, "clamp");
-        bounds = [new(0, 0), new(0, 0), new(0, 0), new(0, 0), new(0, 0)];
-        Assert.True(All(triple.Clamp(new ContinuationProof(bounds, bounds, bounds, 0, TimeSpan.Zero))).All(v => v == 0), "proven 0");
-        // T seen at the third piece at the earliest; after 6 pieces a bag of {T, I}
+        // the values of the best play also bound this play, and the values agree with each other
+        var clamped = triple.Fit(new(0.5f, 0.2f, 0, 0, 0));
+        Assert.True(clamped.Spins[0] == 0.5 && clamped.Spins[1] <= 0.2f && clamped.Spins.Skip(2).All(v => v == 0) && clamped.Kinds[3] == 0.5 && clamped.Within.All(v => v == 0.5) && clamped.Big[1] <= 0.2f, "clamp");
+        Assert.True(All(triple.Fit(default)).All(v => v == 0), "P_1 = 0");
+        Assert.True(All(triple.Fit(new(1, 1, 1, 1, 1))).Take(10).SequenceEqual(triple.Spins), "no clamp");
+        // P_2 = 0 and a mini now: no full T-spin and no attack can follow
+        var last = ContinuationMetrics.From(ContinuationMetrics.AfterMove(v0, 1, false, true), true).Fit(new(1, 0, 0, 0, 0));
+        Assert.True(last.SpinsNow && last.ExpectedSpins == 1 && last.Big.All(v => v == 0) && last.ExpectedAttack <= 1 && last.NextT == 1, "last T-spin");
+        // the next T-spin is a double or triple: Big[0] is at least that; a T drawn on turn 3 is spun then only with a T-spin within 3
+        var odd = (plain with { Spins = Enumerable.Repeat(0.9, 10).ToArray(), Kinds = [0.1, 0.1, 0.5, 0.2], Big = [0.3, 0.2], NextT = 0.8, VisibleT = 3 }).Fit(new(1, 1, 1, 1, 1));
+        Assert.True(Math.Abs(odd.Big[0] - 0.7) < 1e-12 && odd.NextT == odd.Within[2], "agreement");
+        var random = new Random(3);
+        for (var i = 0; i < 2000; i++)
+        {
+            var z = Enumerable.Range(0, ContinuationMetrics.Count).Select(_ => (float)(random.NextDouble() * 16 - 8)).ToArray();
+            var x = ContinuationMetrics.From(ContinuationMetrics.AfterMove(ContinuationMetrics.Decode(z), random.Next(5), random.Next(2) == 0, random.Next(2) == 0), true) with { VisibleT = random.Next(7) };
+            var best = Enumerable.Range(0, 5).Select(_ => random.Next(4) == 0 ? random.Next(2) : random.NextSingle()).OrderDescending().ToArray();
+            Agrees(x.Fit(ContinuationProbabilities.FromSpan(best)), ContinuationProbabilities.FromSpan(best));
+        }        // T seen at the third piece at the earliest; after 6 pieces a bag of {T, I}
         var late = triple.ClampByArrival([0, 1, 5, 2, 3, 4], false, [0b0100001]);
         Assert.True(late.Within[0] == 0 && late.Within[1] == 0 && late.Within[2] == 1, "arrival, visible");
         late = triple.ClampByArrival([0, 1, 2, 3, 4, 6], false, [0b0100001]);
         Assert.True(late.Within[5] == 0 && late.Within[6] == 0.5 && late.Within[7] == 1, "arrival, hidden");
         Assert.True(triple.ClampByArrival([0, 1, 2, 3, 4, 6], true, [1]).Within[0] == 1, "arrival, T held");
+
+        static void Agrees(ContinuationMetrics m, ContinuationProbabilities p)
+        {
+            Ordered(m);
+            const double e = 1e-9;
+            for (var n = 0; n < 10; n++) Assert.True(m.Spins[n] <= p[Math.Min(n + 1, 5)] + e, "S_n <= P_n");
+            var full = m.Kinds[2] + m.Kinds[3];
+            Assert.True(m.Big[0] >= full - e && m.Big[0] <= full + m.Spins[1] + e && m.Big[1] <= m.Spins[1] + e, "Q and K");
+            Assert.True(m.ExpectedAttack <= 6 * m.ExpectedSpins + e && m.Attack.All(a => a >= 0), "attack");
+            Assert.True(m.NextT <= (m.VisibleT > 0 ? m.Within[m.VisibleT - 1] : m.Spins[0]) + e, "next T");
+        }
 
         static void Ordered(ContinuationMetrics m)
         {

@@ -1,0 +1,243 @@
+diff --git a/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs b/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
+index 911f30d..a098c97 100644
+--- a/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
++++ b/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
+@@ -84,8 +84,11 @@ internal sealed record ContinuationProbabilityPresentation(
+ 
+         if (telemetry.HoldUsed) marks.Add("HOLD済");
+         if (!hidden)
++        {
++            if (telemetry is { MetricsNote.Length: > 0, ExtraMetrics.Count: > 0 }) tip.Add(telemetry.MetricsNote!);
+             foreach (var metric in telemetry.ExtraMetrics)
+                 tip.Add($"{metric.Name}: {FormatMetric(metric)}{(string.IsNullOrWhiteSpace(metric.Description) ? "" : $"（{metric.Description}）")}");
++        }
+         var elapsed = $"{telemetry.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture)}ms";
+         tip.Add(telemetry.Detail.Length == 0 ? elapsed : $"{telemetry.Detail} · {elapsed}");
+ 
+diff --git a/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs b/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
+index 6ca2e39..4663261 100644
+--- a/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
++++ b/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
+@@ -110,7 +110,7 @@ internal sealed class ContinuationProbabilityFeature : IAsyncDisposable
+                 created = new ContinuationProbabilityCoordinator(evaluator);
+                 Volatile.Write(ref _owned, created);
+                 DiagnosticLog.Info($"CONTINUATION model loaded dir={Settings.ModelDirectory} model={evaluator.ModelId} " +
+-                    $"rules={evaluator.RulesId} threads={Settings.Threads?.ToString() ?? "auto"} precision={Settings.Precision} proof={Settings.Prove}");
++                    $"rules={evaluator.RulesId} threads={Settings.Threads?.ToString() ?? "auto"} metrics={Directory.Exists(Path.Combine(Settings.ModelDirectory!, "metrics"))} precision={Settings.Precision} proof={Settings.Prove}");
+             }
+             catch (Exception error)
+             {
+diff --git a/src/TetrioParity.Desktop/OverlayWindow.xaml b/src/TetrioParity.Desktop/OverlayWindow.xaml
+index ff7598c..42ccd7d 100644
+--- a/src/TetrioParity.Desktop/OverlayWindow.xaml
++++ b/src/TetrioParity.Desktop/OverlayWindow.xaml
+@@ -107,7 +107,7 @@
+                         <ColumnDefinition Width="*" />
+                         <ColumnDefinition Width="*" />
+                         <ColumnDefinition Width="Auto" />
+-                        <ColumnDefinition Width="1.6*" />
++                        <ColumnDefinition Width="2.6*" />
+                     </Grid.ColumnDefinitions>
+                     <TextBlock x:Name="OverlayContinuationHeading" Text="T-spin 継続確率" FontSize="12" FontWeight="SemiBold"
+                                Foreground="#AAB5C6" VerticalAlignment="Center" Margin="0,0,12,0" />
+diff --git a/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs b/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
+index c9204f9..864d1be 100644
+--- a/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
++++ b/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
+@@ -90,6 +90,7 @@ public sealed record ContinuationProbabilityTelemetry(
+     /// <summary>Values counted as 0 because every line kept by the search died; the root itself had a placement.</summary>
+     public long SearchDeadEnds { get; init; }
+     public IReadOnlyList<ContinuationMetric> ExtraMetrics { get; init; } = [];
++    public string? MetricsNote { get; init; }
+     /// <summary>ContinuationEvaluation.Proven and IsProvisional.</summary>
+     public IReadOnlyList<int>? Proven { get; init; }
+     public bool IsProvisional { get; init; }
+@@ -127,6 +128,7 @@ public sealed record ContinuationProbabilityTelemetry(
+             IsDeadEnd = result.IsDeadEnd,
+             SearchDeadEnds = result.SearchDeadEnds,
+             ExtraMetrics = result.ExtraMetrics,
++            MetricsNote = result.MetricsNote,
+             Proven = result.Proven,
+             IsProvisional = result.IsProvisional,
+             Elapsed = result.Elapsed,
+diff --git a/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs b/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
+index 18ae336..5789892 100644
+--- a/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
++++ b/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
+@@ -56,6 +56,9 @@ public sealed record ContinuationEvaluation(
+ 
+     /// <summary>Optional further T-spin metrics; the overlay shows them without knowing their meaning.</summary>
+     public IReadOnlyList<ContinuationMetric> ExtraMetrics { get; init; } = [];
++
++    /// <summary>What the extra metrics have in common, a line above them in the tooltip (Japanese).</summary>
++    public string? MetricsNote { get; init; }
+ }
+ 
+ /// <summary>One named extra value. Format is a .NET numeric format (invariant culture).</summary>
+diff --git a/src/TetrioParity.Engine/Realtime/ContinuationMetricList.cs b/src/TetrioParity.Engine/Realtime/ContinuationMetricList.cs
+new file mode 100644
+index 0000000..482ad39
+--- /dev/null
++++ b/src/TetrioParity.Engine/Realtime/ContinuationMetricList.cs
+@@ -0,0 +1,46 @@
++using TetrioParity.ContinuationRuntime;
++using TetrioParity.Engine.Ports;
++
++namespace TetrioParity.Engine.Realtime;
++
++/// <summary>Names, formats and explanations of ContinuationMetrics for the overlay.</summary>
++public static class ContinuationMetricList
++{
++    /// <summary>Goes before the values: they are not optima of their own.</summary>
++    public const string Note = "以下は、T-spin を5回続けることを狙って打ったときの予測です（望みがないときは3回、1回を狙う）。推奨ランキングの手の値ではありません";
++
++    /// <summary>
++    /// Largest max - min over the bag hypotheses with which a mean is shown, as a part of the range of the value (1, 10 T-spins, 60 attack):
++    /// the rule of P_1..P_5 (ContinuationProbabilityPresentation.MaxShownBagSpread), which can agree where these values do not.
++    /// </summary>
++    public const double MaxShownBagSpread = 0.02;
++
++    /// <summary>best / most: mean and largest P_1..P_5 over the bag hypotheses, as shown. proof: of the same position; null while it is not ready.</summary>
++    public static IReadOnlyList<ContinuationMetric> Create(ContinuationMetrics values, ContinuationProbabilities best, ContinuationProbabilities most, ContinuationProof? proof)
++    {
++        var m = values.Fit(best);
++        var bags = values.PerBag.Select(b => b.Fit(most)).ToArray();
++        // The bounds are for the best play. An upper bound of 0 settles every value; a T-spin as the chosen move settles the next one.
++        var none = proof is not null && proof.Bounds[0].IsZero;
++        var now = m.SpinsNow;
++        ContinuationMetric Make(string name, Func<ContinuationMetrics, double> get, string description, bool row = false, string format = "0.00", double range = 1, bool settled = false)
++        {
++            var differs = bags.Length > 1 && bags.Max(get) - bags.Min(get) > MaxShownBagSpread * range + 1e-6;
++            var end = none ? "。0 と証明済み" : differs ? "。7種1巡の候補によって値が違うので出していません" : settled ? "。P5 のために選んだ手が T-spin なので確定" : "";
++            return new(name, differs ? double.NaN : get(m)) { Format = format, ShowInRow = row, Description = description + end };
++        }
++        var list = new List<ContinuationMetric>
++        {
++            Make("7手", x => x.Within[6], "7手以内に T-spin する確率。1手 = ミノを1個引くこと", row: true, settled: now),
++            Make("TSD", x => x.Big[0], "2列か3列を消す T-spin（mini 以外）を1回以上する確率", row: true, settled: now && m.Kinds[2] + m.Kinds[3] >= 1 - 1e-9),
++            Make("回数", x => x.ExpectedSpins, "行き止まりまでの T-spin の回数の平均。10回まで数える", row: true, format: "0.0", range: 10),
++            Make("14手", x => x.Within[13], "14手以内に T-spin する確率", settled: now),
++            Make("TSD 2回", x => x.Big[1], "2列か3列を消す T-spin を2回以上する確率"),
++        };
++        if (m.NextT is not null) list.Add(Make("次のT", x => x.NextT!.Value, "次に引く T を、引いた手番で T-spin に使う確率"));
++        foreach (var (name, k) in new[] { ("mini", 0), ("1列", 1), ("2列", 2), ("3列", 3) })
++            list.Add(Make($"次は{name}", x => x.Kinds[k], $"次の T-spin が{(k == 0 ? " mini" : $"{k}列消し")}になる確率{(k == 0 ? "。4種類の合計は、この打ち方で T-spin する確率（P1 以下）" : "")}", settled: now));
++        list.Add(Make("火力", x => x.ExpectedAttack, "次の T-spin 10回分までの攻撃の合計の平均。B2B と REN は数えない", format: "0.0", range: 60));
++        return list;
++    }
++}
+diff --git a/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs b/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
+index 3c6dd87..a55b2b2 100644
+--- a/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
++++ b/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
+@@ -25,14 +25,14 @@ public sealed class QueueNetContinuationEvaluator(IContinuationRootEvaluator sea
+         var used = options(root.RemainingBagHypotheses.Count);
+         if (search is not ContinuationCertifiedEvaluator certified) return Convert(search.Evaluate(root, used, cancellationToken), used);
+         var result = certified.Evaluate(root, used, unproven => first(Convert(unproven, used) with { IsProvisional = true }), cancellationToken);
+-        var value = Convert(result, used);
++        var value = Convert(result, used, certified.LastProof);
+         if (certified.LastProof is not { } proof) return value with { Detail = $"{value.Detail} · 証明に失敗（{certified.LastError?.GetType().Name}）" };
+         // Several bag remainders: proven only when P_n is the same for all of them.
+         var proven = Enumerable.Range(1, proof.Bounds.Count).Where(proof.IsCertified).ToArray();
+         return value with { Proven = proven, SearchDeadEnds = Lost(result, proven) }; // a proven 0 is no guess
+     }
+ 
+-    private static ContinuationEvaluation Convert(ContinuationRootResult result, ContinuationSearchOptions used)
++    private static ContinuationEvaluation Convert(ContinuationRootResult result, ContinuationSearchOptions used, ContinuationProof? proof = null)
+     {
+         var method = used.Method == ContinuationQueueMethod.Beam ? $"ビーム{result.Beam}・ネクスト{result.DepthUsed}個" : $"候補{result.Beam}ずつ・先読み{result.DepthUsed}";
+         return new ContinuationEvaluation(result.Mean, result.Min, result.Max, result.Elapsed)
+@@ -40,7 +40,8 @@ public sealed class QueueNetContinuationEvaluator(IContinuationRootEvaluator sea
+             IsDeadEnd = result.IsDeadEnd,
+             SearchDeadEnds = Lost(result, []),
+             Detail = $"{method} · {result.PrecisionUsed} · 評価 {result.NetEvaluations}",
+-            ExtraMetrics = result.ExtraHeads.SelectMany(head => head.Value.Select((value, n) =>
++            MetricsNote = result.Metrics is null ? null : ContinuationMetricList.Note,
++            ExtraMetrics = result.Metrics is { } metrics ? ContinuationMetricList.Create(metrics, result.Mean, result.Max, proof) : result.ExtraHeads.SelectMany(head => head.Value.Select((value, n) =>
+                 new ContinuationMetric($"{head.Key.ToUpperInvariant()} {n + 1}回", value)
+                 {
+                     ShowInRow = false,
+diff --git a/tests/TetrioParity.Continuation.Tests/Program.cs b/tests/TetrioParity.Continuation.Tests/Program.cs
+index 423f999..a35f0e3 100644
+--- a/tests/TetrioParity.Continuation.Tests/Program.cs
++++ b/tests/TetrioParity.Continuation.Tests/Program.cs
+@@ -63,6 +63,7 @@ internal static class Program
+             ("a NEXT that shares only one piece restarts the tracker", OnePieceOverlap),
+             ("the model folder decides the value and the tooltip", ModelFolderDecides),
+             ("proven bounds around the net value", ProvenBounds),
++            ("other T-spin metrics: names, order, proof", OtherMetrics),
+             ("several bags: proven only when all agree; a failed proof keeps the net value", ProvenForAllBags),
+             ("two-stage publications under fast play and dispose", TwoStagesUnderFastPlay),
+             ("a net with queue inputs waits for three NEXT pieces", MinNext),
+@@ -278,6 +279,57 @@ internal static class Program
+         }
+     }
+ 
++    private static void OtherMetrics()
++    {
++        var folder = Path.Combine(RecordedFlowTests.Fixtures, "queue", "tiny-look");
++        var root = new ContinuationRootRequest(new ushort[40], 4, 7, false, [5, 0, 3, 1, 2], [127 & ~(1 << 4)]);
++        ContinuationProbabilityPresentation Show(ContinuationEvaluation v, IContinuationProbabilityEvaluator e) => ContinuationProbabilityPresentation.Create(
++            ContinuationProbabilityTelemetry.Completed(1, new(new BoardSnapshot(), CellKind.S, null, false, Queue, [111], 1, 1, 1, 1), 0, v, e));
++        var plain = ContinuationProbabilityFeature.LoadEvaluator(new(true, folder, Prove: false));
++        var value = plain.Evaluate(root, CancellationToken.None);
++        Equal("7手 TSD 回数", string.Join(' ', value.ExtraMetrics.Where(m => m.ShowInRow).Select(m => m.Name)));
++        Equal("14手 TSD 2回 次のT 次はmini 次は1列 次は2列 次は3列 火力", string.Join(' ', value.ExtraMetrics.Where(m => !m.ShowInRow).Select(m => m.Name)));
++        var shown = Show(value, plain);
++        var lines = shown.ToolTip.Split(Environment.NewLine);
++        var note = Array.FindIndex(lines, l => l.StartsWith("以下は、T-spin を5回", StringComparison.Ordinal));
++        Check(note > 0 && lines[note + 1].StartsWith("7手: ", StringComparison.Ordinal) && shown.ExtraText.StartsWith("7手 ", StringComparison.Ordinal), shown.ToolTip);
++
++        // P_1..P_5 are the same with and without the second net
++        var bare = new QueueNetContinuationEvaluator(new ContinuationQueueRootSearch(ContinuationQueueModel.Load(folder), null, ContinuationQueueModel.Load(Path.Combine(folder, "small"))),
++            _ => ContinuationQueueRootSearch.Load(folder).DisplayFor(1));
++        Equal(bare.Evaluate(root, CancellationToken.None).Mean, value.Mean);
++
++        // never above the P_n next to them, with and without a proof
++        double Of(ContinuationEvaluation e, string name) => e.ExtraMetrics.Single(m => m.Name == name).Value;
++        Check(Of(value, "14手") <= value.Mean.P1 && Of(value, "TSD") <= value.Mean.P1 && Of(value, "TSD 2回") <= value.Mean.P2, "at most P_n");
++        var values = new ContinuationMetrics(Enumerable.Repeat(0.9, 10).ToArray(), Enumerable.Range(1, 10).Select(n => 5.0 * n).ToArray(), [0.2, 0.1, 0.5, 0.1],
++            Enumerable.Repeat(0.8, 14).ToArray(), [0.9, 0.8], 0.7);
++        var low = new ContinuationProbabilities(0.5f, 0, 0, 0, 0);
++        var list = ContinuationMetricList.Create(values, low, low, null).ToDictionary(m => m.Name, m => m.Value);
++        Check(list["7手"] == 0.5 && list["TSD 2回"] == 0 && list["回数"] == 0.5 && list["火力"] <= 3 && Math.Abs(list["次はmini"] + list["次は1列"] + list["次は2列"] + list["次は3列"] - 0.5) < 1e-9, "P_n binds");
++
++        // bag hypotheses that agree on P_n and not on another value: that value is not shown; a 0 is called proven only with a proof
++        var one = new ContinuationProbabilities(1, 1, 1, 1, 1);
++        var two = values with { PerBag = [values, values with { Within = Enumerable.Repeat(0.1, 14).ToArray() }] };
++        var apart = ContinuationMetricList.Create(two, one, one, null);
++        Check(apart.Where(m => double.IsNaN(m.Value)).Select(m => m.Name).SequenceEqual(["7手", "14手"]), "bags differ");
++        ContinuationProof Proof(double hi) { var b = Enumerable.Repeat(new ContinuationBounds(0, hi), 5).ToArray(); return new(b, b, b, 0, TimeSpan.Zero); }
++        Check(ContinuationMetricList.Create(two, default, default, Proof(1)).All(m => m.Value == 0 && !m.Description!.Contains("証明済み", StringComparison.Ordinal)), "a 0 without proof");
++        Check(ContinuationMetricList.Create(two, default, default, Proof(0)).All(m => m.Value == 0 && m.Description!.EndsWith("0 と証明済み", StringComparison.Ordinal)), "a proven 0");
++
++        // HOLD used with a T in play: no value for the next T; a proven 0 is marked
++        Check(plain.Evaluate(root with { Hold = 5, HoldUsed = true }, CancellationToken.None).ExtraMetrics.All(m => m.Name != "次のT"), "next T after HOLD");
++        var proven = ContinuationProbabilityFeature.LoadEvaluator(new(true, folder));
++        try
++        {
++            var tall = new ushort[40];
++            for (var y = 0; y < 20; y++) tall[y] = (ushort)(0x3FF & ~(1 << (y % 2 == 0 ? 0 : 9)));
++            var dead = proven.Evaluate(root with { Rows = tall, HoldUsed = true }, CancellationToken.None);
++            Check(dead.ExtraMetrics.Count > 0 && dead.ExtraMetrics.All(m => m.Value == 0 && m.Description!.EndsWith("0 と証明済み", StringComparison.Ordinal)), "proven 0");
++        }
++        finally { (proven as IDisposable)?.Dispose(); }
++    }
++
+     private static void ProvenBounds()
+     {
+         var folder = Path.Combine(RecordedFlowTests.Fixtures, "queue", "tiny-row");
+diff --git a/tests/TetrioParity.Continuation.Tests/TetrioParity.Continuation.Tests.csproj b/tests/TetrioParity.Continuation.Tests/TetrioParity.Continuation.Tests.csproj
+index a1147c2..38638f4 100644
+--- a/tests/TetrioParity.Continuation.Tests/TetrioParity.Continuation.Tests.csproj
++++ b/tests/TetrioParity.Continuation.Tests/TetrioParity.Continuation.Tests.csproj
+@@ -11,6 +11,9 @@
+     <None Update="Fixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
+     <None Include="..\..\tools\ContinuationRuntime.Tests\Fixtures\queue\tiny-res\*" LinkBase="Fixtures\queue\tiny-res" CopyToOutputDirectory="PreserveNewest" />
+     <None Include="..\..\tools\ContinuationRuntime.Tests\Fixtures\queue\tiny-row\*" LinkBase="Fixtures\queue\tiny-row" CopyToOutputDirectory="PreserveNewest" />
++    <None Include="..\..\tools\ContinuationRuntime.Tests\Fixtures\queue\tiny-look\*" LinkBase="Fixtures\queue\tiny-look" CopyToOutputDirectory="PreserveNewest" />
++    <None Include="..\..\tools\ContinuationRuntime.Tests\Fixtures\queue\tiny-look\small\*" LinkBase="Fixtures\queue\tiny-look\small" CopyToOutputDirectory="PreserveNewest" />
++    <None Include="..\..\tools\ContinuationRuntime.Tests\Fixtures\queue\tiny-metrics\*" LinkBase="Fixtures\queue\tiny-look\metrics" CopyToOutputDirectory="PreserveNewest" />
+   </ItemGroup>
+   <ItemGroup>
+     <ProjectReference Include="..\..\src\TetrioParity.Desktop\TetrioParity.Desktop.csproj" />

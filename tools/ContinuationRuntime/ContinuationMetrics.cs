@@ -22,9 +22,14 @@ public sealed record ContinuationMetrics(
     /// <summary>Expected attack of at most the next 10 T-spins.</summary>
     public double ExpectedAttack => Attack[^1];
 
-    /// <summary>The answer is certain, not estimated: every value is 0 (no T-spin is possible), or this move is a T-spin.</summary>
-    public bool Hopeless => Spins[0] == 0;
-    public bool SpinsNow => Within[0] == 1;
+    /// <summary>Turn on which the first visible T is drawn (1 = the current piece); 0: none is visible.</summary>
+    public int VisibleT { get; init; }
+
+    /// <summary>The values for every bag hypothesis alone; empty when there is only one.</summary>
+    public IReadOnlyList<ContinuationMetrics> PerBag { get; init; } = [];
+
+    /// <summary>The chosen move is a T-spin for every bag hypothesis (no other move has a value for the first turn). The mean of ones is 1 up to rounding.</summary>
+    public bool SpinsNow => Within[0] >= 1 - 1e-9;
 
     /// <summary>Raw outputs -> values (m6_evals.decode_log; attack is not divided).</summary>
     internal static double[] Decode(ReadOnlySpan<float> z)
@@ -78,25 +83,34 @@ public sealed record ContinuationMetrics(
         new(v[S..A], v[A..K], v[K..F], v[F..Q], v[Q..D], nextTKnown ? v[D] : null);
 
     /// <summary>
-    /// Moved below what is proven for the best play: no play, this one included, reaches n T-spins more often than hi_n. proof: of the same
-    /// position. Attack is scaled with P_1 only when that is 0.
+    /// Made consistent with the P_1..P_5 shown next to it and with itself. best: values of the best play, so this play reaches n T-spins at
+    /// most that often (proven bounds are already in them). The other rules hold for every way of playing: a next T-spin that is a double or
+    /// triple counts for Big[0]; Big[0] without one needs a second T-spin; a T that is visible is spun on its turn only if there is a T-spin
+    /// within that many turns; the attack is at most that of the next kind and 6 for every further T-spin. All rules are linear, so they
+    /// also hold for means over bag hypotheses.
     /// </summary>
-    public ContinuationMetrics Clamp(ContinuationProof proof)
+    public ContinuationMetrics Fit(ContinuationProbabilities best)
     {
-        double Hi(int n) => proof.Bounds[Math.Min(n, proof.Bounds.Count) - 1].Hi;
-        var one = Hi(1);
+        var spins = Spins.Select((x, i) => Math.Min(x, best[Math.Min(i + 1, ContinuationValueConstants.MaxN)])).ToArray();
+        var (one, two) = (spins[0], spins[1]);
         var scale = Math.Min(1, one / Math.Max(Kinds.Sum(), 1e-300));
+        var kinds = Kinds.Select(x => x * scale).ToArray();
+        var within = Within.Select(x => Math.Min(x, one)).ToArray();
+        var full = kinds[2] + kinds[3];
+        var big = Math.Min(Math.Max(Big[0], full), Math.Min(one, full + two));
+        var attack = new double[Attack.Count];
+        var most = kinds[0] + 2 * kinds[1] + 4 * kinds[2] + 6 * kinds[3];
+        for (var n = 0; n < attack.Length; n++)
+        {
+            if (n > 0) most += 6 * spins[n];
+            attack[n] = Math.Min(Attack[n], most);
+        }
         return this with
         {
-            Spins = Spins.Select((x, i) => Math.Min(x, Hi(i + 1))).ToArray(),
-            Attack = one <= 0 ? new double[Attack.Count] : Attack,
-            Kinds = Kinds.Select(x => x * scale).ToArray(),
-            Within = Within.Select(x => Math.Min(x, one)).ToArray(),
-            Big = Big.Select((x, i) => Math.Min(x, Hi(i + 1))).ToArray(),
-            NextT = NextT is { } t ? Math.Min(t, one) : null,
+            Spins = spins, Attack = attack, Kinds = kinds, Within = within, Big = [big, Math.Min(Big[1], Math.Min(two, big))],
+            NextT = NextT is { } t ? Math.Min(t, VisibleT > 0 ? within[VisibleT - 1] : one) : null,
         };
     }
-
     /// <summary>
     /// Within[k - 1] moved below the chance that a T has been seen by turn k at all: a T-spin needs one. pieces: current, then the visible
     /// NEXT pieces; hasT: the hold is a T; bags: possible sets left after the last visible piece.

@@ -38,7 +38,7 @@ public sealed partial class ContinuationQueueRootSearch
         // After HOLD the request does not say whether the piece in play was drawn on this turn (stored into an empty hold) or before (swap).
         var nextTKnown = !request.HoldUsed || request.Current != t && request.Hold != t;
         var bags = request.RemainingBagHypotheses;
-        var sum = new double[ContinuationMetrics.Count];
+        var sums = bags.Select(_ => new double[ContinuationMetrics.Count]).ToArray();
         var states = new List<State>();
         var of = new List<(int Bag, double Weight)>();
         for (var h = 0; h < bags.Count; h++) if (choice[h] >= 0) Complete(h, known, bags[h], 1.0);
@@ -54,11 +54,16 @@ public sealed partial class ContinuationQueueRootSearch
                 var child = children[choice[of[i].Bag]];
                 var v = ContinuationMetrics.AfterMove(ContinuationMetrics.Decode(z.AsSpan(i * ContinuationMetrics.Count, ContinuationMetrics.Count)),
                     child.Kind, child.Kind == 1 && Lines(s, child.Board) == 2, request.Current == t);
-                for (var k = 0; k < sum.Length; k++) sum[k] += of[i].Weight / bags.Count * v[k];
+                for (var k = 0; k < v.Length; k++) sums[of[i].Bag][k] += of[i].Weight * v[k];
             }
         }
         var after = bags.Select(b => known.Aggregate(b, ContinuationQueueModel.BagAfter)).ToArray();
-        return ContinuationMetrics.From(sum, nextTKnown).ClampByArrival([request.Current, .. known], request.Hold == t, after);
+        int[] pieces = [request.Current, .. known];
+        var mean = Enumerable.Range(0, ContinuationMetrics.Count).Select(k => sums.Average(v => v[k])).ToArray();
+        return Result(mean, after) with { PerBag = bags.Count == 1 ? [] : sums.Select((v, h) => Result(v, [after[h]])).ToArray() };
+
+        ContinuationMetrics Result(double[] v, int[] left) =>
+            ContinuationMetrics.From(v, nextTKnown).ClampByArrival(pieces, request.Hold == t, left) with { VisibleT = Array.IndexOf(pieces, t) + 1 };
 
         void Complete(int h, int[] queue, int bag, double weight)
         {
