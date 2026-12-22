@@ -8,6 +8,7 @@ affordable player. THE PLAYED RATE IS A LOWER BOUND OF THE OPTIMUM, NOT THE OPTI
 
 A new checkpoint: export it (export_queue_net.py) and run
     acceptance.py shown <name> <model folder>      about 5 minutes, CPU
+        (--build <folder>: runtime made by "acceptance.py build-head <folder>" from git HEAD; run it on an idle PC, the search has a time limit)
     acceptance.py report <name>                    tables and benchmarks/results/acceptance-<name>.json
 The reference is kept and shared by all checkpoints. It is built once (every step continues where it stopped):
 player aims at --aim n T-spins (default 5). Games that aim at 5 give up P_1..P_4 on boards where P_5 is nearly 0, so P_2..P_4 get
@@ -102,7 +103,8 @@ def load():
 
 # ------------------------------------------------ CPU steps ------------------------------------------------
 def exe():
-    return os.path.join(D, "build", "bin", "AcceptanceApp", "release", "AcceptanceApp.exe")
+    """--build <folder name>: another build of the runtime (made from git HEAD by "build-head"); default = the frozen one of 2026-12-22 18:02."""
+    return os.path.join(D, opt("--build", "build"), "bin", "AcceptanceApp", "release", "AcceptanceApp.exe")
 
 
 def build():
@@ -257,9 +259,20 @@ def play(player):
     if "--mid-of" in a:                                    # second, wider player only where the first one leaves the value in the middle
         q = stats(np.load(os.path.join(D, f"play-{opt('--mid-of', '').replace(':', '.')}.npz")))
         only = ((q["cv"] > .02) & (q["cv"] < .98) & (hi - lo > .005)).any(1)
+    if "--undecided-of" in a:                              # every further player: all states where the first player leaves P_5 below .98 (also those it nearly always loses)
+        q = stats(dict(np.load(os.path.join(D, f"play-{opt('--undecided-of', '').replace(':', '.')}.npz"))))
+        only = (q["n"] >= 12) & (q["cv"][:, 4] < .98) & (hi[:, 4] - lo[:, 4] > 1e-4)
+        print("undecided states", only.sum(), flush=True)
     if "--probe" in a:                                     # comparison of players: the same few tall states for each
         only = np.isin(np.arange(N), np.nonzero(z["band"] == 2)[0][:opt("--probe", 80)])
         player = "probe-" + player + f"-top{top}" + (f"-gate{gate}" if "+" in spec else "")
+    fixed = opt("--fixed", 0)                              # every state of a frozen list gets exactly this many NEW games, no stop rule (for pooled loss rates)
+    if fixed:
+        f = os.path.join(D, "fixed-states.txt")
+        if not os.path.exists(f):
+            open(f, "w").write(" ".join(map(str, np.nonzero(hi[:, 4] - lo[:, 4] > 1e-4)[0])))
+        only = np.isin(np.arange(N), [int(x) for x in open(f).read().split()])
+        player += "-fixed"
     path = os.path.join(D, f"play-{player.replace(':', '.')}{'' if AIM == 5 else f'-aim{AIM}'}.npz")
     T = dict(np.load(path)) if os.path.exists(path) else {k: np.zeros((N, 5)) for k in ("n", "raw", "s1", "s2")} | {"round": np.zeros(1, int)}
     t0, SE, per, cap = time.time(), opt("--se", 0.01), opt("--per", 8), opt("--max", 512)
@@ -270,6 +283,8 @@ def play(player):
             col[:, :4] = (q["cv"][:, 4] >= .95)[:, None]
         want = np.where((hi - lo <= 1e-4) | ~col, 0, q["se"]).max(1)                                      # what is proven needs no games
         todo = only & (n < cap) & ((n < opt("--first", 12)) | (want > SE)) & (((hi - lo) > 1e-4).any(1) | ("--probe" in a))
+        if fixed:
+            todo = only & (n < fixed)
         if not todo.any():
             print("target reached", flush=True)
             break
@@ -277,7 +292,7 @@ def play(player):
         i = i[np.lexsort((-want[i], n[i] >= opt("--first", 12)))]                                  # new states first, then the widest
         i = np.repeat(i[:opt("--batch", 256)], per)
         T["round"] += 1
-        s, y, mv = games(i, 9_000_000 + 100_000 * AIM + int(T["round"][0]))
+        s, y, mv = games(i, 9_000_000 + 100_000 * (9 if fixed else AIM) + int(T["round"][0]))
         won = s[:, None] > np.arange(5)
         for k, v in (("n", np.ones_like(y)), ("raw", won), ("s1", y), ("s2", y ** 2)):
             np.add.at(T[k], i, v)
@@ -291,14 +306,13 @@ def play(player):
 
 
 def stats(T):
-    """Mean of the plain results, mean and standard error with the control sum. A pooled variance (weight 8 games) keeps states
-    with few games from looking exact."""
+    """Mean of the plain results, mean and standard error with the control sum. The spread is mixed with a prior of 8 games: residual
+    variance 0.15 p (1 - p) with p = (wins + 1) / (games + 2), so a state that won all of its few games does not look exact."""
     n = np.maximum(T["n"], 1)
     cv = T["s1"] / n
     ss = np.maximum(T["s2"] - n * cv ** 2, 0)
-    m = np.clip(cv, 0, 1)
-    prior = 0.15 * m * (1 - m) + 0.0002
-    var = (ss + 8 * prior) / (n + 7)
+    p = (T["raw"] + 1) / (n + 2)
+    var = (ss + 8 * 0.15 * p * (1 - p)) / (n + 7)
     return {"n": T["n"][:, 0], "raw": T["raw"] / n, "cv": cv, "se": np.sqrt(var / n)}
 
 
@@ -308,6 +322,16 @@ if __name__ == "__main__":
         sample()
     elif a[0] == "build":
         build()
+    elif a[0] == "build-head":                             # runtime as committed, not the files somebody is editing
+        import shutil
+        import tempfile
+        root = os.path.dirname(HERE)
+        t = tempfile.mkdtemp()
+        subprocess.run(["git", "-C", root, "archive", "--format=zip", "-o", os.path.join(t, "head.zip"), "HEAD", "tools/ContinuationRuntime"], check=True)
+        shutil.unpack_archive(os.path.join(t, "head.zip"), t)
+        shutil.copytree(os.path.join(HERE, "acceptance_app"), os.path.join(t, "benchmarks", "acceptance_app"), ignore=shutil.ignore_patterns("bin", "obj"))
+        subprocess.run(["dotnet", "build", os.path.join(t, "benchmarks", "acceptance_app", "AcceptanceApp.csproj"), "-c", "Release", "--artifacts-path", os.path.join(D, a[1]), "-v", "q", "-nologo", "-m:2"], check=True)
+        print("built", a[1], subprocess.run(["git", "-C", root, "log", "-1", "--format=%h %s"], capture_output=True, text=True).stdout.strip())
     elif a[0] == "shown":
         if not os.path.exists(exe()):
             build()

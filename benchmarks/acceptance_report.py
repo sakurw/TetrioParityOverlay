@@ -25,32 +25,47 @@ def r2(x):
     return np.floor(np.asarray(x) * 100 + 0.5).astype(int)
 
 
-def reference(n, players=None):
+MODE = "best"                                             # best (debiased) | single (first player only) | naive (biased maximum, for comparison)
+
+
+def reference(n, players=None, mode=None):
+    """Bounds and the played reference. Several players per state: the best one, WITHOUT the upward bias of a maximum. Every estimate
+    x (standard error s) is split into two independent halves x + s Z and x - s Z (Gaussian thinning: the same as two disjoint
+    halves of the games); the player is chosen on the first half and valued on the second; mean over 400 splits. The result
+    estimates the win rate of a player that somebody could really choose, so it stays a lower bound of the optimum."""
+    mode = mode or MODE
     lo, hi, src, conflict = A.bounds(n)
-    files = [os.path.join(A.D, f"play-{p.replace(':', '.')}.npz") for p in players] if players else sorted(f for f in glob.glob(os.path.join(A.D, "play-*.npz")) if "probe-" not in f and ".tmp." not in f)
-    m, se, games, raw, who = np.full((n, 5), np.nan), np.full((n, 5), np.nan), np.zeros(n), np.full((n, 5), np.nan), np.full(n, -1)
-    info = {}
-    width = lambda f: max(int(x.split(".")[0]) for x in os.path.basename(f)[5:-4].split("@")[1].split("-")[0].split("+"))      # noqa: E731
-    aim = lambda f: int(f[-5]) if "-aim" in f else 5      # noqa: E731
-    files = sorted(files, key=lambda f: (width(f), -aim(f)))
-    for k, f in enumerate(files):                                                                    
-        s = A.stats(dict(np.load(f)))
-        i = s["n"] >= 12
-        if aim(f) == 5:
-            new = i & (who < 0)
-            m[new], se[new], games[new], raw[new], who[new] = s["cv"][new], s["se"][new], s["n"][new], s["raw"][new], k
-            old = i & ~new
-            cols = [c for c in range(5) if old.any()]
-        else:
-            old, cols = i, [aim(f) - 1]
-        for c in cols:                                                                                        # several players for one P_n: pooled, or the better one when they differ by more than 2 se
-            x, y, sx, sy = s["cv"][old, c], m[old, c], s["se"][old, c], se[old, c]
-            d = np.abs(x - y) > 2 * np.hypot(sx, sy)
-            wx = sy ** 2 / (sx ** 2 + sy ** 2)
-            m[old, c] = np.where(d, np.maximum(x, y), wx * x + (1 - wx) * y)
-            se[old, c] = np.where(d, np.where(x > y, sx, sy), sx * sy / np.hypot(sx, sy))
-        info[os.path.basename(f)[5:-4]] = {"states": int(i.sum()), "games": int(s["n"].sum())}
-    return dict(lo=lo, hi=hi, src=src, conflict=conflict, m=m, se=se, games=games, raw=raw, who=who, info=info)
+    names = players or sorted(os.path.basename(f)[5:-4] for f in glob.glob(os.path.join(A.D, "play-*.npz")) if "probe-" not in f and ".tmp." not in f)
+    if mode == "single":
+        names = [p for p in names if p.startswith("run9n@64")]
+    aim = lambda p: int(p[-1]) if "-aim" in p else 5      # noqa: E731
+    names = sorted((p.replace(":", ".") for p in names), key=lambda p: (not p.startswith("run9n@64.5"), aim(p) != 5, p))
+    X, E, info = np.full((len(names), n, 5), np.nan), np.full((len(names), n, 5), np.nan), {}
+    games, raw = np.zeros(n), np.full((n, 5), np.nan)
+    for k, p in enumerate(names):
+        t = A.stats(dict(np.load(os.path.join(A.D, f"play-{p}.npz"))))
+        i = t["n"] >= 12
+        c = slice(None) if aim(p) == 5 else slice(aim(p) - 1, aim(p))                           # games that aim at n count for P_n only
+        X[k, i, c], E[k, i, c] = t["cv"][i][:, c], t["se"][i][:, c]
+        games += t["n"]
+        raw[i & np.isnan(raw[:, 0])] = t["raw"][i & np.isnan(raw[:, 0])]
+        info[p] = {"states": int(i.sum()), "games": int(t["n"].sum())}
+    have = ~np.isnan(X)
+    x, e = np.where(have, X, -9.0), np.where(have, E, 0.0)
+    if mode == "naive":
+        w = (np.arange(len(names))[:, None, None] == x.argmax(0)).astype(float)
+        m = np.where(have.any(0), x.max(0), np.nan)
+    else:
+        rng = np.random.default_rng(12345)
+        m, w = np.zeros((n, 5)), np.zeros(x.shape)
+        for _ in range(400):
+            z = rng.standard_normal(x.shape)
+            b = (x + e * z).argmax(0)
+            m += np.take_along_axis(x - e * z, b[None], 0)[0]
+            w += np.arange(len(names))[:, None, None] == b
+        m, w = np.where(have.any(0), m / 400, np.nan), w / 400
+    se = np.where(have.any(0), np.sqrt((w * e ** 2).sum(0)), np.nan)
+    return dict(lo=lo, hi=hi, src=src, conflict=conflict, m=m, se=se, games=games, raw=raw, who=w.argmax(0)[:, 4], info=info, names=names, share=w, players_x=X, players_se=E)
 
 
 def verdict(v, R):
@@ -70,6 +85,8 @@ def verdict(v, R):
 
 
 def main(args):
+    global MODE
+    MODE = args[args.index("--reference") + 1] if "--reference" in args else MODE
     name = args[0]
     z = A.load()
     N = len(z["rec"])
@@ -97,7 +114,7 @@ def main(args):
         return [round(float((ww * x).sum() / ww.sum()), 4), round(float(b.std()), 4)]
 
     J = {"name": name, "date": "2026-12-22", "states": N, "games_sampled_from": int(ng), "population": "replay states of all heights, one weight per height band",
-         "note": "reference = proven value, else played rate of the strongest affordable player (LOWER BOUND of the optimum)", "source_conflicts": R["conflict"], "players": R["info"],
+         "note": "reference = proven value, else played rate of the strongest affordable player (LOWER BOUND of the optimum)", "source_conflicts": R["conflict"], "players": R["info"], "reference_mode": MODE,
          "app_ms": {"p50": round(float(np.median(ms)), 1), "p95": round(float(np.quantile(ms, .95)), 1)}, "verdicts": V, "groups": {}, "calibration": {}, "worst": {}}
     J["app_proof_agrees_with_reference_bounds"] = bool((applo <= R["hi"] + 2e-4).all() and (apphi >= R["lo"] - 2e-4).all())
     groups = {"all (population)": np.ones(N, bool)} | {f"min height {lo}-{hi}": z["band"] == b for b, (lo, hi) in enumerate(A.BANDS)}
@@ -143,13 +160,13 @@ def main(args):
     print("\nconflicts", R["conflict"], "app proofs agree", J["app_proof_agrees_with_reference_bounds"], "players", R["info"], "app ms", J["app_ms"], "\n", J["reference_quality"])
 
 
-def compare(names, exclude=(), skip="", out_name=None):
+def compare(names, exclude=(), skip="", out_name=None, mode=None):
     """Several weights on the same states against the same reference, first name = baseline. Differences are paired; standard errors
     from resampling whole games. d(MSE) is free of the noise of the reference, because the noise is the same in both terms."""
     z = A.load()
     N, w, game = len(z["rec"]), z["w"], z["game"]
     files = [os.path.basename(f)[5:-4] for f in sorted(glob.glob(os.path.join(A.D, "play-*.npz"))) if "probe-" not in f and ".tmp." not in f]
-    R = reference(N, [f for f in files if not skip or skip not in f])
+    R = reference(N, [f for f in files if not skip or skip not in f], mode)
     ex = R["hi"] - R["lo"] <= 1e-4
     ref = np.where(ex, (R["lo"] + R["hi"]) / 2, np.clip(R["m"], R["lo"], R["hi"]))
     se = np.where(ex, 0, R["se"])
@@ -189,10 +206,52 @@ def compare(names, exclude=(), skip="", out_name=None):
     json.dump(out, open(out_name or os.path.join(A.HERE, "results", "acceptance-compare-20261222.json"), "w"), indent=1)
 
 
+def fixed(name):
+    """Pooled loss rates of near-certain values. Only the games of "play ... --fixed": state list frozen before, the same number of games
+    for every state, no stop rule. States are grouped by the SHOWN value, never by results. Upper limits: Clopper-Pearson 95% per state
+    group with equal weights per state, valid for the mean loss rate; share of states with a loss rate above d <= mean / d (Markov)."""
+    from math import exp, lgamma, log
+    z = A.load()
+    N, w = len(z["rec"]), z["w"]
+    X = np.array([v for _, v in sorted(A.table(os.path.join(A.D, f"shown-{name}.tsv")).items())])[:, :5]
+    lo, hi, _, _ = A.bounds(N)
+    out = {}
+
+    def upper(k, n):
+        lb = lambda i: lgamma(n + 1) - lgamma(i + 1) - lgamma(n - i + 1)      # noqa: E731
+        a, b = k / n, 1.0
+        for _ in range(60):
+            m = (a + b) / 2
+            c = sum(exp(lb(i) + i * log(m) + (n - i) * log(1 - m)) for i in range(k + 1)) if 0 < m < 1 else 0
+            a, b = (m, b) if c > .05 else (a, m)
+        return b
+    for f in sorted(glob.glob(os.path.join(A.D, "play-*-fixed.npz"))):
+        T = dict(np.load(f))
+        g = T["n"][:, 0]
+        G = int(g.max())
+        full = g == G
+        P = out[os.path.basename(f)[5:-4]] = {"states": int(full.sum()), "games_per_state": G, "unfinished_states": int(((g > 0) & ~full).sum()), "rows": []}
+        for n in range(5):
+            open_ = full & (hi[:, n] - lo[:, n] > 1e-4)
+            for b, (l, h) in list(enumerate(A.BANDS)) + [(9, (0, 20))]:
+                s = open_ & (X[:, n] >= .995) & ((z["band"] == b) | (b == 9))
+                if not s.any():
+                    continue
+                k, m = int((g - T["raw"][:, n])[s].sum()), int(g[s].sum())
+                u = upper(k, m)
+                row = {"P": n + 1, "min_height": f"{l}-{h}", "shown_at_least_0.995": int(s.sum()), "population_share": round(float(w[s].sum()), 4), "games": m, "losses": k, "states_with_a_loss": int((T["raw"][s, n] < g[s]).sum()),
+                       "mean_loss_rate": round(k / m, 6), "upper95": round(u, 6), "share_of_states_loss_over_0.005_at_most": round(min(1, u / .005), 4), "share_over_0.02_at_most": round(min(1, u / .02), 4)}
+                P["rows"].append(row)
+                print(row)
+    json.dump(out, open(os.path.join(A.HERE, "results", f"acceptance-fixed-{name}.json"), "w"), indent=1)
+
+
 if __name__ == "__main__":
-    if sys.argv[1] == "compare":
+    if sys.argv[1] == "fixed":
+        fixed(sys.argv[2])
+    elif sys.argv[1] == "compare":
         a = sys.argv[2:]                                   # names ... [--exclude <file with state numbers>] [--skip-player <text>] [--out <json>]
-        o = {k: a[a.index(k) + 1] for k in ("--exclude", "--skip-player", "--out") if k in a}
-        compare([x for x in a if x not in o and x not in o.values()], [int(x) for x in open(o["--exclude"]).read().split()] if "--exclude" in o else (), o.get("--skip-player", ""), o.get("--out"))
+        o = {k: a[a.index(k) + 1] for k in ("--exclude", "--skip-player", "--out", "--reference") if k in a}
+        compare([x for x in a if x not in o and x not in o.values()], [int(x) for x in open(o["--exclude"]).read().split()] if "--exclude" in o else (), o.get("--skip-player", ""), o.get("--out"), o.get("--reference"))
     else:
         main(sys.argv[1:])
