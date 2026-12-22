@@ -540,15 +540,20 @@ fn cmd_relaxub(a: &[String]) {
     let dmax: u32 = a[3].parse().unwrap();
     let (first, count): (usize, usize) = (a[4].parse().unwrap(), a[5].parse().unwrap());
     let mut out = std::fs::OpenOptions::new().create(true).append(true).open(&a[1]).unwrap();
+    let lim: u64 = std::env::var("RELAX_NODES").ok().map_or(40_000, |x| x.parse().unwrap());
+    let only: Option<Vec<usize>> = std::env::var("ONLY").ok().map(|p| std::fs::read_to_string(p).unwrap().split_whitespace().map(|x| x.parse().unwrap()).collect());
+    let nmax: u32 = std::env::var("NMAX").ok().map_or(5, |x| x.parse().unwrap());
     for i in first..(first + count).min(st.len()) {
+        if only.as_ref().is_some_and(|o| !o.contains(&i)) { continue }
         let mut cap = 1f64;
-        for n in 1..=5 {
+        for n in 1..=nmax {
             let t = std::time::Instant::now();
             let mut r = relax::Relax::new();
+            if let Ok(x) = std::env::var("LEAF") { r.leaf_budget = x.parse().unwrap() }
             let (mut depth, mut nodes) = (0, 0);
             for d in 0..=dmax {
                 if cap <= 0. { break }
-                let h = r.upper(&st[i], n, d, 40_000);
+                let h = r.upper(&st[i], n, d, lim);
                 if !r.aborted { cap = cap.min(h); depth = d }
                 nodes = r.nodes;
                 if r.aborted || t.elapsed().as_secs_f64() > secs { break }
@@ -673,6 +678,59 @@ fn cmd_tablequery(a: &[String]) {
     }
 }
 
+/// ivl <states> <out.tsv> <threads> <table MB> <n> <method: old|new> <budgets, e.g. 0.25,1,10,60> [index file]
+/// Bounds of P_n after each time budget (cumulative, tables kept between budgets). Line: index n budget lo hi seconds nodes
+fn cmd_ivl(a: &[String]) {
+    use std::sync::{atomic::{AtomicUsize, Ordering}, Mutex};
+    let st = load_states(&a[0]);
+    let (threads, mb, n): (usize, usize, u32) = (a[2].parse().unwrap(), a[3].parse().unwrap(), a[4].parse().unwrap());
+    let newm = a[5] == "new";
+    let budgets: Vec<f64> = a[6].split(',').map(|x| x.parse().unwrap()).collect();
+    let idx: Vec<usize> = match a.get(7) { Some(p) => std::fs::read_to_string(p).unwrap().split_whitespace().map(|x| x.parse().unwrap()).collect(), None => (0..st.len()).collect() };
+    let done: std::collections::HashSet<usize> = std::fs::read_to_string(&a[1]).unwrap_or_default().lines().filter(|l| l.ends_with("end")).map(|l| l.split('\t').next().unwrap().parse().unwrap()).collect();
+    let out = Mutex::new(std::fs::OpenOptions::new().create(true).append(true).open(&a[1]).unwrap());
+    let feas = solver::Feas::new();
+    let net = std::env::var("ORDER_NET").ok().map(|p| net::Net::load(&p));
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|sc| {
+        for _ in 0..threads {
+            sc.spawn(|| {
+                let mut v = solver::Solver::new(mb, &feas, net.as_ref());
+                if let Ok(x) = std::env::var("ATTEMPT") { v.attempt = x.parse().unwrap() }
+                if let Ok(x) = std::env::var("TARGET") { v.target = x.parse().unwrap() }
+                if let Ok(x) = std::env::var("UB_SHARE") { v.ub_share = x.parse().unwrap() }
+                if let Ok(x) = std::env::var("LEAF_FREE") { v.leaf_free = x.parse().unwrap() }
+                loop {
+                    let j = next.fetch_add(1, Ordering::Relaxed);
+                    if j >= idx.len() { return }
+                    let i = idx[j];
+                    if done.contains(&i) { continue }
+                    v.tt.clear();
+                    v.ubm.clear();
+                    v.free = free::Free::new();
+                    v.ub_depth = 0;
+                    v.ub_hi = 1.;
+                    v.st = solver::Stats { nodes: 0, det: 0, cut: 0, leaf: 0, gen: 0, won: 0, stage: 0, etc: 0 };
+                    let t = std::time::Instant::now();
+                    let mut text = String::new();
+                    let (mut lo, mut hi) = (0f64, 1f64);
+                    for &b in &budgets {
+                        if hi - lo > 1e-5 {
+                            v.deadline = Some(t + std::time::Duration::from_secs_f64(b));
+                            let (l, h) = if newm { v.solve_new(&st[i], n) } else { v.solve(&st[i], n) };
+                            lo = lo.max(l);
+                            hi = hi.min(h);
+                        }
+                        text += &format!("{i}\t{n}\t{b}\t{lo:.7}\t{hi:.7}\t{:.3}\t{}\n", t.elapsed().as_secs_f64(), v.st.nodes + v.st.det);
+                    }
+                    text += &format!("{i}\tend\n");
+                    out.lock().unwrap().write_all(text.as_bytes()).unwrap();
+                }
+            });
+        }
+    });
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     match a.get(1).map(|s| s.as_str()) {
@@ -690,6 +748,7 @@ fn main() {
         Some("bagrun") => cmd_bagrun(&a[2..]),
         Some("freeub") => cmd_freeub(&a[2..]),
         Some("relaxub") => cmd_relaxub(&a[2..]),
+        Some("ivl") => cmd_ivl(&a[2..]),
         Some("mirrorcheck") => cmd_mirrorcheck(&a[2..]),
         Some("tablebuild") => cmd_tablebuild(&a[2..]),
         Some("tableexport") => cmd_tableexport(&a[2..]),

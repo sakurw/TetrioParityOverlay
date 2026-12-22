@@ -75,6 +75,47 @@ impl Free {
         false
     }
 
+    /// Visible queue in its real order (current piece or hold, as in the game, without the hold lock), then the
+    /// order-free groups. j = pieces of the queue already taken.
+    fn dfs_ord(&mut self, b: &Board, hold: u8, seq: &[u8; 6], j: usize, rem: u8, n: u32) -> bool {
+        if n == 0 { return true }
+        if j == 6 { return self.dfs(b, hold, 0, 0, rem, n) }
+        let mut code = 0u16;
+        for &p in &seq[j..] { code = code * 7 + p as u16 }
+        let key = (*b, hold, code, 2 + j as u8, rem, n as u8);
+        if self.fail.contains(&key) { return false }
+        if self.win.contains(&key) { return true }
+        self.nodes += 1;
+        if self.nodes > self.limit { self.aborted = true; return false }
+        let c = seq[j];
+        let mut opts: Vec<(i32, Board, u8, u32)> = Vec::new();
+        let mut kids = Vec::new();
+        expand(b, c as usize, &mut kids);
+        for k in &kids { opts.push((if c == T { 1 << 20 } else { heur(k) }, *k, hold, n - (c == T) as u32)) }
+        if hold == NONE {
+            opts.push((heur(b) - 5, *b, c, n));
+        } else if hold != c {
+            kids.clear();
+            expand(b, hold as usize, &mut kids);
+            for k in &kids { opts.push((if hold == T { 1 << 20 } else { heur(k) }, *k, c, n - (hold == T) as u32)) }
+        }
+        opts.sort_unstable_by(|x, y| y.0.cmp(&x.0));
+        for (_, nb, nh, nn) in opts {
+            if self.dfs_ord(&nb, nh, seq, j + 1, rem, nn) { self.win.insert(key); return true }
+            if self.aborted { return false }
+        }
+        self.fail.insert(key);
+        false
+    }
+
+    /// Like `possible`, with the visible queue played in its real order. Some(false) proves P_n = 0.
+    pub fn possible_ordered(&mut self, s: &State, n: u32, budget: u64) -> Option<bool> {
+        self.limit = self.nodes + budget;
+        self.aborted = false;
+        let r = self.dfs_ord(&s.b, s.hold & 7, &s.w, 0, s.bag, n);
+        if self.aborted { None } else { Some(r) }
+    }
+
     /// Some(false): the relaxed player cannot make n T-spins, so P_n = 0. Some(true): he can. None: not decided.
     pub fn possible(&mut self, s: &State, n: u32, budget: u64) -> Option<bool> {
         let mut cnt = 0u16;

@@ -391,6 +391,16 @@ pub struct Solver<'a> {
     pub pn_base: f64,
     pub split_pen: u32,
     pub kmin: usize,
+    /// Target width of `solve_new`.
+    pub target: f64,
+    /// Nodes of the short attempt per child in `chance2` (0 = none).
+    pub attempt: u64,
+    pub ubm: std::collections::HashMap<(Key, u8, u8), (f32, bool)>,
+    pub ub_depth: u32,
+    pub ub_hi: f64,
+    pub ub_share: f64,
+    pub free: crate::free::Free,
+    pub leaf_free: u64,
     killer: [u8; 64],
     gens: Vec<Gen>,
     scratch: Vec<Board>,
@@ -435,7 +445,7 @@ pub struct Move {
 impl<'a> Solver<'a> {
     pub fn new(mb: usize, feas: &'a Feas, net: Option<&'a Net>) -> Self {
         Solver { tt: Table::new(mb), feas, net, st: Stats { nodes: 0, det: 0, cut: 0, leaf: 0, gen: 0, won: 0, stage: 0, etc: 0 }, limit: u64::MAX, deadline: None, aborted: false,
-            prune: true, merge: true, net_from: 3, etc: true, width: FULL, lt: Lt::new(16), lstage: 0, hist: vec![0; 1 << 18], use_hist: false, pt: Pt::new(1), pn_base: 3., split_pen: 2, kmin: 1, killer: [0; 64],
+            prune: true, merge: true, net_from: 3, etc: true, width: FULL, lt: Lt::new(16), lstage: 0, hist: vec![0; 1 << 18], use_hist: false, pt: Pt::new(1), pn_base: 3., split_pen: 2, kmin: 1, target: 0.005, attempt: 2000, ubm: std::collections::HashMap::new(), ub_depth: 0, ub_hi: 1., ub_share: 0.5, free: crate::free::Free::new(), leaf_free: 0, killer: [0; 64],
             gens: (0..GENS).map(|_| Gen { k: [u64::MAX; 4], kids: Vec::new(), acc: Vec::new() }).collect(), scratch: Vec::new() }
     }
     fn tick(&mut self) {
@@ -912,6 +922,209 @@ impl<'a> Solver<'a> {
         ok
     }
 
+    /// Like `decide`, but the returned interval may be up to `d` wide (when the value lies inside (a, z)). Every interval
+    /// is still a true pair of bounds; `d` only says when to stop refining.
+    fn decide2(&mut self, s: &State, n: u32, known: (f64, f64), a: f64, z: f64, d: f64, ply: usize) -> (f64, f64) {
+        let (lo0, hi0) = known;
+        self.st.nodes += 1;
+        self.tick();
+        if self.aborted { return known }
+        let sure = Self::due(&s.w, s.hold, n).is_some();
+        if lo0 == 0. || sure {
+            if self.det(&s.b, s.hold, n, &s.w) { return (1., 1.) }
+            if self.aborted { return known }
+        }
+        let first = Self::due(&s.w, s.hold, 1).map(|i| &s.w[..=i]);
+        if sure || !self.possible(&s.b, s.hold, n, first, None) { return (0., 0.) }
+        let mv = self.moves(&s.b, s.hold, n, s.w[0], &s.w[1..], s.bag);
+        let (mut lo, mut hi) = (lo0, 0f64);
+        for m in &mv {
+            let (l, u) = self.chance2(m, &s.w[1..], s.bag, a.max(lo), z.min(hi0), d, ply);
+            lo = lo.max(l);
+            hi = hi.max(u);
+            if self.aborted || lo >= z || lo >= hi0 - d.max(TOL) { hi = hi0; break }
+        }
+        (lo.max(lo0), hi.max(lo).min(hi0))
+    }
+
+    /// Mean over the revealed piece with an allowed width `d` of the result. Each child may be `d` wide; width that the
+    /// children already done did not use is handed to the next child, so rare and hard reveals are left wide
+    /// (their probability times their width is what counts).
+    fn chance2(&mut self, m: &Move, w: &[u8], bag: u8, a: f64, z: f64, d: f64, ply: usize) -> (f64, f64) {
+        if m.n == 0 { return (1., 1.) }
+        let k = bag.count_ones() as f64;
+        let dk = d * k;
+        let (a, z) = (a * k + 1e-9, z * k - 1e-9);
+        let (mut l, mut u) = ([0f64; 7], [0f64; 7]);
+        let mut t = State { b: m.b, hold: m.h, w: [0; 6], bag: 0 };
+        t.w[..5].copy_from_slice(w);
+        let mut hi = 0.;
+        for p in 0..7u8 {
+            if bag >> p & 1 == 0 { continue }
+            t.w[5] = p;
+            u[p as usize] = if self.prune { supply(&m.room, m.h, &t.w, Some(bag_after(bag, p)), m.n) } else { 1. };
+            hi += u[p as usize];
+        }
+        // a move that cannot beat the best one by more than d needs no more work
+        if hi <= a + dk { return (0., hi / k) }
+        let ky = Self::ckey(&m.b, m.h, m.n, w, bag);
+        let mut known = false;
+        if let Some(e) = self.tt.find(&ky) {
+            known = true;
+            for p in 0..7 { if bag >> p & 1 != 0 { l[p] = e.lo[p] as f64; u[p] = u[p].min(e.hi[p] as f64) } }
+        }
+        if !known && m.n > 1 {
+            if let Some(e) = self.tt.find(&Self::ckey(&m.b, m.h, m.n - 1, w, bag)) {
+                for p in 0..7 { if bag >> p & 1 != 0 { u[p] = u[p].min(e.hi[p] as f64) } }
+            }
+        }
+        let (mut lo, mut hi) = (l.iter().sum::<f64>(), u.iter().sum::<f64>());
+        let kl = self.killer[ply.min(63)];
+        // Phase A: every open child gets a short attempt with the base width d. Phase B: the children still open share
+        // the width the finished ones did not use (equal parts), so the hard reveals are left wider.
+        let saved = self.limit;
+        for phase in 0..2 {
+            let open: Vec<usize> = (0..7).filter(|&p| bag >> p & 1 != 0 && u[p] - l[p] > d.max(TOL)).collect();
+            if open.is_empty() { break }
+            let closed: f64 = (hi - lo) - open.iter().map(|&p| u[p] - l[p]).sum::<f64>();
+            let share = ((dk - closed) / open.len() as f64).max(d).min(1.);
+            for i in 0..8u8 {
+                if hi <= a + dk || lo >= z || hi - lo <= dk.max(TOL * 0.5) { break }
+                let p = if i == 0 { kl } else { i - 1 };
+                if bag >> p & 1 == 0 || (i > 0 && p == kl) { continue }
+                let q = p as usize;
+                let cd = if phase == 0 { d } else { share };
+                if u[q] - l[q] <= cd.max(TOL) { continue }
+                t.w[5] = p;
+                t.bag = bag_after(bag, p);
+                let t0 = self.st.nodes + self.st.det;
+                if phase == 0 && self.attempt > 0 { self.limit = saved.min(t0 + self.attempt) }
+                let (x, y) = self.decide2(&t, m.n, (l[q], u[q]), a - (hi - u[q]), z - (lo - l[q]), cd, ply + 1);
+                self.limit = saved;
+                let mut local = false;
+                if self.aborted && phase == 0 && self.attempt > 0 {
+                    // only the short attempt ran out: not an abort of the whole search
+                    let c = self.st.nodes + self.st.det;
+                    if c < saved && !self.deadline.is_some_and(|dl| std::time::Instant::now() >= dl) { self.aborted = false; local = true }
+                }
+                if self.aborted && x <= l[q] && y >= u[q] { break }
+                let (x, y) = (x.max(l[q]), y.min(u[q]));
+                self.tt.put(&ky, q, x, y, self.st.nodes + self.st.det - t0);
+                lo += x - l[q];
+                hi += y - u[q];
+                l[q] = x;
+                u[q] = y;
+                if self.aborted { break }
+                if hi <= a && !local { self.killer[ply.min(63)] = p }
+            }
+            if self.aborted || hi <= a + dk || lo >= z || hi - lo <= dk.max(TOL * 0.5) { break }
+        }
+        (lo.max(0.) / k, (hi / k).min(1.))
+    }
+
+    /// Upper bound by full-width search to a fixed depth: all moves, all reveals, `depth` plies; below that the static
+    /// bound `supply` (probability that the T pieces come while there is room). States whose T pieces are all visible
+    /// are solved exactly by `det` at any depth. Every depth gives a valid upper bound, so deepening is an anytime
+    /// upper bound, which the depth-first search does not have.
+    fn ub(&mut self, s: &State, n: u32, depth: u32, alpha: f64) -> f64 {
+        if n == 0 { return 1. }
+        let ky = Self::ckey(&s.b, s.hold, n, &s.w[..5], s.bag);
+        let kk = (ky, s.w[5], depth as u8);
+        if let Some(&(v, exact)) = self.ubm.get(&kk) { if exact || v as f64 <= alpha { return v as f64 } }
+        // a deeper result is also valid
+        self.st.nodes += 1;
+        self.tick();
+        if self.aborted { return 1. }
+        if Self::due(&s.w, s.hold, n).is_some() {
+            let r = self.det(&s.b, s.hold, n, &s.w);
+            if self.aborted { return 1. }
+            let v = r as u32 as f32;
+            self.ubm.insert(kk, (v, true));
+            return v as f64;
+        }
+        let first = Self::due(&s.w, s.hold, 1).map(|i| &s.w[..=i]);
+        if !self.possible(&s.b, s.hold, n, first, None) { self.ubm.insert(kk, (0., true)); return 0. }
+        let rm = room(&s.b).map(|v| v.min(100) as i8);
+        let mut stat = supply(&rm, s.hold, &s.w, Some(s.bag), n);
+        // leaf: can the T-spins be made at all with the visible queue in order and the later bags in any order?
+        if depth == 0 && stat > 0. && self.leaf_free > 0 && self.free.possible_ordered(s, n, self.leaf_free) == Some(false) { stat = 0. }
+        if depth == 0 || stat <= alpha { self.ubm.insert(kk, (stat as f32, depth == 0)); return stat }
+        let mv = self.moves(&s.b, s.hold, n, s.w[0], &s.w[1..], s.bag);
+        let k = s.bag.count_ones() as f64;
+        let mut best = 0f64;
+        let mut cut = false;
+        for m in &mv {
+            if m.n == 0 { best = 1.; break }
+            let (mut sum, mut left) = (0., k);
+            let a = best.max(alpha);
+            let mut done = true;
+            for p in 0..7u8 {
+                if s.bag >> p & 1 == 0 { continue }
+                let mut w = [p; 6];
+                w[..5].copy_from_slice(&s.w[1..]);
+                let c = State { b: m.b, hold: m.h, w, bag: bag_after(s.bag, p) };
+                // the child only matters if the mean can still exceed a
+                let need = a * k - sum - (left - 1.);
+                sum += self.ub(&c, m.n, depth - 1, need);
+                left -= 1.;
+                if self.aborted { return 1. }
+                if sum + left <= a * k { done = false; break }
+            }
+            if done { best = best.max(sum / k) } else { cut = true }
+            if best >= stat - 1e-12 { best = stat; break }
+        }
+        let v = best.min(stat);
+        // with cut-offs the result is exact only above alpha: then it is stored as a bound that holds for alpha
+        let exact = !cut || v > alpha;
+        if exact { self.ubm.insert(kk, (v as f32 + 1e-7, true)); v } else {
+            let b = v.max(alpha);
+            self.ubm.insert(kk, (b as f32 + 1e-7, false));
+            b
+        }
+    }
+
+    /// Bounds with a target width: value-1 proof first, then interval search with widths 0.5, 0.2, ... down to
+    /// `self.target` (each pass is complete, so there are bounds on both sides at any time).
+    pub fn solve_new(&mut self, s: &State, n: u32) -> (f64, f64) {
+        self.aborted = false;
+        for wd in [1u8, 2, 3] {
+            self.width = wd;
+            let ok = self.prove(s, n, 0);
+            self.width = FULL;
+            if ok { return (1., 1.) }
+            if self.aborted { return (0., 1.) }
+        }
+        let (mut lo, mut hi) = (0f64, 1f64);
+        // anytime upper bound: deepening for a share of the time that is left
+        if let Some(dl) = self.deadline {
+            let now = std::time::Instant::now();
+            let part = now + dl.saturating_duration_since(now).mul_f64(self.ub_share);
+            self.deadline = Some(part);
+            let wd = std::mem::replace(&mut self.width, FULL);
+            let mg = std::mem::replace(&mut self.merge, false);
+            while self.ub_depth <= 40 {
+                let h = self.ub(s, n, self.ub_depth, -1.);
+                if self.aborted { break }
+                self.ub_hi = self.ub_hi.min(h);
+                self.ub_depth += 1;
+                if self.ub_hi <= 0. { break }
+            }
+            self.width = wd;
+            self.merge = mg;
+            self.aborted = false;
+            self.deadline = Some(dl);
+            hi = self.ub_hi;
+            if hi <= 0. { return (0., 0.) }
+        }
+        for d in [0.5, 0.2, 0.08, 0.03, 0.012, 0.004] {
+            if d < self.target * 0.8 - 1e-12 || hi - lo <= self.target { break }
+            let (l, h) = self.decide2(s, n, (lo, hi), -1., 2., d, 0);
+            lo = lo.max(l);
+            if !self.aborted { hi = hi.min(h) }
+            if self.aborted { break }
+        }
+        (lo, hi)
+    }
     /// Exact value (or the best bounds found before the limit).
     pub fn solve(&mut self, s: &State, n: u32) -> (f64, f64) {
         self.aborted = false;
