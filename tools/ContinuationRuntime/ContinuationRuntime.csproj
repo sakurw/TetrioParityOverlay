@@ -6,6 +6,8 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>TetrioParity.ContinuationRuntime</AssemblyName>
     <RootNamespace>TetrioParity.ContinuationRuntime</RootNamespace>
+    <!-- Search and proofs have a time budget: unoptimised (Debug) builds are many times slower and would never finish in time. -->
+    <Optimize>true</Optimize>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="TetrioParity.ContinuationRuntime.Tests" />
