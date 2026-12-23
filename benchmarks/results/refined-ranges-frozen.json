@@ -1,0 +1,31 @@
+{
+ "rule": [
+  "Value: refined answer of m = 1, 2, 4 moves + shift of the logit (P_4: .5086, .5068, .5722; P_5: the shifts W5 uses for the first value), never above the proof bound. m = 3 (last answer when time is up):",
+  "shift and range of m = 2. P_3 and below: no shift, fixed ranges +-.21 (m = 1) and +-.18 (more) as before.",
+  "Fit: undecided positions (W45 value .05 - .95) of cal, play, playhold, 8 games of player B each, weighted to their shares in play; raw answers of results/m2/refiner-b2 (16 lines).",
+  "Per P_n and m: standard deviation s = min(.3, exp(a + b ln(v (1 - v) + .001))), v = shown value, by weighted maximum likelihood with the variance of the games, p (1 - p) / 8, p = (8 x win rate + 4 v) / 12,",
+  "added. Range = v + q05 s to v + q95 s inside 0, 1 and the proof bounds; q05 and q95 = weighted 5% and 95% points of (win rate - v) / sqrt(s^2 + variance of the games), at least 1.645 (normal) to each side,",
+  "because the points alone came out too narrow on made-up results.",
+  "Class: stays C (rough) unless proven. Within .05 can not be tested with 16 games, so no refined value is called better than rough.",
+  "Check: undecided positions of held, heldplay, heldhold (16 games), answers of the engine the app starts (refined-held-P<n>.npz), weighted to their shares in play. For P_4 and P_5 and every m the range holds",
+  "the win rate in at least 90% - 2 SE; noise of the games added to the distance to each end (1.645 sd), as in reliability_w5.py; also after HOLD alone. All 12 have to pass, else the fixed ranges stay.",
+  "Reported, no criterion: mean width, share below and above, the fixed ranges on the same positions. SE: whole replay games.",
+  "These test sets were used before (W5, correction of the refined values); 11 replays are on both sides because they were recorded twice."
+ ],
+ "sha256": {
+  "refined_ranges.py": "94b672328bb0fec4bc67a718a6171668f02e42505c1071d6fc67169f2e9a5ad4",
+  "refine_b2_score.py": "21322b0dda29a505e76967ebc2fafaaeefd1086879648049eaebd91a0656924e",
+  "refine_b_score.py": "d72ab9a4217bcc5531962b2f8df060b336e4353fd1df6e533096af2f3b38a47b",
+  "results/refit-w5-frozen.json": "07e4c9231d58617f223e5b525e74b9601c5e111462f3117c2e9fb5d12e09dccb",
+  "results/reliability-w5-frozen.json": "597122f2828acd95cd02a1355d31fd43be8fdbc4a2d70ff61a7429b8d85df788",
+  "results/m2/refit-w5/fit.json": "6d6f54a0c9c361e80e3339a9a245584e5c6a86faef964ab43aa9c5a280233749",
+  "results/m2/refit-w5/refined-held-P4.npz": "bf60d2b94706c564d3096d5d5ec406f6ddf8223d5f483fd2c8b7eb6e825c6506",
+  "results/m2/refit-w5/refined-held-P5.npz": "7df40da824d296315011f92b4831783f7d14eb858e2692d588838198fb0a0aec",
+  "results/m2/refiner-b2/cal_P4.npz": "9412ecc466e459a08dd884166cd3507cc83043340266dfae91200d6f1263e62b",
+  "results/m2/refiner-b2/cal_P5.npz": "c9a3fedfc9ca8ca1b12d0f4965413918c55a773afd196819488fa5f062263ecc",
+  "results/m2/refiner-b2/play_P4.npz": "879cf4347e5b083f421753b48107d434facfa42db13763b5a97ee58930fa9318",
+  "results/m2/refiner-b2/play_P5.npz": "fe9371c44c32bce48741c8fd6140f1529d84184db1fc191e49f404532d1e6b48",
+  "results/m2/refiner-b2/playhold_P4.npz": "41e21a7cf0437b7c2c877473426fb424867b6cdb90b05931741bc2ad13cfe6bd",
+  "results/m2/refiner-b2/playhold_P5.npz": "3c4981c0daebdd55f5ae0e7ebbf8f81ab7f2524824ba059c991c3ef787b44cbb"
+ }
+}
