@@ -169,5 +169,76 @@
  "kill_rule": {
   "fewer than 20 % of the open sequences really infeasible": "not met as far as it can be estimated (estimate: most open P_5 sequences are infeasible)",
   "prototype proves fewer than 25 % of the infeasible ones in 60 s": "met: 0 of 300 on the open boards, 2 of 53 where the truth is known"
+ },
+ "triple_cap_attempt": {
+  "verdict": "stopped after the verification step: an ideal cap would rule out at most 15.7 % of the P_5 sequences, a count-based cap cannot exist, and no sound geometric cap was built",
+  "rows_cleared_per_T_spin_in_found_lines": {
+   "1 row": 660,
+   "2 rows": 1332,
+   "3 rows": 137,
+   "note": "best lines of the beam searches (width 4096, two scorings) on the 300 sequences"
+  },
+  "triples_by_spin_number": {
+   "1": "14 of 900",
+   "2": "135 of 846",
+   "3": "88 of 712",
+   "4": "37 of 499",
+   "5": "0 of 277"
+  },
+  "P5_solutions_found": {
+   "count": 153,
+   "triples among their first 4 T-spins": {
+    "0": 85,
+    "1": 61,
+    "2": 7,
+    "3": 0
+   }
+  },
+  "most_triples_in_any_found_line_per_board": [
+   2,
+   2,
+   1,
+   2,
+   1,
+   2,
+   1,
+   1,
+   2,
+   2,
+   1,
+   0,
+   1,
+   2,
+   2,
+   1,
+   1,
+   1,
+   1,
+   1,
+   2,
+   1,
+   2,
+   2,
+   1
+  ],
+  "ideal_cap": {
+   "per board (= most triples ever found on that board)": {
+    "P5 sequences ruled out": 47,
+    "of": 300,
+    "share": 0.157,
+    "found sequences wrongly ruled out": 0
+   },
+   "one cap for all boards (2)": {
+    "P5 sequences ruled out": 10,
+    "share": 0.033
+   },
+   "note": "upper estimate: a proven cap can only be equal or larger, so it rules out equal or fewer"
+  },
+  "why_no_count_based_cap": "a 3-row clear can use the top row of the stack (one hole in the well column) plus two newly built rows: 17 cells of non-T pieces; a bag brings 24, and 24 + 4 added against 30 removed keeps the stack from growing. So cells, rows and heights allow one triple per bag; only the exact shapes can forbid it",
+  "played_games": "not examined (the strong players need the GPU, which was not allowed)",
+  "kill_rule": {
+   "ideal cap < 15 % of the P_5 sequences": "15.7 %: just above, as an upper estimate",
+   "proven cap < 10 %": "no proven cap exists; none was built"
+  }
  }
 }

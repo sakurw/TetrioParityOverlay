@@ -77,11 +77,14 @@ fn children(b: &Board, hold: u8, c: u8, out: &mut Vec<(Board, u8, bool)>, tmp: &
     }
 }
 
+thread_local! { static LINES: std::cell::Cell<u16> = const { std::cell::Cell::new(0) }; }
 /// Clairvoyant beam search on one sequence: most T-spins reached, and the ply at which `aim` was reached (0 = not).
 fn beam(net: &net::Net, s: &St, seq: &[u8], after: &[u8], aim: u32, width: usize, mode: u32) -> (u32, usize) {
+    // lines: rows cleared by each T-spin so far, 2 bits each (first spin in the lowest bits)
     #[derive(Clone, Copy)]
-    struct Node { b: Board, hold: u8, left: u32, score: f32 }
-    let mut cur = vec![Node { b: s.b, hold: s.hold, left: aim, score: 0. }];
+    struct Node { b: Board, hold: u8, left: u32, score: f32, lines: u16 }
+    let cells = |b: &Board| b.iter().map(|c| c.count_ones()).sum::<u32>();
+    let mut cur = vec![Node { b: s.b, hold: s.hold, left: aim, score: 0., lines: 0 }];
     let (mut kids, mut tmp) = (Vec::new(), Vec::new());
     let mut best = 0;
     for ply in 0..seq.len() - 6 {
@@ -94,9 +97,11 @@ fn beam(net: &net::Net, s: &St, seq: &[u8], after: &[u8], aim: u32, width: usize
             children(&nd.b, nd.hold, c, &mut kids, &mut tmp);
             for &(b, h, spin) in &kids {
                 let left = nd.left - spin as u32;
-                best = best.max(aim - left);
-                if left == 0 { return (aim, ply + 1) }
-                if seen.insert((b, h, left)) { next.push(Node { b, hold: h, left, score: 0. }) }
+                let mut lines = nd.lines;
+                if spin { lines |= (((cells(&nd.b) + 4 - cells(&b)) / 10) as u16) << (2 * (aim - nd.left)) }
+                if aim - left > best { best = aim - left; LINES.with(|l| l.set(lines)) }
+                if left == 0 { LINES.with(|l| l.set(lines)); return (aim, ply + 1) }
+                if seen.insert((b, h, left)) { next.push(Node { b, hold: h, left, score: 0., lines }) }
             }
         }
         if next.is_empty() { break }
@@ -144,7 +149,9 @@ fn cmd_feasible(a: &[String]) {
                 let (seq, after) = sequence(&st[i], 0xFA11 ^ (i as u64) << 20 ^ q as u64, 70);
                 let t = std::time::Instant::now();
                 let (best, ply) = beam(&net, &st[i], &seq, &after, aim, width, mode);
-                writeln!(out.lock().unwrap(), "{i}\t{q}\t{aim}\t{width}\t{best}\t{ply}\t{:.2}", t.elapsed().as_secs_f64()).unwrap();
+                let ln = LINES.with(|l| l.get());
+                let per: Vec<String> = (0..best).map(|k| (ln >> (2 * k) & 3).to_string()).collect();
+                writeln!(out.lock().unwrap(), "{i}\t{q}\t{aim}\t{width}\t{best}\t{ply}\t{:.2}\t{}", t.elapsed().as_secs_f64(), per.join("")).unwrap();
             });
         }
     });
