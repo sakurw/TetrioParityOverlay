@@ -1,0 +1,173 @@
+{
+ "question": "can proofs that n T-spins are impossible for a KNOWN piece sequence become much cheaper on open tall boards?",
+ "verdict": "no gain: both relaxations tried prove (almost) nothing; but the measurement shows that really infeasible sequences are common, so the clairvoyant bound is not loose by nature",
+ "states": {
+  "file": "scenario-bound/gap.bin",
+  "count": 25,
+  "lowest column": "6-15",
+  "filled cells": "120-165",
+  "played by run15 64:5 (16 games each)": {
+   "P4": 0.8375,
+   "P5": 0.565
+  },
+  "present solver, 3M positions per sequence (SCENARIO_BOUND_20261223)": {
+   "found P3/P4/P5": [
+    21,
+    13,
+    8
+   ],
+   "failure proofs": 0,
+   "of": 25
+  }
+ },
+ "sequences": "12 fixed random 7-bag sequences per state (300), the same for every method",
+ "clairvoyant_beam_search": {
+  "heuristic": "order2 net (the small ordering net), beam over the whole known sequence; share of sequences with n T-spins found",
+  "width 512": {
+   "P3": 0.643,
+   "P4": 0.337,
+   "P5": 0.13,
+   "seconds": 0.26
+  },
+  "width 4096": {
+   "P3": 0.777,
+   "P4": 0.507,
+   "P5": 0.257,
+   "seconds": 2.2
+  },
+  "width 32768": {
+   "P3": 0.807,
+   "P4": 0.633,
+   "P5": 0.427,
+   "seconds": 17.1
+  },
+  "union with 3 other scorings at width 4096": {
+   "P3": 0.84,
+   "P4": 0.663,
+   "P5": 0.44
+  },
+  "width 262144 on random sequences still open for P5": {
+   "done": 9,
+   "reached 5": 3
+  },
+  "exhaustive depth-first search, 20M positions, on sequences open for P3": {
+   "done": 12,
+   "found": 4,
+   "proved infeasible": 0,
+   "open": 8
+  }
+ },
+ "cell_budget": {
+  "rule": "before the m-th T-spin all non-T pieces that arrived but one are on the board; at most 180 cells can be filled; a T-spin adds 4 cells and removes 10 per cleared row",
+  "share of the 300 sequences ruled out if every T-spin cleared at most 3 rows (the sound bound in use)": {
+   "P3": 0.0,
+   "P4": 0.0,
+   "P5": 0.0
+  },
+  "if at most 2 rows": {
+   "P3": 0.143,
+   "P4": 0.397,
+   "P5": 0.68
+  },
+  "if at most 1 row": {
+   "P3": 0.757,
+   "P4": 1.0,
+   "P5": 1.0
+  }
+ },
+ "triples_needed_vs_found": {
+  "definition": "smallest number of 3-row T-spins among the T-spins before a deadline that the cell budget needs (the others taken as 2-row)",
+  "P3": {
+   "0": [
+    257,
+    244
+   ],
+   "1": [
+    42,
+    8
+   ],
+   ">=2": [
+    1,
+    0
+   ]
+  },
+  "P4": {
+   "0": [
+    181,
+    160
+   ],
+   "1": [
+    91,
+    39
+   ],
+   ">=2": [
+    28,
+    0
+   ]
+  },
+  "P5": {
+   "0": [
+    96,
+    76
+   ],
+   "1": [
+    112,
+    49
+   ],
+   "2": [
+    82,
+    7
+   ],
+   ">=3": [
+    10,
+    0
+   ]
+  },
+  "format": "[sequences, found by the beam searches]"
+ },
+ "estimate_of_really_infeasible": {
+  "method": "not a proof: sequences that need no triple are found in 79-95 % of cases; if the finder is equally good in the other classes, feasible share = found / that rate",
+  "P5": {
+   "estimated feasible": 0.56,
+   "played": 0.565,
+   "estimated infeasible": 0.44,
+   "open after all searches": 0.56
+  },
+  "P4": {
+   "estimated feasible": 0.75,
+   "played": 0.8375
+  }
+ },
+ "relaxations": {
+  "row counts only": {
+   "definition": "empty cells per row; pieces as cells per row at any height",
+   "P5, 50 sequences": "feasible in the relaxation for 50 of 50 within 0.07 s: proves nothing"
+  },
+  "projections (row counts + column heights + column holes)": {
+   "P3 on the 300 sequences, 6M positions (about 70 s)": {
+    "feasible": 222,
+    "open": 78,
+    "proved infeasible": 0
+   },
+   "check on tall states with known truth (truth-audit P_1 states, 6 sequences each, aim 1)": {
+    "sequences compared": 101,
+    "really infeasible (exact search)": 57,
+    "of them proved by the relaxation": 2,
+    "relaxation says infeasible although feasible (must be 0)": 0,
+    "seconds exact search on the infeasible ones": 103.4,
+    "seconds relaxation on them": 1958.7
+   }
+  }
+ },
+ "exact_search_on_states_with_known_truth": {
+  "sequences": 360,
+  "proved infeasible": 211,
+  "found": 133,
+  "open at 3M positions": 16,
+  "mean seconds per failure proof": 2.02
+ },
+ "kill_rule": {
+  "fewer than 20 % of the open sequences really infeasible": "not met as far as it can be estimated (estimate: most open P_5 sequences are infeasible)",
+  "prototype proves fewer than 25 % of the infeasible ones in 60 s": "met: 0 of 300 on the open boards, 2 of 53 where the truth is known"
+ }
+}
