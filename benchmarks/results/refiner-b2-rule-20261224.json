@@ -1,0 +1,47 @@
+{
+ "fixed": "2026-12-24, before any game of results/m2/refit-w5/games-B-* was opened by this experiment and before W5's own report. Scoring starts only after this file is committed AND W5's report is out.",
+ "question": "Which correction makes the refined value (m = 1 .. 4) agree with player B for P_4 and P_5 on positions as they come up in play (tall displays, after HOLD included), fitted on W5's fit sets and confirmed once on its test sets?",
+ "data": {
+  "raw refined material": "benchmarks/m6_refine_b2.py on the rented L4: for every played position of the sets (results/m2/refit-w5/index-<set>-P<n>.npy) the root search, the move of run15 and the best other first move (128-leaf list), every next piece (m = 1), 32 Sobol lines to m = 4. For held P_5 the material of the first experiment (results/m2/refiner-b/P5.npz).",
+  "target": "win share of player B in results/m2/refit-w5/games-B-<set>-P<n>-*.npz (8 games per fit position, 16 per test position), read with refit_w5.load_games",
+  "fit sets": ["cal", "play", "playhold"],
+  "confirm sets": ["heldplay", "heldhold"],
+  "apart": "held (the 766 of the first refiner-B rule; its P_5 games chose and confirmed that rule): scored with the same code, reported apart, no part of the rule",
+  "weights": "refit_w5.as_in_play, as W5: kind of a position = six bins of the W45 first value x three heights x HOLD used or not, shares of the kinds in the sample `play` (undecided for that P_n); fit and confirm sets each weighted on their own",
+  "undecided": "W45 first value (results/m2/refit-w5 parts and dumps, refit_w5.shown) above .05 and below .95; fit, error and bias use these positions; the nearly decided ones of heldplay enter the cells only",
+  "standard errors": "refit_w5.wse (whole replay games, weighted); squared errors with the binomial noise of the games removed (refit_w5.squared)"
+ },
+ "answers": {
+  "structures (fixed by the first experiment, results/refiner-b-20261224.json)": {
+   "m1": "move of run15, exact mean over the next piece",
+   "m2": "move of run15, 16 lines, depth 2",
+   "m4": "move of run15, 16 lines, depth 4",
+   "m3x2": "two first moves (the other one within .10 of the best search value), chosen and valued with all 32 lines (choice at depth 2), depth 3"
+  },
+  "raw answer": "mean of the installed (W45) values of the line ends, as the engine gives it today; settled lines (value <= .02 or >= .98) keep their value",
+  "corrections, each fitted per P_n (4, 5) and per structure on the undecided fit positions with the weights": {
+   "shift": "logit p' = a + logit p on the raw answer (one number)",
+   "line": "logit p' = a + b logit p on the raw answer, ridge 3 on b towards 1",
+   "ends": "the B-map of the first experiment: the same line (a, b) on every line end that still has n or n - 1 T-spins to make (n = aim), then the mean",
+   "cautious (reference only)": "refit_w5.shifts on the raw answer: four ranges, the lower limit W5 uses",
+   "W5 (reference only)": "the shift W5 fitted for the FIRST value (results/m2/refit-w5/fit.json), applied once to the raw answer, as W5's rule (e) does"
+  },
+  "common": "no correction of a raw answer at or below .02 or at or above .98; between .02 and .05 and between .95 and .98 the correction of the logit runs out in a straight line (as W5); the corrected value is never below the raw one; P_1 - P_3 are not touched"
+ },
+ "choice of the correction (fit sets only)": "five folds by replay game, per P_n and structure: weighted squared error of shift, line and ends on the fold that was left out. Used: shift, unless line or ends is better than shift by more than 2 paired standard errors (then the better of the two; ends only if it also beats line by more than 2). One choice per P_n for all four structures: the kind that is chosen most often, shift in a tie. Then fitted once on all fit positions.",
+ "why best fit and not cautious": ["B is a lower bound of the optimum: a value that is right on average against B is still not above the optimum on average. A lower confidence limit on top of a lower bound is caution twice.",
+                                    "High-side errors against the optimum are a scatter from position to position (rmse about .10 against B after the correction). A general cut does not remove them; it turns them into low-side errors of the same size. On the 766 positions the cautious shift left a bias of -.04 to -.05 and a squared error about 30% above the best fit.",
+                                    "What a general shift can get wrong is a whole kind of position. That is what the limits below test: no bias above +.01 overall, no cell of 30 or more positions above +.02 beyond 2 standard errors, after HOLD counted on its own.",
+                                    "Where the optimum is known (P_2, P_3) nothing changes: the correction touches P_4 and P_5 only, and these stay below the proof bounds and below P_3 as before."],
+ "confirmation (heldplay + heldhold together, once, 8 answers: P_4 and P_5 x four structures)": {
+  "better": ["weighted squared error of the corrected answer below that of the raw answer by more than 2 standard errors", "weighted mean of (corrected answer - B's win share) at most +.010",
+             "in no cell of refit_w5.cells (value bins with the tails, heights x below / above .5, after HOLD) with 30 or more positions is that mean above +.020 and beyond 2 standard errors"],
+  "verdict": "a P_n passes if all four of its structures are better; a pass by less than 2.5 standard errors in the first condition is called weak (eight comparisons). If a P_n fails, its refined values keep whatever W5's own rule decides and this correction is not used for it.",
+  "reported besides, per answer": ["after HOLD alone: squared error raw and corrected, bias", "the band: raw m2 answer in .3 - .7", "against the two references (cautious, W5): paired difference of the squared error and bias",
+                                    "jump from the first value: weighted mean and mean absolute value of (corrected refined - first) by range of the first value (.05 - .25 - .50 - .75 - .95), for the first value as W45, with W5's fitted shift and with its best-fitting shift",
+                                    "share of positions more than .10 above B's win share, raw and corrected", "held apart: the same numbers for P_4 (new games) and P_5 (used before)"]
+ },
+ "exact values": "P_2 and P_3 of the truth audit are not affected by any of these corrections (P_4 and P_5 only; the order P_3 >= P_4 >= P_5 lowers a later value, never an earlier one). The check of the first rule for the two-move structure stands: exact P_2 signed -.007, abs .031 against .045.",
+ "limits": ["B is a lower bound, not the optimum", "time is not measured again: the structures and their times are those of the first experiment (scaled from the L4)", "the fit sets have 8 games per position; their noise is removed in the mean, not per position",
+            "one correction per P_n and structure for all heights and for HOLD used or not; the cells show whether that is too coarse", "the K = 2 structure takes its second move from the 128-leaf list at the root only"]
+}

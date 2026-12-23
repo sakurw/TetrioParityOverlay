@@ -1,0 +1,326 @@
+{
+ "shift of a value against B (fitted on the choose half)": {
+  "first value": {
+   "ranges .05-.25-.50-.75-.95: best shift of the logit": [
+    0.842,
+    0.357,
+    0.738,
+    0.853
+   ],
+   "cautious shift (W5 rule)": [
+    0.571,
+    0.092,
+    0.488,
+    0.602
+   ],
+   "sd": [
+    0.104,
+    0.1,
+    0.096,
+    0.098
+   ],
+   "positions": [
+    87,
+    68,
+    82,
+    182
+   ],
+   "confirm half: rmse / signed with no shift, cautious, best": [
+    [
+     0.1561,
+     -0.0938
+    ],
+    [
+     0.1324,
+     -0.0412
+    ],
+    [
+     0.1224,
+     -0.0075
+    ]
+   ]
+  },
+  "refined m 1 (mean of the lines, W45)": {
+   "ranges .05-.25-.50-.75-.95: best shift of the logit": [
+    0.738,
+    0.55,
+    0.539,
+    0.853
+   ],
+   "cautious shift (W5 rule)": [
+    0.44,
+    0.309,
+    0.306,
+    0.613
+   ],
+   "sd": [
+    0.113,
+    0.091,
+    0.089,
+    0.115
+   ],
+   "positions": [
+    70,
+    73,
+    75,
+    168
+   ],
+   "confirm half: rmse / signed with no shift, cautious, best": [
+    [
+     0.1479,
+     -0.0961
+    ],
+    [
+     0.1156,
+     -0.0443
+    ],
+    [
+     0.1043,
+     -0.0125
+    ]
+   ]
+  },
+  "refined m 2 (mean of the lines, W45)": {
+   "ranges .05-.25-.50-.75-.95: best shift of the logit": [
+    0.784,
+    0.549,
+    0.55,
+    0.853
+   ],
+   "cautious shift (W5 rule)": [
+    0.51,
+    0.285,
+    0.312,
+    0.662
+   ],
+   "sd": [
+    0.105,
+    0.1,
+    0.091,
+    0.096
+   ],
+   "positions": [
+    73,
+    68,
+    71,
+    166
+   ],
+   "confirm half: rmse / signed with no shift, cautious, best": [
+    [
+     0.1491,
+     -0.1017
+    ],
+    [
+     0.1142,
+     -0.0499
+    ],
+    [
+     0.0999,
+     -0.0189
+    ]
+   ]
+  },
+  "refined m 4 (mean of the lines, W45)": {
+   "ranges .05-.25-.50-.75-.95: best shift of the logit": [
+    0.704,
+    0.616,
+    0.666,
+    0.853
+   ],
+   "cautious shift (W5 rule)": [
+    0.48,
+    0.359,
+    0.444,
+    0.597
+   ],
+   "sd": [
+    0.085,
+    0.098,
+    0.084,
+    0.105
+   ],
+   "positions": [
+    66,
+    69,
+    64,
+    172
+   ],
+   "confirm half: rmse / signed with no shift, cautious, best": [
+    [
+     0.15,
+     -0.1024
+    ],
+    [
+     0.1104,
+     -0.0464
+    ],
+    [
+     0.0984,
+     -0.0178
+    ]
+   ]
+  }
+ },
+ "where to put the correction": {
+  "m 1": {
+   "confirm half rmse / signed": {
+    "as now (W45)": [
+     0.1479,
+     -0.0961
+    ],
+    "B-map on every line end": [
+     0.1039,
+     -0.0074
+    ],
+    "one logit line on the averaged value": [
+     0.1036,
+     -0.0084
+    ],
+    "W5-style ranges on the averaged value, best": [
+     0.1043,
+     -0.0125
+    ],
+    "W5-style ranges, cautious": [
+     0.1156,
+     -0.0443
+    ]
+   },
+   "logit line on the average (a, b)": [
+    0.664,
+    1.012
+   ],
+   "B-map (a, b)": [
+    0.672,
+    0.952
+   ]
+  },
+  "m 2": {
+   "confirm half rmse / signed": {
+    "as now (W45)": [
+     0.1491,
+     -0.1017
+    ],
+    "B-map on every line end": [
+     0.0999,
+     -0.0089
+    ],
+    "one logit line on the averaged value": [
+     0.0987,
+     -0.0112
+    ],
+    "W5-style ranges on the averaged value, best": [
+     0.0999,
+     -0.0189
+    ],
+    "W5-style ranges, cautious": [
+     0.1142,
+     -0.0499
+    ]
+   },
+   "logit line on the average (a, b)": [
+    0.701,
+    1.009
+   ],
+   "B-map (a, b)": [
+    0.718,
+    0.865
+   ]
+  },
+  "m 4": {
+   "confirm half rmse / signed": {
+    "as now (W45)": [
+     0.15,
+     -0.1024
+    ],
+    "B-map on every line end": [
+     0.1023,
+     -0.0058
+    ],
+    "one logit line on the averaged value": [
+     0.0966,
+     -0.0095
+    ],
+    "W5-style ranges on the averaged value, best": [
+     0.0984,
+     -0.0178
+    ],
+    "W5-style ranges, cautious": [
+     0.1104,
+     -0.0464
+    ]
+   },
+   "logit line on the average (a, b)": [
+    0.736,
+    0.991
+   ],
+   "B-map (a, b)": [
+    0.769,
+    0.719
+   ]
+  }
+ },
+ "jump from the first value to the refined value, by the first value (P_5, 766)": {
+  "0.05-0.25": {
+   "positions": 163,
+   "B - first (W45)": 0.109,
+   "first with cautious shift - first": 0.0601,
+   "first with best shift - first": 0.1037,
+   "refined (B-map, m 2) - first (W45)": 0.1298,
+   "refined (B-map, m 2) - first with cautious shift": 0.0697,
+   "refined (B-map, m 2) - first with best shift": 0.0261,
+   "mean abs jump from first with best shift": 0.0851,
+   "jump down by more than .05 (share)": 0.227
+  },
+  "0.25-0.5": {
+   "positions": 117,
+   "B - first (W45)": 0.1145,
+   "first with cautious shift - first": 0.0215,
+   "first with best shift - first": 0.0849,
+   "refined (B-map, m 2) - first (W45)": 0.168,
+   "refined (B-map, m 2) - first with cautious shift": 0.1465,
+   "refined (B-map, m 2) - first with best shift": 0.0831,
+   "mean abs jump from first with best shift": 0.1138,
+   "jump down by more than .05 (share)": 0.077
+  },
+  "0.5-0.75": {
+   "positions": 147,
+   "B - first (W45)": 0.134,
+   "first with cautious shift - first": 0.0834,
+   "first with best shift - first": 0.1295,
+   "refined (B-map, m 2) - first (W45)": 0.1223,
+   "refined (B-map, m 2) - first with cautious shift": 0.0389,
+   "refined (B-map, m 2) - first with best shift": -0.0072,
+   "mean abs jump from first with best shift": 0.0615,
+   "jump down by more than .05 (share)": 0.218
+  },
+  "0.75-0.95": {
+   "positions": 339,
+   "B - first (W45)": 0.0638,
+   "first with cautious shift - first": 0.0473,
+   "first with best shift - first": 0.0619,
+   "refined (B-map, m 2) - first (W45)": 0.0316,
+   "refined (B-map, m 2) - first with cautious shift": -0.0156,
+   "refined (B-map, m 2) - first with best shift": -0.0303,
+   "mean abs jump from first with best shift": 0.0344,
+   "jump down by more than .05 (share)": 0.195
+  }
+ },
+ "all 766: rmse / signed": {
+  "first (W45)": [
+   0.1561,
+   -0.0938
+  ],
+  "first, cautious shift": [
+   0.1324,
+   -0.0412
+  ],
+  "first, best shift": [
+   0.1224,
+   -0.0075
+  ],
+  "refined m 2, B-map": [
+   0.0999,
+   -0.0089
+  ]
+ }
+}
