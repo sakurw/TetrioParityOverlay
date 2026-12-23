@@ -1,0 +1,52 @@
+{
+ "24 wide, 32 leaves": {
+  "open values": 760,
+  "search value int8 - fp32: mean": 0.0002,
+  "median abs": 0.0008,
+  "int8 lower by > .02 %": 1.4,
+  "int8 higher by > .02 %": 2.0,
+  "by > .05, lower / higher %": [
+   0.7,
+   0.8
+  ],
+  "shown value: mean": 0.0004,
+  "shown |diff| > .05 %": 1.4,
+  "rmse of the shown value against the games of run15, int8 / fp32": [
+   0.1336,
+   0.1337
+  ],
+  "squared error int8 - fp32": [
+   -4.1e-05,
+   0.000276
+  ],
+  "abs error int8 - fp32": [
+   0.00012,
+   0.00063
+  ]
+ },
+ "64 wide, 32 leaves": {
+  "open values": 760,
+  "search value int8 - fp32: mean": 0.0001,
+  "median abs": 0.0008,
+  "int8 lower by > .02 %": 0.9,
+  "int8 higher by > .02 %": 0.5,
+  "by > .05, lower / higher %": [
+   0.5,
+   0.4
+  ],
+  "shown value: mean": 0.0002,
+  "shown |diff| > .05 %": 0.8,
+  "rmse of the shown value against the games of run15, int8 / fp32": [
+   0.1231,
+   0.1251
+  ],
+  "squared error int8 - fp32": [
+   -0.000806,
+   0.000779
+  ],
+  "abs error int8 - fp32": [
+   -0.00072,
+   0.00124
+  ]
+ }
+}

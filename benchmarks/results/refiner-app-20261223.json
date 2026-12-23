@@ -168,5 +168,70 @@
     5.0
    ]
   }
+ },
+ "after HOLD: CPU against the engine (protocol 2), one move, open P_4 / P_5": {
+  "before HOLD (250)": {
+   "positions": 250,
+   "open values": 391,
+   "median": 0.0012,
+   "within .005 %": 82.9,
+   "more than .05 %": 2.6,
+   "largest": 0.296,
+   "mean CPU - GPU": -0.0014
+  },
+  "after HOLD, from replays": {
+   "positions": 19,
+   "open values": 28,
+   "median": 0.0005,
+   "within .005 %": 89.3,
+   "more than .05 %": 0.0,
+   "largest": 0.008,
+   "mean CPU - GPU": 0.0008
+  },
+  "after a swap": {
+   "positions": 150,
+   "open values": 221,
+   "median": 0.001,
+   "within .005 %": 83.7,
+   "more than .05 %": 2.7,
+   "largest": 0.256,
+   "mean CPU - GPU": 0.0013
+  },
+  "after the first HOLD": {
+   "positions": 100,
+   "open values": 111,
+   "median": 0.0011,
+   "within .005 %": 83.8,
+   "more than .05 %": 0.9,
+   "largest": 0.171,
+   "mean CPU - GPU": -0.0019
+  },
+  "after a swap, piece in play still in the bag": {
+   "positions": 74,
+   "open values": 108,
+   "median": 0.001,
+   "within .005 %": 86.1,
+   "more than .05 %": 2.8,
+   "largest": 0.163,
+   "mean CPU - GPU": 0.0009
+  },
+  "after a swap, not in the bag": {
+   "positions": 83,
+   "open values": 124,
+   "median": 0.001,
+   "within .005 %": 81.5,
+   "more than .05 %": 2.4,
+   "largest": 0.256,
+   "mean CPU - GPU": 0.0017
+  },
+  "the same positions, CPU with the piece lost from the bag (what the old engine did)": {
+   "positions": 19,
+   "open values": 25,
+   "median": 0.1145,
+   "within .005 %": 0.0,
+   "more than .05 %": 68.0,
+   "largest": 0.868,
+   "mean CPU - GPU": 0.0907
+  }
  }
 }
