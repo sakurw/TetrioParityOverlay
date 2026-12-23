@@ -1,0 +1,117 @@
+{
+ "positions": 500,
+ "replay games": 135,
+ "P_5: base, refined, narrow": [
+  0.7595,
+  0.7889,
+  0.7692
+ ],
+ "refined - base: mean, se over replay games": [
+  0.0294,
+  0.0039
+ ],
+ "narrow - base: mean, se": [
+  0.0098,
+  0.0021
+ ],
+ "true variance of the gain between positions (product of halves - mean^2), sd": [
+  0.00245,
+  0.0495
+ ],
+ "share of the gain in the 10% / 20% of positions with the largest gain in the other half of the games": [
+  0.339,
+  0.616
+ ],
+ "positions with any game changed": 0.36,
+ "games changed: won instead of lost, lost instead of won (share of all games)": [
+  0.0457,
+  0.0164
+ ],
+ "correlation of the gain (half 2 of the games) with": {
+  "base win rate T(1-T)": 0.351,
+  "variance of the value after 2 moves between lines": 0.15,
+  "variance after 4 moves": 0.17,
+  "mean value after 2 moves, A(1-A)": 0.338,
+  "second first move within .10 at the root (24 wide)": -0.076
+ },
+ "gain by the look-ahead value at the root (m = 2)": {
+  "0-0.3": {
+   "positions": 87,
+   "base": 0.1272,
+   "gain": 0.0424,
+   "share of the gain": 0.251
+  },
+  "0.3-0.7": {
+   "positions": 65,
+   "base": 0.5413,
+   "gain": 0.0837,
+   "share of the gain": 0.37
+  },
+  "0.7-0.95": {
+   "positions": 89,
+   "base": 0.8588,
+   "gain": 0.0513,
+   "share of the gain": 0.311
+  },
+  "0.95-1.01": {
+   "positions": 259,
+   "base": 0.9925,
+   "gain": 0.0039,
+   "share of the gain": 0.068
+  }
+ },
+ "root, validation states": {
+  "undecided (.05-.95)": 0.646,
+  "of the undecided: second first move within .02 / .05 / .10 / .20": [
+   0.229,
+   0.427,
+   0.602,
+   0.741
+  ],
+  "of the undecided: first moves among the 8 best leaves, share with 1 / 2 / 3+": [
+   0.353,
+   0.393,
+   0.254
+  ],
+  "median gap to the second first move (undecided)": 0.0724
+ },
+ "moves, close, changed, searches, seconds": {
+  "base": [
+   238266,
+   0,
+   0,
+   238266,
+   262
+  ],
+  "refined": [
+   239662,
+   20441,
+   6629,
+   672806,
+   656
+  ],
+  "narrow": [
+   238784,
+   4114,
+   1606,
+   326712,
+   342
+  ]
+ },
+ "refined: close share of moves, changed share of moves, changed share of the close ones, searches per move against base": [
+  0.0853,
+  0.0277,
+  0.324,
+  2.82
+ ],
+ "narrow: the same": [
+  0.0172,
+  0.0067,
+  0.39,
+  1.37
+ ],
+ "gain in won games per changed move: narrow, the extra changes of refined": [
+  0.0486,
+  0.0313
+ ]
+}
