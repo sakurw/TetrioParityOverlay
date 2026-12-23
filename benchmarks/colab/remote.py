@@ -61,7 +61,7 @@ for a, _, fs in os.walk(d):
         p = os.path.join(a, f)
         if not f.endswith('.part') and f != 'state.json':
             S[os.path.relpath(p, d)] = [os.path.getsize(p), hashlib.sha256(open(p, 'rb').read()).hexdigest()]
-run = subprocess.run(['pgrep', '-f', 'start.py --safe'], capture_output=True, text=True).stdout.split()
+run = subprocess.run(['pgrep', '-f', 'start.py --safe /content/safe/%s '], capture_output=True, text=True).stdout.split()
 log = open('/content/%s.log').read()[-3000:] if os.path.exists('/content/%s.log') else ''
 gpu = subprocess.run('nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader', shell=True, capture_output=True, text=True).stdout.strip()
 out({'files': S, 'running': bool(run), 'log': log, 'gpu': gpu})
@@ -69,7 +69,7 @@ out({'files': S, 'running': bool(run), 'log': log, 'gpu': gpu})
 
 
 def state(session, job):
-    return there(session, LIST % (job, job, job))
+    return there(session, LIST % (job, job, job, job))
 
 
 def pull(session, job):
@@ -97,7 +97,7 @@ def launch(session, job, command):
     dirs = sorted({os.path.dirname(f) for f in back})
     r = there(session, f"""
 assert hashlib.sha256(open('/content/{job}.tar.gz','rb').read()).hexdigest() == '{sha(b)}'
-assert not subprocess.run(['pgrep', '-f', 'start.py --safe'], capture_output=True, text=True).stdout.split(), 'a job is running'
+assert not subprocess.run(['pgrep', '-f', 'start.py --safe /content/safe/{job} '], capture_output=True, text=True).stdout.split(), 'this job is running'
 subprocess.run('rm -rf /content/{job} && tar xzf /content/{job}.tar.gz -C /content', shell=True, check=True)
 for d in {['', *dirs]!r}:
     os.makedirs(os.path.join('/content/safe/{job}', d), exist_ok=True)

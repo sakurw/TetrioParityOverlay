@@ -22,5 +22,16 @@
    "leaves per candidate": 4,
    "hours": 3.0
   }
+ },
+ "result": {
+  "end": "two worse checks in a row",
+  "checks": [
+   -0.002685546875,
+   0.0087890625,
+   -0.002197265625,
+   -0.012939453125
+  ],
+  "passes": false,
+  "confirmation": "not played: the best check is below +.01"
  }
 }
