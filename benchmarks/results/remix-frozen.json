@@ -1,0 +1,199 @@
+{
+ "time": "2026-12-23 10:29:50",
+ "rule": [
+  "W2 or W45 replaces W only if all of this holds; otherwise W stays. If both pass, the lower mean abs error in (b) wins, W45 when the difference is within 2 paired SE.",
+  "(a) 444 states of the truth audit, exact values in .02-.98, P_2 and P_3 apart; once for all of them, once for the states whose label run15 never saw:",
+  "    mean signed error (shown - exact) within +-.02, and mean abs error not above W's by more than 1 paired SE.",
+  "(b) 1,000 held-out undecided states with 16 games of run15 per P_4 and P_5 (fit-val-run15.pt): for P_4 and for P_5 the mean signed error (shown - win rate) is",
+  "    closer to 0 than W's; the mean abs error (mean of P_4 and P_5) is below W's by more than 2 paired SE, and neither P_4 nor P_5 alone gets worse.",
+  "(c) no new shown value above a sound upper bound: a value more than .005 above it where W is not. Bounds: exact solver (P_1 - P_3; its bound of P_3 also holds for",
+  "    P_4 and P_5) on the 444 states and on the pool of 10,354 solved tall states; long proofs of the 1,200 acceptance states (all P_n); the proofs of the display itself.",
+  "(d) after a refit of the reliability classes: no value of class A off by more than .005, and class B off by more than .05 in at most 2% (+ 2 SE), per P_n with 50 or",
+  "    more values, on the solved pool.",
+  "SE: whole games. Known limits: win rates are lower bounds of the optimum; the games of (b) are by the same net that gives the value; run15's checkpoint was chosen on the",
+  "states of (b) (with games of other players); run15 learned from labels of many solved states."
+ ],
+ "variants": {
+  "W": [
+   [
+    [
+     0.5255603790283203,
+     0.8047168254852295,
+     0.4780365824699402
+    ],
+    [
+     0.5255603790283203,
+     0.8047168254852295,
+     0.4780365824699402
+    ],
+    [
+     0.5255603790283203,
+     0.8047168254852295,
+     0.4780365824699402
+    ],
+    [
+     0.5255603790283203,
+     0.8047168254852295,
+     0.4780365824699402
+    ],
+    [
+     0.5255603790283203,
+     0.8047168254852295,
+     0.4780365824699402
+    ]
+   ],
+   [
+    [
+     0.38123455891653235,
+     1.0140004155914257,
+     0.18320527305864096
+    ],
+    [
+     0.38123455891653235,
+     1.0140004155914257,
+     0.18320527305864096
+    ],
+    [
+     0.38123455891653235,
+     1.0140004155914257,
+     0.18320527305864096
+    ],
+    [
+     0.38123455891653235,
+     1.0140004155914257,
+     0.18320527305864096
+    ],
+    [
+     0.38123455891653235,
+     1.0140004155914257,
+     0.18320527305864096
+    ]
+   ]
+  ],
+  "W2": [
+   [
+    [
+     0.9117,
+     0.8265,
+     0.496
+    ],
+    [
+     0.9117,
+     0.8265,
+     0.496
+    ],
+    [
+     0.9117,
+     0.8265,
+     0.496
+    ],
+    [
+     0.9117,
+     0.8265,
+     0.496
+    ],
+    [
+     0.9117,
+     0.8265,
+     0.496
+    ]
+   ],
+   [
+    [
+     0.821,
+     1.242,
+     0.119
+    ],
+    [
+     0.821,
+     1.242,
+     0.119
+    ],
+    [
+     0.821,
+     1.242,
+     0.119
+    ],
+    [
+     0.821,
+     1.242,
+     0.119
+    ],
+    [
+     0.821,
+     1.242,
+     0.119
+    ]
+   ]
+  ],
+  "W45": [
+   [
+    [
+     0.5255603790283203,
+     0.8047168254852295,
+     0.4780365824699402
+    ],
+    [
+     0.5255603790283203,
+     0.8047168254852295,
+     0.4780365824699402
+    ],
+    [
+     0.5255603790283203,
+     0.8047168254852295,
+     0.4780365824699402
+    ],
+    [
+     0.9117,
+     0.8265,
+     0.496
+    ],
+    [
+     0.9117,
+     0.8265,
+     0.496
+    ]
+   ],
+   [
+    [
+     0.38123455891653235,
+     1.0140004155914257,
+     0.18320527305864096
+    ],
+    [
+     0.38123455891653235,
+     1.0140004155914257,
+     0.18320527305864096
+    ],
+    [
+     0.38123455891653235,
+     1.0140004155914257,
+     0.18320527305864096
+    ],
+    [
+     0.821,
+     1.242,
+     0.119
+    ],
+    [
+     0.821,
+     1.242,
+     0.119
+    ]
+   ]
+  ]
+ },
+ "sha256": {
+  "results/m2/remix/audit.bin": "b7f70b95dc86a80c87bcc29ee62cb49ecbe89089f396b35d8c51074ff9243ee0",
+  "results/m2/remix/val.bin": "369e51d3421e3ded2640311d3effc96e376ea658c2b2c97e5a7a62bde92845d0",
+  "results/m2/remix/acc.bin": "91219aa62fc541ee6aa765e87b3151551392a1b03dffd33571e7c2c9b15af33d",
+  "results/m2/remix/pool.bin": "89f57b86f05e3587acbd85daf53d96f5420ad1ef5be2748dc132e4655e8bf439",
+  "results/m2/remix/val.npz": "475f7744c49bdae769b9343b70fa77c626c411ee99a305f30ee3cb947824cb3f",
+  "remix_test.py": "5ba586a0f41efa18781166e53c89857bd34e840451ad939d0e6628db6ec80576",
+  "results/m2/app-model/model.json": "a7e8573067012d0229bbe6487a871cfd65fdeb03b75a3d6a4f12ec5f3349fc3a",
+  "results/m2/truth-audit/audit.npz": "fb9a597f7e6cb8541d5c748b81a547ad6ea9407e3df7eb8d37fade306901d6ba",
+  "results/m2/reliability-truth/pool.npz": "694be5bf0411b969f4f6a21d02b863ff4efc19ba50aad4b10eedf02bd89f08a9",
+  "results/m2/m6/exact/fit-val-run15.pt": "70dfa64bdc9b4ef2713c8f9e7918d4e07bb8d009b9918d88f691fd1c22f8e613",
+  "results/m2/m6/exact/fit-cal-run15.pt": "46eec9d23cfcb5723e833e296931ccf8d2ecf9ea9d1ede6ce0bafcc6ff779eb7"
+ }
+}
