@@ -1,0 +1,172 @@
+{
+ "cpu": {
+  "positions": 60,
+  "first value ms p50/p95/max": [
+   62.2,
+   80.5,
+   82.2
+  ],
+  "without refiner": [
+   61.5,
+   80.4,
+   80.9
+  ],
+  "first value from the refiner": 0,
+  "first value of the search ms": [
+   62.2,
+   80.5,
+   82.2
+  ],
+  "other position": 0,
+  "value changes >= .005 after the final value of the search": [
+   18,
+   42
+  ],
+  "of them seen in one decimal": [
+   30,
+   30
+  ],
+  "last answer ms": [
+   148.2,
+   239.6,
+   295.7
+  ],
+  "end": {
+   "Refined": 42,
+   "Confirmed": 18,
+   "None": 0,
+   "Running": 0
+  },
+  "rmse of open P_4/P_5: search alone, last value": [
+   0.128,
+   0.108
+  ],
+  "fast play": {
+   "positions with a value": 200,
+   "publications": 458,
+   "reached a refined end": 179,
+   "first ms": [
+    60.9,
+    80.6,
+    80.9
+   ],
+   "first from the refiner": 0,
+   "with at least one better value": 141
+  }
+ },
+ "gpu": {
+  "positions": 60,
+  "first value ms p50/p95/max": [
+   51.7,
+   68.9,
+   73.2
+  ],
+  "without refiner": [
+   57.9,
+   80.5,
+   80.6
+  ],
+  "first value from the refiner": 36,
+  "first value of the search ms": [
+   65.2,
+   80.6,
+   80.7
+  ],
+  "other position": 0,
+  "value changes >= .005 after the final value of the search": [
+   13,
+   13,
+   22,
+   12
+  ],
+  "of them seen in one decimal": [
+   23,
+   19,
+   13,
+   5
+  ],
+  "last answer ms": [
+   181.2,
+   214.6,
+   232.3
+  ],
+  "end": {
+   "Refined": 58,
+   "Confirmed": 2,
+   "None": 0,
+   "Running": 0
+  },
+  "rmse of open P_4/P_5: search alone, last value": [
+   0.128,
+   0.072
+  ],
+  "fast play": {
+   "positions with a value": 200,
+   "publications": 794,
+   "reached a refined end": 180,
+   "first ms": [
+    46.2,
+    67.2,
+    76.0
+   ],
+   "first from the refiner": 132,
+   "with at least one better value": 198
+  }
+ },
+ "real move against the ranking on screen": {
+  "as in play (uniform)": {
+   "positions": 500,
+   "a recommendation on screen before the real lock %": 32.6,
+   "first one after ms (median)": 110,
+   "real move = recommended, of all %": [
+    9.2,
+    1.3
+   ],
+   "of those with a recommendation %": [
+    28.2,
+    3.5
+   ],
+   "real move among the listed %": 10.2,
+   "after 1 s: recommendation there / equal %": [
+    37.0,
+    10.2
+   ]
+  },
+  "lowest column 10+": {
+   "positions": 200,
+   "a recommendation on screen before the real lock %": 27.0,
+   "first one after ms (median)": 110,
+   "real move = recommended, of all %": [
+    6.0,
+    1.7
+   ],
+   "of those with a recommendation %": [
+    22.2,
+    5.7
+   ],
+   "real move among the listed %": 6.5,
+   "after 1 s: recommendation there / equal %": [
+    28.5,
+    7.0
+   ]
+  },
+  "6-9": {
+   "positions": 100,
+   "a recommendation on screen before the real lock %": 31.0,
+   "first one after ms (median)": 111,
+   "real move = recommended, of all %": [
+    5.0,
+    2.2
+   ],
+   "of those with a recommendation %": [
+    16.1,
+    6.6
+   ],
+   "real move among the listed %": 7.0,
+   "after 1 s: recommendation there / equal %": [
+    34.0,
+    5.0
+   ]
+  }
+ }
+}
