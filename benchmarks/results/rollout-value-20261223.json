@@ -1,0 +1,10944 @@
+{
+ "time of the rule": "2026-12-23 17:55:47",
+ "rule": {
+  "fixed": "before any accuracy number was computed",
+  "estimate": "x = w root + (1 - w) rollout mean; root = the value W45 shows now (search + mix, without proof bounds); one w per variant for P_4 and P_5 together, fitted on the other four fifths of the replay games (5 folds). Rollout mean with and without luck subtraction are separate variants.",
+  "error": "squared error against 16 games of run15 with other random pieces on 1,000 undecided positions of 158 replay games, noise of the finite number of games removed, mean of P_4 and P_5; ratio to the root value; standard errors paired, bootstrap over replay games",
+  "worth building": "some variant with (total time of one position <= 80 ms and squared error at least 20% lower) or (<= 400 ms and at least 35% lower), the reduction more than 2 SE from 0, and on the truth audit (positions with a middle exact P_2) |mean error of P_2| <= .02 and mean absolute error of P_2 not higher than that of the root value. Time: median, P_4 and P_5 together (batch 2 R), GPU shared as measured; the root search is not counted.",
+  "limits": "the reference is the play of run15 itself, so weaknesses of run15 do not show there; vote games and the exact positions are the independent checks. The best of many variants looks a little too good."
+ },
+ "latency": {
+  "positions": 15,
+  "gpu": "NVIDIA GeForce RTX 4080 SUPER, 84 %, 4031 MiB",
+  "ms per step": {
+   "64:5": {
+    "1": {
+     "median": 80.3,
+     "p95": 83.7,
+     "least": 54.8,
+     "cpu": 74.0
+    },
+    "8": {
+     "median": 95.4,
+     "p95": 103.8,
+     "least": 80.0,
+     "cpu": 95.8
+    },
+    "16": {
+     "median": 98.5,
+     "p95": 107.2,
+     "least": 79.9,
+     "cpu": 100.0
+    },
+    "32": {
+     "median": 119.5,
+     "p95": 132.7,
+     "least": 99.9,
+     "cpu": 120.8
+    },
+    "64": {
+     "median": 157.0,
+     "p95": 208.7,
+     "least": 116.1,
+     "cpu": 164.6
+    },
+    "128": {
+     "median": 247.6,
+     "p95": 333.5,
+     "least": 168.6,
+     "cpu": 250.0
+    }
+   },
+   "24:5": {
+    "1": {
+     "median": 76.2,
+     "p95": 87.7,
+     "least": 54.9,
+     "cpu": 74.0
+    },
+    "8": {
+     "median": 86.2,
+     "p95": 96.4,
+     "least": 64.5,
+     "cpu": 85.4
+    },
+    "16": {
+     "median": 91.1,
+     "p95": 98.2,
+     "least": 76.2,
+     "cpu": 91.7
+    },
+    "32": {
+     "median": 101.1,
+     "p95": 118.4,
+     "least": 82.4,
+     "cpu": 104.2
+    },
+    "64": {
+     "median": 114.7,
+     "p95": 137.6,
+     "least": 86.2,
+     "cpu": 112.5
+    },
+    "128": {
+     "median": 142.3,
+     "p95": 188.6,
+     "least": 106.7,
+     "cpu": 151.0
+    }
+   },
+   "16:3": {
+    "1": {
+     "median": 54.6,
+     "p95": 64.0,
+     "least": 4.8,
+     "cpu": 50.0
+    },
+    "8": {
+     "median": 57.2,
+     "p95": 67.4,
+     "least": 40.6,
+     "cpu": 54.2
+    },
+    "16": {
+     "median": 59.9,
+     "p95": 67.9,
+     "least": 41.9,
+     "cpu": 60.4
+    },
+    "32": {
+     "median": 72.1,
+     "p95": 75.4,
+     "least": 43.8,
+     "cpu": 63.5
+    },
+    "64": {
+     "median": 74.5,
+     "p95": 92.6,
+     "least": 50.1,
+     "cpu": 74.0
+    },
+    "128": {
+     "median": 91.0,
+     "p95": 112.3,
+     "least": 66.8,
+     "cpu": 90.6
+    }
+   },
+   "64:3": {
+    "1": {
+     "median": 54.8,
+     "p95": 68.1,
+     "least": 42.9,
+     "cpu": 56.2
+    },
+    "8": {
+     "median": 62.7,
+     "p95": 70.8,
+     "least": 43.3,
+     "cpu": 58.3
+    },
+    "16": {
+     "median": 66.7,
+     "p95": 78.6,
+     "least": 45.0,
+     "cpu": 67.7
+    },
+    "32": {
+     "median": 80.8,
+     "p95": 104.5,
+     "least": 51.8,
+     "cpu": 82.3
+    },
+    "64": {
+     "median": 97.4,
+     "p95": 142.1,
+     "least": 75.5,
+     "cpu": 100.0
+    },
+    "128": {
+     "median": 146.3,
+     "p95": 214.3,
+     "least": 94.9,
+     "cpu": 152.1
+    }
+   },
+   "24:3": {
+    "1": {
+     "median": 50.7,
+     "p95": 67.3,
+     "least": 5.8,
+     "cpu": 43.8
+    },
+    "8": {
+     "median": 57.9,
+     "p95": 63.2,
+     "least": 38.0,
+     "cpu": 55.2
+    },
+    "16": {
+     "median": 61.4,
+     "p95": 74.7,
+     "least": 40.9,
+     "cpu": 61.5
+    },
+    "32": {
+     "median": 71.2,
+     "p95": 84.7,
+     "least": 45.8,
+     "cpu": 69.8
+    },
+    "64": {
+     "median": 78.8,
+     "p95": 104.9,
+     "least": 58.3,
+     "cpu": 81.2
+    },
+    "128": {
+     "median": 105.3,
+     "p95": 144.7,
+     "least": 67.1,
+     "cpu": 105.2
+    }
+   },
+   "luck": {
+    "1": {
+     "median": 12.6,
+     "p95": 14.3,
+     "least": 7.8,
+     "cpu": 12.5
+    },
+    "8": {
+     "median": 13.0,
+     "p95": 15.6,
+     "least": 9.1,
+     "cpu": 15.6
+    },
+    "16": {
+     "median": 12.9,
+     "p95": 16.4,
+     "least": 9.7,
+     "cpu": 13.5
+    },
+    "32": {
+     "median": 14.4,
+     "p95": 16.5,
+     "least": 8.0,
+     "cpu": 11.5
+    },
+    "64": {
+     "median": 12.8,
+     "p95": 17.1,
+     "least": 8.7,
+     "cpu": 11.5
+    },
+    "128": {
+     "median": 14.7,
+     "p95": 22.6,
+     "least": 12.6,
+     "cpu": 16.7
+    }
+   }
+  },
+  "note": "one step = one search of the whole batch; batch 2 R = P_4 and P_5",
+  "one 64:5 search, batch 32": {
+   "torch operations": 3657,
+   "reads by the host (item, nonzero, tolist)": 90
+  }
+ },
+ "root value now": {
+  "P4": 0.0716,
+  "P5": 0.082,
+  "bias": [
+   -0.0054,
+   -0.0011
+  ],
+  "squared error": 0.005924,
+  "shown .3-.7": {
+   "P4": 0.1502,
+   "P5": 0.1651,
+   "positions": [
+    94,
+    129
+   ]
+  },
+  "against vote games": {
+   "P4": 0.0778,
+   "P5": 0.1117
+  },
+  "audit": {
+   "P2": {
+    "n": 352,
+    "signed": 0.0076,
+    "mean abs": 0.0813
+   },
+   "P3": {
+    "n": 57,
+    "signed": -0.0081,
+    "mean abs": 0.0547
+   }
+  }
+ },
+ "variants": [
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 1,
+   "R": 4,
+   "root weight": 0.031,
+   "P4": 0.0623,
+   "P5": 0.0699,
+   "bias": [
+    -0.0049,
+    -0.0013
+   ],
+   "squared error change": -0.2601,
+   "se": 0.053,
+   "rollout alone": {
+    "P4": 0.0623,
+    "P5": 0.0698,
+    "change": -0.261
+   },
+   "shown .3-.7": {
+    "P4": 0.1301,
+    "P5": 0.1447,
+    "change": -0.2384
+   },
+   "against vote games": {
+    "change": -0.1088,
+    "se": 0.0389
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0086,
+     "mean abs": 0.0797
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0012,
+     "mean abs": 0.0464
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0091,
+     "mean abs": 0.081
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0464
+    }
+   },
+   "ms, one position, P4 and P5": 95.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 1,
+   "R": 8,
+   "root weight": 0.0,
+   "P4": 0.0619,
+   "P5": 0.0693,
+   "bias": [
+    -0.0049,
+    -0.0013
+   ],
+   "squared error change": -0.2716,
+   "se": 0.0533,
+   "rollout alone": {
+    "P4": 0.0619,
+    "P5": 0.0692,
+    "change": -0.272
+   },
+   "shown .3-.7": {
+    "P4": 0.1295,
+    "P5": 0.1434,
+    "change": -0.2498
+   },
+   "against vote games": {
+    "change": -0.1148,
+    "se": 0.0395
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0091,
+     "mean abs": 0.0591
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.045
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0091,
+     "mean abs": 0.0591
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.045
+    }
+   },
+   "ms, one position, P4 and P5": 98.5,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 1,
+   "R": 16,
+   "root weight": 0.0,
+   "P4": 0.0618,
+   "P5": 0.0691,
+   "bias": [
+    -0.0049,
+    -0.0013
+   ],
+   "squared error change": -0.2742,
+   "se": 0.0534,
+   "rollout alone": {
+    "P4": 0.0618,
+    "P5": 0.0691,
+    "change": -0.2743
+   },
+   "shown .3-.7": {
+    "P4": 0.1293,
+    "P5": 0.1432,
+    "change": -0.2522
+   },
+   "against vote games": {
+    "change": -0.1162,
+    "se": 0.0396
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0091,
+     "mean abs": 0.0492
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0446
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0091,
+     "mean abs": 0.0492
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0446
+    }
+   },
+   "ms, one position, P4 and P5": 119.5,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 1,
+   "R": 32,
+   "root weight": 0.0,
+   "P4": 0.0618,
+   "P5": 0.0691,
+   "bias": [
+    -0.0049,
+    -0.0013
+   ],
+   "squared error change": -0.2747,
+   "se": 0.0535,
+   "rollout alone": {
+    "P4": 0.0618,
+    "P5": 0.0691,
+    "change": -0.2748
+   },
+   "shown .3-.7": {
+    "P4": 0.1292,
+    "P5": 0.1432,
+    "change": -0.2527
+   },
+   "against vote games": {
+    "change": -0.1165,
+    "se": 0.0396
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0091,
+     "mean abs": 0.0458
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0445
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0091,
+     "mean abs": 0.0458
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0445
+    }
+   },
+   "ms, one position, P4 and P5": 157.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 1,
+   "R": 64,
+   "root weight": 0.0,
+   "P4": 0.0618,
+   "P5": 0.0691,
+   "bias": [
+    -0.0049,
+    -0.0013
+   ],
+   "squared error change": -0.2749,
+   "se": 0.0535,
+   "rollout alone": {
+    "P4": 0.0618,
+    "P5": 0.0691,
+    "change": -0.275
+   },
+   "shown .3-.7": {
+    "P4": 0.1292,
+    "P5": 0.1432,
+    "change": -0.2528
+   },
+   "against vote games": {
+    "change": -0.1166,
+    "se": 0.0396
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0091,
+     "mean abs": 0.0436
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0445
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0091,
+     "mean abs": 0.0436
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0445
+    }
+   },
+   "ms, one position, P4 and P5": 247.6,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 2,
+   "R": 4,
+   "root weight": 0.079,
+   "P4": 0.0534,
+   "P5": 0.0624,
+   "bias": [
+    -0.0056,
+    -0.0029
+   ],
+   "squared error change": -0.431,
+   "se": 0.0477,
+   "rollout alone": {
+    "P4": 0.0535,
+    "P5": 0.0624,
+    "change": -0.4296
+   },
+   "shown .3-.7": {
+    "P4": 0.1093,
+    "P5": 0.1273,
+    "change": -0.4301
+   },
+   "against vote games": {
+    "change": -0.1737,
+    "se": 0.0579
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0143,
+     "mean abs": 0.0988
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.009,
+     "mean abs": 0.0509
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0162,
+     "mean abs": 0.1048
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.009,
+     "mean abs": 0.0522
+    }
+   },
+   "ms, one position, P4 and P5": 190.8,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 2,
+   "R": 8,
+   "root weight": 0.013,
+   "P4": 0.0516,
+   "P5": 0.0609,
+   "bias": [
+    -0.0056,
+    -0.003
+   ],
+   "squared error change": -0.4618,
+   "se": 0.0503,
+   "rollout alone": {
+    "P4": 0.0515,
+    "P5": 0.0608,
+    "change": -0.4639
+   },
+   "shown .3-.7": {
+    "P4": 0.1053,
+    "P5": 0.1244,
+    "change": -0.461
+   },
+   "against vote games": {
+    "change": -0.1864,
+    "se": 0.0621
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0159,
+     "mean abs": 0.0666
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.009,
+     "mean abs": 0.0392
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0162,
+     "mean abs": 0.0671
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.009,
+     "mean abs": 0.0393
+    }
+   },
+   "ms, one position, P4 and P5": 197.0,
+   "passes": [
+    false,
+    true
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 2,
+   "R": 16,
+   "root weight": 0.0,
+   "P4": 0.051,
+   "P5": 0.0604,
+   "bias": [
+    -0.0056,
+    -0.003
+   ],
+   "squared error change": -0.4725,
+   "se": 0.0509,
+   "rollout alone": {
+    "P4": 0.0509,
+    "P5": 0.0603,
+    "change": -0.4738
+   },
+   "shown .3-.7": {
+    "P4": 0.1041,
+    "P5": 0.1234,
+    "change": -0.4707
+   },
+   "against vote games": {
+    "change": -0.1916,
+    "se": 0.063
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0162,
+     "mean abs": 0.0503
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.009,
+     "mean abs": 0.0356
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0162,
+     "mean abs": 0.0503
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.009,
+     "mean abs": 0.0356
+    }
+   },
+   "ms, one position, P4 and P5": 239.0,
+   "passes": [
+    false,
+    true
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 2,
+   "R": 32,
+   "root weight": 0.0,
+   "P4": 0.0508,
+   "P5": 0.0602,
+   "bias": [
+    -0.0056,
+    -0.003
+   ],
+   "squared error change": -0.476,
+   "se": 0.0511,
+   "rollout alone": {
+    "P4": 0.0508,
+    "P5": 0.0602,
+    "change": -0.477
+   },
+   "shown .3-.7": {
+    "P4": 0.1037,
+    "P5": 0.1231,
+    "change": -0.4742
+   },
+   "against vote games": {
+    "change": -0.1933,
+    "se": 0.0633
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0162,
+     "mean abs": 0.0424
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.009,
+     "mean abs": 0.0337
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0162,
+     "mean abs": 0.0424
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.009,
+     "mean abs": 0.0337
+    }
+   },
+   "ms, one position, P4 and P5": 314.0,
+   "passes": [
+    false,
+    true
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 2,
+   "R": 64,
+   "root weight": 0.0,
+   "P4": 0.0507,
+   "P5": 0.0602,
+   "bias": [
+    -0.0056,
+    -0.003
+   ],
+   "squared error change": -0.4771,
+   "se": 0.0511,
+   "rollout alone": {
+    "P4": 0.0507,
+    "P5": 0.0601,
+    "change": -0.4779
+   },
+   "shown .3-.7": {
+    "P4": 0.1036,
+    "P5": 0.123,
+    "change": -0.4751
+   },
+   "against vote games": {
+    "change": -0.1938,
+    "se": 0.0634
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0162,
+     "mean abs": 0.0379
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.009,
+     "mean abs": 0.0325
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0162,
+     "mean abs": 0.0379
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.009,
+     "mean abs": 0.0325
+    }
+   },
+   "ms, one position, P4 and P5": 495.2,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 3,
+   "R": 4,
+   "root weight": 0.195,
+   "P4": 0.0498,
+   "P5": 0.06,
+   "bias": [
+    -0.0069,
+    -0.0034
+   ],
+   "squared error change": -0.4872,
+   "se": 0.0557,
+   "rollout alone": {
+    "P4": 0.0512,
+    "P5": 0.0614,
+    "change": -0.4611
+   },
+   "shown .3-.7": {
+    "P4": 0.1039,
+    "P5": 0.1203,
+    "change": -0.4885
+   },
+   "against vote games": {
+    "change": -0.2004,
+    "se": 0.0738
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0106,
+     "mean abs": 0.0955
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0162,
+     "mean abs": 0.0572
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0149,
+     "mean abs": 0.1127
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0182,
+     "mean abs": 0.066
+    }
+   },
+   "ms, one position, P4 and P5": 286.2,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 3,
+   "R": 8,
+   "root weight": 0.123,
+   "P4": 0.0472,
+   "P5": 0.0579,
+   "bias": [
+    -0.007,
+    -0.0036
+   ],
+   "squared error change": -0.5295,
+   "se": 0.0607,
+   "rollout alone": {
+    "P4": 0.0475,
+    "P5": 0.0583,
+    "change": -0.5227
+   },
+   "shown .3-.7": {
+    "P4": 0.0991,
+    "P5": 0.1157,
+    "change": -0.5302
+   },
+   "against vote games": {
+    "change": -0.2174,
+    "se": 0.0815
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0122,
+     "mean abs": 0.0642
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.017,
+     "mean abs": 0.0399
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0149,
+     "mean abs": 0.0698
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0182,
+     "mean abs": 0.0421
+    }
+   },
+   "ms, one position, P4 and P5": 295.5,
+   "passes": [
+    false,
+    true
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 3,
+   "R": 16,
+   "root weight": 0.094,
+   "P4": 0.0459,
+   "P5": 0.0571,
+   "bias": [
+    -0.0071,
+    -0.0037
+   ],
+   "squared error change": -0.5472,
+   "se": 0.063,
+   "rollout alone": {
+    "P4": 0.046,
+    "P5": 0.0572,
+    "change": -0.5452
+   },
+   "shown .3-.7": {
+    "P4": 0.0966,
+    "P5": 0.1141,
+    "change": -0.5465
+   },
+   "against vote games": {
+    "change": -0.2246,
+    "se": 0.0845
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0128,
+     "mean abs": 0.0459
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0173,
+     "mean abs": 0.0348
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0149,
+     "mean abs": 0.0485
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0182,
+     "mean abs": 0.0359
+    }
+   },
+   "ms, one position, P4 and P5": 358.5,
+   "passes": [
+    false,
+    true
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 3,
+   "R": 32,
+   "root weight": 0.081,
+   "P4": 0.0454,
+   "P5": 0.0567,
+   "bias": [
+    -0.0071,
+    -0.0038
+   ],
+   "squared error change": -0.5547,
+   "se": 0.0639,
+   "rollout alone": {
+    "P4": 0.0453,
+    "P5": 0.0568,
+    "change": -0.5546
+   },
+   "shown .3-.7": {
+    "P4": 0.0954,
+    "P5": 0.1134,
+    "change": -0.554
+   },
+   "against vote games": {
+    "change": -0.2275,
+    "se": 0.086
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0131,
+     "mean abs": 0.0359
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0174,
+     "mean abs": 0.0322
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0149,
+     "mean abs": 0.0374
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0182,
+     "mean abs": 0.0324
+    }
+   },
+   "ms, one position, P4 and P5": 471.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 3,
+   "R": 64,
+   "root weight": 0.077,
+   "P4": 0.0453,
+   "P5": 0.0566,
+   "bias": [
+    -0.0071,
+    -0.0038
+   ],
+   "squared error change": -0.5569,
+   "se": 0.0642,
+   "rollout alone": {
+    "P4": 0.0452,
+    "P5": 0.0566,
+    "change": -0.5573
+   },
+   "shown .3-.7": {
+    "P4": 0.0952,
+    "P5": 0.1132,
+    "change": -0.5557
+   },
+   "against vote games": {
+    "change": -0.2284,
+    "se": 0.0864
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0132,
+     "mean abs": 0.0318
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0174,
+     "mean abs": 0.0311
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0149,
+     "mean abs": 0.0317
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0182,
+     "mean abs": 0.0306
+    }
+   },
+   "ms, one position, P4 and P5": 742.8,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 4,
+   "R": 4,
+   "root weight": 0.201,
+   "P4": 0.0481,
+   "P5": 0.056,
+   "bias": [
+    -0.0077,
+    -0.0047
+   ],
+   "squared error change": -0.5402,
+   "se": 0.0493,
+   "rollout alone": {
+    "P4": 0.0495,
+    "P5": 0.058,
+    "change": -0.5088
+   },
+   "shown .3-.7": {
+    "P4": 0.0994,
+    "P5": 0.1168,
+    "change": -0.523
+   },
+   "against vote games": {
+    "change": -0.2333,
+    "se": 0.0701
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0096,
+     "mean abs": 0.0988
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.013,
+     "mean abs": 0.0595
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0139,
+     "mean abs": 0.1185
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0142,
+     "mean abs": 0.0724
+    }
+   },
+   "ms, one position, P4 and P5": 381.6,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 4,
+   "R": 8,
+   "root weight": 0.109,
+   "P4": 0.0441,
+   "P5": 0.0528,
+   "bias": [
+    -0.008,
+    -0.0051
+   ],
+   "squared error change": -0.6006,
+   "se": 0.0543,
+   "rollout alone": {
+    "P4": 0.044,
+    "P5": 0.0533,
+    "change": -0.5963
+   },
+   "shown .3-.7": {
+    "P4": 0.0929,
+    "P5": 0.11,
+    "change": -0.5793
+   },
+   "against vote games": {
+    "change": -0.2587,
+    "se": 0.0794
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0116,
+     "mean abs": 0.0665
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0135,
+     "mean abs": 0.0365
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0139,
+     "mean abs": 0.0721
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0142,
+     "mean abs": 0.0399
+    }
+   },
+   "ms, one position, P4 and P5": 394.0,
+   "passes": [
+    false,
+    true
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 4,
+   "R": 16,
+   "root weight": 0.065,
+   "P4": 0.042,
+   "P5": 0.0513,
+   "bias": [
+    -0.0081,
+    -0.0053
+   ],
+   "squared error change": -0.6292,
+   "se": 0.0572,
+   "rollout alone": {
+    "P4": 0.0416,
+    "P5": 0.0513,
+    "change": -0.6316
+   },
+   "shown .3-.7": {
+    "P4": 0.0895,
+    "P5": 0.107,
+    "change": -0.6046
+   },
+   "against vote games": {
+    "change": -0.2706,
+    "se": 0.084
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0125,
+     "mean abs": 0.0469
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0138,
+     "mean abs": 0.0308
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0139,
+     "mean abs": 0.0491
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0142,
+     "mean abs": 0.0323
+    }
+   },
+   "ms, one position, P4 and P5": 478.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 4,
+   "R": 32,
+   "root weight": 0.045,
+   "P4": 0.041,
+   "P5": 0.0505,
+   "bias": [
+    -0.0082,
+    -0.0054
+   ],
+   "squared error change": -0.6428,
+   "se": 0.058,
+   "rollout alone": {
+    "P4": 0.0406,
+    "P5": 0.0504,
+    "change": -0.6469
+   },
+   "shown .3-.7": {
+    "P4": 0.0876,
+    "P5": 0.1055,
+    "change": -0.6174
+   },
+   "against vote games": {
+    "change": -0.277,
+    "se": 0.0854
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0129,
+     "mean abs": 0.0348
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0139,
+     "mean abs": 0.027
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0139,
+     "mean abs": 0.0359
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0142,
+     "mean abs": 0.0274
+    }
+   },
+   "ms, one position, P4 and P5": 628.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 4,
+   "R": 64,
+   "root weight": 0.038,
+   "P4": 0.0406,
+   "P5": 0.0502,
+   "bias": [
+    -0.0082,
+    -0.0054
+   ],
+   "squared error change": -0.6481,
+   "se": 0.0582,
+   "rollout alone": {
+    "P4": 0.0402,
+    "P5": 0.05,
+    "change": -0.6521
+   },
+   "shown .3-.7": {
+    "P4": 0.0868,
+    "P5": 0.1049,
+    "change": -0.6224
+   },
+   "against vote games": {
+    "change": -0.2798,
+    "se": 0.0856
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0131,
+     "mean abs": 0.0291
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.014,
+     "mean abs": 0.0248
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0139,
+     "mean abs": 0.0294
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0142,
+     "mean abs": 0.0248
+    }
+   },
+   "ms, one position, P4 and P5": 990.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 5,
+   "R": 4,
+   "root weight": 0.22,
+   "P4": 0.0471,
+   "P5": 0.0525,
+   "bias": [
+    -0.0077,
+    -0.0052
+   ],
+   "squared error change": -0.5799,
+   "se": 0.0441,
+   "rollout alone": {
+    "P4": 0.0493,
+    "P5": 0.0554,
+    "change": -0.5364
+   },
+   "shown .3-.7": {
+    "P4": 0.1011,
+    "P5": 0.107,
+    "change": -0.5674
+   },
+   "against vote games": {
+    "change": -0.2427,
+    "se": 0.0645
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0102,
+     "mean abs": 0.1003
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.012,
+     "mean abs": 0.0624
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0152,
+     "mean abs": 0.1229
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0131,
+     "mean abs": 0.0774
+    }
+   },
+   "ms, one position, P4 and P5": 477.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 5,
+   "R": 8,
+   "root weight": 0.115,
+   "P4": 0.0421,
+   "P5": 0.048,
+   "bias": [
+    -0.008,
+    -0.0058
+   ],
+   "squared error change": -0.656,
+   "se": 0.0473,
+   "rollout alone": {
+    "P4": 0.0421,
+    "P5": 0.0487,
+    "change": -0.6497
+   },
+   "shown .3-.7": {
+    "P4": 0.0933,
+    "P5": 0.0972,
+    "change": -0.6384
+   },
+   "against vote games": {
+    "change": -0.2741,
+    "se": 0.0735
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0126,
+     "mean abs": 0.0686
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0125,
+     "mean abs": 0.0362
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0152,
+     "mean abs": 0.075
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0131,
+     "mean abs": 0.0391
+    }
+   },
+   "ms, one position, P4 and P5": 492.5,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 5,
+   "R": 16,
+   "root weight": 0.059,
+   "P4": 0.0392,
+   "P5": 0.0455,
+   "bias": [
+    -0.0081,
+    -0.0061
+   ],
+   "squared error change": -0.6957,
+   "se": 0.0499,
+   "rollout alone": {
+    "P4": 0.0387,
+    "P5": 0.0455,
+    "change": -0.6992
+   },
+   "shown .3-.7": {
+    "P4": 0.0886,
+    "P5": 0.0919,
+    "change": -0.6761
+   },
+   "against vote games": {
+    "change": -0.2904,
+    "se": 0.0783
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0139,
+     "mean abs": 0.0482
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0128,
+     "mean abs": 0.0288
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0152,
+     "mean abs": 0.0504
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0131,
+     "mean abs": 0.0299
+    }
+   },
+   "ms, one position, P4 and P5": 597.5,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 5,
+   "R": 32,
+   "root weight": 0.035,
+   "P4": 0.0376,
+   "P5": 0.0442,
+   "bias": [
+    -0.0082,
+    -0.0062
+   ],
+   "squared error change": -0.7156,
+   "se": 0.0502,
+   "rollout alone": {
+    "P4": 0.0372,
+    "P5": 0.0441,
+    "change": -0.7192
+   },
+   "shown .3-.7": {
+    "P4": 0.0854,
+    "P5": 0.0896,
+    "change": -0.6948
+   },
+   "against vote games": {
+    "change": -0.3006,
+    "se": 0.0791
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0144,
+     "mean abs": 0.0351
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0129,
+     "mean abs": 0.0229
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0152,
+     "mean abs": 0.0359
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0131,
+     "mean abs": 0.023
+    }
+   },
+   "ms, one position, P4 and P5": 785.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 5,
+   "R": 64,
+   "root weight": 0.025,
+   "P4": 0.037,
+   "P5": 0.0437,
+   "bias": [
+    -0.0082,
+    -0.0062
+   ],
+   "squared error change": -0.7236,
+   "se": 0.0504,
+   "rollout alone": {
+    "P4": 0.0366,
+    "P5": 0.0435,
+    "change": -0.7269
+   },
+   "shown .3-.7": {
+    "P4": 0.084,
+    "P5": 0.0887,
+    "change": -0.7024
+   },
+   "against vote games": {
+    "change": -0.3047,
+    "se": 0.0794
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0147,
+     "mean abs": 0.0283
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.013,
+     "mean abs": 0.0197
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0152,
+     "mean abs": 0.0285
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0131,
+     "mean abs": 0.0196
+    }
+   },
+   "ms, one position, P4 and P5": 1238.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 6,
+   "R": 4,
+   "root weight": 0.241,
+   "P4": 0.0464,
+   "P5": 0.0492,
+   "bias": [
+    -0.0082,
+    -0.005
+   ],
+   "squared error change": -0.6142,
+   "se": 0.0419,
+   "rollout alone": {
+    "P4": 0.0496,
+    "P5": 0.0531,
+    "change": -0.5539
+   },
+   "shown .3-.7": {
+    "P4": 0.1007,
+    "P5": 0.0971,
+    "change": -0.6151
+   },
+   "against vote games": {
+    "change": -0.2459,
+    "se": 0.0601
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.01,
+     "mean abs": 0.0992
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.012,
+     "mean abs": 0.0681
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0155,
+     "mean abs": 0.1243
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0132,
+     "mean abs": 0.0872
+    }
+   },
+   "ms, one position, P4 and P5": 572.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 6,
+   "R": 8,
+   "root weight": 0.127,
+   "P4": 0.0403,
+   "P5": 0.0434,
+   "bias": [
+    -0.0086,
+    -0.0055
+   ],
+   "squared error change": -0.7046,
+   "se": 0.0433,
+   "rollout alone": {
+    "P4": 0.0407,
+    "P5": 0.0445,
+    "change": -0.6931
+   },
+   "shown .3-.7": {
+    "P4": 0.0909,
+    "P5": 0.084,
+    "change": -0.7007
+   },
+   "against vote games": {
+    "change": -0.2816,
+    "se": 0.0686
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0126,
+     "mean abs": 0.0688
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0126,
+     "mean abs": 0.0412
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0155,
+     "mean abs": 0.076
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0132,
+     "mean abs": 0.0454
+    }
+   },
+   "ms, one position, P4 and P5": 591.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 6,
+   "R": 16,
+   "root weight": 0.067,
+   "P4": 0.0366,
+   "P5": 0.04,
+   "bias": [
+    -0.0088,
+    -0.0058
+   ],
+   "squared error change": -0.7517,
+   "se": 0.045,
+   "rollout alone": {
+    "P4": 0.0363,
+    "P5": 0.0402,
+    "change": -0.7523
+   },
+   "shown .3-.7": {
+    "P4": 0.0846,
+    "P5": 0.077,
+    "change": -0.745
+   },
+   "against vote games": {
+    "change": -0.3003,
+    "se": 0.0733
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.014,
+     "mean abs": 0.0484
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0129,
+     "mean abs": 0.033
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0155,
+     "mean abs": 0.0508
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0132,
+     "mean abs": 0.0347
+    }
+   },
+   "ms, one position, P4 and P5": 717.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 6,
+   "R": 32,
+   "root weight": 0.04,
+   "P4": 0.0346,
+   "P5": 0.0384,
+   "bias": [
+    -0.0089,
+    -0.006
+   ],
+   "squared error change": -0.7744,
+   "se": 0.0455,
+   "rollout alone": {
+    "P4": 0.0341,
+    "P5": 0.0384,
+    "change": -0.7774
+   },
+   "shown .3-.7": {
+    "P4": 0.081,
+    "P5": 0.0736,
+    "change": -0.7667
+   },
+   "against vote games": {
+    "change": -0.3101,
+    "se": 0.0751
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0146,
+     "mean abs": 0.0353
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.013,
+     "mean abs": 0.0255
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0155,
+     "mean abs": 0.0363
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0132,
+     "mean abs": 0.026
+    }
+   },
+   "ms, one position, P4 and P5": 942.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 6,
+   "R": 64,
+   "root weight": 0.028,
+   "P4": 0.0336,
+   "P5": 0.0377,
+   "bias": [
+    -0.0089,
+    -0.006
+   ],
+   "squared error change": -0.7848,
+   "se": 0.0458,
+   "rollout alone": {
+    "P4": 0.0332,
+    "P5": 0.0376,
+    "change": -0.7876
+   },
+   "shown .3-.7": {
+    "P4": 0.0789,
+    "P5": 0.0723,
+    "change": -0.7767
+   },
+   "against vote games": {
+    "change": -0.3152,
+    "se": 0.0756
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0149,
+     "mean abs": 0.0285
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0131,
+     "mean abs": 0.0213
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0155,
+     "mean abs": 0.0288
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0132,
+     "mean abs": 0.0213
+    }
+   },
+   "ms, one position, P4 and P5": 1485.6,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 1,
+   "R": 4,
+   "root weight": 0.028,
+   "P4": 0.0623,
+   "P5": 0.0698,
+   "bias": [
+    -0.0049,
+    -0.0013
+   ],
+   "squared error change": -0.2613,
+   "se": 0.053,
+   "rollout alone": {
+    "P4": 0.0623,
+    "P5": 0.0697,
+    "change": -0.2622
+   },
+   "shown .3-.7": {
+    "P4": 0.1299,
+    "P5": 0.1447,
+    "change": -0.2398
+   },
+   "against vote games": {
+    "change": -0.1094,
+    "se": 0.0389
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0084,
+     "mean abs": 0.0541
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0011,
+     "mean abs": 0.0452
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0088,
+     "mean abs": 0.0545
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0009,
+     "mean abs": 0.0452
+    }
+   },
+   "ms, one position, P4 and P5": 108.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 1,
+   "R": 8,
+   "root weight": 0.0,
+   "P4": 0.0619,
+   "P5": 0.0692,
+   "bias": [
+    -0.0049,
+    -0.0013
+   ],
+   "squared error change": -0.2723,
+   "se": 0.0533,
+   "rollout alone": {
+    "P4": 0.0619,
+    "P5": 0.0692,
+    "change": -0.2726
+   },
+   "shown .3-.7": {
+    "P4": 0.1294,
+    "P5": 0.1434,
+    "change": -0.2506
+   },
+   "against vote games": {
+    "change": -0.1151,
+    "se": 0.0395
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0089,
+     "mean abs": 0.0473
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0447
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0089,
+     "mean abs": 0.0473
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0447
+    }
+   },
+   "ms, one position, P4 and P5": 111.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 1,
+   "R": 16,
+   "root weight": 0.0,
+   "P4": 0.0618,
+   "P5": 0.0691,
+   "bias": [
+    -0.0049,
+    -0.0013
+   ],
+   "squared error change": -0.2747,
+   "se": 0.0534,
+   "rollout alone": {
+    "P4": 0.0618,
+    "P5": 0.0691,
+    "change": -0.2748
+   },
+   "shown .3-.7": {
+    "P4": 0.1291,
+    "P5": 0.1432,
+    "change": -0.2529
+   },
+   "against vote games": {
+    "change": -0.1165,
+    "se": 0.0396
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0089,
+     "mean abs": 0.0441
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0445
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0089,
+     "mean abs": 0.0441
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0445
+    }
+   },
+   "ms, one position, P4 and P5": 133.9,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 1,
+   "R": 32,
+   "root weight": 0.0,
+   "P4": 0.0617,
+   "P5": 0.0691,
+   "bias": [
+    -0.0049,
+    -0.0013
+   ],
+   "squared error change": -0.2752,
+   "se": 0.0534,
+   "rollout alone": {
+    "P4": 0.0617,
+    "P5": 0.0691,
+    "change": -0.2752
+   },
+   "shown .3-.7": {
+    "P4": 0.1291,
+    "P5": 0.1431,
+    "change": -0.2534
+   },
+   "against vote games": {
+    "change": -0.1167,
+    "se": 0.0396
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0089,
+     "mean abs": 0.0429
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0444
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0089,
+     "mean abs": 0.0429
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0444
+    }
+   },
+   "ms, one position, P4 and P5": 169.8,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 1,
+   "R": 64,
+   "root weight": 0.0,
+   "P4": 0.0617,
+   "P5": 0.0691,
+   "bias": [
+    -0.0049,
+    -0.0013
+   ],
+   "squared error change": -0.2753,
+   "se": 0.0534,
+   "rollout alone": {
+    "P4": 0.0617,
+    "P5": 0.0691,
+    "change": -0.2754
+   },
+   "shown .3-.7": {
+    "P4": 0.1291,
+    "P5": 0.1431,
+    "change": -0.2535
+   },
+   "against vote games": {
+    "change": -0.1169,
+    "se": 0.0396
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.009,
+     "mean abs": 0.0422
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0011,
+     "mean abs": 0.0444
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.009,
+     "mean abs": 0.0422
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0011,
+     "mean abs": 0.0444
+    }
+   },
+   "ms, one position, P4 and P5": 262.3,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 2,
+   "R": 4,
+   "root weight": 0.071,
+   "P4": 0.0531,
+   "P5": 0.0623,
+   "bias": [
+    -0.0056,
+    -0.0029
+   ],
+   "squared error change": -0.435,
+   "se": 0.0479,
+   "rollout alone": {
+    "P4": 0.0531,
+    "P5": 0.0623,
+    "change": -0.4343
+   },
+   "shown .3-.7": {
+    "P4": 0.1083,
+    "P5": 0.1271,
+    "change": -0.435
+   },
+   "against vote games": {
+    "change": -0.1751,
+    "se": 0.0583
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0135,
+     "mean abs": 0.0587
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0084,
+     "mean abs": 0.0389
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0152,
+     "mean abs": 0.0613
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0084,
+     "mean abs": 0.0393
+    }
+   },
+   "ms, one position, P4 and P5": 216.8,
+   "passes": [
+    false,
+    true
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 2,
+   "R": 8,
+   "root weight": 0.01,
+   "P4": 0.0515,
+   "P5": 0.0609,
+   "bias": [
+    -0.0056,
+    -0.003
+   ],
+   "squared error change": -0.4638,
+   "se": 0.0503,
+   "rollout alone": {
+    "P4": 0.0514,
+    "P5": 0.0608,
+    "change": -0.4658
+   },
+   "shown .3-.7": {
+    "P4": 0.1049,
+    "P5": 0.1243,
+    "change": -0.463
+   },
+   "against vote games": {
+    "change": -0.187,
+    "se": 0.0622
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0154,
+     "mean abs": 0.0463
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0087,
+     "mean abs": 0.0339
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0156,
+     "mean abs": 0.0466
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0087,
+     "mean abs": 0.0338
+    }
+   },
+   "ms, one position, P4 and P5": 222.8,
+   "passes": [
+    false,
+    true
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 2,
+   "R": 16,
+   "root weight": 0.0,
+   "P4": 0.0509,
+   "P5": 0.0604,
+   "bias": [
+    -0.0056,
+    -0.003
+   ],
+   "squared error change": -0.4737,
+   "se": 0.0509,
+   "rollout alone": {
+    "P4": 0.0508,
+    "P5": 0.0603,
+    "change": -0.4749
+   },
+   "shown .3-.7": {
+    "P4": 0.1038,
+    "P5": 0.1234,
+    "change": -0.4722
+   },
+   "against vote games": {
+    "change": -0.1918,
+    "se": 0.0631
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0157,
+     "mean abs": 0.0403
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.009,
+     "mean abs": 0.0332
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0157,
+     "mean abs": 0.0403
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.009,
+     "mean abs": 0.0332
+    }
+   },
+   "ms, one position, P4 and P5": 267.8,
+   "passes": [
+    false,
+    true
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 2,
+   "R": 32,
+   "root weight": 0.0,
+   "P4": 0.0507,
+   "P5": 0.0602,
+   "bias": [
+    -0.0056,
+    -0.003
+   ],
+   "squared error change": -0.4771,
+   "se": 0.051,
+   "rollout alone": {
+    "P4": 0.0507,
+    "P5": 0.0601,
+    "change": -0.478
+   },
+   "shown .3-.7": {
+    "P4": 0.1035,
+    "P5": 0.123,
+    "change": -0.4754
+   },
+   "against vote games": {
+    "change": -0.1933,
+    "se": 0.0634
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0157,
+     "mean abs": 0.0371
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.009,
+     "mean abs": 0.032
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0157,
+     "mean abs": 0.0371
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.009,
+     "mean abs": 0.032
+    }
+   },
+   "ms, one position, P4 and P5": 339.6,
+   "passes": [
+    false,
+    true
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 2,
+   "R": 64,
+   "root weight": 0.0,
+   "P4": 0.0507,
+   "P5": 0.0601,
+   "bias": [
+    -0.0056,
+    -0.003
+   ],
+   "squared error change": -0.4781,
+   "se": 0.0511,
+   "rollout alone": {
+    "P4": 0.0506,
+    "P5": 0.0601,
+    "change": -0.4789
+   },
+   "shown .3-.7": {
+    "P4": 0.1034,
+    "P5": 0.1229,
+    "change": -0.4762
+   },
+   "against vote games": {
+    "change": -0.1939,
+    "se": 0.0635
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0158,
+     "mean abs": 0.035
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.009,
+     "mean abs": 0.0314
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0158,
+     "mean abs": 0.035
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.009,
+     "mean abs": 0.0314
+    }
+   },
+   "ms, one position, P4 and P5": 524.6,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 3,
+   "R": 4,
+   "root weight": 0.18,
+   "P4": 0.0491,
+   "P5": 0.0597,
+   "bias": [
+    -0.0069,
+    -0.0035
+   ],
+   "squared error change": -0.496,
+   "se": 0.0563,
+   "rollout alone": {
+    "P4": 0.0501,
+    "P5": 0.061,
+    "change": -0.4744
+   },
+   "shown .3-.7": {
+    "P4": 0.1019,
+    "P5": 0.1197,
+    "change": -0.4991
+   },
+   "against vote games": {
+    "change": -0.2038,
+    "se": 0.0751
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0096,
+     "mean abs": 0.0548
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0149,
+     "mean abs": 0.0389
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0134,
+     "mean abs": 0.061
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0164,
+     "mean abs": 0.0418
+    }
+   },
+   "ms, one position, P4 and P5": 325.2,
+   "passes": [
+    false,
+    true
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 3,
+   "R": 8,
+   "root weight": 0.116,
+   "P4": 0.0469,
+   "P5": 0.0577,
+   "bias": [
+    -0.007,
+    -0.0036
+   ],
+   "squared error change": -0.5336,
+   "se": 0.061,
+   "rollout alone": {
+    "P4": 0.0471,
+    "P5": 0.0581,
+    "change": -0.5281
+   },
+   "shown .3-.7": {
+    "P4": 0.0981,
+    "P5": 0.1153,
+    "change": -0.5353
+   },
+   "against vote games": {
+    "change": -0.2187,
+    "se": 0.0821
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0115,
+     "mean abs": 0.0421
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0162,
+     "mean abs": 0.0329
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.014,
+     "mean abs": 0.0437
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0173,
+     "mean abs": 0.033
+    }
+   },
+   "ms, one position, P4 and P5": 334.2,
+   "passes": [
+    false,
+    true
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 3,
+   "R": 16,
+   "root weight": 0.09,
+   "P4": 0.0458,
+   "P5": 0.057,
+   "bias": [
+    -0.007,
+    -0.0037
+   ],
+   "squared error change": -0.5493,
+   "se": 0.0631,
+   "rollout alone": {
+    "P4": 0.0457,
+    "P5": 0.0571,
+    "change": -0.5479
+   },
+   "shown .3-.7": {
+    "P4": 0.0959,
+    "P5": 0.1138,
+    "change": -0.5501
+   },
+   "against vote games": {
+    "change": -0.2249,
+    "se": 0.0848
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0123,
+     "mean abs": 0.0352
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0167,
+     "mean abs": 0.0304
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0142,
+     "mean abs": 0.0355
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0175,
+     "mean abs": 0.0305
+    }
+   },
+   "ms, one position, P4 and P5": 401.7,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 3,
+   "R": 32,
+   "root weight": 0.079,
+   "P4": 0.0454,
+   "P5": 0.0566,
+   "bias": [
+    -0.007,
+    -0.0037
+   ],
+   "squared error change": -0.5557,
+   "se": 0.064,
+   "rollout alone": {
+    "P4": 0.0453,
+    "P5": 0.0567,
+    "change": -0.5559
+   },
+   "shown .3-.7": {
+    "P4": 0.0951,
+    "P5": 0.1132,
+    "change": -0.5563
+   },
+   "against vote games": {
+    "change": -0.2274,
+    "se": 0.0861
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0126,
+     "mean abs": 0.0311
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0168,
+     "mean abs": 0.029
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0143,
+     "mean abs": 0.0309
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0176,
+     "mean abs": 0.0287
+    }
+   },
+   "ms, one position, P4 and P5": 509.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 3,
+   "R": 64,
+   "root weight": 0.076,
+   "P4": 0.0452,
+   "P5": 0.0565,
+   "bias": [
+    -0.007,
+    -0.0037
+   ],
+   "squared error change": -0.5577,
+   "se": 0.0642,
+   "rollout alone": {
+    "P4": 0.0451,
+    "P5": 0.0566,
+    "change": -0.5583
+   },
+   "shown .3-.7": {
+    "P4": 0.0949,
+    "P5": 0.113,
+    "change": -0.5578
+   },
+   "against vote games": {
+    "change": -0.2282,
+    "se": 0.0865
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0127,
+     "mean abs": 0.0293
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0169,
+     "mean abs": 0.0284
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0144,
+     "mean abs": 0.0282
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0176,
+     "mean abs": 0.0276
+    }
+   },
+   "ms, one position, P4 and P5": 786.9,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 4,
+   "R": 4,
+   "root weight": 0.179,
+   "P4": 0.0469,
+   "P5": 0.0555,
+   "bias": [
+    -0.0078,
+    -0.0048
+   ],
+   "squared error change": -0.5551,
+   "se": 0.0502,
+   "rollout alone": {
+    "P4": 0.0478,
+    "P5": 0.0571,
+    "change": -0.5312
+   },
+   "shown .3-.7": {
+    "P4": 0.0968,
+    "P5": 0.1154,
+    "change": -0.539
+   },
+   "against vote games": {
+    "change": -0.2393,
+    "se": 0.0722
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.009,
+     "mean abs": 0.0547
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0113,
+     "mean abs": 0.0352
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0126,
+     "mean abs": 0.0615
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.012,
+     "mean abs": 0.041
+    }
+   },
+   "ms, one position, P4 and P5": 433.6,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 4,
+   "R": 8,
+   "root weight": 0.097,
+   "P4": 0.0433,
+   "P5": 0.0525,
+   "bias": [
+    -0.008,
+    -0.0052
+   ],
+   "squared error change": -0.6089,
+   "se": 0.0549,
+   "rollout alone": {
+    "P4": 0.0432,
+    "P5": 0.0529,
+    "change": -0.6067
+   },
+   "shown .3-.7": {
+    "P4": 0.0914,
+    "P5": 0.109,
+    "change": -0.589
+   },
+   "against vote games": {
+    "change": -0.2617,
+    "se": 0.0807
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0112,
+     "mean abs": 0.041
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0126,
+     "mean abs": 0.028
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0133,
+     "mean abs": 0.0426
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.013,
+     "mean abs": 0.0292
+    }
+   },
+   "ms, one position, P4 and P5": 445.6,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 4,
+   "R": 16,
+   "root weight": 0.061,
+   "P4": 0.0417,
+   "P5": 0.0512,
+   "bias": [
+    -0.0081,
+    -0.0053
+   ],
+   "squared error change": -0.6324,
+   "se": 0.0575,
+   "rollout alone": {
+    "P4": 0.0412,
+    "P5": 0.0512,
+    "change": -0.6355
+   },
+   "shown .3-.7": {
+    "P4": 0.0888,
+    "P5": 0.1064,
+    "change": -0.6098
+   },
+   "against vote games": {
+    "change": -0.2712,
+    "se": 0.0846
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0122,
+     "mean abs": 0.033
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0131,
+     "mean abs": 0.0249
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0135,
+     "mean abs": 0.0336
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0134,
+     "mean abs": 0.0255
+    }
+   },
+   "ms, one position, P4 and P5": 535.6,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 4,
+   "R": 32,
+   "root weight": 0.044,
+   "P4": 0.0409,
+   "P5": 0.0504,
+   "bias": [
+    -0.0081,
+    -0.0054
+   ],
+   "squared error change": -0.644,
+   "se": 0.058,
+   "rollout alone": {
+    "P4": 0.0405,
+    "P5": 0.0503,
+    "change": -0.6481
+   },
+   "shown .3-.7": {
+    "P4": 0.0874,
+    "P5": 0.105,
+    "change": -0.6204
+   },
+   "against vote games": {
+    "change": -0.2769,
+    "se": 0.0856
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0126,
+     "mean abs": 0.0282
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0132,
+     "mean abs": 0.0229
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0135,
+     "mean abs": 0.0284
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0135,
+     "mean abs": 0.0234
+    }
+   },
+   "ms, one position, P4 and P5": 679.2,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 4,
+   "R": 64,
+   "root weight": 0.039,
+   "P4": 0.0406,
+   "P5": 0.0502,
+   "bias": [
+    -0.0081,
+    -0.0054
+   ],
+   "squared error change": -0.6485,
+   "se": 0.0581,
+   "rollout alone": {
+    "P4": 0.0402,
+    "P5": 0.05,
+    "change": -0.6525
+   },
+   "shown .3-.7": {
+    "P4": 0.0868,
+    "P5": 0.1045,
+    "change": -0.6245
+   },
+   "against vote games": {
+    "change": -0.2791,
+    "se": 0.0858
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0128,
+     "mean abs": 0.0256
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0133,
+     "mean abs": 0.0219
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0136,
+     "mean abs": 0.0254
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0135,
+     "mean abs": 0.0219
+    }
+   },
+   "ms, one position, P4 and P5": 1049.2,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 5,
+   "R": 4,
+   "root weight": 0.194,
+   "P4": 0.0456,
+   "P5": 0.0518,
+   "bias": [
+    -0.0078,
+    -0.0054
+   ],
+   "squared error change": -0.5981,
+   "se": 0.0443,
+   "rollout alone": {
+    "P4": 0.047,
+    "P5": 0.0542,
+    "change": -0.5659
+   },
+   "shown .3-.7": {
+    "P4": 0.097,
+    "P5": 0.1052,
+    "change": -0.5902
+   },
+   "against vote games": {
+    "change": -0.2509,
+    "se": 0.0665
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0099,
+     "mean abs": 0.0544
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0098,
+     "mean abs": 0.0342
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0141,
+     "mean abs": 0.0617
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0102,
+     "mean abs": 0.0397
+    }
+   },
+   "ms, one position, P4 and P5": 542.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 5,
+   "R": 8,
+   "root weight": 0.1,
+   "P4": 0.0411,
+   "P5": 0.0476,
+   "bias": [
+    -0.008,
+    -0.0059
+   ],
+   "squared error change": -0.6658,
+   "se": 0.0475,
+   "rollout alone": {
+    "P4": 0.041,
+    "P5": 0.0482,
+    "change": -0.6624
+   },
+   "shown .3-.7": {
+    "P4": 0.0905,
+    "P5": 0.096,
+    "change": -0.6529
+   },
+   "against vote games": {
+    "change": -0.2784,
+    "se": 0.0748
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0125,
+     "mean abs": 0.0407
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0109,
+     "mean abs": 0.0255
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0148,
+     "mean abs": 0.0424
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0113,
+     "mean abs": 0.026
+    }
+   },
+   "ms, one position, P4 and P5": 557.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 5,
+   "R": 16,
+   "root weight": 0.053,
+   "P4": 0.0386,
+   "P5": 0.0454,
+   "bias": [
+    -0.0081,
+    -0.0061
+   ],
+   "squared error change": -0.6998,
+   "se": 0.0497,
+   "rollout alone": {
+    "P4": 0.0381,
+    "P5": 0.0454,
+    "change": -0.7034
+   },
+   "shown .3-.7": {
+    "P4": 0.0866,
+    "P5": 0.0912,
+    "change": -0.6847
+   },
+   "against vote games": {
+    "change": -0.2927,
+    "se": 0.0787
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0138,
+     "mean abs": 0.0323
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0115,
+     "mean abs": 0.0211
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.015,
+     "mean abs": 0.0329
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0117,
+     "mean abs": 0.0213
+    }
+   },
+   "ms, one position, P4 and P5": 669.5,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 5,
+   "R": 32,
+   "root weight": 0.033,
+   "P4": 0.0374,
+   "P5": 0.0442,
+   "bias": [
+    -0.0082,
+    -0.0062
+   ],
+   "squared error change": -0.7168,
+   "se": 0.05,
+   "rollout alone": {
+    "P4": 0.037,
+    "P5": 0.0441,
+    "change": -0.7203
+   },
+   "shown .3-.7": {
+    "P4": 0.0844,
+    "P5": 0.0891,
+    "change": -0.6998
+   },
+   "against vote games": {
+    "change": -0.3015,
+    "se": 0.0793
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0143,
+     "mean abs": 0.027
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0117,
+     "mean abs": 0.0179
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0151,
+     "mean abs": 0.0274
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0118,
+     "mean abs": 0.0181
+    }
+   },
+   "ms, one position, P4 and P5": 849.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 5,
+   "R": 64,
+   "root weight": 0.024,
+   "P4": 0.0369,
+   "P5": 0.0438,
+   "bias": [
+    -0.0082,
+    -0.0062
+   ],
+   "squared error change": -0.7234,
+   "se": 0.0502,
+   "rollout alone": {
+    "P4": 0.0366,
+    "P5": 0.0436,
+    "change": -0.7267
+   },
+   "shown .3-.7": {
+    "P4": 0.0833,
+    "P5": 0.0883,
+    "change": -0.7061
+   },
+   "against vote games": {
+    "change": -0.3048,
+    "se": 0.0795
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0146,
+     "mean abs": 0.0238
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0118,
+     "mean abs": 0.0163
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0151,
+     "mean abs": 0.0237
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0118,
+     "mean abs": 0.0162
+    }
+   },
+   "ms, one position, P4 and P5": 1311.5,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 6,
+   "R": 4,
+   "root weight": 0.212,
+   "P4": 0.0445,
+   "P5": 0.0484,
+   "bias": [
+    -0.0084,
+    -0.0051
+   ],
+   "squared error change": -0.6352,
+   "se": 0.0419,
+   "rollout alone": {
+    "P4": 0.0465,
+    "P5": 0.0518,
+    "change": -0.5906
+   },
+   "shown .3-.7": {
+    "P4": 0.0953,
+    "P5": 0.0948,
+    "change": -0.6428
+   },
+   "against vote games": {
+    "change": -0.2544,
+    "se": 0.0622
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0095,
+     "mean abs": 0.0543
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0087,
+     "mean abs": 0.0352
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0141,
+     "mean abs": 0.062
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0089,
+     "mean abs": 0.0417
+    }
+   },
+   "ms, one position, P4 and P5": 650.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 6,
+   "R": 8,
+   "root weight": 0.112,
+   "P4": 0.039,
+   "P5": 0.0431,
+   "bias": [
+    -0.0087,
+    -0.0056
+   ],
+   "squared error change": -0.7146,
+   "se": 0.0433,
+   "rollout alone": {
+    "P4": 0.0391,
+    "P5": 0.0441,
+    "change": -0.7068
+   },
+   "shown .3-.7": {
+    "P4": 0.0869,
+    "P5": 0.0826,
+    "change": -0.7181
+   },
+   "against vote games": {
+    "change": -0.2853,
+    "se": 0.07
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0123,
+     "mean abs": 0.0409
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0099,
+     "mean abs": 0.0259
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0148,
+     "mean abs": 0.0426
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0101,
+     "mean abs": 0.0267
+    }
+   },
+   "ms, one position, P4 and P5": 668.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 6,
+   "R": 16,
+   "root weight": 0.062,
+   "P4": 0.0361,
+   "P5": 0.0402,
+   "bias": [
+    -0.0089,
+    -0.0059
+   ],
+   "squared error change": -0.754,
+   "se": 0.0449,
+   "rollout alone": {
+    "P4": 0.0356,
+    "P5": 0.0404,
+    "change": -0.7553
+   },
+   "shown .3-.7": {
+    "P4": 0.0824,
+    "P5": 0.0764,
+    "change": -0.7533
+   },
+   "against vote games": {
+    "change": -0.3006,
+    "se": 0.074
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0137,
+     "mean abs": 0.0324
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0104,
+     "mean abs": 0.0212
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0151,
+     "mean abs": 0.0331
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0106,
+     "mean abs": 0.0216
+    }
+   },
+   "ms, one position, P4 and P5": 803.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 6,
+   "R": 32,
+   "root weight": 0.038,
+   "P4": 0.0345,
+   "P5": 0.0386,
+   "bias": [
+    -0.0089,
+    -0.006
+   ],
+   "squared error change": -0.7736,
+   "se": 0.0454,
+   "rollout alone": {
+    "P4": 0.0341,
+    "P5": 0.0386,
+    "change": -0.7765
+   },
+   "shown .3-.7": {
+    "P4": 0.08,
+    "P5": 0.0732,
+    "change": -0.7705
+   },
+   "against vote games": {
+    "change": -0.3092,
+    "se": 0.0755
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0143,
+     "mean abs": 0.0272
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0106,
+     "mean abs": 0.0178
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0151,
+     "mean abs": 0.0274
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0107,
+     "mean abs": 0.0181
+    }
+   },
+   "ms, one position, P4 and P5": 1018.8,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "64:5",
+   "luck subtracted": true,
+   "m": 6,
+   "R": 64,
+   "root weight": 0.028,
+   "P4": 0.0337,
+   "P5": 0.038,
+   "bias": [
+    -0.0089,
+    -0.006
+   ],
+   "squared error change": -0.7822,
+   "se": 0.0456,
+   "rollout alone": {
+    "P4": 0.0333,
+    "P5": 0.0379,
+    "change": -0.785
+   },
+   "shown .3-.7": {
+    "P4": 0.0785,
+    "P5": 0.0721,
+    "change": -0.7783
+   },
+   "against vote games": {
+    "change": -0.3134,
+    "se": 0.0758
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0146,
+     "mean abs": 0.0237
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0108,
+     "mean abs": 0.0162
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0152,
+     "mean abs": 0.0236
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0108,
+     "mean abs": 0.0161
+    }
+   },
+   "ms, one position, P4 and P5": 1573.8,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 1,
+   "R": 4,
+   "root weight": 0.407,
+   "P4": 0.0671,
+   "P5": 0.0779,
+   "bias": [
+    -0.0047,
+    -0.0018
+   ],
+   "squared error change": -0.1071,
+   "se": 0.0378,
+   "rollout alone": {
+    "P4": 0.0683,
+    "P5": 0.0801,
+    "change": -0.0652
+   },
+   "shown .3-.7": {
+    "P4": 0.1395,
+    "P5": 0.156,
+    "change": -0.1184
+   },
+   "against vote games": {
+    "change": -0.0402,
+    "se": 0.0256
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0108,
+     "mean abs": 0.0731
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0027,
+     "mean abs": 0.0549
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0234,
+     "mean abs": 0.0884
+    },
+    "P3": {
+     "n": 57,
+     "signed": 0.0009,
+     "mean abs": 0.059
+    }
+   },
+   "ms, one position, P4 and P5": 86.2,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 1,
+   "R": 8,
+   "root weight": 0.395,
+   "P4": 0.067,
+   "P5": 0.0778,
+   "bias": [
+    -0.0047,
+    -0.0018
+   ],
+   "squared error change": -0.1092,
+   "se": 0.0385,
+   "rollout alone": {
+    "P4": 0.0681,
+    "P5": 0.0797,
+    "change": -0.0725
+   },
+   "shown .3-.7": {
+    "P4": 0.1394,
+    "P5": 0.1558,
+    "change": -0.1207
+   },
+   "against vote games": {
+    "change": -0.0409,
+    "se": 0.0261
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0112,
+     "mean abs": 0.0612
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0026,
+     "mean abs": 0.0549
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0234,
+     "mean abs": 0.0671
+    },
+    "P3": {
+     "n": 57,
+     "signed": 0.0009,
+     "mean abs": 0.058
+    }
+   },
+   "ms, one position, P4 and P5": 91.1,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 1,
+   "R": 16,
+   "root weight": 0.392,
+   "P4": 0.067,
+   "P5": 0.0778,
+   "bias": [
+    -0.0047,
+    -0.0018
+   ],
+   "squared error change": -0.1096,
+   "se": 0.0386,
+   "rollout alone": {
+    "P4": 0.068,
+    "P5": 0.0797,
+    "change": -0.074
+   },
+   "shown .3-.7": {
+    "P4": 0.1393,
+    "P5": 0.1558,
+    "change": -0.1211
+   },
+   "against vote games": {
+    "change": -0.041,
+    "se": 0.0262
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0113,
+     "mean abs": 0.0583
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0026,
+     "mean abs": 0.0549
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0234,
+     "mean abs": 0.0577
+    },
+    "P3": {
+     "n": 57,
+     "signed": 0.0009,
+     "mean abs": 0.0579
+    }
+   },
+   "ms, one position, P4 and P5": 101.1,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 1,
+   "R": 32,
+   "root weight": 0.391,
+   "P4": 0.067,
+   "P5": 0.0778,
+   "bias": [
+    -0.0047,
+    -0.0018
+   ],
+   "squared error change": -0.1097,
+   "se": 0.0387,
+   "rollout alone": {
+    "P4": 0.068,
+    "P5": 0.0797,
+    "change": -0.0743
+   },
+   "shown .3-.7": {
+    "P4": 0.1393,
+    "P5": 0.1558,
+    "change": -0.1212
+   },
+   "against vote games": {
+    "change": -0.0411,
+    "se": 0.0262
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0113,
+     "mean abs": 0.0574
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0026,
+     "mean abs": 0.0549
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0234,
+     "mean abs": 0.0544
+    },
+    "P3": {
+     "n": 57,
+     "signed": 0.0009,
+     "mean abs": 0.0579
+    }
+   },
+   "ms, one position, P4 and P5": 114.7,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 1,
+   "R": 64,
+   "root weight": 0.391,
+   "P4": 0.067,
+   "P5": 0.0778,
+   "bias": [
+    -0.0047,
+    -0.0018
+   ],
+   "squared error change": -0.1097,
+   "se": 0.0387,
+   "rollout alone": {
+    "P4": 0.068,
+    "P5": 0.0797,
+    "change": -0.0744
+   },
+   "shown .3-.7": {
+    "P4": 0.1393,
+    "P5": 0.1558,
+    "change": -0.1213
+   },
+   "against vote games": {
+    "change": -0.0411,
+    "se": 0.0263
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0113,
+     "mean abs": 0.0572
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0026,
+     "mean abs": 0.0549
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0234,
+     "mean abs": 0.0522
+    },
+    "P3": {
+     "n": 57,
+     "signed": 0.0009,
+     "mean abs": 0.0579
+    }
+   },
+   "ms, one position, P4 and P5": 142.3,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 2,
+   "R": 4,
+   "root weight": 0.271,
+   "P4": 0.0621,
+   "P5": 0.0712,
+   "bias": [
+    -0.0067,
+    -0.0048
+   ],
+   "squared error change": -0.2464,
+   "se": 0.0501,
+   "rollout alone": {
+    "P4": 0.0639,
+    "P5": 0.072,
+    "change": -0.2182
+   },
+   "shown .3-.7": {
+    "P4": 0.1295,
+    "P5": 0.1395,
+    "change": -0.275
+   },
+   "against vote games": {
+    "change": -0.1458,
+    "se": 0.0436
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0171,
+     "mean abs": 0.0889
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0141,
+     "mean abs": 0.0535
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0263,
+     "mean abs": 0.1101
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0163,
+     "mean abs": 0.0592
+    }
+   },
+   "ms, one position, P4 and P5": 172.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 2,
+   "R": 8,
+   "root weight": 0.237,
+   "P4": 0.0616,
+   "P5": 0.0708,
+   "bias": [
+    -0.0068,
+    -0.005
+   ],
+   "squared error change": -0.2576,
+   "se": 0.0521,
+   "rollout alone": {
+    "P4": 0.0629,
+    "P5": 0.0711,
+    "change": -0.2397
+   },
+   "shown .3-.7": {
+    "P4": 0.1285,
+    "P5": 0.1382,
+    "change": -0.2878
+   },
+   "against vote games": {
+    "change": -0.1525,
+    "se": 0.0457
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0183,
+     "mean abs": 0.0637
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0144,
+     "mean abs": 0.0453
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0263,
+     "mean abs": 0.0731
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0163,
+     "mean abs": 0.0469
+    }
+   },
+   "ms, one position, P4 and P5": 182.2,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 2,
+   "R": 16,
+   "root weight": 0.226,
+   "P4": 0.0614,
+   "P5": 0.0706,
+   "bias": [
+    -0.0068,
+    -0.005
+   ],
+   "squared error change": -0.261,
+   "se": 0.0528,
+   "rollout alone": {
+    "P4": 0.0626,
+    "P5": 0.0708,
+    "change": -0.2459
+   },
+   "shown .3-.7": {
+    "P4": 0.1282,
+    "P5": 0.1378,
+    "change": -0.2913
+   },
+   "against vote games": {
+    "change": -0.1545,
+    "se": 0.0463
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0187,
+     "mean abs": 0.0525
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0144,
+     "mean abs": 0.0428
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0263,
+     "mean abs": 0.0566
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0163,
+     "mean abs": 0.0436
+    }
+   },
+   "ms, one position, P4 and P5": 202.2,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 2,
+   "R": 32,
+   "root weight": 0.222,
+   "P4": 0.0613,
+   "P5": 0.0706,
+   "bias": [
+    -0.0068,
+    -0.005
+   ],
+   "squared error change": -0.2623,
+   "se": 0.053,
+   "rollout alone": {
+    "P4": 0.0625,
+    "P5": 0.0708,
+    "change": -0.2482
+   },
+   "shown .3-.7": {
+    "P4": 0.1281,
+    "P5": 0.1377,
+    "change": -0.2927
+   },
+   "against vote games": {
+    "change": -0.1553,
+    "se": 0.0466
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0188,
+     "mean abs": 0.0481
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0145,
+     "mean abs": 0.0419
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0263,
+     "mean abs": 0.0491
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0163,
+     "mean abs": 0.0419
+    }
+   },
+   "ms, one position, P4 and P5": 229.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 2,
+   "R": 64,
+   "root weight": 0.221,
+   "P4": 0.0613,
+   "P5": 0.0705,
+   "bias": [
+    -0.0068,
+    -0.005
+   ],
+   "squared error change": -0.2626,
+   "se": 0.0531,
+   "rollout alone": {
+    "P4": 0.0624,
+    "P5": 0.0707,
+    "change": -0.2488
+   },
+   "shown .3-.7": {
+    "P4": 0.1281,
+    "P5": 0.1376,
+    "change": -0.2931
+   },
+   "against vote games": {
+    "change": -0.1555,
+    "se": 0.0466
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0188,
+     "mean abs": 0.0469
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0145,
+     "mean abs": 0.0415
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0263,
+     "mean abs": 0.0451
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0163,
+     "mean abs": 0.0408
+    }
+   },
+   "ms, one position, P4 and P5": 284.6,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 3,
+   "R": 4,
+   "root weight": 0.273,
+   "P4": 0.0595,
+   "P5": 0.068,
+   "bias": [
+    -0.0082,
+    -0.0061
+   ],
+   "squared error change": -0.3114,
+   "se": 0.0542,
+   "rollout alone": {
+    "P4": 0.0618,
+    "P5": 0.0696,
+    "change": -0.2686
+   },
+   "shown .3-.7": {
+    "P4": 0.1237,
+    "P5": 0.1321,
+    "change": -0.3452
+   },
+   "against vote games": {
+    "change": -0.228,
+    "se": 0.0504
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0137,
+     "mean abs": 0.0912
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0206,
+     "mean abs": 0.0568
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0217,
+     "mean abs": 0.1155
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0253,
+     "mean abs": 0.0694
+    }
+   },
+   "ms, one position, P4 and P5": 258.6,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 3,
+   "R": 8,
+   "root weight": 0.216,
+   "P4": 0.0582,
+   "P5": 0.067,
+   "bias": [
+    -0.0084,
+    -0.0065
+   ],
+   "squared error change": -0.3358,
+   "se": 0.0581,
+   "rollout alone": {
+    "P4": 0.0596,
+    "P5": 0.0679,
+    "change": -0.3114
+   },
+   "shown .3-.7": {
+    "P4": 0.1212,
+    "P5": 0.1297,
+    "change": -0.3699
+   },
+   "against vote games": {
+    "change": -0.2458,
+    "se": 0.0543
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0153,
+     "mean abs": 0.063
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0216,
+     "mean abs": 0.0425
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0217,
+     "mean abs": 0.073
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0253,
+     "mean abs": 0.046
+    }
+   },
+   "ms, one position, P4 and P5": 273.3,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 3,
+   "R": 16,
+   "root weight": 0.194,
+   "P4": 0.0577,
+   "P5": 0.0666,
+   "bias": [
+    -0.0085,
+    -0.0067
+   ],
+   "squared error change": -0.3451,
+   "se": 0.0597,
+   "rollout alone": {
+    "P4": 0.0588,
+    "P5": 0.0673,
+    "change": -0.3262
+   },
+   "shown .3-.7": {
+    "P4": 0.12,
+    "P5": 0.1288,
+    "change": -0.38
+   },
+   "against vote games": {
+    "change": -0.2526,
+    "se": 0.0558
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.016,
+     "mean abs": 0.048
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.022,
+     "mean abs": 0.0383
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0217,
+     "mean abs": 0.0519
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0253,
+     "mean abs": 0.0406
+    }
+   },
+   "ms, one position, P4 and P5": 303.3,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 3,
+   "R": 32,
+   "root weight": 0.183,
+   "P4": 0.0574,
+   "P5": 0.0664,
+   "bias": [
+    -0.0085,
+    -0.0067
+   ],
+   "squared error change": -0.3498,
+   "se": 0.0604,
+   "rollout alone": {
+    "P4": 0.0584,
+    "P5": 0.067,
+    "change": -0.3333
+   },
+   "shown .3-.7": {
+    "P4": 0.1194,
+    "P5": 0.1285,
+    "change": -0.385
+   },
+   "against vote games": {
+    "change": -0.256,
+    "se": 0.0566
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0163,
+     "mean abs": 0.0406
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0222,
+     "mean abs": 0.0369
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0217,
+     "mean abs": 0.0414
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0253,
+     "mean abs": 0.0373
+    }
+   },
+   "ms, one position, P4 and P5": 344.1,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 3,
+   "R": 64,
+   "root weight": 0.181,
+   "P4": 0.0573,
+   "P5": 0.0664,
+   "bias": [
+    -0.0086,
+    -0.0068
+   ],
+   "squared error change": -0.3508,
+   "se": 0.0606,
+   "rollout alone": {
+    "P4": 0.0583,
+    "P5": 0.0669,
+    "change": -0.3348
+   },
+   "shown .3-.7": {
+    "P4": 0.1192,
+    "P5": 0.1284,
+    "change": -0.386
+   },
+   "against vote games": {
+    "change": -0.2567,
+    "se": 0.0567
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0164,
+     "mean abs": 0.0384
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0222,
+     "mean abs": 0.0363
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0217,
+     "mean abs": 0.036
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0253,
+     "mean abs": 0.0355
+    }
+   },
+   "ms, one position, P4 and P5": 426.9,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 4,
+   "R": 4,
+   "root weight": 0.295,
+   "P4": 0.061,
+   "P5": 0.0649,
+   "bias": [
+    -0.01,
+    -0.0078
+   ],
+   "squared error change": -0.331,
+   "se": 0.0517,
+   "rollout alone": {
+    "P4": 0.0642,
+    "P5": 0.067,
+    "change": -0.2739
+   },
+   "shown .3-.7": {
+    "P4": 0.1283,
+    "P5": 0.1245,
+    "change": -0.3711
+   },
+   "against vote games": {
+    "change": -0.2478,
+    "se": 0.0523
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0119,
+     "mean abs": 0.0917
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0166,
+     "mean abs": 0.057
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0201,
+     "mean abs": 0.12
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0201,
+     "mean abs": 0.0737
+    }
+   },
+   "ms, one position, P4 and P5": 344.8,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 4,
+   "R": 8,
+   "root weight": 0.218,
+   "P4": 0.0593,
+   "P5": 0.0631,
+   "bias": [
+    -0.0105,
+    -0.0085
+   ],
+   "squared error change": -0.3672,
+   "se": 0.0568,
+   "rollout alone": {
+    "P4": 0.061,
+    "P5": 0.0641,
+    "change": -0.3397
+   },
+   "shown .3-.7": {
+    "P4": 0.1255,
+    "P5": 0.12,
+    "change": -0.4078
+   },
+   "against vote games": {
+    "change": -0.2746,
+    "se": 0.0582
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.014,
+     "mean abs": 0.0638
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0175,
+     "mean abs": 0.037
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0201,
+     "mean abs": 0.0744
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0201,
+     "mean abs": 0.042
+    }
+   },
+   "ms, one position, P4 and P5": 364.4,
+   "passes": [
+    false,
+    true
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 4,
+   "R": 16,
+   "root weight": 0.179,
+   "P4": 0.0584,
+   "P5": 0.0622,
+   "bias": [
+    -0.0107,
+    -0.0089
+   ],
+   "squared error change": -0.3853,
+   "se": 0.0598,
+   "rollout alone": {
+    "P4": 0.0595,
+    "P5": 0.0628,
+    "change": -0.3681
+   },
+   "shown .3-.7": {
+    "P4": 0.1238,
+    "P5": 0.1178,
+    "change": -0.4272
+   },
+   "against vote games": {
+    "change": -0.288,
+    "se": 0.0613
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0151,
+     "mean abs": 0.0476
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.018,
+     "mean abs": 0.0318
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0201,
+     "mean abs": 0.0517
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0201,
+     "mean abs": 0.0352
+    }
+   },
+   "ms, one position, P4 and P5": 404.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 4,
+   "R": 32,
+   "root weight": 0.16,
+   "P4": 0.058,
+   "P5": 0.0618,
+   "bias": [
+    -0.0108,
+    -0.009
+   ],
+   "squared error change": -0.3943,
+   "se": 0.0611,
+   "rollout alone": {
+    "P4": 0.0588,
+    "P5": 0.0622,
+    "change": -0.3814
+   },
+   "shown .3-.7": {
+    "P4": 0.1229,
+    "P5": 0.1167,
+    "change": -0.4367
+   },
+   "against vote games": {
+    "change": -0.2947,
+    "se": 0.0628
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0156,
+     "mean abs": 0.0382
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0182,
+     "mean abs": 0.0295
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0201,
+     "mean abs": 0.0392
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0201,
+     "mean abs": 0.0305
+    }
+   },
+   "ms, one position, P4 and P5": 458.8,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 4,
+   "R": 64,
+   "root weight": 0.154,
+   "P4": 0.0578,
+   "P5": 0.0616,
+   "bias": [
+    -0.0109,
+    -0.0091
+   ],
+   "squared error change": -0.397,
+   "se": 0.0615,
+   "rollout alone": {
+    "P4": 0.0587,
+    "P5": 0.062,
+    "change": -0.3852
+   },
+   "shown .3-.7": {
+    "P4": 0.1226,
+    "P5": 0.1163,
+    "change": -0.4399
+   },
+   "against vote games": {
+    "change": -0.2967,
+    "se": 0.0632
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0158,
+     "mean abs": 0.0352
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0183,
+     "mean abs": 0.0285
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0201,
+     "mean abs": 0.0333
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0201,
+     "mean abs": 0.028
+    }
+   },
+   "ms, one position, P4 and P5": 569.2,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 5,
+   "R": 4,
+   "root weight": 0.313,
+   "P4": 0.0591,
+   "P5": 0.0626,
+   "bias": [
+    -0.0098,
+    -0.0082
+   ],
+   "squared error change": -0.3743,
+   "se": 0.0489,
+   "rollout alone": {
+    "P4": 0.0632,
+    "P5": 0.0659,
+    "change": -0.297
+   },
+   "shown .3-.7": {
+    "P4": 0.1152,
+    "P5": 0.1192,
+    "change": -0.4537
+   },
+   "against vote games": {
+    "change": -0.2526,
+    "se": 0.0513
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.011,
+     "mean abs": 0.0927
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0149,
+     "mean abs": 0.0583
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0195,
+     "mean abs": 0.1243
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.018,
+     "mean abs": 0.0787
+    }
+   },
+   "ms, one position, P4 and P5": 431.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 5,
+   "R": 8,
+   "root weight": 0.22,
+   "P4": 0.0566,
+   "P5": 0.0601,
+   "bias": [
+    -0.0104,
+    -0.0092
+   ],
+   "squared error change": -0.425,
+   "se": 0.055,
+   "rollout alone": {
+    "P4": 0.0584,
+    "P5": 0.0617,
+    "change": -0.3915
+   },
+   "shown .3-.7": {
+    "P4": 0.1094,
+    "P5": 0.1132,
+    "change": -0.5072
+   },
+   "against vote games": {
+    "change": -0.2867,
+    "se": 0.0582
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0135,
+     "mean abs": 0.0649
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0158,
+     "mean abs": 0.0367
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0195,
+     "mean abs": 0.0768
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.018,
+     "mean abs": 0.0417
+    }
+   },
+   "ms, one position, P4 and P5": 455.5,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 5,
+   "R": 16,
+   "root weight": 0.173,
+   "P4": 0.0553,
+   "P5": 0.0587,
+   "bias": [
+    -0.0107,
+    -0.0097
+   ],
+   "squared error change": -0.4507,
+   "se": 0.0585,
+   "rollout alone": {
+    "P4": 0.0563,
+    "P5": 0.0597,
+    "change": -0.4315
+   },
+   "shown .3-.7": {
+    "P4": 0.1059,
+    "P5": 0.11,
+    "change": -0.5361
+   },
+   "against vote games": {
+    "change": -0.304,
+    "se": 0.0618
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0148,
+     "mean abs": 0.0478
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0163,
+     "mean abs": 0.0303
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0195,
+     "mean abs": 0.0524
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.018,
+     "mean abs": 0.0331
+    }
+   },
+   "ms, one position, P4 and P5": 505.5,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 5,
+   "R": 32,
+   "root weight": 0.149,
+   "P4": 0.0546,
+   "P5": 0.0581,
+   "bias": [
+    -0.0108,
+    -0.0099
+   ],
+   "squared error change": -0.4641,
+   "se": 0.0602,
+   "rollout alone": {
+    "P4": 0.0553,
+    "P5": 0.0588,
+    "change": -0.4505
+   },
+   "shown .3-.7": {
+    "P4": 0.104,
+    "P5": 0.1085,
+    "change": -0.5504
+   },
+   "against vote games": {
+    "change": -0.3131,
+    "se": 0.0636
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0155,
+     "mean abs": 0.0373
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0165,
+     "mean abs": 0.0259
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0195,
+     "mean abs": 0.039
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.018,
+     "mean abs": 0.0266
+    }
+   },
+   "ms, one position, P4 and P5": 573.5,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 5,
+   "R": 64,
+   "root weight": 0.14,
+   "P4": 0.0543,
+   "P5": 0.0578,
+   "bias": [
+    -0.0109,
+    -0.01
+   ],
+   "squared error change": -0.4688,
+   "se": 0.0609,
+   "rollout alone": {
+    "P4": 0.0549,
+    "P5": 0.0585,
+    "change": -0.457
+   },
+   "shown .3-.7": {
+    "P4": 0.1033,
+    "P5": 0.1079,
+    "change": -0.5559
+   },
+   "against vote games": {
+    "change": -0.3163,
+    "se": 0.0643
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0157,
+     "mean abs": 0.0334
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0166,
+     "mean abs": 0.0247
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0195,
+     "mean abs": 0.0322
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.018,
+     "mean abs": 0.0238
+    }
+   },
+   "ms, one position, P4 and P5": 711.5,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 6,
+   "R": 4,
+   "root weight": 0.383,
+   "P4": 0.0583,
+   "P5": 0.0612,
+   "bias": [
+    -0.0106,
+    -0.0089
+   ],
+   "squared error change": -0.3969,
+   "se": 0.0535,
+   "rollout alone": {
+    "P4": 0.0656,
+    "P5": 0.0682,
+    "change": -0.2452
+   },
+   "shown .3-.7": {
+    "P4": 0.1102,
+    "P5": 0.1149,
+    "change": -0.4953
+   },
+   "against vote games": {
+    "change": -0.2873,
+    "se": 0.0483
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.009,
+     "mean abs": 0.0872
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0139,
+     "mean abs": 0.0586
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0194,
+     "mean abs": 0.1256
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0175,
+     "mean abs": 0.0862
+    }
+   },
+   "ms, one position, P4 and P5": 517.2,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 6,
+   "R": 8,
+   "root weight": 0.297,
+   "P4": 0.0557,
+   "P5": 0.0583,
+   "bias": [
+    -0.0113,
+    -0.0099
+   ],
+   "squared error change": -0.4518,
+   "se": 0.0607,
+   "rollout alone": {
+    "P4": 0.0594,
+    "P5": 0.0625,
+    "change": -0.3727
+   },
+   "shown .3-.7": {
+    "P4": 0.1025,
+    "P5": 0.1079,
+    "change": -0.5583
+   },
+   "against vote games": {
+    "change": -0.3274,
+    "se": 0.0542
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0113,
+     "mean abs": 0.0624
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0147,
+     "mean abs": 0.0398
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0194,
+     "mean abs": 0.0778
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0175,
+     "mean abs": 0.0468
+    }
+   },
+   "ms, one position, P4 and P5": 546.6,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 6,
+   "R": 16,
+   "root weight": 0.252,
+   "P4": 0.0542,
+   "P5": 0.0567,
+   "bias": [
+    -0.0117,
+    -0.0105
+   ],
+   "squared error change": -0.4807,
+   "se": 0.0648,
+   "rollout alone": {
+    "P4": 0.0566,
+    "P5": 0.0597,
+    "change": -0.4282
+   },
+   "shown .3-.7": {
+    "P4": 0.098,
+    "P5": 0.1041,
+    "change": -0.5919
+   },
+   "against vote games": {
+    "change": -0.3485,
+    "se": 0.0575
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0126,
+     "mean abs": 0.0478
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0152,
+     "mean abs": 0.0325
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0194,
+     "mean abs": 0.0529
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0175,
+     "mean abs": 0.037
+    }
+   },
+   "ms, one position, P4 and P5": 606.6,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 6,
+   "R": 32,
+   "root weight": 0.228,
+   "P4": 0.0534,
+   "P5": 0.0559,
+   "bias": [
+    -0.0119,
+    -0.0108
+   ],
+   "squared error change": -0.4961,
+   "se": 0.0669,
+   "rollout alone": {
+    "P4": 0.0551,
+    "P5": 0.0585,
+    "change": -0.4549
+   },
+   "shown .3-.7": {
+    "P4": 0.0954,
+    "P5": 0.1022,
+    "change": -0.6092
+   },
+   "against vote games": {
+    "change": -0.3598,
+    "se": 0.0592
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0132,
+     "mean abs": 0.0392
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0154,
+     "mean abs": 0.0286
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0194,
+     "mean abs": 0.0391
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0175,
+     "mean abs": 0.0289
+    }
+   },
+   "ms, one position, P4 and P5": 688.2,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": false,
+   "m": 6,
+   "R": 64,
+   "root weight": 0.22,
+   "P4": 0.053,
+   "P5": 0.0556,
+   "bias": [
+    -0.012,
+    -0.0109
+   ],
+   "squared error change": -0.5015,
+   "se": 0.0678,
+   "rollout alone": {
+    "P4": 0.0546,
+    "P5": 0.0581,
+    "change": -0.464
+   },
+   "shown .3-.7": {
+    "P4": 0.0943,
+    "P5": 0.1015,
+    "change": -0.6159
+   },
+   "against vote games": {
+    "change": -0.3638,
+    "se": 0.0599
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0134,
+     "mean abs": 0.0363
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0155,
+     "mean abs": 0.0268
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0194,
+     "mean abs": 0.0322
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0175,
+     "mean abs": 0.0243
+    }
+   },
+   "ms, one position, P4 and P5": 853.8,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 1,
+   "R": 4,
+   "root weight": 0.406,
+   "P4": 0.0671,
+   "P5": 0.0779,
+   "bias": [
+    -0.0048,
+    -0.0018
+   ],
+   "squared error change": -0.1075,
+   "se": 0.0378,
+   "rollout alone": {
+    "P4": 0.0683,
+    "P5": 0.08,
+    "change": -0.0661
+   },
+   "shown .3-.7": {
+    "P4": 0.1394,
+    "P5": 0.156,
+    "change": -0.1193
+   },
+   "against vote games": {
+    "change": -0.0403,
+    "se": 0.0257
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0106,
+     "mean abs": 0.0607
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0026,
+     "mean abs": 0.0548
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0231,
+     "mean abs": 0.0627
+    },
+    "P3": {
+     "n": 57,
+     "signed": 0.0012,
+     "mean abs": 0.0581
+    }
+   },
+   "ms, one position, P4 and P5": 99.2,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 1,
+   "R": 8,
+   "root weight": 0.394,
+   "P4": 0.067,
+   "P5": 0.0778,
+   "bias": [
+    -0.0047,
+    -0.0018
+   ],
+   "squared error change": -0.1094,
+   "se": 0.0385,
+   "rollout alone": {
+    "P4": 0.068,
+    "P5": 0.0797,
+    "change": -0.0728
+   },
+   "shown .3-.7": {
+    "P4": 0.1393,
+    "P5": 0.1557,
+    "change": -0.1214
+   },
+   "against vote games": {
+    "change": -0.041,
+    "se": 0.0261
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.011,
+     "mean abs": 0.0582
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0026,
+     "mean abs": 0.0548
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0231,
+     "mean abs": 0.0559
+    },
+    "P3": {
+     "n": 57,
+     "signed": 0.001,
+     "mean abs": 0.0578
+    }
+   },
+   "ms, one position, P4 and P5": 104.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 1,
+   "R": 16,
+   "root weight": 0.392,
+   "P4": 0.067,
+   "P5": 0.0778,
+   "bias": [
+    -0.0047,
+    -0.0018
+   ],
+   "squared error change": -0.1097,
+   "se": 0.0386,
+   "rollout alone": {
+    "P4": 0.068,
+    "P5": 0.0797,
+    "change": -0.0741
+   },
+   "shown .3-.7": {
+    "P4": 0.1393,
+    "P5": 0.1557,
+    "change": -0.1217
+   },
+   "against vote games": {
+    "change": -0.0411,
+    "se": 0.0262
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0111,
+     "mean abs": 0.0575
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0026,
+     "mean abs": 0.0548
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0232,
+     "mean abs": 0.0529
+    },
+    "P3": {
+     "n": 57,
+     "signed": 0.001,
+     "mean abs": 0.0578
+    }
+   },
+   "ms, one position, P4 and P5": 115.5,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 1,
+   "R": 32,
+   "root weight": 0.391,
+   "P4": 0.067,
+   "P5": 0.0778,
+   "bias": [
+    -0.0047,
+    -0.0018
+   ],
+   "squared error change": -0.1098,
+   "se": 0.0386,
+   "rollout alone": {
+    "P4": 0.068,
+    "P5": 0.0797,
+    "change": -0.0744
+   },
+   "shown .3-.7": {
+    "P4": 0.1393,
+    "P5": 0.1557,
+    "change": -0.1218
+   },
+   "against vote games": {
+    "change": -0.0411,
+    "se": 0.0263
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0111,
+     "mean abs": 0.0573
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0026,
+     "mean abs": 0.0549
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0232,
+     "mean abs": 0.0518
+    },
+    "P3": {
+     "n": 57,
+     "signed": 0.001,
+     "mean abs": 0.0577
+    }
+   },
+   "ms, one position, P4 and P5": 127.5,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 1,
+   "R": 64,
+   "root weight": 0.391,
+   "P4": 0.067,
+   "P5": 0.0778,
+   "bias": [
+    -0.0047,
+    -0.0018
+   ],
+   "squared error change": -0.1099,
+   "se": 0.0386,
+   "rollout alone": {
+    "P4": 0.068,
+    "P5": 0.0797,
+    "change": -0.0745
+   },
+   "shown .3-.7": {
+    "P4": 0.1393,
+    "P5": 0.1557,
+    "change": -0.1218
+   },
+   "against vote games": {
+    "change": -0.0411,
+    "se": 0.0263
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0112,
+     "mean abs": 0.0573
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0026,
+     "mean abs": 0.0549
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0232,
+     "mean abs": 0.0511
+    },
+    "P3": {
+     "n": 57,
+     "signed": 0.0009,
+     "mean abs": 0.0577
+    }
+   },
+   "ms, one position, P4 and P5": 157.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 2,
+   "R": 4,
+   "root weight": 0.266,
+   "P4": 0.062,
+   "P5": 0.0712,
+   "bias": [
+    -0.0068,
+    -0.0048
+   ],
+   "squared error change": -0.2478,
+   "se": 0.0503,
+   "rollout alone": {
+    "P4": 0.0637,
+    "P5": 0.0719,
+    "change": -0.2215
+   },
+   "shown .3-.7": {
+    "P4": 0.1292,
+    "P5": 0.1393,
+    "change": -0.2777
+   },
+   "against vote games": {
+    "change": -0.1468,
+    "se": 0.0438
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0165,
+     "mean abs": 0.0593
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0136,
+     "mean abs": 0.0448
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0252,
+     "mean abs": 0.0671
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0156,
+     "mean abs": 0.0468
+    }
+   },
+   "ms, one position, P4 and P5": 198.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 2,
+   "R": 8,
+   "root weight": 0.235,
+   "P4": 0.0615,
+   "P5": 0.0708,
+   "bias": [
+    -0.0068,
+    -0.005
+   ],
+   "squared error change": -0.2582,
+   "se": 0.0522,
+   "rollout alone": {
+    "P4": 0.0628,
+    "P5": 0.0711,
+    "change": -0.2408
+   },
+   "shown .3-.7": {
+    "P4": 0.1284,
+    "P5": 0.1381,
+    "change": -0.2889
+   },
+   "against vote games": {
+    "change": -0.1529,
+    "se": 0.0458
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0179,
+     "mean abs": 0.0514
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0141,
+     "mean abs": 0.042
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0258,
+     "mean abs": 0.0533
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.016,
+     "mean abs": 0.042
+    }
+   },
+   "ms, one position, P4 and P5": 208.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 2,
+   "R": 16,
+   "root weight": 0.225,
+   "P4": 0.0614,
+   "P5": 0.0706,
+   "bias": [
+    -0.0068,
+    -0.005
+   ],
+   "squared error change": -0.2612,
+   "se": 0.0528,
+   "rollout alone": {
+    "P4": 0.0625,
+    "P5": 0.0709,
+    "change": -0.2463
+   },
+   "shown .3-.7": {
+    "P4": 0.1282,
+    "P5": 0.1377,
+    "change": -0.2922
+   },
+   "against vote games": {
+    "change": -0.1547,
+    "se": 0.0464
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0183,
+     "mean abs": 0.0479
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0144,
+     "mean abs": 0.0413
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0259,
+     "mean abs": 0.0472
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0162,
+     "mean abs": 0.0413
+    }
+   },
+   "ms, one position, P4 and P5": 231.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 2,
+   "R": 32,
+   "root weight": 0.222,
+   "P4": 0.0613,
+   "P5": 0.0706,
+   "bias": [
+    -0.0068,
+    -0.005
+   ],
+   "squared error change": -0.2625,
+   "se": 0.053,
+   "rollout alone": {
+    "P4": 0.0624,
+    "P5": 0.0708,
+    "change": -0.2485
+   },
+   "shown .3-.7": {
+    "P4": 0.1281,
+    "P5": 0.1376,
+    "change": -0.2935
+   },
+   "against vote games": {
+    "change": -0.1554,
+    "se": 0.0466
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0185,
+     "mean abs": 0.0465
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0144,
+     "mean abs": 0.0409
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0259,
+     "mean abs": 0.044
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0162,
+     "mean abs": 0.0404
+    }
+   },
+   "ms, one position, P4 and P5": 255.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 2,
+   "R": 64,
+   "root weight": 0.22,
+   "P4": 0.0613,
+   "P5": 0.0705,
+   "bias": [
+    -0.0068,
+    -0.005
+   ],
+   "squared error change": -0.2628,
+   "se": 0.0531,
+   "rollout alone": {
+    "P4": 0.0624,
+    "P5": 0.0707,
+    "change": -0.2492
+   },
+   "shown .3-.7": {
+    "P4": 0.1281,
+    "P5": 0.1375,
+    "change": -0.2938
+   },
+   "against vote games": {
+    "change": -0.1556,
+    "se": 0.0467
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0186,
+     "mean abs": 0.0462
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0145,
+     "mean abs": 0.0408
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.026,
+     "mean abs": 0.0422
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0162,
+     "mean abs": 0.0398
+    }
+   },
+   "ms, one position, P4 and P5": 314.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 3,
+   "R": 4,
+   "root weight": 0.259,
+   "P4": 0.059,
+   "P5": 0.0678,
+   "bias": [
+    -0.0083,
+    -0.0062
+   ],
+   "squared error change": -0.3173,
+   "se": 0.0549,
+   "rollout alone": {
+    "P4": 0.0611,
+    "P5": 0.0693,
+    "change": -0.2797
+   },
+   "shown .3-.7": {
+    "P4": 0.1224,
+    "P5": 0.1316,
+    "change": -0.3541
+   },
+   "against vote games": {
+    "change": -0.2321,
+    "se": 0.0512
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0129,
+     "mean abs": 0.0555
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0195,
+     "mean abs": 0.0416
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0201,
+     "mean abs": 0.0632
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0235,
+     "mean abs": 0.0461
+    }
+   },
+   "ms, one position, P4 and P5": 297.6,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 3,
+   "R": 8,
+   "root weight": 0.21,
+   "P4": 0.058,
+   "P5": 0.0669,
+   "bias": [
+    -0.0084,
+    -0.0065
+   ],
+   "squared error change": -0.3383,
+   "se": 0.0584,
+   "rollout alone": {
+    "P4": 0.0593,
+    "P5": 0.0678,
+    "change": -0.3156
+   },
+   "shown .3-.7": {
+    "P4": 0.1206,
+    "P5": 0.1294,
+    "change": -0.3743
+   },
+   "against vote games": {
+    "change": -0.2474,
+    "se": 0.0546
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0149,
+     "mean abs": 0.0454
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.021,
+     "mean abs": 0.0373
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0208,
+     "mean abs": 0.0467
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0244,
+     "mean abs": 0.0376
+    }
+   },
+   "ms, one position, P4 and P5": 312.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 3,
+   "R": 16,
+   "root weight": 0.191,
+   "P4": 0.0576,
+   "P5": 0.0666,
+   "bias": [
+    -0.0085,
+    -0.0067
+   ],
+   "squared error change": -0.3464,
+   "se": 0.0598,
+   "rollout alone": {
+    "P4": 0.0586,
+    "P5": 0.0673,
+    "change": -0.3282
+   },
+   "shown .3-.7": {
+    "P4": 0.1196,
+    "P5": 0.1286,
+    "change": -0.3829
+   },
+   "against vote games": {
+    "change": -0.2533,
+    "se": 0.0559
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0156,
+     "mean abs": 0.0402
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0216,
+     "mean abs": 0.0351
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0211,
+     "mean abs": 0.039
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0247,
+     "mean abs": 0.0353
+    }
+   },
+   "ms, one position, P4 and P5": 346.5,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 3,
+   "R": 32,
+   "root weight": 0.182,
+   "P4": 0.0574,
+   "P5": 0.0664,
+   "bias": [
+    -0.0085,
+    -0.0067
+   ],
+   "squared error change": -0.3501,
+   "se": 0.0604,
+   "rollout alone": {
+    "P4": 0.0583,
+    "P5": 0.067,
+    "change": -0.3339
+   },
+   "shown .3-.7": {
+    "P4": 0.1191,
+    "P5": 0.1283,
+    "change": -0.3868
+   },
+   "against vote games": {
+    "change": -0.256,
+    "se": 0.0566
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0159,
+     "mean abs": 0.0378
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0217,
+     "mean abs": 0.0344
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0212,
+     "mean abs": 0.0349
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0248,
+     "mean abs": 0.0337
+    }
+   },
+   "ms, one position, P4 and P5": 382.5,
+   "passes": [
+    false,
+    true
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 3,
+   "R": 64,
+   "root weight": 0.18,
+   "P4": 0.0573,
+   "P5": 0.0664,
+   "bias": [
+    -0.0085,
+    -0.0067
+   ],
+   "squared error change": -0.351,
+   "se": 0.0606,
+   "rollout alone": {
+    "P4": 0.0583,
+    "P5": 0.067,
+    "change": -0.3352
+   },
+   "shown .3-.7": {
+    "P4": 0.119,
+    "P5": 0.1282,
+    "change": -0.3876
+   },
+   "against vote games": {
+    "change": -0.2566,
+    "se": 0.0567
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.016,
+     "mean abs": 0.0369
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0218,
+     "mean abs": 0.0341
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0212,
+     "mean abs": 0.0325
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0248,
+     "mean abs": 0.0326
+    }
+   },
+   "ms, one position, P4 and P5": 471.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 4,
+   "R": 4,
+   "root weight": 0.271,
+   "P4": 0.0603,
+   "P5": 0.0644,
+   "bias": [
+    -0.0102,
+    -0.008
+   ],
+   "squared error change": -0.3428,
+   "se": 0.0532,
+   "rollout alone": {
+    "P4": 0.0628,
+    "P5": 0.0662,
+    "change": -0.2964
+   },
+   "shown .3-.7": {
+    "P4": 0.1266,
+    "P5": 0.1229,
+    "change": -0.3868
+   },
+   "against vote games": {
+    "change": -0.256,
+    "se": 0.0541
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0117,
+     "mean abs": 0.0548
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0152,
+     "mean abs": 0.0367
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0188,
+     "mean abs": 0.0629
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0179,
+     "mean abs": 0.043
+    }
+   },
+   "ms, one position, P4 and P5": 396.8,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 4,
+   "R": 8,
+   "root weight": 0.205,
+   "P4": 0.0589,
+   "P5": 0.0629,
+   "bias": [
+    -0.0105,
+    -0.0086
+   ],
+   "squared error change": -0.3738,
+   "se": 0.0577,
+   "rollout alone": {
+    "P4": 0.0603,
+    "P5": 0.0638,
+    "change": -0.3498
+   },
+   "shown .3-.7": {
+    "P4": 0.1245,
+    "P5": 0.119,
+    "change": -0.4175
+   },
+   "against vote games": {
+    "change": -0.2787,
+    "se": 0.0592
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.014,
+     "mean abs": 0.044
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0168,
+     "mean abs": 0.0309
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0196,
+     "mean abs": 0.0451
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.019,
+     "mean abs": 0.0321
+    }
+   },
+   "ms, one position, P4 and P5": 416.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 4,
+   "R": 16,
+   "root weight": 0.174,
+   "P4": 0.0582,
+   "P5": 0.0621,
+   "bias": [
+    -0.0107,
+    -0.0089
+   ],
+   "squared error change": -0.3883,
+   "se": 0.06,
+   "rollout alone": {
+    "P4": 0.0592,
+    "P5": 0.0627,
+    "change": -0.372
+   },
+   "shown .3-.7": {
+    "P4": 0.1232,
+    "P5": 0.1172,
+    "change": -0.4326
+   },
+   "against vote games": {
+    "change": -0.2893,
+    "se": 0.0618
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.015,
+     "mean abs": 0.0379
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0175,
+     "mean abs": 0.0278
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0198,
+     "mean abs": 0.0368
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0195,
+     "mean abs": 0.0286
+    }
+   },
+   "ms, one position, P4 and P5": 462.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 4,
+   "R": 32,
+   "root weight": 0.16,
+   "P4": 0.0579,
+   "P5": 0.0618,
+   "bias": [
+    -0.0108,
+    -0.009
+   ],
+   "squared error change": -0.3952,
+   "se": 0.0611,
+   "rollout alone": {
+    "P4": 0.0587,
+    "P5": 0.0622,
+    "change": -0.3821
+   },
+   "shown .3-.7": {
+    "P4": 0.1227,
+    "P5": 0.1162,
+    "change": -0.4399
+   },
+   "against vote games": {
+    "change": -0.2944,
+    "se": 0.0629
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0155,
+     "mean abs": 0.0348
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0178,
+     "mean abs": 0.0266
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0199,
+     "mean abs": 0.0321
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0196,
+     "mean abs": 0.027
+    }
+   },
+   "ms, one position, P4 and P5": 510.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 4,
+   "R": 64,
+   "root weight": 0.155,
+   "P4": 0.0578,
+   "P5": 0.0616,
+   "bias": [
+    -0.0109,
+    -0.0091
+   ],
+   "squared error change": -0.3974,
+   "se": 0.0614,
+   "rollout alone": {
+    "P4": 0.0586,
+    "P5": 0.062,
+    "change": -0.3853
+   },
+   "shown .3-.7": {
+    "P4": 0.1225,
+    "P5": 0.1159,
+    "change": -0.4426
+   },
+   "against vote games": {
+    "change": -0.2961,
+    "se": 0.0633
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0157,
+     "mean abs": 0.0335
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0179,
+     "mean abs": 0.0262
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.02,
+     "mean abs": 0.0294
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0197,
+     "mean abs": 0.0255
+    }
+   },
+   "ms, one position, P4 and P5": 628.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 5,
+   "R": 4,
+   "root weight": 0.286,
+   "P4": 0.0583,
+   "P5": 0.0621,
+   "bias": [
+    -0.01,
+    -0.0085
+   ],
+   "squared error change": -0.388,
+   "se": 0.0503,
+   "rollout alone": {
+    "P4": 0.0614,
+    "P5": 0.065,
+    "change": -0.326
+   },
+   "shown .3-.7": {
+    "P4": 0.1121,
+    "P5": 0.1174,
+    "change": -0.4751
+   },
+   "against vote games": {
+    "change": -0.2633,
+    "se": 0.0529
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.011,
+     "mean abs": 0.0542
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0132,
+     "mean abs": 0.0358
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0185,
+     "mean abs": 0.063
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0152,
+     "mean abs": 0.0424
+    }
+   },
+   "ms, one position, P4 and P5": 496.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 5,
+   "R": 8,
+   "root weight": 0.206,
+   "P4": 0.0562,
+   "P5": 0.0598,
+   "bias": [
+    -0.0105,
+    -0.0093
+   ],
+   "squared error change": -0.4319,
+   "se": 0.0558,
+   "rollout alone": {
+    "P4": 0.0576,
+    "P5": 0.0613,
+    "change": -0.4031
+   },
+   "shown .3-.7": {
+    "P4": 0.1074,
+    "P5": 0.1121,
+    "change": -0.52
+   },
+   "against vote games": {
+    "change": -0.2927,
+    "se": 0.0591
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0137,
+     "mean abs": 0.0432
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0147,
+     "mean abs": 0.0294
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0192,
+     "mean abs": 0.0446
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0164,
+     "mean abs": 0.0301
+    }
+   },
+   "ms, one position, P4 and P5": 520.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 5,
+   "R": 16,
+   "root weight": 0.168,
+   "P4": 0.0551,
+   "P5": 0.0587,
+   "bias": [
+    -0.0107,
+    -0.0097
+   ],
+   "squared error change": -0.4529,
+   "se": 0.0587,
+   "rollout alone": {
+    "P4": 0.056,
+    "P5": 0.0597,
+    "change": -0.435
+   },
+   "shown .3-.7": {
+    "P4": 0.1049,
+    "P5": 0.1094,
+    "change": -0.5429
+   },
+   "against vote games": {
+    "change": -0.3068,
+    "se": 0.0621
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0149,
+     "mean abs": 0.0366
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0154,
+     "mean abs": 0.0248
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0195,
+     "mean abs": 0.0359
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0169,
+     "mean abs": 0.025
+    }
+   },
+   "ms, one position, P4 and P5": 577.5,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 5,
+   "R": 32,
+   "root weight": 0.148,
+   "P4": 0.0546,
+   "P5": 0.0581,
+   "bias": [
+    -0.0108,
+    -0.01
+   ],
+   "squared error change": -0.4636,
+   "se": 0.0601,
+   "rollout alone": {
+    "P4": 0.0552,
+    "P5": 0.0589,
+    "change": -0.4501
+   },
+   "shown .3-.7": {
+    "P4": 0.1036,
+    "P5": 0.108,
+    "change": -0.5539
+   },
+   "against vote games": {
+    "change": -0.314,
+    "se": 0.0636
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0155,
+     "mean abs": 0.0329
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0157,
+     "mean abs": 0.0229
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0195,
+     "mean abs": 0.0307
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0171,
+     "mean abs": 0.0224
+    }
+   },
+   "ms, one position, P4 and P5": 637.5,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 5,
+   "R": 64,
+   "root weight": 0.141,
+   "P4": 0.0544,
+   "P5": 0.0579,
+   "bias": [
+    -0.0109,
+    -0.01
+   ],
+   "squared error change": -0.4673,
+   "se": 0.0606,
+   "rollout alone": {
+    "P4": 0.0549,
+    "P5": 0.0586,
+    "change": -0.4552
+   },
+   "shown .3-.7": {
+    "P4": 0.1031,
+    "P5": 0.1075,
+    "change": -0.5583
+   },
+   "against vote games": {
+    "change": -0.3165,
+    "se": 0.0642
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0158,
+     "mean abs": 0.0311
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0159,
+     "mean abs": 0.0218
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0196,
+     "mean abs": 0.0275
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0171,
+     "mean abs": 0.0205
+    }
+   },
+   "ms, one position, P4 and P5": 785.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 6,
+   "R": 4,
+   "root weight": 0.358,
+   "P4": 0.0574,
+   "P5": 0.0607,
+   "bias": [
+    -0.0109,
+    -0.0092
+   ],
+   "squared error change": -0.4109,
+   "se": 0.0554,
+   "rollout alone": {
+    "P4": 0.0631,
+    "P5": 0.0671,
+    "change": -0.2847
+   },
+   "shown .3-.7": {
+    "P4": 0.1062,
+    "P5": 0.1132,
+    "change": -0.5188
+   },
+   "against vote games": {
+    "change": -0.2986,
+    "se": 0.0499
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0089,
+     "mean abs": 0.054
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0111,
+     "mean abs": 0.0354
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0181,
+     "mean abs": 0.0633
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0127,
+     "mean abs": 0.0427
+    }
+   },
+   "ms, one position, P4 and P5": 595.2,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 6,
+   "R": 8,
+   "root weight": 0.284,
+   "P4": 0.0551,
+   "P5": 0.0581,
+   "bias": [
+    -0.0115,
+    -0.0101
+   ],
+   "squared error change": -0.4585,
+   "se": 0.0618,
+   "rollout alone": {
+    "P4": 0.0582,
+    "P5": 0.0621,
+    "change": -0.3883
+   },
+   "shown .3-.7": {
+    "P4": 0.0998,
+    "P5": 0.1068,
+    "change": -0.5726
+   },
+   "against vote games": {
+    "change": -0.333,
+    "se": 0.0552
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0114,
+     "mean abs": 0.0445
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0123,
+     "mean abs": 0.0295
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0189,
+     "mean abs": 0.0449
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.014,
+     "mean abs": 0.029
+    }
+   },
+   "ms, one position, P4 and P5": 624.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 6,
+   "R": 16,
+   "root weight": 0.247,
+   "P4": 0.054,
+   "P5": 0.0568,
+   "bias": [
+    -0.0117,
+    -0.0106
+   ],
+   "squared error change": -0.4821,
+   "se": 0.0651,
+   "rollout alone": {
+    "P4": 0.0561,
+    "P5": 0.0598,
+    "change": -0.4321
+   },
+   "shown .3-.7": {
+    "P4": 0.0966,
+    "P5": 0.1035,
+    "change": -0.5991
+   },
+   "against vote games": {
+    "change": -0.3501,
+    "se": 0.0579
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0126,
+     "mean abs": 0.0388
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.013,
+     "mean abs": 0.0252
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0192,
+     "mean abs": 0.0359
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0146,
+     "mean abs": 0.024
+    }
+   },
+   "ms, one position, P4 and P5": 693.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 6,
+   "R": 32,
+   "root weight": 0.228,
+   "P4": 0.0534,
+   "P5": 0.0561,
+   "bias": [
+    -0.0119,
+    -0.0108
+   ],
+   "squared error change": -0.4945,
+   "se": 0.0668,
+   "rollout alone": {
+    "P4": 0.0551,
+    "P5": 0.0587,
+    "change": -0.4535
+   },
+   "shown .3-.7": {
+    "P4": 0.0948,
+    "P5": 0.1019,
+    "change": -0.6128
+   },
+   "against vote games": {
+    "change": -0.3592,
+    "se": 0.0593
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0131,
+     "mean abs": 0.036
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0134,
+     "mean abs": 0.0235
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0193,
+     "mean abs": 0.0307
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0149,
+     "mean abs": 0.0208
+    }
+   },
+   "ms, one position, P4 and P5": 765.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "24:5",
+   "luck subtracted": true,
+   "m": 6,
+   "R": 64,
+   "root weight": 0.222,
+   "P4": 0.0531,
+   "P5": 0.0558,
+   "bias": [
+    -0.0119,
+    -0.0109
+   ],
+   "squared error change": -0.4986,
+   "se": 0.0674,
+   "rollout alone": {
+    "P4": 0.0547,
+    "P5": 0.0583,
+    "change": -0.4605
+   },
+   "shown .3-.7": {
+    "P4": 0.0941,
+    "P5": 0.1013,
+    "change": -0.6177
+   },
+   "against vote games": {
+    "change": -0.3621,
+    "se": 0.0598
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0134,
+     "mean abs": 0.0345
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0135,
+     "mean abs": 0.023
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0194,
+     "mean abs": 0.0273
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0151,
+     "mean abs": 0.0186
+    }
+   },
+   "ms, one position, P4 and P5": 942.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 1,
+   "R": 4,
+   "root weight": 0.031,
+   "P4": 0.0623,
+   "P5": 0.0699,
+   "bias": [
+    -0.0049,
+    -0.0013
+   ],
+   "squared error change": -0.2601,
+   "se": 0.053,
+   "rollout alone": {
+    "P4": 0.0623,
+    "P5": 0.0698,
+    "change": -0.261
+   },
+   "shown .3-.7": {
+    "P4": 0.1301,
+    "P5": 0.1447,
+    "change": -0.2384
+   },
+   "against vote games": {
+    "change": -0.1088,
+    "se": 0.0389
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0086,
+     "mean abs": 0.0797
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0012,
+     "mean abs": 0.0464
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0091,
+     "mean abs": 0.081
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0464
+    }
+   },
+   "ms, one position, P4 and P5": 95.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 1,
+   "R": 8,
+   "root weight": 0.0,
+   "P4": 0.0619,
+   "P5": 0.0693,
+   "bias": [
+    -0.0049,
+    -0.0013
+   ],
+   "squared error change": -0.2716,
+   "se": 0.0533,
+   "rollout alone": {
+    "P4": 0.0619,
+    "P5": 0.0692,
+    "change": -0.272
+   },
+   "shown .3-.7": {
+    "P4": 0.1295,
+    "P5": 0.1434,
+    "change": -0.2498
+   },
+   "against vote games": {
+    "change": -0.1148,
+    "se": 0.0395
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0091,
+     "mean abs": 0.0591
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.045
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0091,
+     "mean abs": 0.0591
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.045
+    }
+   },
+   "ms, one position, P4 and P5": 98.5,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 1,
+   "R": 16,
+   "root weight": 0.0,
+   "P4": 0.0618,
+   "P5": 0.0691,
+   "bias": [
+    -0.0049,
+    -0.0013
+   ],
+   "squared error change": -0.2742,
+   "se": 0.0534,
+   "rollout alone": {
+    "P4": 0.0618,
+    "P5": 0.0691,
+    "change": -0.2743
+   },
+   "shown .3-.7": {
+    "P4": 0.1293,
+    "P5": 0.1432,
+    "change": -0.2522
+   },
+   "against vote games": {
+    "change": -0.1162,
+    "se": 0.0396
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0091,
+     "mean abs": 0.0492
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0446
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0091,
+     "mean abs": 0.0492
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0446
+    }
+   },
+   "ms, one position, P4 and P5": 119.5,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 1,
+   "R": 32,
+   "root weight": 0.0,
+   "P4": 0.0618,
+   "P5": 0.0691,
+   "bias": [
+    -0.0049,
+    -0.0013
+   ],
+   "squared error change": -0.2747,
+   "se": 0.0535,
+   "rollout alone": {
+    "P4": 0.0618,
+    "P5": 0.0691,
+    "change": -0.2748
+   },
+   "shown .3-.7": {
+    "P4": 0.1292,
+    "P5": 0.1432,
+    "change": -0.2527
+   },
+   "against vote games": {
+    "change": -0.1165,
+    "se": 0.0396
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0091,
+     "mean abs": 0.0458
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0445
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0091,
+     "mean abs": 0.0458
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0445
+    }
+   },
+   "ms, one position, P4 and P5": 157.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 1,
+   "R": 64,
+   "root weight": 0.0,
+   "P4": 0.0618,
+   "P5": 0.0691,
+   "bias": [
+    -0.0049,
+    -0.0013
+   ],
+   "squared error change": -0.2749,
+   "se": 0.0535,
+   "rollout alone": {
+    "P4": 0.0618,
+    "P5": 0.0691,
+    "change": -0.275
+   },
+   "shown .3-.7": {
+    "P4": 0.1292,
+    "P5": 0.1432,
+    "change": -0.2528
+   },
+   "against vote games": {
+    "change": -0.1166,
+    "se": 0.0396
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0091,
+     "mean abs": 0.0436
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0445
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0091,
+     "mean abs": 0.0436
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0445
+    }
+   },
+   "ms, one position, P4 and P5": 247.6,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 2,
+   "R": 4,
+   "root weight": 0.452,
+   "P4": 0.0626,
+   "P5": 0.0735,
+   "bias": [
+    -0.0094,
+    -0.0083
+   ],
+   "squared error change": -0.2137,
+   "se": 0.0675,
+   "rollout alone": {
+    "P4": 0.0673,
+    "P5": 0.0802,
+    "change": -0.0743
+   },
+   "shown .3-.7": {
+    "P4": 0.1235,
+    "P5": 0.1361,
+    "change": -0.322
+   },
+   "against vote games": {
+    "change": -0.1637,
+    "se": 0.0393
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0092,
+     "mean abs": 0.0762
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.009,
+     "mean abs": 0.0473
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.023,
+     "mean abs": 0.1095
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0097,
+     "mean abs": 0.0524
+    }
+   },
+   "ms, one position, P4 and P5": 152.6,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 2,
+   "R": 8,
+   "root weight": 0.425,
+   "P4": 0.0621,
+   "P5": 0.0732,
+   "bias": [
+    -0.0096,
+    -0.0087
+   ],
+   "squared error change": -0.2221,
+   "se": 0.0729,
+   "rollout alone": {
+    "P4": 0.0658,
+    "P5": 0.0788,
+    "change": -0.1105
+   },
+   "shown .3-.7": {
+    "P4": 0.1217,
+    "P5": 0.1344,
+    "change": -0.3397
+   },
+   "against vote games": {
+    "change": -0.1706,
+    "se": 0.0415
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.01,
+     "mean abs": 0.0603
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.009,
+     "mean abs": 0.0417
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.023,
+     "mean abs": 0.0734
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0097,
+     "mean abs": 0.0404
+    }
+   },
+   "ms, one position, P4 and P5": 158.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 2,
+   "R": 16,
+   "root weight": 0.418,
+   "P4": 0.062,
+   "P5": 0.0731,
+   "bias": [
+    -0.0097,
+    -0.0088
+   ],
+   "squared error change": -0.2244,
+   "se": 0.0745,
+   "rollout alone": {
+    "P4": 0.0654,
+    "P5": 0.0784,
+    "change": -0.1203
+   },
+   "shown .3-.7": {
+    "P4": 0.1212,
+    "P5": 0.134,
+    "change": -0.3445
+   },
+   "against vote games": {
+    "change": -0.1725,
+    "se": 0.0421
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0102,
+     "mean abs": 0.0547
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0091,
+     "mean abs": 0.0401
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.023,
+     "mean abs": 0.0572
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0097,
+     "mean abs": 0.0361
+    }
+   },
+   "ms, one position, P4 and P5": 191.6,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 2,
+   "R": 32,
+   "root weight": 0.415,
+   "P4": 0.0619,
+   "P5": 0.0731,
+   "bias": [
+    -0.0097,
+    -0.0088
+   ],
+   "squared error change": -0.2253,
+   "se": 0.0752,
+   "rollout alone": {
+    "P4": 0.0652,
+    "P5": 0.0782,
+    "change": -0.1243
+   },
+   "shown .3-.7": {
+    "P4": 0.1209,
+    "P5": 0.1337,
+    "change": -0.3469
+   },
+   "against vote games": {
+    "change": -0.1733,
+    "se": 0.0423
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0103,
+     "mean abs": 0.0528
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0091,
+     "mean abs": 0.0397
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.023,
+     "mean abs": 0.0496
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0097,
+     "mean abs": 0.0342
+    }
+   },
+   "ms, one position, P4 and P5": 231.5,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 2,
+   "R": 64,
+   "root weight": 0.414,
+   "P4": 0.0619,
+   "P5": 0.0731,
+   "bias": [
+    -0.0097,
+    -0.0088
+   ],
+   "squared error change": -0.2255,
+   "se": 0.0754,
+   "rollout alone": {
+    "P4": 0.0652,
+    "P5": 0.0782,
+    "change": -0.1253
+   },
+   "shown .3-.7": {
+    "P4": 0.1209,
+    "P5": 0.1337,
+    "change": -0.3474
+   },
+   "against vote games": {
+    "change": -0.1735,
+    "se": 0.0424
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0103,
+     "mean abs": 0.0524
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0091,
+     "mean abs": 0.0394
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.023,
+     "mean abs": 0.0453
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0097,
+     "mean abs": 0.0331
+    }
+   },
+   "ms, one position, P4 and P5": 338.6,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 3,
+   "R": 4,
+   "root weight": 0.626,
+   "P4": 0.0651,
+   "P5": 0.0754,
+   "bias": [
+    -0.0116,
+    -0.0106
+   ],
+   "squared error change": -0.1621,
+   "se": 0.0523,
+   "rollout alone": {
+    "P4": 0.0804,
+    "P5": 0.0953,
+    "change": 0.3124
+   },
+   "shown .3-.7": {
+    "P4": 0.127,
+    "P5": 0.1444,
+    "change": -0.2536
+   },
+   "against vote games": {
+    "change": -0.1882,
+    "se": 0.0326
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0046,
+     "mean abs": 0.0714
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0121,
+     "mean abs": 0.0488
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.025,
+     "mean abs": 0.1182
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0188,
+     "mean abs": 0.07
+    }
+   },
+   "ms, one position, P4 and P5": 209.8,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 3,
+   "R": 8,
+   "root weight": 0.605,
+   "P4": 0.0647,
+   "P5": 0.0752,
+   "bias": [
+    -0.0119,
+    -0.0111
+   ],
+   "squared error change": -0.1701,
+   "se": 0.0561,
+   "rollout alone": {
+    "P4": 0.0781,
+    "P5": 0.0931,
+    "change": 0.246
+   },
+   "shown .3-.7": {
+    "P4": 0.1253,
+    "P5": 0.1432,
+    "change": -0.2687
+   },
+   "against vote games": {
+    "change": -0.1984,
+    "se": 0.0346
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0053,
+     "mean abs": 0.0623
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0124,
+     "mean abs": 0.0442
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.025,
+     "mean abs": 0.0776
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0188,
+     "mean abs": 0.046
+    }
+   },
+   "ms, one position, P4 and P5": 218.3,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 3,
+   "R": 16,
+   "root weight": 0.597,
+   "P4": 0.0645,
+   "P5": 0.0751,
+   "bias": [
+    -0.0121,
+    -0.0113
+   ],
+   "squared error change": -0.1731,
+   "se": 0.0576,
+   "rollout alone": {
+    "P4": 0.0772,
+    "P5": 0.0923,
+    "change": 0.2226
+   },
+   "shown .3-.7": {
+    "P4": 0.1246,
+    "P5": 0.1428,
+    "change": -0.2747
+   },
+   "against vote games": {
+    "change": -0.2022,
+    "se": 0.0354
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0056,
+     "mean abs": 0.0587
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0124,
+     "mean abs": 0.0427
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.025,
+     "mean abs": 0.0578
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0188,
+     "mean abs": 0.0388
+    }
+   },
+   "ms, one position, P4 and P5": 263.7,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 3,
+   "R": 32,
+   "root weight": 0.593,
+   "P4": 0.0644,
+   "P5": 0.075,
+   "bias": [
+    -0.0121,
+    -0.0114
+   ],
+   "squared error change": -0.1745,
+   "se": 0.0582,
+   "rollout alone": {
+    "P4": 0.0768,
+    "P5": 0.092,
+    "change": 0.2124
+   },
+   "shown .3-.7": {
+    "P4": 0.1243,
+    "P5": 0.1426,
+    "change": -0.2773
+   },
+   "against vote games": {
+    "change": -0.2039,
+    "se": 0.0358
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0057,
+     "mean abs": 0.0571
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0125,
+     "mean abs": 0.0425
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.025,
+     "mean abs": 0.0469
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0188,
+     "mean abs": 0.0355
+    }
+   },
+   "ms, one position, P4 and P5": 306.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 3,
+   "R": 64,
+   "root weight": 0.592,
+   "P4": 0.0644,
+   "P5": 0.075,
+   "bias": [
+    -0.0122,
+    -0.0114
+   ],
+   "squared error change": -0.1748,
+   "se": 0.0584,
+   "rollout alone": {
+    "P4": 0.0767,
+    "P5": 0.0919,
+    "change": 0.2095
+   },
+   "shown .3-.7": {
+    "P4": 0.1242,
+    "P5": 0.1425,
+    "change": -0.278
+   },
+   "against vote games": {
+    "change": -0.2044,
+    "se": 0.0359
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0057,
+     "mean abs": 0.0568
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0125,
+     "mean abs": 0.0421
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.025,
+     "mean abs": 0.0417
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0188,
+     "mean abs": 0.0325
+    }
+   },
+   "ms, one position, P4 and P5": 429.6,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 4,
+   "R": 4,
+   "root weight": 0.697,
+   "P4": 0.0666,
+   "P5": 0.0758,
+   "bias": [
+    -0.0123,
+    -0.0115
+   ],
+   "squared error change": -0.1406,
+   "se": 0.0441,
+   "rollout alone": {
+    "P4": 0.0894,
+    "P5": 0.1074,
+    "change": 0.6472
+   },
+   "shown .3-.7": {
+    "P4": 0.132,
+    "P5": 0.1445,
+    "change": -0.2319
+   },
+   "against vote games": {
+    "change": -0.186,
+    "se": 0.0279
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0027,
+     "mean abs": 0.071
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0113,
+     "mean abs": 0.0472
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0263,
+     "mean abs": 0.1243
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0188,
+     "mean abs": 0.077
+    }
+   },
+   "ms, one position, P4 and P5": 267.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 4,
+   "R": 8,
+   "root weight": 0.677,
+   "P4": 0.0662,
+   "P5": 0.0754,
+   "bias": [
+    -0.0128,
+    -0.0122
+   ],
+   "squared error change": -0.1495,
+   "se": 0.0475,
+   "rollout alone": {
+    "P4": 0.0862,
+    "P5": 0.1042,
+    "change": 0.5435
+   },
+   "shown .3-.7": {
+    "P4": 0.1303,
+    "P5": 0.1431,
+    "change": -0.2487
+   },
+   "against vote games": {
+    "change": -0.1983,
+    "se": 0.0299
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0034,
+     "mean abs": 0.0645
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0116,
+     "mean abs": 0.0433
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0263,
+     "mean abs": 0.0812
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0188,
+     "mean abs": 0.0473
+    }
+   },
+   "ms, one position, P4 and P5": 278.2,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 4,
+   "R": 16,
+   "root weight": 0.668,
+   "P4": 0.0661,
+   "P5": 0.0753,
+   "bias": [
+    -0.013,
+    -0.0125
+   ],
+   "squared error change": -0.1534,
+   "se": 0.049,
+   "rollout alone": {
+    "P4": 0.0849,
+    "P5": 0.103,
+    "change": 0.5025
+   },
+   "shown .3-.7": {
+    "P4": 0.1295,
+    "P5": 0.1424,
+    "change": -0.2561
+   },
+   "against vote games": {
+    "change": -0.2036,
+    "se": 0.0308
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0037,
+     "mean abs": 0.0616
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0117,
+     "mean abs": 0.042
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0263,
+     "mean abs": 0.0596
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0188,
+     "mean abs": 0.0377
+    }
+   },
+   "ms, one position, P4 and P5": 335.8,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 4,
+   "R": 32,
+   "root weight": 0.664,
+   "P4": 0.066,
+   "P5": 0.0752,
+   "bias": [
+    -0.0131,
+    -0.0127
+   ],
+   "squared error change": -0.1551,
+   "se": 0.0497,
+   "rollout alone": {
+    "P4": 0.0842,
+    "P5": 0.1025,
+    "change": 0.4845
+   },
+   "shown .3-.7": {
+    "P4": 0.1291,
+    "P5": 0.1422,
+    "change": -0.2596
+   },
+   "against vote games": {
+    "change": -0.206,
+    "se": 0.0312
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0038,
+     "mean abs": 0.0603
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0117,
+     "mean abs": 0.0418
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0263,
+     "mean abs": 0.0468
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0188,
+     "mean abs": 0.0327
+    }
+   },
+   "ms, one position, P4 and P5": 380.5,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 4,
+   "R": 64,
+   "root weight": 0.662,
+   "P4": 0.0659,
+   "P5": 0.0752,
+   "bias": [
+    -0.0131,
+    -0.0127
+   ],
+   "squared error change": -0.1557,
+   "se": 0.05,
+   "rollout alone": {
+    "P4": 0.084,
+    "P5": 0.1023,
+    "change": 0.4787
+   },
+   "shown .3-.7": {
+    "P4": 0.129,
+    "P5": 0.1421,
+    "change": -0.2607
+   },
+   "against vote games": {
+    "change": -0.2068,
+    "se": 0.0313
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0039,
+     "mean abs": 0.0601
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0117,
+     "mean abs": 0.0414
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0263,
+     "mean abs": 0.0411
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0188,
+     "mean abs": 0.0299
+    }
+   },
+   "ms, one position, P4 and P5": 520.6,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 5,
+   "R": 4,
+   "root weight": 0.74,
+   "P4": 0.0675,
+   "P5": 0.076,
+   "bias": [
+    -0.0129,
+    -0.0122
+   ],
+   "squared error change": -0.128,
+   "se": 0.04,
+   "rollout alone": {
+    "P4": 0.0987,
+    "P5": 0.1172,
+    "change": 0.981
+   },
+   "shown .3-.7": {
+    "P4": 0.1358,
+    "P5": 0.1442,
+    "change": -0.2167
+   },
+   "against vote games": {
+    "change": -0.1852,
+    "se": 0.0269
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0019,
+     "mean abs": 0.0712
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0112,
+     "mean abs": 0.0478
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0288,
+     "mean abs": 0.1284
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0198,
+     "mean abs": 0.0818
+    }
+   },
+   "ms, one position, P4 and P5": 324.2,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 5,
+   "R": 8,
+   "root weight": 0.72,
+   "P4": 0.0671,
+   "P5": 0.0756,
+   "bias": [
+    -0.0134,
+    -0.0131
+   ],
+   "squared error change": -0.1376,
+   "se": 0.0431,
+   "rollout alone": {
+    "P4": 0.0947,
+    "P5": 0.1131,
+    "change": 0.8371
+   },
+   "shown .3-.7": {
+    "P4": 0.1343,
+    "P5": 0.1427,
+    "change": -0.2337
+   },
+   "against vote games": {
+    "change": -0.1992,
+    "se": 0.0289
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0026,
+     "mean abs": 0.0658
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0114,
+     "mean abs": 0.0448
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0288,
+     "mean abs": 0.0841
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0198,
+     "mean abs": 0.0474
+    }
+   },
+   "ms, one position, P4 and P5": 338.1,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 5,
+   "R": 16,
+   "root weight": 0.711,
+   "P4": 0.067,
+   "P5": 0.0754,
+   "bias": [
+    -0.0137,
+    -0.0135
+   ],
+   "squared error change": -0.1419,
+   "se": 0.0446,
+   "rollout alone": {
+    "P4": 0.0931,
+    "P5": 0.1114,
+    "change": 0.7775
+   },
+   "shown .3-.7": {
+    "P4": 0.1336,
+    "P5": 0.1419,
+    "change": -0.2417
+   },
+   "against vote games": {
+    "change": -0.2056,
+    "se": 0.0298
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0029,
+     "mean abs": 0.0636
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0115,
+     "mean abs": 0.0438
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0288,
+     "mean abs": 0.0608
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0198,
+     "mean abs": 0.0364
+    }
+   },
+   "ms, one position, P4 and P5": 407.9,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 5,
+   "R": 32,
+   "root weight": 0.707,
+   "P4": 0.0669,
+   "P5": 0.0753,
+   "bias": [
+    -0.0138,
+    -0.0136
+   ],
+   "squared error change": -0.1441,
+   "se": 0.0454,
+   "rollout alone": {
+    "P4": 0.0922,
+    "P5": 0.1106,
+    "change": 0.7496
+   },
+   "shown .3-.7": {
+    "P4": 0.1332,
+    "P5": 0.1415,
+    "change": -0.2457
+   },
+   "against vote games": {
+    "change": -0.2088,
+    "se": 0.0302
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0031,
+     "mean abs": 0.0626
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0115,
+     "mean abs": 0.0434
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0288,
+     "mean abs": 0.0474
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0198,
+     "mean abs": 0.0294
+    }
+   },
+   "ms, one position, P4 and P5": 455.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 5,
+   "R": 64,
+   "root weight": 0.705,
+   "P4": 0.0668,
+   "P5": 0.0753,
+   "bias": [
+    -0.0139,
+    -0.0137
+   ],
+   "squared error change": -0.145,
+   "se": 0.0457,
+   "rollout alone": {
+    "P4": 0.0918,
+    "P5": 0.1103,
+    "change": 0.7389
+   },
+   "shown .3-.7": {
+    "P4": 0.1331,
+    "P5": 0.1414,
+    "change": -0.2473
+   },
+   "against vote games": {
+    "change": -0.2101,
+    "se": 0.0304
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0031,
+     "mean abs": 0.0623
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0116,
+     "mean abs": 0.0431
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0288,
+     "mean abs": 0.0409
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0198,
+     "mean abs": 0.0263
+    }
+   },
+   "ms, one position, P4 and P5": 611.6,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 6,
+   "R": 4,
+   "root weight": 0.767,
+   "P4": 0.0682,
+   "P5": 0.0754,
+   "bias": [
+    -0.0134,
+    -0.0126
+   ],
+   "squared error change": -0.1275,
+   "se": 0.0381,
+   "rollout alone": {
+    "P4": 0.1079,
+    "P5": 0.1266,
+    "change": 1.3349
+   },
+   "shown .3-.7": {
+    "P4": 0.1372,
+    "P5": 0.1428,
+    "change": -0.2194
+   },
+   "against vote games": {
+    "change": -0.1938,
+    "se": 0.0261
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0011,
+     "mean abs": 0.0714
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0112,
+     "mean abs": 0.049
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0298,
+     "mean abs": 0.1296
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0212,
+     "mean abs": 0.0871
+    }
+   },
+   "ms, one position, P4 and P5": 381.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 6,
+   "R": 8,
+   "root weight": 0.749,
+   "P4": 0.0678,
+   "P5": 0.0749,
+   "bias": [
+    -0.014,
+    -0.0136
+   ],
+   "squared error change": -0.1378,
+   "se": 0.0411,
+   "rollout alone": {
+    "P4": 0.1033,
+    "P5": 0.1218,
+    "change": 1.1519
+   },
+   "shown .3-.7": {
+    "P4": 0.1358,
+    "P5": 0.1411,
+    "change": -0.2369
+   },
+   "against vote games": {
+    "change": -0.2093,
+    "se": 0.0281
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0018,
+     "mean abs": 0.0671
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0114,
+     "mean abs": 0.0463
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0298,
+     "mean abs": 0.085
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0212,
+     "mean abs": 0.0512
+    }
+   },
+   "ms, one position, P4 and P5": 398.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 6,
+   "R": 16,
+   "root weight": 0.74,
+   "P4": 0.0676,
+   "P5": 0.0747,
+   "bias": [
+    -0.0144,
+    -0.014
+   ],
+   "squared error change": -0.1428,
+   "se": 0.0426,
+   "rollout alone": {
+    "P4": 0.101,
+    "P5": 0.1197,
+    "change": 1.0712
+   },
+   "shown .3-.7": {
+    "P4": 0.1351,
+    "P5": 0.1402,
+    "change": -0.2461
+   },
+   "against vote games": {
+    "change": -0.2169,
+    "se": 0.0291
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0022,
+     "mean abs": 0.0651
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0115,
+     "mean abs": 0.0452
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0298,
+     "mean abs": 0.0613
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0212,
+     "mean abs": 0.0392
+    }
+   },
+   "ms, one position, P4 and P5": 480.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 6,
+   "R": 32,
+   "root weight": 0.735,
+   "P4": 0.0676,
+   "P5": 0.0746,
+   "bias": [
+    -0.0145,
+    -0.0142
+   ],
+   "squared error change": -0.1452,
+   "se": 0.0433,
+   "rollout alone": {
+    "P4": 0.1001,
+    "P5": 0.1188,
+    "change": 1.0356
+   },
+   "shown .3-.7": {
+    "P4": 0.1347,
+    "P5": 0.1398,
+    "change": -0.2504
+   },
+   "against vote games": {
+    "change": -0.2205,
+    "se": 0.0296
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0023,
+     "mean abs": 0.0643
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0116,
+     "mean abs": 0.0447
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0298,
+     "mean abs": 0.0481
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0212,
+     "mean abs": 0.0315
+    }
+   },
+   "ms, one position, P4 and P5": 529.5,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": false,
+   "m": 6,
+   "R": 64,
+   "root weight": 0.734,
+   "P4": 0.0675,
+   "P5": 0.0745,
+   "bias": [
+    -0.0146,
+    -0.0143
+   ],
+   "squared error change": -0.1462,
+   "se": 0.0436,
+   "rollout alone": {
+    "P4": 0.0997,
+    "P5": 0.1184,
+    "change": 1.0215
+   },
+   "shown .3-.7": {
+    "P4": 0.1345,
+    "P5": 0.1396,
+    "change": -0.2521
+   },
+   "against vote games": {
+    "change": -0.2219,
+    "se": 0.0298
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0024,
+     "mean abs": 0.0641
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0116,
+     "mean abs": 0.0445
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0298,
+     "mean abs": 0.0417
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0212,
+     "mean abs": 0.0276
+    }
+   },
+   "ms, one position, P4 and P5": 702.6,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 1,
+   "R": 4,
+   "root weight": 0.027,
+   "P4": 0.0623,
+   "P5": 0.0698,
+   "bias": [
+    -0.0049,
+    -0.0013
+   ],
+   "squared error change": -0.2614,
+   "se": 0.0531,
+   "rollout alone": {
+    "P4": 0.0623,
+    "P5": 0.0697,
+    "change": -0.2623
+   },
+   "shown .3-.7": {
+    "P4": 0.1299,
+    "P5": 0.1446,
+    "change": -0.24
+   },
+   "against vote games": {
+    "change": -0.1094,
+    "se": 0.039
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0083,
+     "mean abs": 0.0541
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0011,
+     "mean abs": 0.0452
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0088,
+     "mean abs": 0.0546
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0009,
+     "mean abs": 0.0451
+    }
+   },
+   "ms, one position, P4 and P5": 108.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 1,
+   "R": 8,
+   "root weight": 0.0,
+   "P4": 0.0619,
+   "P5": 0.0692,
+   "bias": [
+    -0.0049,
+    -0.0013
+   ],
+   "squared error change": -0.2725,
+   "se": 0.0534,
+   "rollout alone": {
+    "P4": 0.0619,
+    "P5": 0.0692,
+    "change": -0.2728
+   },
+   "shown .3-.7": {
+    "P4": 0.1294,
+    "P5": 0.1433,
+    "change": -0.251
+   },
+   "against vote games": {
+    "change": -0.1152,
+    "se": 0.0395
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0088,
+     "mean abs": 0.0474
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0446
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0088,
+     "mean abs": 0.0474
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0446
+    }
+   },
+   "ms, one position, P4 and P5": 111.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 1,
+   "R": 16,
+   "root weight": 0.0,
+   "P4": 0.0618,
+   "P5": 0.0691,
+   "bias": [
+    -0.0049,
+    -0.0013
+   ],
+   "squared error change": -0.2749,
+   "se": 0.0534,
+   "rollout alone": {
+    "P4": 0.0618,
+    "P5": 0.0691,
+    "change": -0.275
+   },
+   "shown .3-.7": {
+    "P4": 0.1291,
+    "P5": 0.1431,
+    "change": -0.2533
+   },
+   "against vote games": {
+    "change": -0.1166,
+    "se": 0.0396
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0089,
+     "mean abs": 0.0442
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0445
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0089,
+     "mean abs": 0.0442
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0445
+    }
+   },
+   "ms, one position, P4 and P5": 133.9,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 1,
+   "R": 32,
+   "root weight": 0.0,
+   "P4": 0.0617,
+   "P5": 0.0691,
+   "bias": [
+    -0.0049,
+    -0.0013
+   ],
+   "squared error change": -0.2754,
+   "se": 0.0534,
+   "rollout alone": {
+    "P4": 0.0617,
+    "P5": 0.0691,
+    "change": -0.2755
+   },
+   "shown .3-.7": {
+    "P4": 0.1291,
+    "P5": 0.1431,
+    "change": -0.2537
+   },
+   "against vote games": {
+    "change": -0.1169,
+    "se": 0.0396
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0089,
+     "mean abs": 0.0429
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0444
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0089,
+     "mean abs": 0.0429
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.001,
+     "mean abs": 0.0444
+    }
+   },
+   "ms, one position, P4 and P5": 169.8,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 1,
+   "R": 64,
+   "root weight": 0.0,
+   "P4": 0.0617,
+   "P5": 0.0691,
+   "bias": [
+    -0.0049,
+    -0.0013
+   ],
+   "squared error change": -0.2756,
+   "se": 0.0534,
+   "rollout alone": {
+    "P4": 0.0617,
+    "P5": 0.0691,
+    "change": -0.2756
+   },
+   "shown .3-.7": {
+    "P4": 0.1291,
+    "P5": 0.1431,
+    "change": -0.2539
+   },
+   "against vote games": {
+    "change": -0.117,
+    "se": 0.0396
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0089,
+     "mean abs": 0.0422
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0011,
+     "mean abs": 0.0444
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0089,
+     "mean abs": 0.0422
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0011,
+     "mean abs": 0.0444
+    }
+   },
+   "ms, one position, P4 and P5": 262.3,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 2,
+   "R": 4,
+   "root weight": 0.449,
+   "P4": 0.0625,
+   "P5": 0.0735,
+   "bias": [
+    -0.0095,
+    -0.0084
+   ],
+   "squared error change": -0.215,
+   "se": 0.068,
+   "rollout alone": {
+    "P4": 0.0671,
+    "P5": 0.0801,
+    "change": -0.0785
+   },
+   "shown .3-.7": {
+    "P4": 0.1232,
+    "P5": 0.1359,
+    "change": -0.3245
+   },
+   "against vote games": {
+    "change": -0.1644,
+    "se": 0.0395
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0085,
+     "mean abs": 0.0587
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0086,
+     "mean abs": 0.0413
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0216,
+     "mean abs": 0.0671
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.009,
+     "mean abs": 0.0388
+    }
+   },
+   "ms, one position, P4 and P5": 178.6,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 2,
+   "R": 8,
+   "root weight": 0.424,
+   "P4": 0.0621,
+   "P5": 0.0732,
+   "bias": [
+    -0.0096,
+    -0.0087
+   ],
+   "squared error change": -0.2229,
+   "se": 0.0731,
+   "rollout alone": {
+    "P4": 0.0657,
+    "P5": 0.0787,
+    "change": -0.1122
+   },
+   "shown .3-.7": {
+    "P4": 0.1216,
+    "P5": 0.1343,
+    "change": -0.341
+   },
+   "against vote games": {
+    "change": -0.1709,
+    "se": 0.0415
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0096,
+     "mean abs": 0.0545
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0089,
+     "mean abs": 0.0397
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0222,
+     "mean abs": 0.0533
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0095,
+     "mean abs": 0.0345
+    }
+   },
+   "ms, one position, P4 and P5": 184.2,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 2,
+   "R": 16,
+   "root weight": 0.417,
+   "P4": 0.0619,
+   "P5": 0.0731,
+   "bias": [
+    -0.0097,
+    -0.0088
+   ],
+   "squared error change": -0.2251,
+   "se": 0.0746,
+   "rollout alone": {
+    "P4": 0.0653,
+    "P5": 0.0784,
+    "change": -0.1212
+   },
+   "shown .3-.7": {
+    "P4": 0.1211,
+    "P5": 0.1338,
+    "change": -0.3456
+   },
+   "against vote games": {
+    "change": -0.1727,
+    "se": 0.0421
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0099,
+     "mean abs": 0.0527
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0091,
+     "mean abs": 0.0393
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0225,
+     "mean abs": 0.0473
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0098,
+     "mean abs": 0.0337
+    }
+   },
+   "ms, one position, P4 and P5": 220.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 2,
+   "R": 32,
+   "root weight": 0.414,
+   "P4": 0.0619,
+   "P5": 0.0731,
+   "bias": [
+    -0.0097,
+    -0.0088
+   ],
+   "squared error change": -0.226,
+   "se": 0.0752,
+   "rollout alone": {
+    "P4": 0.0652,
+    "P5": 0.0782,
+    "change": -0.1251
+   },
+   "shown .3-.7": {
+    "P4": 0.1209,
+    "P5": 0.1336,
+    "change": -0.3479
+   },
+   "against vote games": {
+    "change": -0.1734,
+    "se": 0.0424
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.01,
+     "mean abs": 0.0521
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0091,
+     "mean abs": 0.0392
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0225,
+     "mean abs": 0.0444
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0098,
+     "mean abs": 0.0327
+    }
+   },
+   "ms, one position, P4 and P5": 257.1,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 2,
+   "R": 64,
+   "root weight": 0.413,
+   "P4": 0.0619,
+   "P5": 0.0731,
+   "bias": [
+    -0.0097,
+    -0.0089
+   ],
+   "squared error change": -0.2262,
+   "se": 0.0754,
+   "rollout alone": {
+    "P4": 0.0651,
+    "P5": 0.0782,
+    "change": -0.1261
+   },
+   "shown .3-.7": {
+    "P4": 0.1208,
+    "P5": 0.1336,
+    "change": -0.3484
+   },
+   "against vote games": {
+    "change": -0.1736,
+    "se": 0.0424
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0101,
+     "mean abs": 0.052
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0091,
+     "mean abs": 0.0391
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0226,
+     "mean abs": 0.0427
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0099,
+     "mean abs": 0.0323
+    }
+   },
+   "ms, one position, P4 and P5": 368.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 3,
+   "R": 4,
+   "root weight": 0.622,
+   "P4": 0.065,
+   "P5": 0.0754,
+   "bias": [
+    -0.0117,
+    -0.0106
+   ],
+   "squared error change": -0.1637,
+   "se": 0.0529,
+   "rollout alone": {
+    "P4": 0.0798,
+    "P5": 0.0951,
+    "change": 0.3003
+   },
+   "shown .3-.7": {
+    "P4": 0.1266,
+    "P5": 0.1442,
+    "change": -0.2569
+   },
+   "against vote games": {
+    "change": -0.1899,
+    "se": 0.0329
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.004,
+     "mean abs": 0.0611
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0115,
+     "mean abs": 0.0443
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.023,
+     "mean abs": 0.0668
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0171,
+     "mean abs": 0.0437
+    }
+   },
+   "ms, one position, P4 and P5": 248.8,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 3,
+   "R": 8,
+   "root weight": 0.603,
+   "P4": 0.0646,
+   "P5": 0.0751,
+   "bias": [
+    -0.012,
+    -0.0111
+   ],
+   "squared error change": -0.1708,
+   "se": 0.0563,
+   "rollout alone": {
+    "P4": 0.0779,
+    "P5": 0.093,
+    "change": 0.2414
+   },
+   "shown .3-.7": {
+    "P4": 0.1251,
+    "P5": 0.1431,
+    "change": -0.2703
+   },
+   "against vote games": {
+    "change": -0.1991,
+    "se": 0.0347
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0049,
+     "mean abs": 0.0585
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.012,
+     "mean abs": 0.0428
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0239,
+     "mean abs": 0.0516
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.018,
+     "mean abs": 0.0358
+    }
+   },
+   "ms, one position, P4 and P5": 257.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 3,
+   "R": 16,
+   "root weight": 0.596,
+   "P4": 0.0645,
+   "P5": 0.075,
+   "bias": [
+    -0.0121,
+    -0.0113
+   ],
+   "squared error change": -0.1735,
+   "se": 0.0577,
+   "rollout alone": {
+    "P4": 0.0771,
+    "P5": 0.0923,
+    "change": 0.2202
+   },
+   "shown .3-.7": {
+    "P4": 0.1245,
+    "P5": 0.1427,
+    "change": -0.2757
+   },
+   "against vote games": {
+    "change": -0.2025,
+    "se": 0.0355
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0053,
+     "mean abs": 0.0573
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0122,
+     "mean abs": 0.0422
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0243,
+     "mean abs": 0.0445
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0183,
+     "mean abs": 0.0328
+    }
+   },
+   "ms, one position, P4 and P5": 306.9,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 3,
+   "R": 32,
+   "root weight": 0.593,
+   "P4": 0.0644,
+   "P5": 0.075,
+   "bias": [
+    -0.0121,
+    -0.0114
+   ],
+   "squared error change": -0.1748,
+   "se": 0.0583,
+   "rollout alone": {
+    "P4": 0.0768,
+    "P5": 0.092,
+    "change": 0.2112
+   },
+   "shown .3-.7": {
+    "P4": 0.1242,
+    "P5": 0.1425,
+    "change": -0.278
+   },
+   "against vote games": {
+    "change": -0.204,
+    "se": 0.0358
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0055,
+     "mean abs": 0.0568
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0123,
+     "mean abs": 0.0418
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0244,
+     "mean abs": 0.0405
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0184,
+     "mean abs": 0.0313
+    }
+   },
+   "ms, one position, P4 and P5": 344.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 3,
+   "R": 64,
+   "root weight": 0.592,
+   "P4": 0.0644,
+   "P5": 0.075,
+   "bias": [
+    -0.0121,
+    -0.0114
+   ],
+   "squared error change": -0.1751,
+   "se": 0.0585,
+   "rollout alone": {
+    "P4": 0.0766,
+    "P5": 0.0919,
+    "change": 0.2084
+   },
+   "shown .3-.7": {
+    "P4": 0.1241,
+    "P5": 0.1425,
+    "change": -0.2787
+   },
+   "against vote games": {
+    "change": -0.2045,
+    "se": 0.0359
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0055,
+     "mean abs": 0.0566
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0123,
+     "mean abs": 0.0416
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0245,
+     "mean abs": 0.0383
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0185,
+     "mean abs": 0.0294
+    }
+   },
+   "ms, one position, P4 and P5": 473.7,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 4,
+   "R": 4,
+   "root weight": 0.692,
+   "P4": 0.0665,
+   "P5": 0.0757,
+   "bias": [
+    -0.0124,
+    -0.0117
+   ],
+   "squared error change": -0.1428,
+   "se": 0.0448,
+   "rollout alone": {
+    "P4": 0.0884,
+    "P5": 0.1069,
+    "change": 0.6235
+   },
+   "shown .3-.7": {
+    "P4": 0.1314,
+    "P5": 0.1441,
+    "change": -0.2368
+   },
+   "against vote games": {
+    "change": -0.1887,
+    "se": 0.0283
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0023,
+     "mean abs": 0.0636
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0105,
+     "mean abs": 0.0436
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0245,
+     "mean abs": 0.0679
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0158,
+     "mean abs": 0.0452
+    }
+   },
+   "ms, one position, P4 and P5": 319.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 4,
+   "R": 8,
+   "root weight": 0.674,
+   "P4": 0.0662,
+   "P5": 0.0754,
+   "bias": [
+    -0.0128,
+    -0.0123
+   ],
+   "squared error change": -0.1508,
+   "se": 0.0479,
+   "rollout alone": {
+    "P4": 0.0857,
+    "P5": 0.104,
+    "change": 0.5334
+   },
+   "shown .3-.7": {
+    "P4": 0.13,
+    "P5": 0.1428,
+    "change": -0.2516
+   },
+   "against vote games": {
+    "change": -0.1995,
+    "se": 0.0301
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0032,
+     "mean abs": 0.0614
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0111,
+     "mean abs": 0.0423
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0255,
+     "mean abs": 0.0517
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0174,
+     "mean abs": 0.0348
+    }
+   },
+   "ms, one position, P4 and P5": 329.8,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 4,
+   "R": 16,
+   "root weight": 0.667,
+   "P4": 0.066,
+   "P5": 0.0753,
+   "bias": [
+    -0.013,
+    -0.0126
+   ],
+   "squared error change": -0.1541,
+   "se": 0.0492,
+   "rollout alone": {
+    "P4": 0.0847,
+    "P5": 0.1029,
+    "change": 0.4987
+   },
+   "shown .3-.7": {
+    "P4": 0.1294,
+    "P5": 0.1423,
+    "change": -0.2579
+   },
+   "against vote games": {
+    "change": -0.2041,
+    "se": 0.0308
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0036,
+     "mean abs": 0.0604
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0115,
+     "mean abs": 0.0417
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0259,
+     "mean abs": 0.0437
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0182,
+     "mean abs": 0.0304
+    }
+   },
+   "ms, one position, P4 and P5": 393.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 4,
+   "R": 32,
+   "root weight": 0.663,
+   "P4": 0.0659,
+   "P5": 0.0752,
+   "bias": [
+    -0.0131,
+    -0.0127
+   ],
+   "squared error change": -0.1556,
+   "se": 0.0498,
+   "rollout alone": {
+    "P4": 0.0841,
+    "P5": 0.1025,
+    "change": 0.4836
+   },
+   "shown .3-.7": {
+    "P4": 0.1291,
+    "P5": 0.142,
+    "change": -0.2608
+   },
+   "against vote games": {
+    "change": -0.2061,
+    "se": 0.0312
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0037,
+     "mean abs": 0.0601
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0116,
+     "mean abs": 0.0413
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.026,
+     "mean abs": 0.0395
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0184,
+     "mean abs": 0.0284
+    }
+   },
+   "ms, one position, P4 and P5": 431.7,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 4,
+   "R": 64,
+   "root weight": 0.662,
+   "P4": 0.0659,
+   "P5": 0.0752,
+   "bias": [
+    -0.0131,
+    -0.0127
+   ],
+   "squared error change": -0.1561,
+   "se": 0.05,
+   "rollout alone": {
+    "P4": 0.084,
+    "P5": 0.1023,
+    "change": 0.4786
+   },
+   "shown .3-.7": {
+    "P4": 0.129,
+    "P5": 0.1419,
+    "change": -0.2617
+   },
+   "against vote games": {
+    "change": -0.2067,
+    "se": 0.0313
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0038,
+     "mean abs": 0.06
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0116,
+     "mean abs": 0.0412
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0261,
+     "mean abs": 0.037
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0185,
+     "mean abs": 0.0265
+    }
+   },
+   "ms, one position, P4 and P5": 579.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 5,
+   "R": 4,
+   "root weight": 0.735,
+   "P4": 0.0674,
+   "P5": 0.0759,
+   "bias": [
+    -0.013,
+    -0.0124
+   ],
+   "squared error change": -0.1299,
+   "se": 0.0405,
+   "rollout alone": {
+    "P4": 0.0975,
+    "P5": 0.1164,
+    "change": 0.9465
+   },
+   "shown .3-.7": {
+    "P4": 0.1353,
+    "P5": 0.1438,
+    "change": -0.2215
+   },
+   "against vote games": {
+    "change": -0.188,
+    "se": 0.0272
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0015,
+     "mean abs": 0.0656
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0102,
+     "mean abs": 0.0451
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0269,
+     "mean abs": 0.0686
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0159,
+     "mean abs": 0.0446
+    }
+   },
+   "ms, one position, P4 and P5": 389.2,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 5,
+   "R": 8,
+   "root weight": 0.718,
+   "P4": 0.0671,
+   "P5": 0.0755,
+   "bias": [
+    -0.0135,
+    -0.0131
+   ],
+   "squared error change": -0.1383,
+   "se": 0.0433,
+   "rollout alone": {
+    "P4": 0.0942,
+    "P5": 0.1128,
+    "change": 0.8229
+   },
+   "shown .3-.7": {
+    "P4": 0.134,
+    "P5": 0.1424,
+    "change": -0.2363
+   },
+   "against vote games": {
+    "change": -0.2003,
+    "se": 0.029
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0024,
+     "mean abs": 0.0637
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0109,
+     "mean abs": 0.044
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.028,
+     "mean abs": 0.052
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0179,
+     "mean abs": 0.0333
+    }
+   },
+   "ms, one position, P4 and P5": 402.6,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 5,
+   "R": 16,
+   "root weight": 0.71,
+   "P4": 0.067,
+   "P5": 0.0754,
+   "bias": [
+    -0.0137,
+    -0.0135
+   ],
+   "squared error change": -0.1421,
+   "se": 0.0446,
+   "rollout alone": {
+    "P4": 0.0928,
+    "P5": 0.1112,
+    "change": 0.7713
+   },
+   "shown .3-.7": {
+    "P4": 0.1334,
+    "P5": 0.1418,
+    "change": -0.2432
+   },
+   "against vote games": {
+    "change": -0.2058,
+    "se": 0.0298
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0028,
+     "mean abs": 0.0627
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0113,
+     "mean abs": 0.0434
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0283,
+     "mean abs": 0.0437
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0189,
+     "mean abs": 0.0274
+    }
+   },
+   "ms, one position, P4 and P5": 479.9,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 5,
+   "R": 32,
+   "root weight": 0.706,
+   "P4": 0.0669,
+   "P5": 0.0753,
+   "bias": [
+    -0.0138,
+    -0.0136
+   ],
+   "squared error change": -0.1441,
+   "se": 0.0453,
+   "rollout alone": {
+    "P4": 0.0921,
+    "P5": 0.1105,
+    "change": 0.7467
+   },
+   "shown .3-.7": {
+    "P4": 0.1331,
+    "P5": 0.1414,
+    "change": -0.2468
+   },
+   "against vote games": {
+    "change": -0.2087,
+    "se": 0.0302
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.003,
+     "mean abs": 0.0624
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0114,
+     "mean abs": 0.0429
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0284,
+     "mean abs": 0.0392
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0192,
+     "mean abs": 0.0249
+    }
+   },
+   "ms, one position, P4 and P5": 519.0,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 5,
+   "R": 64,
+   "root weight": 0.705,
+   "P4": 0.0668,
+   "P5": 0.0753,
+   "bias": [
+    -0.0138,
+    -0.0137
+   ],
+   "squared error change": -0.1449,
+   "se": 0.0455,
+   "rollout alone": {
+    "P4": 0.0918,
+    "P5": 0.1102,
+    "change": 0.7371
+   },
+   "shown .3-.7": {
+    "P4": 0.133,
+    "P5": 0.1413,
+    "change": -0.2482
+   },
+   "against vote games": {
+    "change": -0.2098,
+    "se": 0.0304
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0031,
+     "mean abs": 0.0623
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0114,
+     "mean abs": 0.0428
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0285,
+     "mean abs": 0.0362
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0193,
+     "mean abs": 0.0227
+    }
+   },
+   "ms, one position, P4 and P5": 685.1,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 6,
+   "R": 4,
+   "root weight": 0.763,
+   "P4": 0.0681,
+   "P5": 0.0754,
+   "bias": [
+    -0.0136,
+    -0.0128
+   ],
+   "squared error change": -0.1293,
+   "se": 0.0386,
+   "rollout alone": {
+    "P4": 0.1064,
+    "P5": 0.1257,
+    "change": 1.2892
+   },
+   "shown .3-.7": {
+    "P4": 0.1367,
+    "P5": 0.1424,
+    "change": -0.2248
+   },
+   "against vote games": {
+    "change": -0.1965,
+    "se": 0.0264
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0008,
+     "mean abs": 0.067
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0099,
+     "mean abs": 0.0459
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0278,
+     "mean abs": 0.0691
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0154,
+     "mean abs": 0.0451
+    }
+   },
+   "ms, one position, P4 and P5": 459.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 6,
+   "R": 8,
+   "root weight": 0.747,
+   "P4": 0.0678,
+   "P5": 0.0749,
+   "bias": [
+    -0.0141,
+    -0.0136
+   ],
+   "squared error change": -0.1385,
+   "se": 0.0413,
+   "rollout alone": {
+    "P4": 0.1026,
+    "P5": 0.1213,
+    "change": 1.1319
+   },
+   "shown .3-.7": {
+    "P4": 0.1355,
+    "P5": 0.1408,
+    "change": -0.2402
+   },
+   "against vote games": {
+    "change": -0.2102,
+    "se": 0.0282
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0016,
+     "mean abs": 0.0653
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0105,
+     "mean abs": 0.0449
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0289,
+     "mean abs": 0.0525
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0174,
+     "mean abs": 0.0331
+    }
+   },
+   "ms, one position, P4 and P5": 475.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 6,
+   "R": 16,
+   "root weight": 0.739,
+   "P4": 0.0676,
+   "P5": 0.0747,
+   "bias": [
+    -0.0144,
+    -0.014
+   ],
+   "squared error change": -0.1428,
+   "se": 0.0427,
+   "rollout alone": {
+    "P4": 0.1008,
+    "P5": 0.1195,
+    "change": 1.0629
+   },
+   "shown .3-.7": {
+    "P4": 0.1349,
+    "P5": 0.14,
+    "change": -0.248
+   },
+   "against vote games": {
+    "change": -0.2168,
+    "se": 0.0291
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.002,
+     "mean abs": 0.0644
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0108,
+     "mean abs": 0.0442
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0292,
+     "mean abs": 0.0443
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0185,
+     "mean abs": 0.0271
+    }
+   },
+   "ms, one position, P4 and P5": 566.4,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 6,
+   "R": 32,
+   "root weight": 0.735,
+   "P4": 0.0676,
+   "P5": 0.0746,
+   "bias": [
+    -0.0145,
+    -0.0142
+   ],
+   "squared error change": -0.1449,
+   "se": 0.0433,
+   "rollout alone": {
+    "P4": 0.1,
+    "P5": 0.1186,
+    "change": 1.0317
+   },
+   "shown .3-.7": {
+    "P4": 0.1346,
+    "P5": 0.1397,
+    "change": -0.2517
+   },
+   "against vote games": {
+    "change": -0.2199,
+    "se": 0.0295
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0022,
+     "mean abs": 0.0641
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.011,
+     "mean abs": 0.0439
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0294,
+     "mean abs": 0.04
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0189,
+     "mean abs": 0.0244
+    }
+   },
+   "ms, one position, P4 and P5": 606.3,
+   "passes": [
+    false,
+    false
+   ]
+  },
+  {
+   "player": "16:3, end 64:5",
+   "luck subtracted": true,
+   "m": 6,
+   "R": 64,
+   "root weight": 0.734,
+   "P4": 0.0675,
+   "P5": 0.0746,
+   "bias": [
+    -0.0146,
+    -0.0143
+   ],
+   "squared error change": -0.1458,
+   "se": 0.0435,
+   "rollout alone": {
+    "P4": 0.0996,
+    "P5": 0.1183,
+    "change": 1.0192
+   },
+   "shown .3-.7": {
+    "P4": 0.1345,
+    "P5": 0.1395,
+    "change": -0.2532
+   },
+   "against vote games": {
+    "change": -0.2212,
+    "se": 0.0297
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0023,
+     "mean abs": 0.064
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.011,
+     "mean abs": 0.0438
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0295,
+     "mean abs": 0.0367
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0191,
+     "mean abs": 0.0221
+    }
+   },
+   "ms, one position, P4 and P5": 790.8,
+   "passes": [
+    false,
+    false
+   ]
+  }
+ ],
+ "decision": {
+  "worth building": true,
+  "variants that pass": 14,
+  "best within 80 ms": null,
+  "best within 400 ms": {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 4,
+   "R": 8,
+   "root weight": 0.109,
+   "P4": 0.0441,
+   "P5": 0.0528,
+   "bias": [
+    -0.008,
+    -0.0051
+   ],
+   "squared error change": -0.6006,
+   "se": 0.0543,
+   "rollout alone": {
+    "P4": 0.044,
+    "P5": 0.0533,
+    "change": -0.5963
+   },
+   "shown .3-.7": {
+    "P4": 0.0929,
+    "P5": 0.11,
+    "change": -0.5793
+   },
+   "against vote games": {
+    "change": -0.2587,
+    "se": 0.0794
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0116,
+     "mean abs": 0.0665
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0135,
+     "mean abs": 0.0365
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0139,
+     "mean abs": 0.0721
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0142,
+     "mean abs": 0.0399
+    }
+   },
+   "ms, one position, P4 and P5": 394.0,
+   "passes": [
+    false,
+    true
+   ]
+  },
+  "best at any time": {
+   "player": "64:5",
+   "luck subtracted": false,
+   "m": 6,
+   "R": 64,
+   "root weight": 0.028,
+   "P4": 0.0336,
+   "P5": 0.0377,
+   "bias": [
+    -0.0089,
+    -0.006
+   ],
+   "squared error change": -0.7848,
+   "se": 0.0458,
+   "rollout alone": {
+    "P4": 0.0332,
+    "P5": 0.0376,
+    "change": -0.7876
+   },
+   "shown .3-.7": {
+    "P4": 0.0789,
+    "P5": 0.0723,
+    "change": -0.7767
+   },
+   "against vote games": {
+    "change": -0.3152,
+    "se": 0.0756
+   },
+   "audit": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0149,
+     "mean abs": 0.0285
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0131,
+     "mean abs": 0.0213
+    }
+   },
+   "audit, rollout alone": {
+    "P2": {
+     "n": 352,
+     "signed": -0.0155,
+     "mean abs": 0.0288
+    },
+    "P3": {
+     "n": 57,
+     "signed": -0.0132,
+     "mean abs": 0.0213
+    }
+   },
+   "ms, one position, P4 and P5": 1485.6,
+   "passes": [
+    false,
+    false
+   ]
+  }
+ },
+ "whole sequence, plain 64:5": {
+  "gpu": "84 %, 3929 MiB",
+  "ms": {
+   "P_4..P_5, R 8, m 1": {
+    "median": 118.3,
+    "p95": 135.4
+   },
+   "P_4..P_5, R 8, m 2": {
+    "median": 233.8,
+    "p95": 263.6
+   },
+   "P_4..P_5, R 16, m 2": {
+    "median": 276.5,
+    "p95": 300.5
+   },
+   "P_4..P_5, R 32, m 2": {
+    "median": 345.1,
+    "p95": 407.4
+   },
+   "P_4..P_5, R 8, m 3": {
+    "median": 340.3,
+    "p95": 397.8
+   },
+   "P_4..P_5, R 16, m 3": {
+    "median": 389.3,
+    "p95": 469.0
+   },
+   "P_4..P_5, R 8, m 4": {
+    "median": 453.4,
+    "p95": 507.3
+   },
+   "P_1..P_5, R 8, m 1": {
+    "median": 133.7,
+    "p95": 178.9
+   },
+   "P_1..P_5, R 8, m 2": {
+    "median": 279.3,
+    "p95": 324.2
+   },
+   "P_1..P_5, R 16, m 2": {
+    "median": 358.4,
+    "p95": 443.8
+   },
+   "P_1..P_5, R 32, m 2": {
+    "median": 559.0,
+    "p95": 696.1
+   },
+   "P_1..P_5, R 8, m 3": {
+    "median": 407.2,
+    "p95": 474.5
+   },
+   "P_1..P_5, R 16, m 3": {
+    "median": 527.6,
+    "p95": 659.5
+   },
+   "P_1..P_5, R 8, m 4": {
+    "median": 531.0,
+    "p95": 620.1
+   }
+  },
+  "accuracy, rollout mean alone": {
+   "R 8": {
+    "m 1": {
+     "P4": 0.0616,
+     "P5": 0.0693
+    },
+    "m 2": {
+     "P4": 0.0519,
+     "P5": 0.0603
+    },
+    "m 3": {
+     "P4": 0.0473,
+     "P5": 0.0583
+    },
+    "m 4": {
+     "P4": 0.0412,
+     "P5": 0.0557
+    }
+   },
+   "R 16": {
+    "m 1": {
+     "P4": 0.0618,
+     "P5": 0.0695
+    },
+    "m 2": {
+     "P4": 0.0514,
+     "P5": 0.0605
+    },
+    "m 3": {
+     "P4": 0.0449,
+     "P5": 0.0573
+    },
+    "m 4": {
+     "P4": 0.0416,
+     "P5": 0.0517
+    }
+   }
+  }
+ }
+}
