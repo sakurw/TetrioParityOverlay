@@ -1,0 +1,96 @@
+{
+ "files": [
+  "log-P5-new-00-B.npz",
+  "log-P5-new-01-B.npz"
+ ],
+ "decisions": 55321,
+ "positions": 510,
+ "replay games": 182,
+ "choice: base move, candidate 2, candidate 3": [
+  0.6872,
+  0.2288,
+  0.084
+ ],
+ "decisions with 3 candidates": 0.6086,
+ "target 1: the refinement plays another move": {
+  "share": 0.3128,
+  "search value difference alone (candidate 2 - 1), AUC": 0.6897,
+  "net value difference alone, AUC": 0.5693,
+  "search values (128 leaves), ridge: AUC": 0.7089,
+  "search values (128 leaves), net: AUC": 0.7056,
+  "+ 24 wide, ridge: AUC": 0.7113,
+  "+ 24 wide, net: AUC": 0.7043,
+  "+ net value after the move, T-spin flags, ridge: AUC": 0.716,
+  "+ net value after the move, T-spin flags, net: AUC": 0.6974,
+  "best model, AUC per fold": [
+   0.691,
+   0.7,
+   0.698,
+   0.706,
+   0.694
+  ]
+ },
+ "target 2: refined value of candidate 2 minus candidate 1": {
+  "mean, sd of the refined difference": [
+   -0.0525,
+   0.1105
+  ],
+  "sd of the search value difference (128 leaves)": 0.0543,
+  "correlation refined difference with: search difference, net difference": [
+   0.383,
+   0.111
+  ],
+  "search values (128 leaves), ridge: R^2, AUC of the sign": [
+   0.0779,
+   0.6533
+  ],
+  "search values (128 leaves), net: R^2, AUC of the sign": [
+   0.1199,
+   0.6598
+  ],
+  "+ 24 wide, ridge: R^2, AUC of the sign": [
+   0.0847,
+   0.6622
+  ],
+  "+ 24 wide, net: R^2, AUC of the sign": [
+   0.1239,
+   0.6602
+  ],
+  "+ net value after the move, T-spin flags, ridge: R^2, AUC of the sign": [
+   0.0881,
+   0.6683
+  ],
+  "+ net value after the move, T-spin flags, net: R^2, AUC of the sign": [
+   0.0876,
+   0.6589
+  ]
+ },
+ "noise ceiling at the first move": {
+  "first-move decisions": 6240,
+  "positions": 390,
+  "noise variance of the refined difference (8 lines)": 0.000315,
+  "noise sd": 0.0178,
+  "variance of the true difference between positions": 0.01774,
+  "share of the variance that is not noise (ceiling of R^2)": 0.9825,
+  "ceiling AUC of the sign (mean of the other games as predictor)": 0.9856,
+  "ceiling AUC of target 1 (share of the other games)": 0.9935,
+  "same position, two games: same choice": 0.949,
+  "models at the first move, ridge: AUC target 1, R^2 and sign AUC target 2": [
+   0.7061,
+   0.0217,
+   0.6592
+  ],
+  "models at the first move, net: AUC target 1, R^2 and sign AUC target 2": [
+   0.6794,
+   -0.1246,
+   0.6105
+  ]
+ },
+ "changed decisions: refined margin over the base move, quartiles": [
+  0.0084,
+  0.0259,
+  0.0669
+ ],
+ "changed decisions with margin > 2 noise sd (.037)": 0.418,
+ "sum of the margins of the changed decisions per game": 0.1119
+}

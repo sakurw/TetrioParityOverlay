@@ -1,0 +1,13 @@
+{
+ "decisions": 55321,
+ "games": 8160,
+ "refined margin per game if the lines choose between candidates 1 and 2": 0.0901,
+ "if the ridge prediction chooses": 0.0011,
+ "share kept": 0.012,
+ "predicted switches: share of decisions, share of them that the lines confirm": [
+  0.0247,
+  0.534
+ ],
+ "if the net value after the move chooses (no search)": -0.1085,
+ "lines switch in": 0.26
+}
