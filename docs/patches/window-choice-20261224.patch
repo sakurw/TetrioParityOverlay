@@ -1,0 +1,16 @@
+--- a/src/TetrioParity.Desktop/MainWindow.xaml.cs
++++ b/src/TetrioParity.Desktop/MainWindow.xaml.cs
+@@ -579,8 +579,12 @@
+         }
+ 
+         var currentProcessId = unchecked((uint)Environment.ProcessId);
++        // Any window may mention TETR.IO in its title (a browser tab, a tool). The game itself is named exactly that, or starts with it in a browser tab.
+         var target = WindowCatalog.FindVisible("TETR.IO")
+-            .FirstOrDefault(candidate => candidate.ProcessId != currentProcessId);
++            .Where(candidate => candidate.ProcessId != currentProcessId)
++            .OrderBy(candidate => candidate.Title.Trim().Equals("TETR.IO", StringComparison.OrdinalIgnoreCase) ? 0
++                : candidate.Title.TrimStart().StartsWith("TETR.IO", StringComparison.OrdinalIgnoreCase) ? 1 : 2)
++            .FirstOrDefault();
+         if (target is null)
+         {
+             MessageBox.Show("表示中のTETR.IOウィンドウを検出できませんでした。TETR.IOを開いてから再試行してください。",
