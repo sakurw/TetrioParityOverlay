@@ -42,10 +42,15 @@ def bags(g, sq):
     return np.stack(out, 1)
 
 
+def lowest(r):
+    return (((r.astype(int)[:, :, None] >> np.arange(10)) & 1) * np.arange(1, 21)[None, :, None]).max(1).min(1)
+
+
 class Player:
     def __init__(self, seed=0):
         self.E, self.rng = E_.Engine(E_.NET, E_.SHOWN, groups=GROUPS), np.random.default_rng(seed)
         self.moves = self.close = self.changed = 0
+        self.trigger = (LOW, HIGH, CLOSE)
 
     def search(self, rows, hold, bag, sq, need, second=False):
         """One aim per position; bag = set after the current piece sq[:, 0] came into play. Returns shown value, rows, hold, spin, exists, search value, (rows, hold, spin, search value) of the best other first move."""
@@ -120,7 +125,8 @@ class Player:
             p, nr, nh, spin, ok, v = r[:6]
             self.moves += len(act)
             if refine:
-                k = np.nonzero(ok & (p > LOW) & (p < HIGH) & (r[9] >= 0) & (v - r[9] <= CLOSE))[0]
+                a, b, c = self.trigger
+                k = np.nonzero(ok & (p > a) & (p < b) & (r[9] >= 0) & (v - r[9] <= c))[0]
                 self.close += len(k)
                 if len(k):
                     a = act[k]
@@ -146,7 +152,11 @@ def sets():
     A = {"rows": a["rows"].astype(np.int16), "hold": a["hold"].astype(np.int64), "bag": b, "win": a["win"].astype(np.int64)}      # "before" = the set before next[0]
     assert (bags(A["bag"], A["win"][:, 1:])[:, -1] == a["bag"]).all()
     ok = {n: np.nonzero((a["hi"][:, n - 1] - a["lo"][:, n - 1] <= 1e-4) & a["mid"][:, n - 1])[0] for n in (2, 3)}
-    return [("P5", 5, V, np.arange(len(X)), 16)] + [(f"exact P{n}", n, A, ok[n], 64) for n in (2, 3)]
+    return [("P5", 5, V, np.arange(len(X)), 16)] + [(f"exact P{n}", n, A, ok[n], 64) for n in (2, 3)] + [("P4", 4, V, np.arange(len(X)), 16)]
+
+
+# players: base, refined (the rule), narrow (reported only: refines less often)
+ARMS = {"base": None, "refined": (LOW, HIGH, CLOSE), "narrow": (.3, .7, .05)}
 
 
 def games(P, S, ix, G, n, refine, part):
@@ -169,23 +179,27 @@ def run():
             f = os.path.join(D, f"{name.replace(' ', '-')}-{part:02d}.npz")
             if os.path.exists(f):
                 continue
-            t, P.moves, P.close, P.changed = time.time(), 0, 0, 0
-            w = [games(P, S, i, G, n, r, part) for r in (False, True)]
-            if w[1] is None or w[0] is None:
-                print("stop file", flush=True)
-                return
-            np.savez(f + ".tmp.npz", ix=i, base=w[0], refined=w[1], counts=np.array([P.moves, P.close, P.changed]))
+            w, c = {}, {}
+            for arm, trigger in ARMS.items():
+                P.moves = P.close = P.changed = P.E.searches = 0
+                P.trigger, t = trigger, time.time()
+                w[arm] = games(P, S, i, G, n, trigger is not None, part)
+                if w[arm] is None:
+                    print("stop file", flush=True)
+                    return
+                c["n_" + arm] = np.array([P.moves, P.close, P.changed, P.E.searches, time.time() - t])
+            np.savez(f + ".tmp.npz", ix=i, **w, **c)
             os.replace(f + ".tmp.npz", f)
-            print(json.dumps({"set": name, "part": part, "positions": len(i), "s": round(time.time() - t), "base": round(float(w[0].mean()), 4), "refined": round(float(w[1].mean()), 4), "moves": P.moves,
-                              "close choices": P.close, "changed": P.changed, "gpu_gb": round(torch.cuda.max_memory_reserved() / 2 ** 30, 2)}), flush=True)
+            print(json.dumps({"set": name, "part": part, "positions": len(i), **{a: round(float(x.mean()), 4) for a, x in w.items()}, "moves, close, changed, searches, s": {a: [round(float(x)) for x in c["n_" + a]] for a in w},
+                              "gpu_gb": round(torch.cuda.max_memory_reserved() / 2 ** 30, 2)}), flush=True)
     print("done", flush=True)
 
 
 def score():
     import m6_closed_loop
-    J, a, rng = json.load(open(OUT)), np.load(os.path.join(C.M2, "truth-audit", "audit.npz")), np.random.default_rng(1)
+    J, a_, rng = json.load(open(OUT)), np.load(os.path.join(C.M2, "truth-audit", "audit.npz")), np.random.default_rng(1)
     old = E_.validation()[1][5].numpy().mean(1)
-    group = {"P5": m6_closed_loop.games_of_val(), "exact": a["cluster"].astype(np.int64)}
+    group = {"P5": m6_closed_loop.games_of_val(), "exact": a_["cluster"].astype(np.int64)}
 
     def se(x, g):
         g = np.unique(g, return_inverse=True)[1]
@@ -193,27 +207,36 @@ def score():
         return float((W @ x / W.sum(1)).std())
 
     res, gap, gg = {}, [], []
-    for name, n, _, ix, _ in sets():
+    old = {5: old, 4: E_.validation()[1][4].numpy().mean(1)}
+    for name, n, S, ix, _ in sets():
         fs = sorted(f for f in os.listdir(D) if f.startswith(name.replace(" ", "-")) and f.endswith(".npz") and ".tmp" not in f)
         z = [np.load(os.path.join(D, f)) for f in fs]
-        i, b, r, c = (np.concatenate([x[k] for x in z]) for k in ("ix", "base", "refined", "counts"))
+        i = np.concatenate([x["ix"] for x in z]) if z else []
         if len(i) != len(ix):
             sys.exit(f"{name}: {len(i)} of {len(ix)} positions")
-        d = r.mean(1) - b.mean(1)
-        g = group["P5" if name == "P5" else "exact"][i]
-        c = c.reshape(-1, 3).sum(0)
-        res[name] = {"positions": len(i), "base": round(float(b.mean()), 4), "refined": round(float(r.mean()), 4), "difference": round(float(d.mean()), 4), "se": round(se(d, g), 4),
-                     "share of moves with a close choice": round(float(c[1] / max(c[0] / 2, 1)), 3), "of these changed": round(float(c[2] / max(c[1], 1)), 3)}
-        if name == "P5":
-            res[name]["base player minus the stored games of run15"] = [round(float((b.mean(1) - old[i]).mean()), 4), round(se(b.mean(1) - old[i], g), 4)]
-        else:
-            e = a["lo"][i, n - 1]
-            res[name]["exact - base, exact - refined"] = [round(float((e - b.mean(1)).mean()), 4), round(float((e - r.mean(1)).mean()), 4)]
-            gap.append(d)
+        x = {a: np.concatenate([q[a] for q in z]).mean(1) for a in ARMS}
+        c = {a: np.sum([q["n_" + a] for q in z], 0) for a in ARMS}
+        exact = name.startswith("exact")
+        g, low = group["exact" if exact else "P5"][i], lowest(S["rows"][i])
+        r = res[name] = {"positions": len(i), "played": {a: round(float(v.mean()), 4) for a, v in x.items()}}
+        for a in ("refined", "narrow"):
+            d = x[a] - x["base"]
+            r[f"{a} - base, se"] = [round(float(d.mean()), 4), round(se(d, g), 4)]
+            r[f"{a} - base by lowest column"] = {nm: [round(float(d[k].mean()), 4), round(se(d[k], g[k]), 4), int(k.sum())] for nm, k in (("6-9", low < 10), ("10-13", (low >= 10) & (low < 14)), ("14+", low >= 14)) if k.sum() > 9}
+            r[f"{a}: moves with a choice, of these changed, searches per move, time per move / base"] = [round(float(v), 3) for v in (c[a][1] / c[a][0], c[a][2] / max(c[a][1], 1), c[a][3] / c[a][0], c[a][4] / c[a][0] / (c["base"][4] / c["base"][0]))]
+        d = x["refined"] - x["narrow"]
+        r["refined - narrow, se"] = [round(float(d.mean()), 4), round(se(d, g), 4)]
+        if exact:
+            e = a_["lo"][i, n - 1]
+            r["exact - played"] = {a: round(float((e - v).mean()), 4) for a, v in x.items()}
+            gap.append({a: x[a] - x["base"] for a in ("refined", "narrow")})
             gg.append(g)
-    p, d = res["P5"], np.concatenate(gap)
-    res["exact P2 and P3 together: refined - base"] = [round(float(d.mean()), 4), round(se(d, np.concatenate(gg)), 4)]
-    res["passes"] = bool(p["difference"] >= .01 and p["difference"] > 2 * p["se"] and d.mean() >= 0)
+        else:
+            r["base player minus the stored games of run15"] = [round(float((x["base"] - old[n][i]).mean()), 4), round(se(x["base"] - old[n][i], g), 4)]
+    p, q = res["P5"]["refined - base, se"], np.concatenate(gg)
+    e = {a: np.concatenate([y[a] for y in gap]) for a in ("refined", "narrow")}
+    res["exact P2 and P3 together: player - base, se"] = {a: [round(float(d.mean()), 4), round(se(d, q), 4)] for a, d in e.items()}
+    res["passes"] = bool(p[0] >= .01 and p[0] > 2 * p[1] and e["refined"].mean() >= 0)
     J["result"] = res
     json.dump(J, open(OUT, "w", newline="\n"), indent=1)
     print(json.dumps(res, indent=1))
