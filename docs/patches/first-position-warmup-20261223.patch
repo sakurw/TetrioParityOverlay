@@ -1,0 +1,71 @@
+diff --git a/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs b/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
+index 476f958..3e393e2 100644
+--- a/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
++++ b/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
+@@ -1,6 +1,8 @@
+ using System.IO;
+ using TetrioParity.ContinuationRuntime;
++using TetrioParity.Core.Domain;
+ using TetrioParity.Desktop.Diagnostics;
++using TetrioParity.Engine.Models;
+ using TetrioParity.Engine.Ports;
+ using TetrioParity.Engine.Realtime;
+ 
+@@ -89,7 +91,7 @@ internal sealed class ContinuationProbabilityFeature : IAsyncDisposable
+         Settings = settings ?? throw new ArgumentNullException(nameof(settings));
+         _dispatch = dispatch ?? throw new ArgumentNullException(nameof(dispatch));
+         _log = log ?? throw new ArgumentNullException(nameof(log));
+-        _loadEvaluator = loadEvaluator ?? LoadEvaluator;
++        _loadEvaluator = loadEvaluator ?? (s => WarmUp(LoadEvaluator(s)));
+         Status = settings.Enabled ? "モデル読み込み前" : "無効";
+     }
+ 
+@@ -192,6 +194,48 @@ internal sealed class ContinuationProbabilityFeature : IAsyncDisposable
+         }
+     }
+ 
++    /// <summary>
++    /// One position through the whole way to the text of the row, still on the loading thread: the first position of a game would otherwise
++    /// wait about 35 ms longer for code that has never run (the search and the prover warm up themselves).
++    /// </summary>
++    internal static IContinuationProbabilityEvaluator WarmUp(IContinuationProbabilityEvaluator evaluator)
++    {
++        int[] rows = [1007, 1007, 975, 967, 455, 387, 3, 1];
++        var board = new BoardSnapshot();
++        for (var y = 0; y < rows.Length; y++)
++            for (var x = 0; x < 10; x++)
++                if ((rows[y] >> x & 1) != 0) board = board.WithCell(x, y, CellKind.Garbage);
++        using var done = new ManualResetEventSlim();
++        ContinuationProbabilityTelemetry? shown = null;
++        var coordinator = new ContinuationProbabilityCoordinator(new Borrowed(evaluator));
++        coordinator.Updated += (_, t) =>
++        {
++            ContinuationProbabilityPresentation.Create(t);
++            if (t.IsProvisional) return;
++            shown = t;
++            done.Set();
++        };
++        // I in play, J held, NEXT L O S Z T, bag before NEXT: all but I and J
++        ContinuationProbabilityPresentation.Create(coordinator.Submit(new ContinuationProbabilityRequest(board, CellKind.I, CellKind.J, false,
++            [CellKind.L, CellKind.O, CellKind.S, CellKind.Z, CellKind.T], [0b1111100], 0, 0, 0, 0)));
++        done.Wait(TimeSpan.FromSeconds(5));
++        coordinator.DisposeAsync().AsTask().GetAwaiter().GetResult();
++        if (shown?.State != ContinuationProbabilityState.Completed) DiagnosticLog.Info($"CONTINUATION warm-up without a value: {shown?.Diagnostic ?? "no answer"}");
++        return evaluator;
++    }
++
++    /// <summary>The evaluator without its Dispose: it outlives the coordinator of WarmUp.</summary>
++    private sealed class Borrowed(IContinuationProbabilityEvaluator inner) : IContinuationProbabilityEvaluator
++    {
++        public string ModelId => inner.ModelId;
++        public string RulesId => inner.RulesId;
++        public string Definition => inner.Definition;
++        public int MaxBagHypotheses => inner.MaxBagHypotheses;
++        public int MinNext => inner.MinNext;
++        public ContinuationEvaluation Evaluate(ContinuationRootRequest root, CancellationToken cancellationToken) => inner.Evaluate(root, cancellationToken);
++        public ContinuationEvaluation Evaluate(ContinuationRootRequest root, Action<ContinuationEvaluation> first, CancellationToken cancellationToken) => inner.Evaluate(root, first, cancellationToken);
++    }
++
+     /// <summary>What the loader could not check: missing SHA-256 values, and a rules id that was assumed. Null = all checked.</summary>
+     internal static string? DescribeUnverified(string directory, ContinuationModelManifest manifest)
+     {
