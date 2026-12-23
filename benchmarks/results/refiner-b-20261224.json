@@ -1,0 +1,2045 @@
+{
+ "rule sha256": "340af460fbd1396ca330bfeb9013bd692f2c8f52041dad38b25bf9fdcb6c601b",
+ "notes": [
+  "settled lines (value <= .02 or >= .98) keep their value in every variant, as in the engine; the test uses the installed mix value",
+  "B-map: the (a, b) of the answer's depth are applied to every line end with 4 or 5 T-spins left, also to one that settled earlier",
+  "K = 2 takes its second move from the same 128-leaf list as K = 3",
+  "second move: the node's alternative replaces the move of run15 for the odd lines when its even-line mean at depth 3 is higher; with the second move the value always comes from the odd lines",
+  "adaptive time: 8-line time, and where 32 lines are used: time of 8 lines to m = 2 plus the 32-line time after m = 1",
+  "a position without any move keeps the root value"
+ ],
+ "positions": {
+  "all": 766,
+  "choose": 419,
+  "confirm": 347,
+  "games choose / confirm": [
+   140,
+   139
+  ]
+ },
+ "B win share: all, choose, confirm": [
+  0.6927,
+  0.6926,
+  0.6929
+ ],
+ "root value of the L4 against the value stored with the positions (this PC): mean abs, max": [
+  0.00099,
+  0.0169
+ ],
+ "candidates per position (K = 3): share with 1, 2, 3": [
+  0.234,
+  0.21,
+  0.556
+ ],
+ "B-map (a, b) per depth, CHOOSE half": {
+  "1": [
+   0.6721,
+   0.9517
+  ],
+  "2": [
+   0.7176,
+   0.8646
+  ],
+  "3": [
+   0.7353,
+   0.7926
+  ],
+  "4": [
+   0.7688,
+   0.7187
+  ]
+ },
+ "time": {
+  "positions": 120,
+  "gpu": "NVIDIA L4",
+  "L4 ms of the baseline until m = 0..4": [
+   9.1,
+   19.9,
+   33.6,
+   48.2,
+   64.6
+  ],
+  "scale to this PC": 2.849,
+  "searches per position (median), by structure": {
+   "K 1, second 0, lines 8": 29.0,
+   "K 1, second 0, lines 16": 48.0,
+   "K 1, second 0, lines 32": 65.0,
+   "K 1, second 1, lines 8": 44.0,
+   "K 1, second 1, lines 16": 63.0,
+   "K 1, second 1, lines 32": 97.0,
+   "K 2, second 0, lines 8": 50.0,
+   "K 2, second 0, lines 16": 80.0,
+   "K 2, second 0, lines 32": 130.0,
+   "K 2, second 1, lines 8": 73.0,
+   "K 2, second 1, lines 16": 112.0,
+   "K 2, second 1, lines 32": 186.0,
+   "K 3, second 0, lines 8": 62.0,
+   "K 3, second 0, lines 16": 96.0,
+   "K 3, second 0, lines 32": 144.5,
+   "K 3, second 1, lines 8": 89.5,
+   "K 3, second 1, lines 16": 143.0,
+   "K 3, second 1, lines 32": 211.0
+  }
+ },
+ "answers": 164,
+ "baseline": {
+  "1": {
+   "scaled ms": 56.6,
+   "rmse all": 0.1433,
+   "signed all": -0.0938
+  },
+  "2": {
+   "scaled ms": 95.6,
+   "rmse all": 0.143,
+   "signed all": -0.0985
+  },
+  "3": {
+   "scaled ms": 137.2,
+   "rmse all": 0.1422,
+   "signed all": -0.0995
+  },
+  "4": {
+   "scaled ms": 184.0,
+   "rmse all": 0.1394,
+   "signed all": -0.1
+  }
+ },
+ "classes": {
+  "100": {
+   "baseline": {
+    "answer": "K 1, split, second no, W45, lines 16, m 2",
+    "scaled ms": 95.6,
+    "squared error": 0.01897,
+    "rmse": 0.1377,
+    "change to the baseline %": 0.0,
+    "se %": 0.0,
+    "difference / se": 0.0,
+    "signed against B": -0.0958,
+    "signed se": 0.0071,
+    "more than .10 above B: share (baseline)": [
+     0.055,
+     0.055
+    ],
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     103,
+     0.1761,
+     0.1761,
+     -0.1226
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0147,
+     0.047,
+     0.047,
+     0.0
+    ],
+    "exact P_3: signed, abs": [
+     -0.009,
+     0.0354
+    ]
+   },
+   "answers that fit": 12,
+   "eligible": 9,
+   "lowest squared error (CHOOSE)": {
+    "answer": "K 1, split, second no, B-map, lines 16, m 2",
+    "scaled ms": 95.6,
+    "squared error": 0.00965,
+    "rmse": 0.0982,
+    "change to the baseline %": -49.1,
+    "se %": 10.8,
+    "difference / se": -4.54,
+    "signed against B": 0.0002,
+    "signed se": 0.0073,
+    "more than .10 above B: share (baseline)": [
+     0.196,
+     0.055
+    ],
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     103,
+     0.1291,
+     0.1761,
+     0.0357
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0147,
+     0.047,
+     0.047,
+     0.0
+    ],
+    "exact P_3: signed, abs": [
+     -0.009,
+     0.0354
+    ]
+   },
+   "within 1 se of it": 3,
+   "chosen (CHOOSE)": {
+    "answer": "K 2, split, second no, B-map, lines 16, m 1",
+    "scaled ms": 90.2,
+    "squared error": 0.00998,
+    "rmse": 0.0999,
+    "change to the baseline %": -47.4,
+    "se %": 12.2,
+    "difference / se": -3.88,
+    "signed against B": 0.0083,
+    "signed se": 0.0064,
+    "more than .10 above B: share (baseline)": [
+     0.203,
+     0.055
+    ],
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     103,
+     0.1353,
+     0.1761,
+     0.0434
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0054,
+     0.0379,
+     0.047,
+     0.0026
+    ],
+    "exact P_3: signed, abs": [
+     0.0018,
+     0.0452
+    ]
+   },
+   "CONFIRM: baseline": {
+    "answer": "K 1, split, second no, W45, lines 16, m 2",
+    "scaled ms": 95.6,
+    "squared error": 0.02222,
+    "rmse": 0.1491,
+    "change to the baseline %": 0.0,
+    "se %": 0.0,
+    "difference / se": 0.0,
+    "signed against B": -0.1017,
+    "signed se": 0.0068,
+    "more than .10 above B: share (baseline)": [
+     0.032,
+     0.032
+    ],
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     86,
+     0.2063,
+     0.2063,
+     -0.1647
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0147,
+     0.047,
+     0.047,
+     0.0
+    ],
+    "exact P_3: signed, abs": [
+     -0.009,
+     0.0354
+    ]
+   },
+   "CONFIRM: chosen": {
+    "answer": "K 2, split, second no, B-map, lines 16, m 1",
+    "scaled ms": 90.2,
+    "squared error": 0.00992,
+    "rmse": 0.0996,
+    "change to the baseline %": -55.4,
+    "se %": 12.7,
+    "difference / se": -4.36,
+    "signed against B": -0.0002,
+    "signed se": 0.0067,
+    "more than .10 above B: share (baseline)": [
+     0.193,
+     0.032
+    ],
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     86,
+     0.141,
+     0.2063,
+     -0.0026
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0054,
+     0.0379,
+     0.047,
+     0.0026
+    ],
+    "exact P_3: signed, abs": [
+     0.0018,
+     0.0452
+    ]
+   },
+   "better": true,
+   "weak": false,
+   "ten best eligible (CHOOSE)": [
+    {
+     "answer": "K 1, split, second no, B-map, lines 16, m 2",
+     "scaled ms": 95.6,
+     "rmse": 0.0982,
+     "change to the baseline %": -49.1,
+     "se %": 10.8,
+     "signed against B": 0.0002
+    },
+    {
+     "answer": "K 1, split, second no, B-map, lines 32, m 2",
+     "scaled ms": 97.8,
+     "rmse": 0.0985,
+     "change to the baseline %": -48.8,
+     "se %": 10.8,
+     "signed against B": -0.0004
+    },
+    {
+     "answer": "K 2, split, second no, B-map, lines 16, m 1",
+     "scaled ms": 90.2,
+     "rmse": 0.0999,
+     "change to the baseline %": -47.4,
+     "se %": 12.2,
+     "signed against B": 0.0083
+    },
+    {
+     "answer": "K 1, split, second no, B-map, lines 16, m 1",
+     "scaled ms": 56.6,
+     "rmse": 0.1037,
+     "change to the baseline %": -43.3,
+     "se %": 11.0,
+     "signed against B": 0.0
+    },
+    {
+     "answer": "K 3, split, second no, W45, lines 16, m 1",
+     "scaled ms": 91.5,
+     "rmse": 0.1259,
+     "change to the baseline %": -16.4,
+     "se %": 7.4,
+     "signed against B": -0.0782
+    },
+    {
+     "answer": "K 2, split, second no, W45, lines 16, m 1",
+     "scaled ms": 90.2,
+     "rmse": 0.129,
+     "change to the baseline %": -12.3,
+     "se %": 7.0,
+     "signed against B": -0.0828
+    },
+    {
+     "answer": "K 1, split, second no, W45, lines 16, m 2",
+     "scaled ms": 95.6,
+     "rmse": 0.1377,
+     "change to the baseline %": 0.0,
+     "se %": 0.0,
+     "signed against B": -0.0958
+    },
+    {
+     "answer": "K 1, split, second no, W45, lines 32, m 2",
+     "scaled ms": 97.8,
+     "rmse": 0.1384,
+     "change to the baseline %": 1.0,
+     "se %": 0.7,
+     "signed against B": -0.0965
+    },
+    {
+     "answer": "K 1, split, second no, W45, lines 16, m 1",
+     "scaled ms": 56.6,
+     "rmse": 0.1395,
+     "change to the baseline %": 2.6,
+     "se %": 5.3,
+     "signed against B": -0.092
+    }
+   ],
+   "not eligible: by signed error, by exact P_2": [
+    1,
+    0
+   ]
+  },
+  "200": {
+   "baseline": {
+    "answer": "K 1, split, second no, W45, lines 16, m 4",
+    "scaled ms": 184.0,
+    "squared error": 0.0169,
+    "rmse": 0.13,
+    "change to the baseline %": 0.0,
+    "se %": 0.0,
+    "difference / se": 0.0,
+    "signed against B": -0.0981,
+    "signed se": 0.006,
+    "more than .10 above B: share (baseline)": [
+     0.041,
+     0.041
+    ],
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     103,
+     0.1619,
+     0.1619,
+     -0.1229
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0114,
+     0.0449,
+     0.0449,
+     0.0
+    ],
+    "exact P_3: signed, abs": [
+     -0.0142,
+     0.0302
+    ]
+   },
+   "answers that fit": 76,
+   "eligible": 18,
+   "lowest squared error (CHOOSE)": {
+    "answer": "K 1, split, second no, B-map, lines 16, m 4",
+    "scaled ms": 184.0,
+    "squared error": 0.00848,
+    "rmse": 0.0921,
+    "change to the baseline %": -49.8,
+    "se %": 11.3,
+    "difference / se": -4.4,
+    "signed against B": -0.0006,
+    "signed se": 0.0068,
+    "more than .10 above B: share (baseline)": [
+     0.208,
+     0.041
+    ],
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     103,
+     0.1135,
+     0.1619,
+     0.0375
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0114,
+     0.0449,
+     0.0449,
+     0.0
+    ],
+    "exact P_3: signed, abs": [
+     -0.0142,
+     0.0302
+    ]
+   },
+   "within 1 se of it": 2,
+   "chosen (CHOOSE)": {
+    "answer": "K 1, split, second no, B-map, lines 32, m 3",
+    "scaled ms": 151.0,
+    "squared error": 0.00898,
+    "rmse": 0.0948,
+    "change to the baseline %": -46.9,
+    "se %": 11.5,
+    "difference / se": -4.09,
+    "signed against B": -0.0009,
+    "signed se": 0.007,
+    "more than .10 above B: share (baseline)": [
+     0.198,
+     0.041
+    ],
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     103,
+     0.1226,
+     0.1619,
+     0.036
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0134,
+     0.0347,
+     0.0449,
+     0.0016
+    ],
+    "exact P_3: signed, abs": [
+     -0.0165,
+     0.0306
+    ]
+   },
+   "CONFIRM: baseline": {
+    "answer": "K 1, split, second no, W45, lines 16, m 4",
+    "scaled ms": 184.0,
+    "squared error": 0.0225,
+    "rmse": 0.15,
+    "change to the baseline %": 0.0,
+    "se %": 0.0,
+    "difference / se": 0.0,
+    "signed against B": -0.1024,
+    "signed se": 0.0074,
+    "more than .10 above B: share (baseline)": [
+     0.029,
+     0.029
+    ],
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     86,
+     0.2081,
+     0.2081,
+     -0.1789
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0114,
+     0.0449,
+     0.0449,
+     0.0
+    ],
+    "exact P_3: signed, abs": [
+     -0.0142,
+     0.0302
+    ]
+   },
+   "CONFIRM: chosen": {
+    "answer": "K 1, split, second no, B-map, lines 32, m 3",
+    "scaled ms": 151.0,
+    "squared error": 0.01036,
+    "rmse": 0.1018,
+    "change to the baseline %": -53.9,
+    "se %": 9.7,
+    "difference / se": -5.56,
+    "signed against B": -0.0109,
+    "signed se": 0.0067,
+    "more than .10 above B: share (baseline)": [
+     0.187,
+     0.029
+    ],
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     86,
+     0.1094,
+     0.2081,
+     -0.0262
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0134,
+     0.0347,
+     0.0449,
+     0.0016
+    ],
+    "exact P_3: signed, abs": [
+     -0.0165,
+     0.0306
+    ]
+   },
+   "better": true,
+   "weak": false,
+   "ten best eligible (CHOOSE)": [
+    {
+     "answer": "K 1, split, second no, B-map, lines 16, m 4",
+     "scaled ms": 184.0,
+     "rmse": 0.0921,
+     "change to the baseline %": -49.8,
+     "se %": 11.3,
+     "signed against B": -0.0006
+    },
+    {
+     "answer": "K 1, split, second no, B-map, lines 32, m 3",
+     "scaled ms": 151.0,
+     "rmse": 0.0948,
+     "change to the baseline %": -46.9,
+     "se %": 11.5,
+     "signed against B": -0.0009
+    },
+    {
+     "answer": "K 1, split, second no, B-map, lines 16, m 3",
+     "scaled ms": 137.2,
+     "rmse": 0.0961,
+     "change to the baseline %": -45.4,
+     "se %": 11.4,
+     "signed against B": -0.0004
+    },
+    {
+     "answer": "K 1, split, second no, B-map, lines 32, m 2",
+     "scaled ms": 97.8,
+     "rmse": 0.0985,
+     "change to the baseline %": -42.5,
+     "se %": 12.7,
+     "signed against B": -0.0004
+    },
+    {
+     "answer": "K 2, split, second no, B-map, lines 16, m 1",
+     "scaled ms": 90.2,
+     "rmse": 0.0999,
+     "change to the baseline %": -40.9,
+     "se %": 13.5,
+     "signed against B": 0.0083
+    },
+    {
+     "answer": "K 1, split, second no, B-map, lines 16, m 1",
+     "scaled ms": 56.6,
+     "rmse": 0.1037,
+     "change to the baseline %": -36.4,
+     "se %": 12.5,
+     "signed against B": 0.0
+    },
+    {
+     "answer": "K 2, all, second no, W45, lines 16, m 3",
+     "scaled ms": 191.1,
+     "rmse": 0.1141,
+     "change to the baseline %": -23.0,
+     "se %": 7.1,
+     "signed against B": -0.0833
+    },
+    {
+     "answer": "K 3, all, second no, W45, lines 16, m 2",
+     "scaled ms": 143.6,
+     "rmse": 0.1149,
+     "change to the baseline %": -21.9,
+     "se %": 8.4,
+     "signed against B": -0.0784
+    },
+    {
+     "answer": "K 3, all, second no, W45, lines 32, m 2",
+     "scaled ms": 150.4,
+     "rmse": 0.1155,
+     "change to the baseline %": -21.1,
+     "se %": 8.5,
+     "signed against B": -0.0793
+    },
+    {
+     "answer": "K 2, all, second no, W45, lines 16, m 2",
+     "scaled ms": 138.6,
+     "rmse": 0.121,
+     "change to the baseline %": -13.4,
+     "se %": 7.6,
+     "signed against B": -0.0836
+    }
+   ],
+   "not eligible: by signed error, by exact P_2": [
+    17,
+    10
+   ]
+  },
+  "400": {
+   "baseline": {
+    "answer": "K 1, split, second no, W45, lines 16, m 4",
+    "scaled ms": 184.0,
+    "squared error": 0.0169,
+    "rmse": 0.13,
+    "change to the baseline %": 0.0,
+    "se %": 0.0,
+    "difference / se": 0.0,
+    "signed against B": -0.0981,
+    "signed se": 0.006,
+    "more than .10 above B: share (baseline)": [
+     0.041,
+     0.041
+    ],
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     103,
+     0.1619,
+     0.1619,
+     -0.1229
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0114,
+     0.0449,
+     0.0449,
+     0.0
+    ],
+    "exact P_3: signed, abs": [
+     -0.0142,
+     0.0302
+    ]
+   },
+   "answers that fit": 158,
+   "eligible": 30,
+   "lowest squared error (CHOOSE)": {
+    "answer": "K 2, all, second no, B-map, lines 32, m 4",
+    "scaled ms": 323.9,
+    "squared error": 0.00716,
+    "rmse": 0.0846,
+    "change to the baseline %": -57.7,
+    "se %": 13.6,
+    "difference / se": -4.25,
+    "signed against B": 0.0082,
+    "signed se": 0.0062,
+    "more than .10 above B: share (baseline)": [
+     0.222,
+     0.041
+    ],
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     103,
+     0.1126,
+     0.1619,
+     0.0499
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0064,
+     0.0299,
+     0.0449,
+     0.0019
+    ],
+    "exact P_3: signed, abs": [
+     -0.0117,
+     0.0266
+    ]
+   },
+   "within 1 se of it": 3,
+   "chosen (CHOOSE)": {
+    "answer": "K 2, all, second no, B-map, lines 32, m 3",
+    "scaled ms": 220.9,
+    "squared error": 0.00734,
+    "rmse": 0.0857,
+    "change to the baseline %": -56.6,
+    "se %": 13.7,
+    "difference / se": -4.11,
+    "signed against B": 0.0096,
+    "signed se": 0.0063,
+    "more than .10 above B: share (baseline)": [
+     0.21,
+     0.041
+    ],
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     103,
+     0.1166,
+     0.1619,
+     0.0507
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0073,
+     0.0305,
+     0.0449,
+     0.0019
+    ],
+    "exact P_3: signed, abs": [
+     -0.0145,
+     0.0292
+    ]
+   },
+   "CONFIRM: baseline": {
+    "answer": "K 1, split, second no, W45, lines 16, m 4",
+    "scaled ms": 184.0,
+    "squared error": 0.0225,
+    "rmse": 0.15,
+    "change to the baseline %": 0.0,
+    "se %": 0.0,
+    "difference / se": 0.0,
+    "signed against B": -0.1024,
+    "signed se": 0.0074,
+    "more than .10 above B: share (baseline)": [
+     0.029,
+     0.029
+    ],
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     86,
+     0.2081,
+     0.2081,
+     -0.1789
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0114,
+     0.0449,
+     0.0449,
+     0.0
+    ],
+    "exact P_3: signed, abs": [
+     -0.0142,
+     0.0302
+    ]
+   },
+   "CONFIRM: chosen": {
+    "answer": "K 2, all, second no, B-map, lines 32, m 3",
+    "scaled ms": 220.9,
+    "squared error": 0.00854,
+    "rmse": 0.0924,
+    "change to the baseline %": -62.1,
+    "se %": 13.1,
+    "difference / se": -4.74,
+    "signed against B": 0.0043,
+    "signed se": 0.0063,
+    "more than .10 above B: share (baseline)": [
+     0.207,
+     0.029
+    ],
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     86,
+     0.1007,
+     0.2081,
+     -0.01
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0073,
+     0.0305,
+     0.0449,
+     0.0019
+    ],
+    "exact P_3: signed, abs": [
+     -0.0145,
+     0.0292
+    ]
+   },
+   "better": true,
+   "weak": false,
+   "ten best eligible (CHOOSE)": [
+    {
+     "answer": "K 2, all, second no, B-map, lines 32, m 4",
+     "scaled ms": 323.9,
+     "rmse": 0.0846,
+     "change to the baseline %": -57.7,
+     "se %": 13.6,
+     "signed against B": 0.0082
+    },
+    {
+     "answer": "K 2, all, second no, B-map, lines 16, m 4",
+     "scaled ms": 254.8,
+     "rmse": 0.0847,
+     "change to the baseline %": -57.5,
+     "se %": 14.0,
+     "signed against B": 0.0093
+    },
+    {
+     "answer": "K 2, all, second no, B-map, lines 32, m 3",
+     "scaled ms": 220.9,
+     "rmse": 0.0857,
+     "change to the baseline %": -56.6,
+     "se %": 13.7,
+     "signed against B": 0.0096
+    },
+    {
+     "answer": "K 1, split, second no, B-map, lines 16, m 4",
+     "scaled ms": 184.0,
+     "rmse": 0.0921,
+     "change to the baseline %": -49.8,
+     "se %": 11.3,
+     "signed against B": -0.0006
+    },
+    {
+     "answer": "K 1, split, second no, B-map, lines 32, m 4",
+     "scaled ms": 218.2,
+     "rmse": 0.0926,
+     "change to the baseline %": -49.3,
+     "se %": 11.0,
+     "signed against B": -0.0016
+    },
+    {
+     "answer": "K 1, split, second no, B-map, lines 32, m 3",
+     "scaled ms": 151.0,
+     "rmse": 0.0948,
+     "change to the baseline %": -46.9,
+     "se %": 11.5,
+     "signed against B": -0.0009
+    },
+    {
+     "answer": "K 1, split, second no, B-map, lines 16, m 3",
+     "scaled ms": 137.2,
+     "rmse": 0.0961,
+     "change to the baseline %": -45.4,
+     "se %": 11.4,
+     "signed against B": -0.0004
+    },
+    {
+     "answer": "K 1, split, second no, B-map, lines 32, m 2",
+     "scaled ms": 97.8,
+     "rmse": 0.0985,
+     "change to the baseline %": -42.5,
+     "se %": 12.7,
+     "signed against B": -0.0004
+    },
+    {
+     "answer": "K 2, split, second no, B-map, lines 16, m 1",
+     "scaled ms": 90.2,
+     "rmse": 0.0999,
+     "change to the baseline %": -40.9,
+     "se %": 13.5,
+     "signed against B": 0.0083
+    },
+    {
+     "answer": "K 1, split, second no, B-map, lines 16, m 1",
+     "scaled ms": 56.6,
+     "rmse": 0.1037,
+     "change to the baseline %": -36.4,
+     "se %": 12.5,
+     "signed against B": 0.0
+    }
+   ],
+   "the same with the 'all' choice (CHOOSE)": {
+    "answer": "K 2, all, second no, B-map, lines 32, m 3",
+    "scaled ms": 220.9,
+    "squared error": 0.00734,
+    "rmse": 0.0857,
+    "change to the baseline %": -56.6,
+    "se %": 13.7,
+    "difference / se": -4.11,
+    "signed against B": 0.0096,
+    "signed se": 0.0063,
+    "more than .10 above B: share (baseline)": [
+     0.21,
+     0.041
+    ],
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     103,
+     0.1166,
+     0.1619,
+     0.0507
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0073,
+     0.0305,
+     0.0449,
+     0.0019
+    ],
+    "exact P_3: signed, abs": [
+     -0.0145,
+     0.0292
+    ]
+   },
+   "not eligible: by signed error, by exact P_2": [
+    29,
+    12
+   ]
+  }
+ },
+ "factors (16 lines unless said; change to the baseline of the same depth)": {
+  "m 1": {
+   "K 2": {
+    "choose": {
+     "scaled ms": 90.2,
+     "rmse": 0.129,
+     "change to the baseline %": -14.5,
+     "se %": 3.3,
+     "signed against B": -0.0828,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0054,
+      0.0379,
+      0.0392,
+      0.0009
+     ]
+    },
+    "confirm": {
+     "scaled ms": 90.2,
+     "rmse": 0.1396,
+     "change to the baseline %": -10.9,
+     "se %": 2.6,
+     "signed against B": -0.0888,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0054,
+      0.0379,
+      0.0392,
+      0.0009
+     ]
+    }
+   },
+   "K 3": {
+    "choose": {
+     "scaled ms": 91.5,
+     "rmse": 0.1259,
+     "change to the baseline %": -18.5,
+     "se %": 4.0,
+     "signed against B": -0.0782,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0036,
+      0.0371,
+      0.0392,
+      0.001
+     ]
+    },
+    "confirm": {
+     "scaled ms": 91.5,
+     "rmse": 0.1263,
+     "change to the baseline %": -27.0,
+     "se %": 7.7,
+     "signed against B": -0.0813,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0036,
+      0.0371,
+      0.0392,
+      0.001
+     ]
+    }
+   },
+   "B-map": {
+    "choose": {
+     "scaled ms": 56.6,
+     "rmse": 0.1037,
+     "change to the baseline %": -44.8,
+     "se %": 8.7,
+     "signed against B": 0.0,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0105,
+      0.0392,
+      0.0392,
+      0.0
+     ]
+    },
+    "confirm": {
+     "scaled ms": 56.6,
+     "rmse": 0.1039,
+     "change to the baseline %": -50.7,
+     "se %": 8.1,
+     "signed against B": -0.0074,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0105,
+      0.0392,
+      0.0392,
+      0.0
+     ]
+    }
+   },
+   "K 3 + B-map": {
+    "choose": {
+     "scaled ms": 91.5,
+     "rmse": 0.1015,
+     "change to the baseline %": -47.0,
+     "se %": 10.8,
+     "signed against B": 0.0125,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0036,
+      0.0371,
+      0.0392,
+      0.001
+     ]
+    },
+    "confirm": {
+     "scaled ms": 91.5,
+     "rmse": 0.0914,
+     "change to the baseline %": -61.8,
+     "se %": 11.2,
+     "signed against B": 0.0066,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0036,
+      0.0371,
+      0.0392,
+      0.001
+     ]
+    }
+   }
+  },
+  "m 2": {
+   "K 2": {
+    "choose": {
+     "scaled ms": 138.6,
+     "rmse": 0.1258,
+     "change to the baseline %": -16.6,
+     "se %": 5.5,
+     "signed against B": -0.0857,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0151,
+      0.0965,
+      0.047,
+      0.004
+     ]
+    },
+    "confirm": {
+     "scaled ms": 138.6,
+     "rmse": 0.1334,
+     "change to the baseline %": -19.9,
+     "se %": 8.9,
+     "signed against B": -0.0874,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0151,
+      0.0965,
+      0.047,
+      0.004
+     ]
+    }
+   },
+   "K 3": {
+    "choose": {
+     "scaled ms": 143.6,
+     "rmse": 0.1207,
+     "change to the baseline %": -23.1,
+     "se %": 7.1,
+     "signed against B": -0.081,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0146,
+      0.0957,
+      0.047,
+      0.0041
+     ]
+    },
+    "confirm": {
+     "scaled ms": 143.6,
+     "rmse": 0.1197,
+     "change to the baseline %": -35.5,
+     "se %": 12.3,
+     "signed against B": -0.0794,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0146,
+      0.0957,
+      0.047,
+      0.0041
+     ]
+    }
+   },
+   "K 3, all lines choose and value": {
+    "choose": {
+     "scaled ms": 143.6,
+     "rmse": 0.1149,
+     "change to the baseline %": -30.4,
+     "se %": 6.8,
+     "signed against B": -0.0784,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0058,
+      0.0414,
+      0.047,
+      0.0014
+     ]
+    },
+    "confirm": {
+     "scaled ms": 143.6,
+     "rmse": 0.1122,
+     "change to the baseline %": -43.3,
+     "se %": 11.6,
+     "signed against B": -0.0764,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0058,
+      0.0414,
+      0.047,
+      0.0014
+     ]
+    }
+   },
+   "B-map": {
+    "choose": {
+     "scaled ms": 95.6,
+     "rmse": 0.0982,
+     "change to the baseline %": -49.1,
+     "se %": 10.8,
+     "signed against B": 0.0002,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0147,
+      0.047,
+      0.047,
+      0.0
+     ]
+    },
+    "confirm": {
+     "scaled ms": 95.6,
+     "rmse": 0.0999,
+     "change to the baseline %": -55.1,
+     "se %": 8.6,
+     "signed against B": -0.0089,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0147,
+      0.047,
+      0.047,
+      0.0
+     ]
+    }
+   },
+   "K 3 + B-map": {
+    "choose": {
+     "scaled ms": 143.6,
+     "rmse": 0.0931,
+     "change to the baseline %": -54.3,
+     "se %": 13.5,
+     "signed against B": 0.0135,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0146,
+      0.0957,
+      0.047,
+      0.0041
+     ]
+    },
+    "confirm": {
+     "scaled ms": 143.6,
+     "rmse": 0.0877,
+     "change to the baseline %": -65.4,
+     "se %": 14.0,
+     "signed against B": 0.0134,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0146,
+      0.0957,
+      0.047,
+      0.0041
+     ]
+    }
+   },
+   "K 3 + B-map, 32 lines": {
+    "choose": {
+     "scaled ms": 150.4,
+     "rmse": 0.0938,
+     "change to the baseline %": -53.6,
+     "se %": 13.4,
+     "signed against B": 0.0125,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.015,
+      0.0833,
+      0.047,
+      0.0037
+     ]
+    },
+    "confirm": {
+     "scaled ms": 150.4,
+     "rmse": 0.0888,
+     "change to the baseline %": -64.5,
+     "se %": 13.9,
+     "signed against B": 0.0134,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.015,
+      0.0833,
+      0.047,
+      0.0037
+     ]
+    }
+   },
+   "K 3 + B-map, adaptive": {
+    "choose": {
+     "scaled ms": 147.3,
+     "rmse": 0.096,
+     "change to the baseline %": -51.4,
+     "se %": 13.3,
+     "signed against B": 0.0123,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0284,
+      0.1103,
+      0.047,
+      0.0048
+     ]
+    },
+    "confirm": {
+     "scaled ms": 147.3,
+     "rmse": 0.09,
+     "change to the baseline %": -63.6,
+     "se %": 14.1,
+     "signed against B": 0.0107,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0284,
+      0.1103,
+      0.047,
+      0.0048
+     ]
+    }
+   },
+   "K 1, 32 lines": {
+    "choose": {
+     "scaled ms": 97.8,
+     "rmse": 0.1384,
+     "change to the baseline %": 1.0,
+     "se %": 0.7,
+     "signed against B": -0.0965,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0155,
+      0.0392,
+      0.047,
+      0.0011
+     ]
+    },
+    "confirm": {
+     "scaled ms": 97.8,
+     "rmse": 0.1492,
+     "change to the baseline %": 0.2,
+     "se %": 0.7,
+     "signed against B": -0.1017,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0155,
+      0.0392,
+      0.047,
+      0.0011
+     ]
+    }
+   },
+   "K 1, 8 lines": {
+    "choose": {
+     "scaled ms": 93.0,
+     "rmse": 0.1379,
+     "change to the baseline %": 0.3,
+     "se %": 1.1,
+     "signed against B": -0.0952,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0139,
+      0.0632,
+      0.047,
+      0.0021
+     ]
+    },
+    "confirm": {
+     "scaled ms": 93.0,
+     "rmse": 0.1496,
+     "change to the baseline %": 0.7,
+     "se %": 1.1,
+     "signed against B": -0.101,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0139,
+      0.0632,
+      0.047,
+      0.0021
+     ]
+    }
+   }
+  },
+  "m 3": {
+   "K 2": {
+    "choose": {
+     "scaled ms": 191.1,
+     "rmse": 0.1208,
+     "change to the baseline %": -17.0,
+     "se %": 6.8,
+     "signed against B": -0.0879,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0081,
+      0.0975,
+      0.0446,
+      0.004
+     ]
+    },
+    "confirm": {
+     "scaled ms": 191.1,
+     "rmse": 0.1356,
+     "change to the baseline %": -21.4,
+     "se %": 9.1,
+     "signed against B": -0.0902,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0081,
+      0.0975,
+      0.0446,
+      0.004
+     ]
+    }
+   },
+   "K 3": {
+    "choose": {
+     "scaled ms": 207.7,
+     "rmse": 0.1178,
+     "change to the baseline %": -21.1,
+     "se %": 7.3,
+     "signed against B": -0.0832,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.008,
+      0.097,
+      0.0446,
+      0.004
+     ]
+    },
+    "confirm": {
+     "scaled ms": 207.7,
+     "rmse": 0.1188,
+     "change to the baseline %": -39.6,
+     "se %": 13.0,
+     "signed against B": -0.0811,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.008,
+      0.097,
+      0.0446,
+      0.004
+     ]
+    }
+   },
+   "K 3, all lines choose and value": {
+    "choose": {
+     "scaled ms": 207.7,
+     "rmse": 0.1106,
+     "change to the baseline %": -30.4,
+     "se %": 6.8,
+     "signed against B": -0.0792,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0036,
+      0.0405,
+      0.0446,
+      0.0015
+     ]
+    },
+    "confirm": {
+     "scaled ms": 207.7,
+     "rmse": 0.1113,
+     "change to the baseline %": -47.0,
+     "se %": 12.5,
+     "signed against B": -0.0783,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0036,
+      0.0405,
+      0.0446,
+      0.0015
+     ]
+    }
+   },
+   "B-map": {
+    "choose": {
+     "scaled ms": 137.2,
+     "rmse": 0.0961,
+     "change to the baseline %": -47.5,
+     "se %": 11.0,
+     "signed against B": -0.0004,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0123,
+      0.0446,
+      0.0446,
+      0.0
+     ]
+    },
+    "confirm": {
+     "scaled ms": 137.2,
+     "rmse": 0.1029,
+     "change to the baseline %": -54.7,
+     "se %": 9.6,
+     "signed against B": -0.0104,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0123,
+      0.0446,
+      0.0446,
+      0.0
+     ]
+    }
+   },
+   "K 3 + B-map": {
+    "choose": {
+     "scaled ms": 207.7,
+     "rmse": 0.0888,
+     "change to the baseline %": -55.1,
+     "se %": 12.9,
+     "signed against B": 0.0102,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.008,
+      0.097,
+      0.0446,
+      0.004
+     ]
+    },
+    "confirm": {
+     "scaled ms": 207.7,
+     "rmse": 0.0867,
+     "change to the baseline %": -67.9,
+     "se %": 15.0,
+     "signed against B": 0.0115,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.008,
+      0.097,
+      0.0446,
+      0.004
+     ]
+    }
+   },
+   "second move": {
+    "choose": {
+     "scaled ms": 204.3,
+     "rmse": 0.1347,
+     "change to the baseline %": 3.2,
+     "se %": 4.0,
+     "signed against B": -0.0961,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0108,
+      0.0976,
+      0.0446,
+      0.0038
+     ]
+    },
+    "confirm": {
+     "scaled ms": 204.3,
+     "rmse": 0.1518,
+     "change to the baseline %": -1.5,
+     "se %": 3.9,
+     "signed against B": -0.0983,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0108,
+      0.0976,
+      0.0446,
+      0.0038
+     ]
+    }
+   },
+   "K 3 + second + B-map, 32 lines": {
+    "choose": {
+     "scaled ms": 335.1,
+     "rmse": 0.0864,
+     "change to the baseline %": -57.6,
+     "se %": 14.5,
+     "signed against B": 0.0144,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0109,
+      0.0816,
+      0.0446,
+      0.0038
+     ]
+    },
+    "confirm": {
+     "scaled ms": 335.1,
+     "rmse": 0.0886,
+     "change to the baseline %": -66.5,
+     "se %": 14.5,
+     "signed against B": 0.0155,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0109,
+      0.0816,
+      0.0446,
+      0.0038
+     ]
+    }
+   },
+   "K 3 + B-map, 32 lines": {
+    "choose": {
+     "scaled ms": 239.1,
+     "rmse": 0.0874,
+     "change to the baseline %": -56.5,
+     "se %": 12.9,
+     "signed against B": 0.01,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0118,
+      0.08,
+      0.0446,
+      0.0038
+     ]
+    },
+    "confirm": {
+     "scaled ms": 239.1,
+     "rmse": 0.0871,
+     "change to the baseline %": -67.5,
+     "se %": 14.7,
+     "signed against B": 0.0108,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0118,
+      0.08,
+      0.0446,
+      0.0038
+     ]
+    }
+   },
+   "K 3 + B-map, adaptive": {
+    "choose": {
+     "scaled ms": 198.4,
+     "rmse": 0.0891,
+     "change to the baseline %": -54.9,
+     "se %": 12.8,
+     "signed against B": 0.0084,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0216,
+      0.1127,
+      0.0446,
+      0.005
+     ]
+    },
+    "confirm": {
+     "scaled ms": 198.4,
+     "rmse": 0.0887,
+     "change to the baseline %": -66.4,
+     "se %": 15.0,
+     "signed against B": 0.0077,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0216,
+      0.1127,
+      0.0446,
+      0.005
+     ]
+    }
+   },
+   "K 1, 32 lines": {
+    "choose": {
+     "scaled ms": 151.0,
+     "rmse": 0.1317,
+     "change to the baseline %": -1.4,
+     "se %": 1.1,
+     "signed against B": -0.0962,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0134,
+      0.0347,
+      0.0446,
+      0.0014
+     ]
+    },
+    "confirm": {
+     "scaled ms": 151.0,
+     "rmse": 0.1528,
+     "change to the baseline %": -0.2,
+     "se %": 0.8,
+     "signed against B": -0.1046,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0134,
+      0.0347,
+      0.0446,
+      0.0014
+     ]
+    }
+   },
+   "K 1, 8 lines": {
+    "choose": {
+     "scaled ms": 128.9,
+     "rmse": 0.1327,
+     "change to the baseline %": 0.2,
+     "se %": 1.8,
+     "signed against B": -0.0946,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0111,
+      0.0661,
+      0.0446,
+      0.0028
+     ]
+    },
+    "confirm": {
+     "scaled ms": 128.9,
+     "rmse": 0.1543,
+     "change to the baseline %": 1.8,
+     "se %": 1.7,
+     "signed against B": -0.1038,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0111,
+      0.0661,
+      0.0446,
+      0.0028
+     ]
+    }
+   }
+  },
+  "m 4": {
+   "K 2": {
+    "choose": {
+     "scaled ms": 254.8,
+     "rmse": 0.119,
+     "change to the baseline %": -16.3,
+     "se %": 7.2,
+     "signed against B": -0.0889,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0064,
+      0.1005,
+      0.0449,
+      0.0043
+     ]
+    },
+    "confirm": {
+     "scaled ms": 254.8,
+     "rmse": 0.1362,
+     "change to the baseline %": -17.6,
+     "se %": 9.1,
+     "signed against B": -0.0899,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0064,
+      0.1005,
+      0.0449,
+      0.0043
+     ]
+    }
+   },
+   "K 3": {
+    "choose": {
+     "scaled ms": 291.8,
+     "rmse": 0.1162,
+     "change to the baseline %": -20.1,
+     "se %": 8.0,
+     "signed against B": -0.0855,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0062,
+      0.1001,
+      0.0449,
+      0.0042
+     ]
+    },
+    "confirm": {
+     "scaled ms": 291.8,
+     "rmse": 0.1187,
+     "change to the baseline %": -37.4,
+     "se %": 12.9,
+     "signed against B": -0.0803,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0062,
+      0.1001,
+      0.0449,
+      0.0042
+     ]
+    }
+   },
+   "K 3, all lines choose and value": {
+    "choose": {
+     "scaled ms": 291.8,
+     "rmse": 0.1083,
+     "change to the baseline %": -30.6,
+     "se %": 7.8,
+     "signed against B": -0.0826,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0025,
+      0.0409,
+      0.0449,
+      0.0015
+     ]
+    },
+    "confirm": {
+     "scaled ms": 291.8,
+     "rmse": 0.108,
+     "change to the baseline %": -48.1,
+     "se %": 12.5,
+     "signed against B": -0.0795,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0025,
+      0.0409,
+      0.0449,
+      0.0015
+     ]
+    }
+   },
+   "B-map": {
+    "choose": {
+     "scaled ms": 184.0,
+     "rmse": 0.0921,
+     "change to the baseline %": -49.8,
+     "se %": 11.3,
+     "signed against B": -0.0006,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0114,
+      0.0449,
+      0.0449,
+      0.0
+     ]
+    },
+    "confirm": {
+     "scaled ms": 184.0,
+     "rmse": 0.1023,
+     "change to the baseline %": -53.4,
+     "se %": 10.8,
+     "signed against B": -0.0058,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0114,
+      0.0449,
+      0.0449,
+      0.0
+     ]
+    }
+   },
+   "K 3 + B-map": {
+    "choose": {
+     "scaled ms": 291.8,
+     "rmse": 0.0903,
+     "change to the baseline %": -51.8,
+     "se %": 14.0,
+     "signed against B": 0.0096,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0062,
+      0.1001,
+      0.0449,
+      0.0042
+     ]
+    },
+    "confirm": {
+     "scaled ms": 291.8,
+     "rmse": 0.0916,
+     "change to the baseline %": -62.7,
+     "se %": 14.9,
+     "signed against B": 0.0144,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0062,
+      0.1001,
+      0.0449,
+      0.0042
+     ]
+    }
+   },
+   "second move": {
+    "choose": {
+     "scaled ms": 291.0,
+     "rmse": 0.132,
+     "change to the baseline %": 3.1,
+     "se %": 4.6,
+     "signed against B": -0.0975,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.009,
+      0.0999,
+      0.0449,
+      0.004
+     ]
+    },
+    "confirm": {
+     "scaled ms": 291.0,
+     "rmse": 0.1505,
+     "change to the baseline %": 0.7,
+     "se %": 4.7,
+     "signed against B": -0.0968,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.009,
+      0.0999,
+      0.0449,
+      0.004
+     ]
+    }
+   },
+   "K 3 + second + B-map, 32 lines": {
+    "choose": {
+     "scaled ms": 544.4,
+     "rmse": 0.0849,
+     "change to the baseline %": -57.3,
+     "se %": 14.6,
+     "signed against B": 0.013,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0098,
+      0.0844,
+      0.0449,
+      0.0038
+     ]
+    },
+    "confirm": {
+     "scaled ms": 544.4,
+     "rmse": 0.0894,
+     "change to the baseline %": -64.5,
+     "se %": 14.7,
+     "signed against B": 0.0171,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0098,
+      0.0844,
+      0.0449,
+      0.0038
+     ]
+    }
+   },
+   "K 3 + B-map, 32 lines": {
+    "choose": {
+     "scaled ms": 374.3,
+     "rmse": 0.0867,
+     "change to the baseline %": -55.5,
+     "se %": 13.2,
+     "signed against B": 0.0091,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0105,
+      0.083,
+      0.0449,
+      0.0038
+     ]
+    },
+    "confirm": {
+     "scaled ms": 374.3,
+     "rmse": 0.0895,
+     "change to the baseline %": -64.4,
+     "se %": 14.6,
+     "signed against B": 0.0127,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0105,
+      0.083,
+      0.0449,
+      0.0038
+     ]
+    }
+   },
+   "K 3 + B-map, adaptive": {
+    "choose": {
+     "scaled ms": 257.8,
+     "rmse": 0.0903,
+     "change to the baseline %": -51.8,
+     "se %": 12.5,
+     "signed against B": 0.0072,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0172,
+      0.1177,
+      0.0449,
+      0.0053
+     ]
+    },
+    "confirm": {
+     "scaled ms": 257.8,
+     "rmse": 0.0951,
+     "change to the baseline %": -59.8,
+     "se %": 15.4,
+     "signed against B": 0.0097,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0172,
+      0.1177,
+      0.0449,
+      0.0053
+     ]
+    }
+   },
+   "K 1, 32 lines": {
+    "choose": {
+     "scaled ms": 218.2,
+     "rmse": 0.1303,
+     "change to the baseline %": 0.4,
+     "se %": 1.5,
+     "signed against B": -0.0988,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0124,
+      0.0338,
+      0.0449,
+      0.0015
+     ]
+    },
+    "confirm": {
+     "scaled ms": 218.2,
+     "rmse": 0.1499,
+     "change to the baseline %": -0.2,
+     "se %": 1.2,
+     "signed against B": -0.1033,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0124,
+      0.0338,
+      0.0449,
+      0.0015
+     ]
+    }
+   },
+   "K 1, 8 lines": {
+    "choose": {
+     "scaled ms": 165.5,
+     "rmse": 0.1296,
+     "change to the baseline %": -0.6,
+     "se %": 2.8,
+     "signed against B": -0.0967,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0095,
+      0.0683,
+      0.0449,
+      0.003
+     ]
+    },
+    "confirm": {
+     "scaled ms": 165.5,
+     "rmse": 0.1533,
+     "change to the baseline %": 4.5,
+     "se %": 1.9,
+     "signed against B": -0.1021,
+     "exact P_2: signed, abs, baseline abs, abs difference se": [
+      -0.0095,
+      0.0683,
+      0.0449,
+      0.003
+     ]
+    }
+   }
+  }
+ },
+ "baseline by depth and half": {
+  "m 1": {
+   "choose": {
+    "scaled ms": 56.6,
+    "rmse": 0.1395,
+    "signed against B": -0.092,
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     103,
+     0.1801,
+     0.1801,
+     -0.1136
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0105,
+     0.0392,
+     0.0392,
+     0.0
+    ],
+    "exact P_3: signed, abs": [
+     0.0002,
+     0.0448
+    ]
+   },
+   "confirm": {
+    "scaled ms": 56.6,
+    "rmse": 0.1479,
+    "signed against B": -0.0961,
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     86,
+     0.2128,
+     0.2128,
+     -0.1547
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0105,
+     0.0392,
+     0.0392,
+     0.0
+    ],
+    "exact P_3: signed, abs": [
+     0.0002,
+     0.0448
+    ]
+   }
+  },
+  "m 2": {
+   "choose": {
+    "scaled ms": 95.6,
+    "rmse": 0.1377,
+    "signed against B": -0.0958,
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     103,
+     0.1761,
+     0.1761,
+     -0.1226
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0147,
+     0.047,
+     0.047,
+     0.0
+    ],
+    "exact P_3: signed, abs": [
+     -0.009,
+     0.0354
+    ]
+   },
+   "confirm": {
+    "scaled ms": 95.6,
+    "rmse": 0.1491,
+    "signed against B": -0.1017,
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     86,
+     0.2063,
+     0.2063,
+     -0.1647
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0147,
+     0.047,
+     0.047,
+     0.0
+    ],
+    "exact P_3: signed, abs": [
+     -0.009,
+     0.0354
+    ]
+   }
+  },
+  "m 3": {
+   "choose": {
+    "scaled ms": 137.2,
+    "rmse": 0.1326,
+    "signed against B": -0.0957,
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     103,
+     0.1658,
+     0.1658,
+     -0.1203
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0123,
+     0.0446,
+     0.0446,
+     0.0
+    ],
+    "exact P_3: signed, abs": [
+     -0.0189,
+     0.0353
+    ]
+   },
+   "confirm": {
+    "scaled ms": 137.2,
+    "rmse": 0.1529,
+    "signed against B": -0.1042,
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     86,
+     0.2161,
+     0.2161,
+     -0.1845
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0123,
+     0.0446,
+     0.0446,
+     0.0
+    ],
+    "exact P_3: signed, abs": [
+     -0.0189,
+     0.0353
+    ]
+   }
+  },
+  "m 4": {
+   "choose": {
+    "scaled ms": 184.0,
+    "rmse": 0.13,
+    "signed against B": -0.0981,
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     103,
+     0.1619,
+     0.1619,
+     -0.1229
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0114,
+     0.0449,
+     0.0449,
+     0.0
+    ],
+    "exact P_3: signed, abs": [
+     -0.0142,
+     0.0302
+    ]
+   },
+   "confirm": {
+    "scaled ms": 184.0,
+    "rmse": 0.15,
+    "signed against B": -0.1024,
+    "band .3-.7: positions, rmse, baseline rmse, signed": [
+     86,
+     0.2081,
+     0.2081,
+     -0.1789
+    ],
+    "exact P_2: signed, abs, baseline abs, abs difference se": [
+     -0.0114,
+     0.0449,
+     0.0449,
+     0.0
+    ],
+    "exact P_3: signed, abs": [
+     -0.0142,
+     0.0302
+    ]
+   }
+  }
+ },
+ "adaptive: share of positions with 32 lines (K 3)": 0.356
+}
