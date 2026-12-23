@@ -1,0 +1,609 @@
+{
+ "cells": 99,
+ "policy": "run10f beam 64 depth 5",
+ "rho": {
+  "after 1 reveal, 1 s per child": {
+   "all": {
+    "mean": 0.996,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 0.98,
+    "over_half": 1.0
+   },
+   "P3": {
+    "mean": 0.987,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 0.939,
+    "over_half": 1.0
+   },
+   "P4": {
+    "mean": 1.0,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 1.0,
+    "over_half": 1.0
+   },
+   "P5": {
+    "mean": 1.0,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 1.0,
+    "over_half": 1.0
+   },
+   "band 0": {
+    "mean": 0.987,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 0.939,
+    "over_half": 1.0
+   },
+   "band 1": {
+    "mean": 1.0,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 1.0,
+    "over_half": 1.0
+   },
+   "band 2": {
+    "mean": 1.0,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 1.0,
+    "over_half": 1.0
+   }
+  },
+  "after 2 reveals, 1 s per child": {
+   "all": {
+    "mean": 0.995,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 0.98,
+    "over_half": 1.0
+   },
+   "P3": {
+    "mean": 0.985,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 0.939,
+    "over_half": 1.0
+   },
+   "P4": {
+    "mean": 1.0,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 1.0,
+    "over_half": 1.0
+   },
+   "P5": {
+    "mean": 1.0,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 1.0,
+    "over_half": 1.0
+   },
+   "band 0": {
+    "mean": 0.985,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 0.939,
+    "over_half": 1.0
+   },
+   "band 1": {
+    "mean": 1.0,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 1.0,
+    "over_half": 1.0
+   },
+   "band 2": {
+    "mean": 1.0,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 1.0,
+    "over_half": 1.0
+   }
+  },
+  "after 1 reveal, 5 s per child": {
+   "all": {
+    "mean": 0.981,
+    "median": 1.0,
+    "zero": 0.01,
+    "one": 0.97,
+    "over_half": 0.98
+   },
+   "P3": {
+    "mean": 0.942,
+    "median": 1.0,
+    "zero": 0.03,
+    "one": 0.909,
+    "over_half": 0.939
+   },
+   "P4": {
+    "mean": 1.0,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 1.0,
+    "over_half": 1.0
+   },
+   "P5": {
+    "mean": 1.0,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 1.0,
+    "over_half": 1.0
+   },
+   "band 0": {
+    "mean": 0.942,
+    "median": 1.0,
+    "zero": 0.03,
+    "one": 0.909,
+    "over_half": 0.939
+   },
+   "band 1": {
+    "mean": 1.0,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 1.0,
+    "over_half": 1.0
+   },
+   "band 2": {
+    "mean": 1.0,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 1.0,
+    "over_half": 1.0
+   }
+  },
+  "after 2 reveals, 5 s per child": {
+   "all": {
+    "mean": 0.975,
+    "median": 1.0,
+    "zero": 0.01,
+    "one": 0.939,
+    "over_half": 0.98
+   },
+   "P3": {
+    "mean": 0.929,
+    "median": 1.0,
+    "zero": 0.03,
+    "one": 0.848,
+    "over_half": 0.939
+   },
+   "P4": {
+    "mean": 0.995,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 0.97,
+    "over_half": 1.0
+   },
+   "P5": {
+    "mean": 1.0,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 1.0,
+    "over_half": 1.0
+   },
+   "band 0": {
+    "mean": 0.927,
+    "median": 1.0,
+    "zero": 0.03,
+    "one": 0.848,
+    "over_half": 0.939
+   },
+   "band 1": {
+    "mean": 1.0,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 1.0,
+    "over_half": 1.0
+   },
+   "band 2": {
+    "mean": 0.997,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 0.97,
+    "over_half": 1.0
+   }
+  },
+  "after 1 reveal, 20 s per child": {
+   "all": {
+    "mean": 0.859,
+    "median": 1.0,
+    "zero": 0.091,
+    "one": 0.818,
+    "over_half": 0.848
+   },
+   "P3": {
+    "mean": 0.689,
+    "median": 1.0,
+    "zero": 0.242,
+    "one": 0.667,
+    "over_half": 0.667
+   },
+   "P4": {
+    "mean": 0.888,
+    "median": 1.0,
+    "zero": 0.03,
+    "one": 0.788,
+    "over_half": 0.879
+   },
+   "P5": {
+    "mean": 1.0,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 1.0,
+    "over_half": 1.0
+   },
+   "band 0": {
+    "mean": 0.755,
+    "median": 1.0,
+    "zero": 0.152,
+    "one": 0.697,
+    "over_half": 0.727
+   },
+   "band 1": {
+    "mean": 0.828,
+    "median": 1.0,
+    "zero": 0.121,
+    "one": 0.788,
+    "over_half": 0.818
+   },
+   "band 2": {
+    "mean": 0.996,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 0.97,
+    "over_half": 1.0
+   }
+  },
+  "after 2 reveals, 20 s per child": {
+   "all": {
+    "mean": 0.771,
+    "median": 1.0,
+    "zero": 0.131,
+    "one": 0.606,
+    "over_half": 0.778
+   },
+   "P3": {
+    "mean": 0.525,
+    "median": 0.533,
+    "zero": 0.333,
+    "one": 0.333,
+    "over_half": 0.515
+   },
+   "P4": {
+    "mean": 0.824,
+    "median": 1.0,
+    "zero": 0.061,
+    "one": 0.636,
+    "over_half": 0.848
+   },
+   "P5": {
+    "mean": 0.963,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 0.848,
+    "over_half": 0.97
+   },
+   "band 0": {
+    "mean": 0.669,
+    "median": 1.0,
+    "zero": 0.242,
+    "one": 0.515,
+    "over_half": 0.697
+   },
+   "band 1": {
+    "mean": 0.736,
+    "median": 1.0,
+    "zero": 0.152,
+    "one": 0.545,
+    "over_half": 0.727
+   },
+   "band 2": {
+    "mean": 0.907,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 0.758,
+    "over_half": 0.909
+   }
+  },
+  "after 1 reveal, full budget": {
+   "all": {
+    "mean": 0.816,
+    "median": 1.0,
+    "zero": 0.131,
+    "one": 0.768,
+    "over_half": 0.788
+   },
+   "P3": {
+    "mean": 0.621,
+    "median": 1.0,
+    "zero": 0.303,
+    "one": 0.576,
+    "over_half": 0.576
+   },
+   "P4": {
+    "mean": 0.826,
+    "median": 1.0,
+    "zero": 0.091,
+    "one": 0.727,
+    "over_half": 0.788
+   },
+   "P5": {
+    "mean": 1.0,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 1.0,
+    "over_half": 1.0
+   },
+   "band 0": {
+    "mean": 0.668,
+    "median": 1.0,
+    "zero": 0.242,
+    "one": 0.606,
+    "over_half": 0.636
+   },
+   "band 1": {
+    "mean": 0.788,
+    "median": 1.0,
+    "zero": 0.152,
+    "one": 0.727,
+    "over_half": 0.727
+   },
+   "band 2": {
+    "mean": 0.991,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 0.97,
+    "over_half": 1.0
+   }
+  },
+  "after 2 reveals, full budget": {
+   "all": {
+    "mean": 0.696,
+    "median": 1.0,
+    "zero": 0.192,
+    "one": 0.556,
+    "over_half": 0.697
+   },
+   "P3": {
+    "mean": 0.451,
+    "median": 0.286,
+    "zero": 0.424,
+    "one": 0.303,
+    "over_half": 0.455
+   },
+   "P4": {
+    "mean": 0.711,
+    "median": 1.0,
+    "zero": 0.121,
+    "one": 0.545,
+    "over_half": 0.697
+   },
+   "P5": {
+    "mean": 0.927,
+    "median": 1.0,
+    "zero": 0.03,
+    "one": 0.818,
+    "over_half": 0.939
+   },
+   "band 0": {
+    "mean": 0.538,
+    "median": 0.833,
+    "zero": 0.333,
+    "one": 0.424,
+    "over_half": 0.515
+   },
+   "band 1": {
+    "mean": 0.656,
+    "median": 1.0,
+    "zero": 0.242,
+    "one": 0.515,
+    "over_half": 0.667
+   },
+   "band 2": {
+    "mean": 0.895,
+    "median": 1.0,
+    "zero": 0.0,
+    "one": 0.727,
+    "over_half": 0.909
+   }
+  }
+ },
+ "price": {
+  "after 1 reveal, 1 s": {
+   "cpu_seconds_per_cell": 3.5,
+   "games_for_.005": 595.5,
+   "games_for_.02": 148.4,
+   "no_games_.005": 0.0,
+   "proofs_leave_too_much": 0.0
+  },
+  "after 2 reveals, 1 s": {
+   "cpu_seconds_per_cell": 15.6,
+   "games_for_.005": 595.1,
+   "games_for_.02": 148.3,
+   "no_games_.005": 0.0,
+   "proofs_leave_too_much": 0.0
+  },
+  "after 1 reveal, 5 s": {
+   "cpu_seconds_per_cell": 17.3,
+   "games_for_.005": 586.4,
+   "games_for_.02": 146.1,
+   "no_games_.005": 0.01,
+   "proofs_leave_too_much": 0.0
+  },
+  "after 2 reveals, 5 s": {
+   "cpu_seconds_per_cell": 77.6,
+   "games_for_.005": 582.9,
+   "games_for_.02": 145.2,
+   "no_games_.005": 0.01,
+   "proofs_leave_too_much": 0.0
+  },
+  "after 1 reveal, 20 s": {
+   "cpu_seconds_per_cell": 64.9,
+   "games_for_.005": 513.9,
+   "games_for_.02": 128.0,
+   "no_games_.005": 0.091,
+   "proofs_leave_too_much": 0.0
+  },
+  "after 2 reveals, 20 s": {
+   "cpu_seconds_per_cell": 293.4,
+   "games_for_.005": 460.9,
+   "games_for_.02": 114.7,
+   "no_games_.005": 0.131,
+   "proofs_leave_too_much": 0.0
+  },
+  "after 1 reveal, full budget": {
+   "cpu_seconds_per_cell": 113.9,
+   "games_for_.005": 488.1,
+   "games_for_.02": 121.5,
+   "no_games_.005": 0.131,
+   "proofs_leave_too_much": 0.0
+  },
+  "after 2 reveals, full budget": {
+   "cpu_seconds_per_cell": 515.2,
+   "games_for_.005": 416.6,
+   "games_for_.02": 103.6,
+   "no_games_.005": 0.192,
+   "proofs_leave_too_much": 0.0
+  }
+ },
+ "seconds_per_game": {
+  "plain": 0.1044,
+  "rest": 0.0535
+ },
+ "agreement": [
+  {
+   "P": 4,
+   "band": 2,
+   "plain": 0.985,
+   "split_all_leaves": 0.9675,
+   "z": -1.63,
+   "with_proofs": 0.975,
+   "rho": 1.0
+  },
+  {
+   "P": 5,
+   "band": 2,
+   "plain": 0.8275,
+   "split_all_leaves": 0.7625,
+   "z": -2.28,
+   "with_proofs": 0.8175,
+   "rho": 1.0
+  },
+  {
+   "P": 4,
+   "band": 2,
+   "plain": 0.5425,
+   "split_all_leaves": 0.57,
+   "z": 0.78,
+   "with_proofs": 0.5825,
+   "rho": 1.0
+  },
+  {
+   "P": 5,
+   "band": 1,
+   "plain": 0.885,
+   "split_all_leaves": 0.87,
+   "z": -0.65,
+   "with_proofs": 0.88,
+   "rho": 1.0
+  },
+  {
+   "P": 5,
+   "band": 2,
+   "plain": 0.4375,
+   "split_all_leaves": 0.44,
+   "z": 0.07,
+   "with_proofs": 0.4475,
+   "rho": 1.0
+  },
+  {
+   "P": 4,
+   "band": 2,
+   "plain": 0.8975,
+   "split_all_leaves": 0.8875,
+   "z": -0.46,
+   "with_proofs": 0.8775,
+   "rho": 1.0
+  },
+  {
+   "P": 5,
+   "band": 2,
+   "plain": 0.94,
+   "split_all_leaves": 0.9325,
+   "z": -0.43,
+   "with_proofs": 0.9425,
+   "rho": 1.0
+  },
+  {
+   "P": 5,
+   "band": 2,
+   "plain": 0.515,
+   "split_all_leaves": 0.5525,
+   "z": 1.06,
+   "with_proofs": 0.59,
+   "rho": 1.0
+  },
+  {
+   "P": 4,
+   "band": 2,
+   "plain": 0.9075,
+   "split_all_leaves": 0.915,
+   "z": 0.37,
+   "with_proofs": 0.8775,
+   "rho": 1.0
+  },
+  {
+   "P": 3,
+   "band": 1,
+   "plain": 0.595,
+   "split_all_leaves": 0.59,
+   "z": -0.14,
+   "with_proofs": 0.5675,
+   "rho": 1.0
+  },
+  {
+   "P": 3,
+   "band": 2,
+   "plain": 0.615,
+   "split_all_leaves": 0.635,
+   "z": 0.58,
+   "with_proofs": 0.6375,
+   "rho": 1.0
+  },
+  {
+   "P": 5,
+   "band": 1,
+   "plain": 0.775,
+   "split_all_leaves": 0.765,
+   "z": -0.34,
+   "with_proofs": 0.7525,
+   "rho": 1.0
+  }
+ ],
+ "agreement_chi2": [
+  11.0,
+  12
+ ],
+ "root_certificate_open_part": {
+  "note": "1 - proven lower bound of the root (20-40 s plan proofs that the test runs anyway); open part of a player that follows the certificate",
+  "all": {
+   "mean": 0.437,
+   "median": 0.353
+  },
+  "P3": {
+   "mean": 0.471,
+   "median": 0.346
+  },
+  "P4": {
+   "mean": 0.254,
+   "median": 0.18
+  },
+  "P5": {
+   "mean": 0.586,
+   "median": 0.52
+  }
+ }
+}
