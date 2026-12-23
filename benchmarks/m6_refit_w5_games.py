@@ -2,6 +2,9 @@
     m6_refit_w5_games.py test                       positions after HOLD: rules of the first move in every search, against the CPU values (parts-play.tsv), time per game; nothing is kept
     m6_refit_w5_games.py run --arm refined|B|C|base --set play|heldplay|cal|held --n 3|4|5 --index <list.npy> --games 8 [--gpu-gb 2.8]
         -> results/m2/refit-w5/games-<arm>-<set>-P<n>-<part>.npz: ix (rows of <set>.npz), won [positions, games]; finished parts are kept
+    m6_refit_w5_games.py refined [--sets held,heldplay,heldhold]      refined values of the engine as m6_refiner.py computes them (all P_n in one request, 16 lines, room 48, own first moves,
+        no time limit) for the positions of index-<set>-P<n>.npy -> refined-held-P<n>.npz: m1, m2, m4, one value per row of the sets in this order, nan elsewhere. A P_n that the engine
+        reads at .95 or more is not refined there: it keeps the engine's own first value
 Input <set>.npz: rows, hold (piece, + 8 = HOLD used, 7 = empty), bag (set just before next[0] is drawn), win (current + 5 next). STOP file in results/m2/refit-w5; never kill it."""
 import json
 import os
@@ -73,6 +76,36 @@ def run():
     print("done", flush=True)
 
 
+def refined():
+    names = E_.opt("--sets", "held,heldplay,heldhold").split(",")
+    S = [load(n) for n in names]
+    size = [len(x["bag"]) for x in S]
+    at = np.concatenate([[0], np.cumsum(size)])
+    want = {n: np.zeros(at[-1], bool) for n in (3, 4, 5)}
+    for k, m in enumerate(names):
+        for n in want:
+            want[n][at[k] + np.load(os.path.join(D, f"index-{m}-P{n}.npy"))] = True
+    out = {n: {m: np.full(at[-1], np.nan) for m in (1, 2, 4)} for n in want}
+    E, todo = E_.Engine(E_.NET, E_.SHOWN), np.nonzero(want[3] | want[4] | want[5])[0]
+    t = time.time()
+    for c, i in enumerate(todo):
+        if os.path.exists(os.path.join(D, "STOP")):
+            sys.exit("stop file")
+        k = int(np.searchsorted(at, i, side="right")) - 1
+        z, j = S[k], i - at[k]
+        E.cache.clear()
+        for m, p, _, _ in E.lines(z["rows"][j], z["hold"][j], z["bag"][j], z["win"][j], max_m=4, lines=16, room=48):
+            for n in want:
+                if want[n][i] and m in out[n]:
+                    out[n][m][i] = p[n - 1]
+        if c % 200 == 199:
+            print(c + 1, "of", len(todo), round(time.time() - t), "s", flush=True)
+    for n in want:
+        assert all((np.isfinite(v) == want[n]).all() for v in out[n].values())
+        np.savez(os.path.join(D, f"refined-held-P{n}.npz"), **{f"m{m}": v for m, v in out[n].items()})
+    print("done", {n: int(w.sum()) for n, w in want.items()}, flush=True)
+
+
 def test():
     P, S = P2.Player(), load("play")
     used = np.nonzero(S["hold"] > 7)[0]
@@ -134,4 +167,4 @@ def test():
 if __name__ == "__main__":
     torch.cuda.set_per_process_memory_fraction(E_.opt("--gpu-gb", 2.8) / 16)
     torch.set_num_threads(1)
-    {"test": test, "run": run}[sys.argv[1]]()
+    {"test": test, "run": run, "refined": refined}[sys.argv[1]]()

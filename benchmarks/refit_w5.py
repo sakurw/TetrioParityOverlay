@@ -1,4 +1,4 @@
-"""W5: the shown P_3 - P_5 moved toward the results of a stronger player (docs/REFIT_W5_PLAN_20261224.md). CPU only; the games come from the player's own script
+"""W5: the shown P_4 and P_5 moved toward the results of a stronger player (docs/REFIT_W5_PLAN_20261224.md). CPU only; the games come from the player's own script
 (m6_refit_w5_games.py).
     refit_w5.py states        calibration and test positions, by replay game apart from every set used for a check -> results/m2/refit-w5/{cal,play,playhold,held,heldplay,heldhold}.{npz,bin}
     refit_w5.py index         which positions are played -> index-<set>-P<n>.npy; needs the search values and bounds of all sets
@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import sys
+from statistics import NormalDist
 
 import numpy as np
 
@@ -23,16 +24,17 @@ import remix_test as R
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 O, FROZEN = "results/m2/refit-w5/", "results/refit-w5-frozen.json"
-W45, NS, GRID, RANGES, TAILS, FIT, HELD = R.VARIANTS["W45"], (3, 4, 5), np.linspace(-1, 2, 301), (.05, .25, .5, .75, .95), 300, ("cal", "play", "playhold"), ("held", "heldplay", "heldhold")
+W45, NS, GRID, RANGES, TAILS, FIT, HELD = R.VARIANTS["W45"], (4, 5), np.linspace(-1, 2, 301), (.05, .25, .5, .75, .95), 300, ("cal", "play", "playhold"), ("held", "heldplay", "heldhold")
 BINS, HEIGHTS = (0, .05, .25, .5, .75, .95, 1.001), (6, 10, 14, 21)
 RULE = """Positions: lowest column 6 or more. Fit on cal (undecided piece starts) and play (random tall displays, after HOLD as often as in play) and playhold (more displays after HOLD); test on
 held (the 766), heldplay and heldhold (the same two kinds from other games). Eight games per fit position, 16 per test position. Both sides are weighted to the shares in play of the kind of position: six bins of the W45 value x three heights x HOLD used or not.
-Fit. Per P_n (3, 4, 5) and range of the W45 value (.05 - .25 - .50 - .75 - .95) one shift of the logit: max(0, 2.5% point over 400 bootstrap draws of whole replay games of the shift
-that makes the weighted mean of the values in this range equal to the mean result of the stronger player). Between the middles of two ranges the shift runs through the smaller of the
+Fit. Per P_n (4 and 5) and range of the W45 value (.05 - .25 - .50 - .75 - .95) one shift of the logit: max(0, best - q x SE).
+best = the shift that makes the weighted mean of the values in this range equal to the mean result of the stronger player; SE = its spread over 400 bootstrap draws of whole replay
+games, x sqrt(G / (G - 1)); q = one-sided t quantile at 2.5% / number of ranges of this P_n, with the effective number of replay games (weights) - 1 degrees of freedom. Between the middles of two ranges the shift runs through the smaller of the
 two at the border, so no value gets more than its own range proves. No shift at .02 and below or .98 and above (practically decided; .05 and .95 are the limits of "undecided"), a
-straight line in the logit between .02 and .05 and between .95 and .98. P_1, P_2 and positions with lowest column under 6 stay. The best fitting shifts are reported, not used.
+straight line in the logit between .02 and .05 and between .95 and .98. P_1 - P_3 and positions with lowest column under 6 stay. The best fitting shifts are reported, not used.
 Height: ranges are split at lowest column 10 only if that lowers the squared error on the fit positions, five folds by replay game, by more than 2 paired SE (decided per P_n by `fit`).
-Variants: W5 (P_3, P_4, P_5) and W5-45 (P_4 and P_5 only). W5 is taken if it passes everything, else W5-45 if it passes everything, else W45 stays.
+W5 replaces W45 if it passes everything, else W45 stays. P_3 is right on average against its exact values and is not touched.
 (a) exact P_2 and P_3 of the 444 audit states, .02 - .98, all and label-unseen: mean signed error within +-.02 and mean abs error not above W45's by more than 1 paired SE.
 (b) test positions, games of the stronger player, each P_n that moved, undecided ones: the squared error (noise removed) falls by more than 2 paired SE; the mean of shown - games is
     not above +.01; in no cell (value bins, tails included; heights x below/above .5; after HOLD) with 30 or more positions is the mean of shown - games above +.02 and beyond 2 SE.
@@ -89,8 +91,17 @@ def one_shift(e, w):
     return float(np.interp(0, e @ w, GRID))
 
 
+def limit(best, x, w, g, ranges):
+    """Lower limit of a shift: 2.5% for all ranges of a P_n together. x: bootstrap shifts, w, g: weights and replay games of the positions."""
+    c = np.bincount(g, w)
+    c = c[c > 0]
+    z, f = NormalDist().inv_cdf(1 - .025 / ranges), max(c.sum() ** 2 / (c ** 2).sum() - 1, 3)
+    q = z + (z ** 3 + z) / (4 * f) + (5 * z ** 5 + 16 * z ** 3 + 3 * z) / (96 * f * f)      # t quantile, series in 1 / f
+    return max(0.0, best - q * float(x.std()) * (len(c) / (len(c) - 1)) ** .5)
+
+
 def shifts(v, y, game, height, draws=400, seed=1, w=None, split=False):
-    """v: W45 value, y: win rate; bootstrap over whole replay games. [heights][ranges] of the best shift, the 2.5% point (not below 0), its sd, positions and games."""
+    """v: W45 value, y: win rate; bootstrap over whole replay games. [heights][ranges] of the best shift, its lower limit (not below 0), its sd, positions and games."""
     w = np.ones(len(v)) if w is None else w
     g = np.unique(game, return_inverse=True)[1]
     rng, n = np.random.default_rng(seed), g.max() + 1
@@ -103,7 +114,9 @@ def shifts(v, y, game, height, draws=400, seed=1, w=None, split=False):
             few = len(np.unique(g[k])) < 10                          # no evidence, no shift
             e = None if few else 1 / (1 + np.exp(-(GRID[:, None] + lg(v[k])))) - y[k]
             x = np.zeros(1) if few else np.array([one_shift(e, w[k] * d[g[k]]) for d in W if d[g[k]].any()])
-            for u, z in zip(r, (0.0 if few else one_shift(e, w[k]), 0.0 if few else max(0.0, float(np.quantile(x, .025))), float(x.std()), int(k.sum()), len(np.unique(g[k])))):
+            best = 0.0 if few else one_shift(e, w[k])
+            used = 0.0 if few else limit(best, x, w[k], g[k], (len(RANGES) - 1) * (2 if split else 1))
+            for u, z in zip(r, (best, used, float(x.std()), int(k.sum()), len(np.unique(g[k])))):
                 r[u].append(z)
         for u in out:
             out[u].append(r[u])
@@ -341,10 +354,6 @@ def fit():
     json.dump(out, open(O + "fit.json", "w", newline="\n"), indent=1)
 
 
-def variants(s):
-    return {"W5": {n: s[n] for n in NS if np.any(s[n])}, "W5-45": {n: s[n] for n in (4, 5) if np.any(s[n])}}
-
-
 def exact_checks(V):
     """(a) and (c) for {name: shifts}; W45 = {} has to be in V."""
     import acceptance as A
@@ -373,7 +382,7 @@ def exact_checks(V):
 
 def report():
     arm, J, names = frozen(), json.load(open(O + "fit.json")), HELD
-    V = variants({n: J[f"P{n}"]["used"] for n in NS})
+    V = {"W5": {n: J[f"P{n}"]["used"] for n in NS if np.any(J[f"P{n}"]["used"])}}
     out = exact_checks({"W45": {}} | V)
     (x, b, game), (t, tb, _) = join(names), join(("play",))
     for m, s in V.items():
@@ -405,12 +414,12 @@ def tiny():
     t, tb, tw = shown("acc"), np.fromfile(R.O + "acc.bin", np.uint8).reshape(-1, 49), np.load("results/m2/acceptance/states.npz")["w"]
     x = shown("val")
     h, rnd = x[2], lambda q: np.round(q, 3).tolist()      # noqa: E731
-    print("made-up games: the true shift is known; the used one must stay below it in about 97.5% of the ranges")
+    print("made-up games: the true shift is known; all four used ones together must stay below it in about 97.5% of the cases")
     for true in (0.0, .4):
         rng, r, v = np.random.default_rng(5), [], x[0][:, 4]
         p = np.where((v > .05) & (v < .95), 1 / (1 + np.exp(-(true + lg(v)))), v)
         r = [shifts(v, rng.binomial(8, p) / 8, game, h, 100) for _ in range(40)]
-        print(f"  true {true}: best {rnd(np.mean([q['best'][0] for q in r], 0))} used {rnd(np.mean([q['used'][0] for q in r], 0))}, used above the true one in {sum((np.array(q['used']) > true + 1e-9).sum() for q in r)} of 160")
+        print(f"  true {true}: best {rnd(np.mean([q['best'][0] for q in r], 0))} used {rnd(np.mean([q['used'][0] for q in r], 0))}, any used one above the true one in {sum((np.array(q['used']) > true + 1e-9).any() for q in r)} of 40")
     Y, full = {}, {}
     for n in (4, 5):
         y = np.zeros((1000, 16))
@@ -429,7 +438,7 @@ def tiny():
             print(f"  out of fold, {nm}:", {a: rnd(q) if a != "squared new - W45" else np.round(q, 5).tolist() for a, q in r.items() if a not in ("cells", "pass")}, "W45 squared", round(wse(squared(v, y)[k], w[k], game[k])[0], 5),
                   "| against 'used':", np.round(wse((squared(new, y) - squared(base, y))[k], w[k], game[k]), 5).tolist(), "| pass (b):", r["pass"], {c: rnd(q[1:3]) for c, q in r["cells"].items() if q[3] or c.startswith("lowest 6-9, .50")})
     S = {n: full[n]["used"] for n in (4, 5)}
-    for m, r in exact_checks({"W45": {}, "W5-45": S, "W5-45 best": {n: full[n]["best"] for n in (4, 5)}, "P_3 with the shifts of P_4": {3: S[4]} | S}).items():
+    for m, r in exact_checks({"W45": {}, "W5": S, "W5 best": {n: full[n]["best"] for n in (4, 5)}, "P_3 with the shifts of P_4": {3: S[4]} | S}).items():
         print(m, "| (a)", r["pass a"], {k: [rnd(q["signed"]), rnd(q["abs - W45"])] for k, q in r["a"].items() if k.endswith("P3")}, "| (c)", r["pass c"], r["c"])
 
 
