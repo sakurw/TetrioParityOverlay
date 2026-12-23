@@ -1,0 +1,183 @@
+{
+ "time": "2026-12-23 14:02:12",
+ "commit": "a6af7b96d426b2cc85ed8829ee0b683844184ce7",
+ "runtime_tree": "19c37e1bf7c2ac4fcac61de24e424aa1dfc9c669",
+ "code": {
+  "benchmarks/acceptance_v3.py": "dcfce3a30d954c292b61beed4c91f3b9ad42f848bfbdc60ee49e5e22d724cb6c",
+  "benchmarks/acceptance_app/Program.cs": "a391ba09ba2672ba200545bb7ace1868e5ccc0278ca055515642ab2ab24173da",
+  "benchmarks/acceptance_app/AcceptanceApp.csproj": "2cae751f2178cde4ed95e5d1cbcf3f7cf247750450c3bf645a1493ea6871f6b7",
+  "benchmarks/acceptance.py": "7bef9f0ddcfba97fcde5f8f7031f298a1342fcb411c1467ed2808ae03b912dc8",
+  "benchmarks/acceptance_final.py": "fb33203be2968f49df34b7e38e76e514c38de1b3ed6281bc84cacef806ae588e",
+  "benchmarks/acceptance_final_report.py": "294de793b296c2a18775d818f2081c9b05860125e3318b3bf88e6ce0d3d3bdb5",
+  "benchmarks/m6_common.py": "e34edea6c1bb5990202b56b1e6d31319dea92d289db688de0336770ec14feed1",
+  "benchmarks/m6_fast.py": "47ab9575347ca60f42a48ec48b0436c70a1ef2583e27e0b1b976eb54d031ca6c",
+  "benchmarks/replay_full_state.py": "0e9abc80ea1a34781dc1edf97feafb792b57434b2374223fa1825e81c6061252",
+  "benchmarks/gpu_movegen/__init__.py": "b06ebc8cb5912c18b14dc28c6df0b050ba06ccfb1856e90973611ff593d7c7ae",
+  "benchmarks/gpu_movegen/movegen.py": "a30c57cb1e6923a0a23830ac30c2dae31189de9e1832adf2ce1c088fccf924c2",
+  "benchmarks/gpu_movegen/tables.py": "c644b2b27eaa891f28cb1031ba92f0ee7a2883b1a6717274aa06662ed4936cdb",
+  "benchmarks/gpu_movegen/kernel.cu": "c3ab0cb05cf2c223d65dfc8fa95c0b0a193bf140e1ee1ff6ee8e9d0cf1957320",
+  "benchmarks/m6_kernels/__init__.py": "f5a874bda793b8b79b4a808affed6998cc05b5943de7b4c14226c19126f8b199",
+  "benchmarks/m6_kernels/m6_fast.cu": "5695f1ae951f43faae6ab3827626a7656ef36ef2bbc87adfb2a5548f08ab88f3",
+  "tools/replay-extract/extract.mjs": "fb8109513cf4c5726f8c7ef6c73bdc8006bdf31e089622ef34d938303b7c82cc",
+  "tools/replay-extract/package-lock.json": "d6f006d2d468879cccb0fece9ae67f4813340f176ad039ea347aad575110183e",
+  "docs/ACCEPTANCE_V3_PLAN_20261223.md": "1f8eb7041b7c4f3dcc20c33197bca541e306ff01fb5b39134e6a66bcc599ad2d"
+ },
+ "data": "file name dated 2026-12-15 or later",
+ "models": {
+  "candidate": {
+   "folder": "benchmarks/results/m2/app-model",
+   "files": {
+    "emb.abs.f32": "30f1bc197ee9e7e68f6f283e77053a238a6640d29bc369ba671c35fc12179a82",
+    "emb.rel.f32": "50f8fa02a9e2096828b13c92ddd9b24f7ee1ccba11590c3f35afd2c653ae2b9b",
+    "input.bias.f32": "c488be01d0fc497444992cbd3e6addffd01b1a7db47aab724ba227f8e8109075",
+    "input.weight.f32": "52029b0cc5bb9710ec62d038f80f0ed38907ff281df4cff06c3468e81a01a323",
+    "metrics/emb.abs.f32": "db1405d028d6a41e18a3b9f9d0dde61169439ec025be34e0b49ad33490a9de6c",
+    "metrics/emb.rel.f32": "e9cd3e2a3163beee289b056db72a6db6f09575640e6b7b69098d8617b7391e03",
+    "metrics/input.bias.f32": "1d55e7df306aa54eb69110273155d053f3a47c9857c82a50669795863285d0b0",
+    "metrics/input.weight.f32": "1fbf5546a6dbf197b40faeaf721fec78f67c01f258a06c62fd8863cc707a36b2",
+    "metrics/mid.0.bias.f32": "4b98a49c9f181ccda6bd21e9b67f3bad8ff11bbfe188e194b49a7fbf9dbe81d9",
+    "metrics/mid.0.weight.f32": "933c91c4c7d0acd4c739c0a23279215490047e5bc09099599389ee8660a579c7",
+    "metrics/mid.1.bias.f32": "270788a486555a902a59b9a5d518492337ea08a93292b495b43b65a4fdd174fc",
+    "metrics/mid.1.weight.f32": "59d4340fd90870c50e499ca336864be678c5f76fde75868bf4370920f405a87d",
+    "metrics/mid.2.bias.f32": "5cb6a001e7b9c53637aa3d44478c0a6cfd0eaa9c7e838077659d9597ca2ad36a",
+    "metrics/mid.2.weight.f32": "4bbfc7758a0a6421c3b7fe58f09237dd11a3ae65448300c0ed400758ab154450",
+    "metrics/model.json": "efba19a213475952b94444ebde3cc67e2653abdd01c3fab9394fca3073abc1e7",
+    "metrics/norm.0.bias.f32": "0bee4f034d166f98c6c03dcfc52820ed7c9e6078d6b318271fee32c06d59ead9",
+    "metrics/norm.0.weight.f32": "02b29bedc4d6240f6288bde03fe1e979b427c3066d09a1e932680be9cd93272f",
+    "metrics/norm.1.bias.f32": "a2744ffd66d7397542e53b0157200d06963970da02d1bcf6ab605f7a0d6116fe",
+    "metrics/norm.1.weight.f32": "bd751eacf892f2c5aadbff0992f184298bdaae499135e895d37a917951e80d08",
+    "metrics/norm.2.bias.f32": "c0d2df53d2f2278cc24bcc1678755d6e0bdf0182a26872413403aa02450b3811",
+    "metrics/norm.2.weight.f32": "a06980aaf6b28ea9c617070551e43a3d86e6a369f2234cbad4ef598309f7485e",
+    "metrics/norm.3.bias.f32": "3b827d00ddd19538e5a7f004854a376864feeeab28e28716772d77469f3c620e",
+    "metrics/norm.3.weight.f32": "dcbe1835365e42a4521831727f520042ae1009d076a72129624321d7a67458dc",
+    "metrics/out.bias.f32": "bd6388e4af3af916fb4b81896c9136a4156c20370e37ade7a7ba83770b377763",
+    "metrics/out.weight.f32": "64834a939b9d7deb43ff0324e47ca426ec79ecc5004a8703bd4278a2a3ce67f8",
+    "mid.0.bias.f32": "bdc929119510dfe432cd6d615cae7b130d935d9e0034f7cb975e77d2ff2cfa63",
+    "mid.0.weight.f32": "8e290aedf82f02029ebb62f304b534e6c927ef980f0bd9cc4519886e4c192eca",
+    "mid.1.bias.f32": "edba41d31420349cba3d37d44b4c070a8a2b6178d6a0becb77bfc112bfc02dda",
+    "mid.1.weight.f32": "9e965917ca2deeebed21e3a2620e40783c9e2b0545665692b0f88b28b49376c0",
+    "mid.2.bias.f32": "b319db4812a0f564d7d890b6cd94a4a52bd5f45724b8d5b3de5d03d651a4af95",
+    "mid.2.weight.f32": "48b475c9283fbc43326eaff509257c223727c6db118001ab742fbfc74a2e3cd0",
+    "model.json": "1e3d97c57a5b8e4ccc2d084ec84c961088bd3e16e882d4d705609bdcc265bf12",
+    "norm.0.bias.f32": "d6d9b47797d373907ae50c3178cbe8615acba9fa09489d5360ba618d5b693e1b",
+    "norm.0.weight.f32": "43bee0bcaeba81b4db112931b1335e505784a1e791c05d6cdb5345252355d1ba",
+    "norm.1.bias.f32": "c72e6f21a9a18cf66ba034f969757fa04835d1f3021fd94de6be12abba7bca60",
+    "norm.1.weight.f32": "afd697e87d7a09c51a28c5018ce4fab774c5846b5fe5014d32f853c0aa06e232",
+    "norm.2.bias.f32": "712e345feba92dc21769d09f8d80cc685e8ca4f7fb63df2252dd39bc1935a091",
+    "norm.2.weight.f32": "33e89491a6b90ad63daad9998aaa881332353d25e72a9133f4eceed7d975276e",
+    "norm.3.bias.f32": "761a69cf0e7311c426d9c4e6bfe4f793fa29cabe30c1a64490eac946e69c2b0e",
+    "norm.3.weight.f32": "5db6597aaac93f57345dbd99853d70ea0e0dcd2d271538b87d08a4c2c9bb5ab0",
+    "out.bias.f32": "927108ac5545ecd5aa79a5c2bb7953746bcdb246077532f915e65d4108edafde",
+    "out.weight.f32": "2ec62012bde3b9099efd7ac46fe84e9554664b04e6243c385ae45622c04006b2",
+    "prover-order.f32": "f1f088d39c903c24acc9efa225a917c71aa52d267a8c9cf13064ce5ef3eb497e",
+    "reliability.json": "d216e9c34ec2eee07999e86d93798dcfc44853966fb909964bde8e0d061604d8",
+    "small/input.bias.f32": "f44e6d8c4db53cde905297f2387fd944437a442250d3fc34cddbe04dd04bc293",
+    "small/input.weight.f32": "c59ecb3059537d6ccb0940c96c0dfaf4b93d1ea3dc9d235a8056d38fd1a97b4b",
+    "small/mid.0.bias.f32": "297f0d481bd93214c59db97c92ad4cc88cb77e2ac0cda736153140a56a77ca22",
+    "small/mid.0.weight.f32": "213a5a35fb8ba89f9f1e6df5b039914b7b2257fa8439eb4747a0714b205655ff",
+    "small/mid.1.bias.f32": "1d5550eafd1e189c8d7bc6a9db2a5fb816e7a02e0a184ba2aa1e5ffb9d37731a",
+    "small/mid.1.weight.f32": "e77483f8924ef687a3bb01611c19b4939322a83ae3654e91978d5b4db94961c1",
+    "small/model.json": "c925bb68a746536337359244d89a650d6134a0754efe7758c5a1ba52fce8512a",
+    "small/out.bias.f32": "1133b7da686b9051ed9953a2d44c2b4fd4fc043ebcf265a4f67695d1d5a91853",
+    "small/out.weight.f32": "c36ce43cb56df1608792c42fc23084123252c3ce67563e068cbd7398d356fd28"
+   }
+  }
+ },
+ "players": [
+  {
+   "name": "v2-b16d5",
+   "net": "benchmarks/results/m2/m5c2-models/A_m5c2_final_seed0.pt",
+   "kind": "old",
+   "beam": 16,
+   "depth": 5,
+   "bands": [
+    0
+   ],
+   "table": "headline",
+   "sha256": "907874fcd858195feac555eb9ae2ebf37d5a0586c56608ff0913be94a06631ed"
+  },
+  {
+   "name": "run15-b64d5",
+   "net": "benchmarks/results/m2/m6/exact/run15-best-30min.pt",
+   "kind": "m6",
+   "beam": 64,
+   "depth": 5,
+   "bands": [
+    1,
+    2
+   ],
+   "table": "headline",
+   "sha256": "79e344e60ec44990673a0727fd848bec7682da9e466cb0516a7a38f78faec76e"
+  },
+  {
+   "name": "m5f-b64d5",
+   "net": "benchmarks/results/m2/m5f/models/control_final.pt",
+   "kind": "old",
+   "beam": 64,
+   "depth": 5,
+   "bands": [
+    1,
+    2
+   ],
+   "table": "second",
+   "sha256": "8521c5a35ed977a61ce156a79b7cfe3c67c59c17f03bc306ce9b9ff4dfca8141"
+  }
+ ],
+ "criteria": {
+  "author": "proposal of the coordinator, not confirmed by the user",
+  "rules": [
+   [
+    "1a: all five right or within .02, positions with a testable upper side",
+    ">=",
+    95.0
+   ],
+   [
+    "some value wrong, all positions",
+    "<=",
+    2.0
+   ],
+   [
+    "some value wrong, min height 0-5",
+    "<=",
+    0.5
+   ]
+  ],
+  "changed": "2026-12-23, before the freeze, from old data only: 1a replaces 'all positions >= 95%', which no model could reach (ceiling 94.1% on the last set)",
+  "denominator_1a": "a position is left out only if no value is judged wrong and at least one value is not testable with (proven upper bound - shown 2 decimals) > .02",
+  "reported_1b": "the same share over all positions, and the share left out by height; not a criterion",
+  "not_a_criterion": "the user's goal: all five values right to 2 decimals (own line in the report)"
+ },
+ "plan": {
+  "uniform": 1250,
+  "extra": [
+   [
+    6,
+    9,
+    150
+   ],
+   [
+    10,
+    20,
+    200
+   ]
+  ],
+  "games": {
+   "v2-b16d5": 600,
+   "run15-b64d5": 600,
+   "m5f-b64d5": 150
+  },
+  "prove_ms": 8000,
+  "rust_secs": 2,
+  "bag_secs": 20,
+  "bag_n": [
+   3,
+   4,
+   5
+  ]
+ },
+ "bin": {
+  "bagproof.exe": "cd8f335efb0baa17b238e6a2138ae974ea5296432092de494c79d54dce8d410e",
+  "order2.f32": "f1f088d39c903c24acc9efa225a917c71aa52d267a8c9cf13064ce5ef3eb497e",
+  "solver.exe": "4a84c227ef68775b2f3440bbaa0e56ef04fe0e3ee72843567c3c00e467892c38"
+ }
+}
