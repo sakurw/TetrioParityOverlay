@@ -122,7 +122,9 @@ class Engine:
         self.x = [z(torch.int8, CC), z(u8, CC), z(i16, CC)]                          # maxy, lines, pose: not used
         self.tslots, self.mf, self.crit = z(i32, 40, CC), z(torch.bfloat16, CC, 51), z(i32, CC)
         self.ctr, self.rk, self.topf = z(i32, 8), z(u8, CC, NN), z(i32, FC * NN)
-        self.sel, self.list = z(u8, CC + 4), z(i32, max(groups * TOP, 1))
+        self.sel, self.list = z(u8, CC + 4), z(i32, groups * 128)
+        self.tops = (TOP, TOP)                                       # leaves valued by the large net: root search, later searches (at most 128)
+        self.top = TOP
         self.cache, self.reads, self.searches, self.stop = OrderedDict(), 0, 0, lambda: False
 
     # ---------------------------------------------------------------- one batch of searches
@@ -202,7 +204,7 @@ class Engine:
             K("rKeyK", n * len(aims), v, own, croot, cs, f[4], 0, None if last else dup, done, n, A, len(aims), key)
             key, order = torch.sort(key, stable=True)
             start = torch.searchsorted(key, groups)
-            top = TOP if last else W
+            top = self.top if last else W
             sel = self.sel[:(n + 3) // 4 * 4 + 4]
             sel.zero_()
             K("rTopK", GR * top, key, order, start, GR, top, ctypes.c_longlong(len(key)), len(aims), sel, self.rk)
@@ -258,7 +260,7 @@ class Engine:
     # ---------------------------------------------------------------- nodes and levels
     def store(self, part):
         try:
-            p, mr, mh, ms, ok, *_ = self.batch(part)
+            p, mr, mh, ms, ok, v, q = self.batch(part)[:7]
         except Full:
             self.store(part[:len(part) // 2])
             self.store(part[len(part) // 2:])
@@ -267,7 +269,7 @@ class Engine:
             d = self.cache.setdefault(x[:4], {})
             for a in range(NN):
                 if x[4] >> a & 1:
-                    d[a] = (float(p[s, a]), tuple(mr[s, a].tolist()), int(mh[s, a]), bool(ms[s, a]), bool(ok[s, a]))
+                    d[a] = (float(p[s, a]), tuple(mr[s, a].tolist()), int(mh[s, a]), bool(ms[s, a]), bool(ok[s, a]), float(v[s, a]), float(q[s, a]))
 
     def search(self, want):
         """want: {(rows, hold, bag, pieces): aims mask}. Returns {key: {aim: (p, rows, hold, spin, ok)}}, from the cache where possible."""
@@ -305,7 +307,7 @@ class Engine:
                 R = self.search(want)
             P, nxt, nshare = base.copy(), {}, {}
             for (key, a), w in share.items():
-                p, r, h, spin, ok = R[key][a]
+                p, r, h, spin, ok = R[key][a][:5]
                 for n, x in w.items():
                     P[n] += x * p
             moves = None
@@ -315,7 +317,7 @@ class Engine:
             if m == max_m:
                 return
             for (key, a), w in share.items():
-                p, r, h, spin, ok = R[key][a]
+                p, r, h, spin, ok = R[key][a][:5]
                 if not ok:
                     continue
                 left = a - spin
@@ -349,16 +351,18 @@ class Engine:
         room: at most this many (line, aim) pairs per step, by fewer lines (never under 3); 0 = no limit. skip: an aim whose value is at least this keeps the search value.
         settled: a line whose value is below this or above 1 - this stops there. after: first moves of the caller (the search is made all the same: its value decides about `skip`)."""
         root = (tuple(int(x) for x in rows), int(hold), int(bag), tuple(int(x) for x in pieces))
+        self.top = self.tops[0]
         R = self.search({root: sum(1 << (n - 1) for n in need)})[root]
+        self.top = self.tops[1]
         P0 = [R[n][0] if n + 1 in need else None for n in range(NN)]
         moves = {}
         for n in need:
-            p, r, h, spin, ok = R[n - 1]
+            p, r, h, spin, ok = R[n - 1][:5]
             if after is not None and after[n - 1] is not None:
                 x = after[n - 1]
                 r, h, spin, ok = tuple(x["rows"]), x["hold"] + 8 * x.get("stored", False), x["spin"], True
             moves[n - 1] = (r, h, spin, ok)
-        yield 0, P0, P0, {"moves": moves}
+        yield 0, P0, P0, {"moves": moves, "raw": {n - 1: [(R[n - 1][5], R[n - 1][6], n - 1)] for n in need}}
         act = [n - 1 for n in need if P0[n - 1] < skip and moves[n - 1][3] and n - 1 - moves[n - 1][2] >= 0]
         P1, Pc = list(P0), list(P0)
         for n in need:                                              # the chosen move completes the aim / there is none
@@ -380,7 +384,7 @@ class Engine:
         for n in act:
             P1[n] = Pc[n] = sum(V1[n, c][0] for c in new) / len(new)
         base = list(P1)
-        yield 1, list(P1), list(Pc), {"nodes": len(want)}
+        yield 1, list(P1), list(Pc), {"nodes": len(want), "raw": {n: [(V1[n, c][5], V1[n, c][6], key(n, c)[1]) for c in new] for n in act}}
         L = lines if not room or not act else max(3, min(lines, room // len(act)))
         rng = np.random.default_rng(zlib.crc32(repr((seed, root)).encode()))
         u = ((SOBOL[:L] ^ rng.integers(0, 64, SOBOL.shape[1])[None]) + rng.random((L, SOBOL.shape[1]))) / 64
@@ -389,7 +393,7 @@ class Engine:
         for m in range(2, max_m + 1):
             want, nxt = {}, {}
             for (n, j), (k, a, res, v) in state.items():
-                p, r, h, spin, ok = res
+                p, r, h, spin, ok = res[:5]
                 if a < 0:
                     continue
                 if not ok or p <= settled or p >= 1 - settled:
@@ -412,7 +416,7 @@ class Engine:
             for n in act:
                 P1[n] = sum(state[n, j][3] for j in range(L)) / L
                 Pc[n] = min(1.0, max(0.0, base[n] + sum(state[n, j][3] - V1[n, first[j]][0] for j in range(L)) / L))
-            yield m, list(P1), list(Pc), {"nodes": len(want), "lines": L}
+            yield m, list(P1), list(Pc), {"nodes": len(want), "lines": L, "raw": {n: [1.0 if state[n, j][1] < 0 else (state[n, j][2][5], state[n, j][2][6], state[n, j][1]) for j in range(L)] for n in act}}
 
 
 SOBOL = (torch.quasirandom.SobolEngine(10).draw(64) * 64).floor().long().numpy()
@@ -441,7 +445,7 @@ def compare():
     one = E.search({x[:4]: 31 for x in nodes[:N // 2]})
     for key, d in list(one.items()):
         for a in (3, 4):
-            p, r, h, spin, ok = d[a]
+            p, r, h, spin, ok = d[a][:5]
             if ok and a >= spin:
                 g, q = key[2], key[3][1:]
                 t = g
