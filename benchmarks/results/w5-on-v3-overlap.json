@@ -1,0 +1,47 @@
+{
+ "ids of v3": 1425,
+ "sets of W5 (fit and test)": {
+  "cal": {
+   "games": 731,
+   "real games shared with v3": 0,
+   "rounds shared": 0,
+   "boards that are also a board of v3": 0,
+   "same position": 0
+  },
+  "play": {
+   "games": 975,
+   "real games shared with v3": 0,
+   "rounds shared": 0,
+   "boards that are also a board of v3": 1,
+   "same position": 0
+  },
+  "playhold": {
+   "games": 922,
+   "real games shared with v3": 0,
+   "rounds shared": 0,
+   "boards that are also a board of v3": 1,
+   "same position": 0
+  },
+  "held": {
+   "games": 279,
+   "real games shared with v3": 0,
+   "rounds shared": 0,
+   "boards that are also a board of v3": 0,
+   "same position": 0
+  },
+  "heldplay": {
+   "games": 245,
+   "real games shared with v3": 0,
+   "rounds shared": 0,
+   "boards that are also a board of v3": 0,
+   "same position": 0
+  },
+  "heldhold": {
+   "games": 250,
+   "real games shared with v3": 0,
+   "rounds shared": 0,
+   "boards that are also a board of v3": 0,
+   "same position": 0
+  }
+ }
+}
