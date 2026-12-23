@@ -129,3 +129,8 @@ dotnet build src\TetrioParity.Desktop\TetrioParity.Desktop.csproj -c Debug
   - `tools/ContinuationRuntime/ContinuationReliability.cs`
   - `tools/ContinuationRuntime/ContinuationShownValue.cs`
   - `tools/ContinuationRuntime/ContinuationValueShift.cs`
+
+## 追記（2026-12-24、`refiner-start-20261224.patch`）
+
+- 値を直すプログラムの起動に失敗しても、最初の値が消えないようにしました。記録には最も低い列（`lowest=`）も残します。
+- **プログラムを戻すときは、先に `git apply -R docs\patches\refiner-start-20261224.patch` を動かし、その後で W5 のパッチを戻します。**

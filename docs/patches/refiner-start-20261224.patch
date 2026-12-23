@@ -1,0 +1,93 @@
+diff --git a/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs b/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
+index 058b4f1..3ec8e00 100644
+--- a/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
++++ b/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
+@@ -213,7 +213,7 @@ internal sealed class ContinuationProbabilityFeature : IAsyncDisposable
+             try
+             {
+                 var evaluator = _loadEvaluator(Settings);
+-                created = new ContinuationProbabilityCoordinator(evaluator, Settings.Refiner?.Create(Settings.ModelDirectory!, evaluator, DiagnosticLog.Info), Settings.Refiner?.Moves);
++                created = new ContinuationProbabilityCoordinator(evaluator, CreateRefiner(evaluator), Settings.Refiner?.Moves);
+                 Volatile.Write(ref _owned, created);
+                 DiagnosticLog.Info($"CONTINUATION model loaded dir={Settings.ModelDirectory} model={evaluator.ModelId} " +
+                     $"rules={evaluator.RulesId} threads={Settings.Threads?.ToString() ?? "auto"} metrics={Directory.Exists(Path.Combine(Settings.ModelDirectory!, "metrics"))} precision={Settings.Precision} proof={Settings.Prove}");
+@@ -244,6 +244,17 @@ internal sealed class ContinuationProbabilityFeature : IAsyncDisposable
+         });
+     }
+ 
++    /// <summary>Whatever goes wrong with the refiner, the first values stay.</summary>
++    private IContinuationRefiner? CreateRefiner(IContinuationProbabilityEvaluator evaluator)
++    {
++        try { return Settings.Refiner?.Create(Settings.ModelDirectory!, evaluator, DiagnosticLog.Info); }
++        catch (Exception error)
++        {
++            DiagnosticLog.Info($"CONTINUATION refiner off: unexpected {error.GetType().Name}: {error.Message}");
++            return null;
++        }
++    }
++
+     /// <summary>
+     /// The one place that chooses the value source, from the kind of net in the model folder. Every tensor of a queue-aware net
+     /// is checked against its SHA-256 by the loader; the older weights may come without hashes.
+diff --git a/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs b/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
+index cac6694..1562bf7 100644
+--- a/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
++++ b/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
+@@ -182,7 +182,8 @@ public sealed class LiveDecisionSearchBridge
+         if (telemetry.ContextId != previous)
+             DiagnosticLog.Info($"CONTINUATION queued context={telemetry.ContextId} state={telemetry.State} " +
+                 $"current={request.Current} hold={request.Held?.ToString() ?? "empty"} used={request.HoldUsed} " +
+-                $"next={string.Concat(request.Next)} bags={hypotheses.Count} reason={telemetry.Reason ?? "-"}");
++                $"next={string.Concat(request.Next)} bags={hypotheses.Count} reason={telemetry.Reason ?? "-"} " +
++                $"lowest={Enumerable.Range(0, committedBoard.Width).Min(committedBoard.GetSurfaceHeight)}");
+         return telemetry;
+     }
+ 
+diff --git a/tests/TetrioParity.Continuation.Tests/Program.cs b/tests/TetrioParity.Continuation.Tests/Program.cs
+index f81d972..c172327 100644
+--- a/tests/TetrioParity.Continuation.Tests/Program.cs
++++ b/tests/TetrioParity.Continuation.Tests/Program.cs
+@@ -71,6 +71,7 @@ internal static class Program
+             ("two-stage publications under fast play and dispose", TwoStagesUnderFastPlay),
+             ("a net with queue inputs waits for three NEXT pieces", MinNext),
+             ("refiner: settings, off by default", RefinerTests.Settings),
++            ("refiner: an unexpected error at the start leaves the first values", RefinerTests.BrokenStart),
+             ("refiner: better values keep bounds, order and metrics", RefinerTests.BetterValuesFit),
+             ("refiner: shift of the model, once for every value", RefinerTests.ShiftedOnce),
+             ("refiner: which value is shown, never back", RefinerTests.WhichValueIsShown),
+diff --git a/tests/TetrioParity.Continuation.Tests/RefinerTests.cs b/tests/TetrioParity.Continuation.Tests/RefinerTests.cs
+index ffa07e4..933609e 100644
+--- a/tests/TetrioParity.Continuation.Tests/RefinerTests.cs
++++ b/tests/TetrioParity.Continuation.Tests/RefinerTests.cs
+@@ -566,6 +566,31 @@ internal static class RefinerTests
+ 
+     // ------------------------------------------------------------------ bounds, order, metrics, reliability; settings
+ 
++    private sealed class BrokenOnce(string message) : IContinuationProbabilityEvaluator
++    {
++        private int _asked;
++        public string ModelId => "broken-once";
++        public string RulesId => Interlocked.Increment(ref _asked) == 1 ? throw new NotSupportedException(message) : "rules"; // first asked by the start of the refiner
++        public string Definition => "test";
++        public int MaxBagHypotheses => 8;
++        public ContinuationEvaluation Evaluate(ContinuationRootRequest root, CancellationToken cancellationToken) => new(new(.5f, .5f, .5f, .5f, .5f), new(.5f, .5f, .5f, .5f, .5f), new(.5f, .5f, .5f, .5f, .5f), TimeSpan.Zero);
++    }
++
++    /// <summary>An error that nobody expected while the refiner is made: the display still gets its coordinator and first values.</summary>
++    public static void BrokenStart()
++    {
++        var settings = ContinuationProbabilitySettings.Create(name => name switch
++        {
++            ContinuationProbabilitySettings.ModelDirectoryVariable => Path.GetTempPath(),
++            ContinuationRefinerSettings.EnableVariable => "gpu",
++            _ => null,
++        }, AppContext.BaseDirectory);
++        var feature = new ContinuationProbabilityFeature(settings, action => action(), _ => { }, _ => new BrokenOnce("test"));
++        feature.EnsureLoading();
++        Check(SpinWait.SpinUntil(() => feature.Coordinator is not null || feature.Status == "モデルなし", 10_000) && feature.Coordinator is not null, $"status {feature.Status}");
++        feature.DisposeAsync().AsTask().GetAwaiter().GetResult();
++    }
++
+     /// <summary>The evaluation of a real (tiny) net with better values: proven bounds and the order hold, the other metrics follow.</summary>
+     public static void BetterValuesFit()
+     {
