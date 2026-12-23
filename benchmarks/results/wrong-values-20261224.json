@@ -1,0 +1,1281 @@
+{
+ "counts by height and P_n": {
+  "0-5": {
+   "positions": 815,
+   "some value wrong, % of play in the band": 0.0,
+   "P1": {
+    "proven right": 815,
+    "right (95%)": 0,
+    "within .01 / .02": 0,
+    "wrong": 0,
+    "not testable": 0,
+    "exact truth known": 815,
+    "exact and between .005 and .995": 0,
+    "shown between .005 and .995": 0,
+    "width of [L, U] of the values not proven: median": 0
+   },
+   "P2": {
+    "proven right": 813,
+    "right (95%)": 2,
+    "within .01 / .02": 0,
+    "wrong": 0,
+    "not testable": 0,
+    "exact truth known": 813,
+    "exact and between .005 and .995": 0,
+    "shown between .005 and .995": 0,
+    "width of [L, U] of the values not proven: median": 0.005
+   },
+   "P3": {
+    "proven right": 772,
+    "right (95%)": 40,
+    "within .01 / .02": 0,
+    "wrong": 0,
+    "not testable": 3,
+    "exact truth known": 740,
+    "exact and between .005 and .995": 0,
+    "shown between .005 and .995": 3,
+    "width of [L, U] of the values not proven: median": 0.005
+   },
+   "P4": {
+    "proven right": 471,
+    "right (95%)": 334,
+    "within .01 / .02": 6,
+    "wrong": 0,
+    "not testable": 4,
+    "exact truth known": 361,
+    "exact and between .005 and .995": 0,
+    "shown between .005 and .995": 3,
+    "width of [L, U] of the values not proven: median": 0.005
+   },
+   "P5": {
+    "proven right": 107,
+    "right (95%)": 684,
+    "within .01 / .02": 15,
+    "wrong": 0,
+    "not testable": 9,
+    "exact truth known": 68,
+    "exact and between .005 and .995": 0,
+    "shown between .005 and .995": 3,
+    "width of [L, U] of the values not proven: median": 0.005
+   }
+  },
+  "6-9": {
+   "positions": 434,
+   "some value wrong, % of play in the band": 4.15,
+   "P1": {
+    "proven right": 434,
+    "right (95%)": 0,
+    "within .01 / .02": 0,
+    "wrong": 0,
+    "not testable": 0,
+    "exact truth known": 434,
+    "exact and between .005 and .995": 0,
+    "shown between .005 and .995": 0,
+    "width of [L, U] of the values not proven: median": 0
+   },
+   "P2": {
+    "proven right": 418,
+    "right (95%)": 12,
+    "within .01 / .02": 1,
+    "wrong": 1,
+    "not testable": 2,
+    "exact truth known": 418,
+    "exact and between .005 and .995": 0,
+    "shown between .005 and .995": 3,
+    "width of [L, U] of the values not proven: median": 0.005
+   },
+   "P3": {
+    "proven right": 384,
+    "right (95%)": 42,
+    "within .01 / .02": 1,
+    "wrong": 5,
+    "not testable": 2,
+    "exact truth known": 356,
+    "exact and between .005 and .995": 0,
+    "shown between .005 and .995": 7,
+    "width of [L, U] of the values not proven: median": 0.005
+   },
+   "P4": {
+    "proven right": 239,
+    "right (95%)": 178,
+    "within .01 / .02": 3,
+    "wrong": 7,
+    "not testable": 7,
+    "exact truth known": 173,
+    "exact and between .005 and .995": 0,
+    "shown between .005 and .995": 14,
+    "width of [L, U] of the values not proven: median": 0.005
+   },
+   "P5": {
+    "proven right": 48,
+    "right (95%)": 360,
+    "within .01 / .02": 3,
+    "wrong": 13,
+    "not testable": 10,
+    "exact truth known": 36,
+    "exact and between .005 and .995": 0,
+    "shown between .005 and .995": 24,
+    "width of [L, U] of the values not proven: median": 0.005
+   }
+  },
+  "10+": {
+   "positions": 351,
+   "some value wrong, % of play in the band": 25.36,
+   "P1": {
+    "proven right": 341,
+    "right (95%)": 0,
+    "within .01 / .02": 0,
+    "wrong": 2,
+    "not testable": 8,
+    "exact truth known": 343,
+    "exact and between .005 and .995": 2,
+    "shown between .005 and .995": 11,
+    "width of [L, U] of the values not proven: median": 0.225
+   },
+   "P2": {
+    "proven right": 276,
+    "right (95%)": 20,
+    "within .01 / .02": 2,
+    "wrong": 15,
+    "not testable": 38,
+    "exact truth known": 282,
+    "exact and between .005 and .995": 0,
+    "shown between .005 and .995": 52,
+    "width of [L, U] of the values not proven: median": 0.165
+   },
+   "P3": {
+    "proven right": 191,
+    "right (95%)": 65,
+    "within .01 / .02": 5,
+    "wrong": 46,
+    "not testable": 44,
+    "exact truth known": 175,
+    "exact and between .005 and .995": 0,
+    "shown between .005 and .995": 86,
+    "width of [L, U] of the values not proven: median": 0.005
+   },
+   "P4": {
+    "proven right": 92,
+    "right (95%)": 132,
+    "within .01 / .02": 12,
+    "wrong": 46,
+    "not testable": 69,
+    "exact truth known": 79,
+    "exact and between .005 and .995": 0,
+    "shown between .005 and .995": 107,
+    "width of [L, U] of the values not proven: median": 0.005
+   },
+   "P5": {
+    "proven right": 55,
+    "right (95%)": 136,
+    "within .01 / .02": 20,
+    "wrong": 51,
+    "not testable": 89,
+    "exact truth known": 53,
+    "exact and between .005 and .995": 0,
+    "shown between .005 and .995": 130,
+    "width of [L, U] of the values not proven: median": 0.005
+   }
+  }
+ },
+ "wrong values": {
+  "6-9 P2": {
+   "wrong": 1,
+   "too high (above a proven upper bound)": 0,
+   "too low": 1,
+   "too low against a proven lower bound": 0,
+   "exact truth known": 0,
+   "truth 0 / between / 1 (exact ones)": [
+    0,
+    0,
+    0
+   ],
+   "size: median, share above .02, .05, .10": [
+    0.27,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "shown value: below .05, .05-.5, .5-.95, above .95": [
+    0,
+    0,
+    1,
+    0
+   ],
+   "class of the display: approximate, rough": [
+    0,
+    1
+   ],
+   "after HOLD": 0,
+   "cut by the time limit": 0,
+   "mean signed error where the truth is exact": null
+  },
+  "6-9 P3": {
+   "wrong": 5,
+   "too high (above a proven upper bound)": 0,
+   "too low": 5,
+   "too low against a proven lower bound": 0,
+   "exact truth known": 0,
+   "truth 0 / between / 1 (exact ones)": [
+    0,
+    0,
+    0
+   ],
+   "size: median, share above .02, .05, .10": [
+    0.02,
+    0.4,
+    0.2,
+    0.0
+   ],
+   "shown value: below .05, .05-.5, .5-.95, above .95": [
+    1,
+    1,
+    0,
+    3
+   ],
+   "class of the display: approximate, rough": [
+    4,
+    1
+   ],
+   "after HOLD": 1,
+   "cut by the time limit": 0,
+   "mean signed error where the truth is exact": null
+  },
+  "6-9 P4": {
+   "wrong": 7,
+   "too high (above a proven upper bound)": 0,
+   "too low": 7,
+   "too low against a proven lower bound": 0,
+   "exact truth known": 0,
+   "truth 0 / between / 1 (exact ones)": [
+    0,
+    0,
+    0
+   ],
+   "size: median, share above .02, .05, .10": [
+    0.005,
+    0.14,
+    0.0,
+    0.0
+   ],
+   "shown value: below .05, .05-.5, .5-.95, above .95": [
+    0,
+    0,
+    0,
+    7
+   ],
+   "class of the display: approximate, rough": [
+    5,
+    2
+   ],
+   "after HOLD": 3,
+   "cut by the time limit": 0,
+   "mean signed error where the truth is exact": null
+  },
+  "6-9 P5": {
+   "wrong": 13,
+   "too high (above a proven upper bound)": 0,
+   "too low": 13,
+   "too low against a proven lower bound": 0,
+   "exact truth known": 0,
+   "truth 0 / between / 1 (exact ones)": [
+    0,
+    0,
+    0
+   ],
+   "size: median, share above .02, .05, .10": [
+    0.01,
+    0.31,
+    0.0,
+    0.0
+   ],
+   "shown value: below .05, .05-.5, .5-.95, above .95": [
+    0,
+    0,
+    3,
+    10
+   ],
+   "class of the display: approximate, rough": [
+    7,
+    6
+   ],
+   "after HOLD": 5,
+   "cut by the time limit": 0,
+   "mean signed error where the truth is exact": null
+  },
+  "10+ P1": {
+   "wrong": 2,
+   "too high (above a proven upper bound)": 0,
+   "too low": 2,
+   "too low against a proven lower bound": 2,
+   "exact truth known": 2,
+   "truth 0 / between / 1 (exact ones)": [
+    0,
+    1,
+    1
+   ],
+   "size: median, share above .02, .05, .10": [
+    0.113,
+    1.0,
+    0.5,
+    0.5
+   ],
+   "shown value: below .05, .05-.5, .5-.95, above .95": [
+    0,
+    1,
+    0,
+    1
+   ],
+   "class of the display: approximate, rough": [
+    0,
+    2
+   ],
+   "after HOLD": 2,
+   "cut by the time limit": 0,
+   "mean signed error where the truth is exact": -0.117
+  },
+  "10+ P2": {
+   "wrong": 15,
+   "too high (above a proven upper bound)": 2,
+   "too low": 13,
+   "too low against a proven lower bound": 5,
+   "exact truth known": 6,
+   "truth 0 / between / 1 (exact ones)": [
+    2,
+    0,
+    4
+   ],
+   "size: median, share above .02, .05, .10": [
+    0.02,
+    0.53,
+    0.33,
+    0.2
+   ],
+   "shown value: below .05, .05-.5, .5-.95, above .95": [
+    4,
+    0,
+    6,
+    5
+   ],
+   "class of the display: approximate, rough": [
+    0,
+    15
+   ],
+   "after HOLD": 3,
+   "cut by the time limit": 0,
+   "mean signed error where the truth is exact": -0.02
+  },
+  "10+ P3": {
+   "wrong": 46,
+   "too high (above a proven upper bound)": 0,
+   "too low": 46,
+   "too low against a proven lower bound": 2,
+   "exact truth known": 2,
+   "truth 0 / between / 1 (exact ones)": [
+    0,
+    0,
+    2
+   ],
+   "size: median, share above .02, .05, .10": [
+    0.035,
+    0.74,
+    0.37,
+    0.2
+   ],
+   "shown value: below .05, .05-.5, .5-.95, above .95": [
+    2,
+    13,
+    18,
+    13
+   ],
+   "class of the display: approximate, rough": [
+    11,
+    35
+   ],
+   "after HOLD": 13,
+   "cut by the time limit": 0,
+   "mean signed error where the truth is exact": -0.107
+  },
+  "10+ P4": {
+   "wrong": 46,
+   "too high (above a proven upper bound)": 0,
+   "too low": 46,
+   "too low against a proven lower bound": 0,
+   "exact truth known": 0,
+   "truth 0 / between / 1 (exact ones)": [
+    0,
+    0,
+    0
+   ],
+   "size: median, share above .02, .05, .10": [
+    0.026,
+    0.57,
+    0.39,
+    0.3
+   ],
+   "shown value: below .05, .05-.5, .5-.95, above .95": [
+    6,
+    17,
+    8,
+    15
+   ],
+   "class of the display: approximate, rough": [
+    17,
+    29
+   ],
+   "after HOLD": 12,
+   "cut by the time limit": 1,
+   "mean signed error where the truth is exact": null
+  },
+  "10+ P5": {
+   "wrong": 51,
+   "too high (above a proven upper bound)": 0,
+   "too low": 51,
+   "too low against a proven lower bound": 0,
+   "exact truth known": 0,
+   "truth 0 / between / 1 (exact ones)": [
+    0,
+    0,
+    0
+   ],
+   "size: median, share above .02, .05, .10": [
+    0.022,
+    0.51,
+    0.31,
+    0.1
+   ],
+   "shown value: below .05, .05-.5, .5-.95, above .95": [
+    7,
+    16,
+    9,
+    19
+   ],
+   "class of the display: approximate, rough": [
+    21,
+    30
+   ],
+   "after HOLD": 14,
+   "cut by the time limit": 1,
+   "mean signed error where the truth is exact": null
+  }
+ },
+ "10+: mid values by P_n": {
+  "P2": {
+   "shown between .005 and .995": 52,
+   "of them: exact truth, wrong, not testable, right or within .02": [
+    6,
+    14,
+    37,
+    1
+   ],
+   "error against exact truth or the player's rate: mean, mean abs, rmse": [
+    0.0563,
+    0.0899,
+    0.1291
+   ],
+   "where the truth is exact: mean, mean abs, share off by more than .02": [
+    -0.0195,
+    0.029,
+    0.333
+   ],
+   "values with a proven upper bound below 1 (a too-high error can be seen)": 19,
+   "width hi - L, median (not exact)": 0.219,
+   "too high but not testable: shown more than .02 above the player's 95% upper limit, no proof": 25
+  },
+  "P3": {
+   "shown between .005 and .995": 86,
+   "of them: exact truth, wrong, not testable, right or within .02": [
+    2,
+    46,
+    39,
+    1
+   ],
+   "error against exact truth or the player's rate: mean, mean abs, rmse": [
+    -0.012,
+    0.0793,
+    0.115
+   ],
+   "where the truth is exact: mean, mean abs, share off by more than .02": [
+    -0.1066,
+    0.1066,
+    1.0
+   ],
+   "values with a proven upper bound below 1 (a too-high error can be seen)": 13,
+   "width hi - L, median (not exact)": 0.376,
+   "too high but not testable: shown more than .02 above the player's 95% upper limit, no proof": 16
+  },
+  "P4": {
+   "shown between .005 and .995": 107,
+   "of them: exact truth, wrong, not testable, right or within .02": [
+    0,
+    44,
+    54,
+    9
+   ],
+   "error against exact truth or the player's rate: mean, mean abs, rmse": [
+    -0.0028,
+    0.0846,
+    0.1335
+   ],
+   "where the truth is exact: mean, mean abs, share off by more than .02": null,
+   "values with a proven upper bound below 1 (a too-high error can be seen)": 6,
+   "width hi - L, median (not exact)": 0.303,
+   "too high but not testable: shown more than .02 above the player's 95% upper limit, no proof": 27
+  },
+  "P5": {
+   "shown between .005 and .995": 130,
+   "of them: exact truth, wrong, not testable, right or within .02": [
+    0,
+    50,
+    65,
+    15
+   ],
+   "error against exact truth or the player's rate: mean, mean abs, rmse": [
+    0.0076,
+    0.0673,
+    0.1162
+   ],
+   "where the truth is exact: mean, mean abs, share off by more than .02": null,
+   "values with a proven upper bound below 1 (a too-high error can be seen)": 2,
+   "width hi - L, median (not exact)": 0.294,
+   "too high but not testable: shown more than .02 above the player's 95% upper limit, no proof": 32
+  }
+ },
+ "what would have fixed them": {
+  "P_3 range shifts: positions, best shift of the logit, mean error before": {
+   "0.05-0.25": [
+    13,
+    0.02,
+    -0.0031
+   ],
+   "0.25-0.5": [
+    13,
+    0.19,
+    -0.0427
+   ],
+   "0.5-0.75": [
+    21,
+    0.07,
+    -0.0149
+   ],
+   "0.75-0.95": [
+    18,
+    -0.01,
+    0.0012
+   ]
+  },
+  "long proof (clip into the proven bounds)": {
+   "some value wrong at 6+ rows, % of play there: before, after": [
+    12.3,
+    11.86
+   ],
+   "all positions: before, after": [
+    4.26,
+    4.11
+   ],
+   "goal (all five right to 2 decimals), all positions: before, after": [
+    90.65,
+    90.73
+   ],
+   "P1 wrong at 6+: before, fixed, new": [
+    2,
+    2,
+    0
+   ],
+   "P2 wrong at 6+: before, fixed, new": [
+    16,
+    7,
+    0
+   ],
+   "P3 wrong at 6+: before, fixed, new": [
+    51,
+    2,
+    0
+   ],
+   "P4 wrong at 6+: before, fixed, new": [
+    53,
+    0,
+    0
+   ],
+   "P5 wrong at 6+: before, fixed, new": [
+    64,
+    0,
+    0
+   ]
+  },
+  "exact solve within 0.25 s (one thread)": {
+   "some value wrong at 6+ rows, % of play there: before, after": [
+    12.3,
+    12.3
+   ],
+   "all positions: before, after": [
+    4.26,
+    4.26
+   ],
+   "goal (all five right to 2 decimals), all positions: before, after": [
+    90.65,
+    90.65
+   ],
+   "P1 wrong at 6+: before, fixed, new": [
+    2,
+    0,
+    0
+   ],
+   "P2 wrong at 6+: before, fixed, new": [
+    16,
+    0,
+    0
+   ],
+   "P3 wrong at 6+: before, fixed, new": [
+    51,
+    0,
+    0
+   ],
+   "P4 wrong at 6+: before, fixed, new": [
+    53,
+    0,
+    0
+   ],
+   "P5 wrong at 6+: before, fixed, new": [
+    64,
+    0,
+    0
+   ]
+  },
+  "exact solve within 1.0 s (one thread)": {
+   "some value wrong at 6+ rows, % of play there: before, after": [
+    12.3,
+    12.08
+   ],
+   "all positions: before, after": [
+    4.26,
+    4.18
+   ],
+   "goal (all five right to 2 decimals), all positions: before, after": [
+    90.65,
+    90.73
+   ],
+   "P1 wrong at 6+: before, fixed, new": [
+    2,
+    1,
+    0
+   ],
+   "P2 wrong at 6+: before, fixed, new": [
+    16,
+    3,
+    0
+   ],
+   "P3 wrong at 6+: before, fixed, new": [
+    51,
+    1,
+    0
+   ],
+   "P4 wrong at 6+: before, fixed, new": [
+    53,
+    0,
+    0
+   ],
+   "P5 wrong at 6+: before, fixed, new": [
+    64,
+    0,
+    0
+   ]
+  },
+  "exact solve within 4.0 s (one thread)": {
+   "some value wrong at 6+ rows, % of play there: before, after": [
+    12.3,
+    12.08
+   ],
+   "all positions: before, after": [
+    4.26,
+    4.18
+   ],
+   "goal (all five right to 2 decimals), all positions: before, after": [
+    90.65,
+    90.73
+   ],
+   "P1 wrong at 6+: before, fixed, new": [
+    2,
+    1,
+    0
+   ],
+   "P2 wrong at 6+: before, fixed, new": [
+    16,
+    4,
+    0
+   ],
+   "P3 wrong at 6+: before, fixed, new": [
+    51,
+    1,
+    0
+   ],
+   "P4 wrong at 6+: before, fixed, new": [
+    53,
+    0,
+    0
+   ],
+   "P5 wrong at 6+: before, fixed, new": [
+    64,
+    0,
+    0
+   ]
+  },
+  "W5 shift (P_4, P_5)": {
+   "some value wrong at 6+ rows, % of play there: before, after": [
+    12.3,
+    11.25
+   ],
+   "all positions: before, after": [
+    4.26,
+    3.9
+   ],
+   "goal (all five right to 2 decimals), all positions: before, after": [
+    90.65,
+    90.65
+   ],
+   "P1 wrong at 6+: before, fixed, new": [
+    2,
+    0,
+    0
+   ],
+   "P2 wrong at 6+: before, fixed, new": [
+    16,
+    0,
+    0
+   ],
+   "P3 wrong at 6+: before, fixed, new": [
+    51,
+    0,
+    0
+   ],
+   "P4 wrong at 6+: before, fixed, new": [
+    53,
+    10,
+    0
+   ],
+   "P5 wrong at 6+: before, fixed, new": [
+    64,
+    23,
+    0
+   ]
+  },
+  "W5 shift + long proof": {
+   "some value wrong at 6+ rows, % of play there: before, after": [
+    12.3,
+    10.81
+   ],
+   "all positions: before, after": [
+    4.26,
+    3.74
+   ],
+   "goal (all five right to 2 decimals), all positions: before, after": [
+    90.65,
+    90.73
+   ],
+   "P1 wrong at 6+: before, fixed, new": [
+    2,
+    2,
+    0
+   ],
+   "P2 wrong at 6+: before, fixed, new": [
+    16,
+    7,
+    0
+   ],
+   "P3 wrong at 6+: before, fixed, new": [
+    51,
+    2,
+    0
+   ],
+   "P4 wrong at 6+: before, fixed, new": [
+    53,
+    10,
+    0
+   ],
+   "P5 wrong at 6+: before, fixed, new": [
+    64,
+    23,
+    0
+   ]
+  },
+  "P_3 shift by value range (fitted here, in-sample)": {
+   "some value wrong at 6+ rows, % of play there: before, after": [
+    12.3,
+    11.94
+   ],
+   "all positions: before, after": [
+    4.26,
+    4.13
+   ],
+   "goal (all five right to 2 decimals), all positions: before, after": [
+    90.65,
+    90.65
+   ],
+   "P1 wrong at 6+: before, fixed, new": [
+    2,
+    0,
+    0
+   ],
+   "P2 wrong at 6+: before, fixed, new": [
+    16,
+    0,
+    0
+   ],
+   "P3 wrong at 6+: before, fixed, new": [
+    51,
+    6,
+    0
+   ],
+   "P4 wrong at 6+: before, fixed, new": [
+    53,
+    0,
+    0
+   ],
+   "P5 wrong at 6+: before, fixed, new": [
+    64,
+    0,
+    0
+   ]
+  }
+ },
+ "first fix of each wrong value at 6+ (count by P_n)": {
+  "exact solve within 0.25 s (one thread)": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "exact solve within 1.0 s (one thread)": [
+   1,
+   3,
+   1,
+   0,
+   0
+  ],
+  "exact solve within 4.0 s (one thread)": [
+   0,
+   1,
+   0,
+   0,
+   0
+  ],
+  "long proof (clip into the proven bounds)": [
+   1,
+   3,
+   1,
+   0,
+   0
+  ],
+  "W5 shift (P_4, P_5)": [
+   0,
+   0,
+   0,
+   10,
+   23
+  ],
+  "none of these (too low against the player's games, P_1 - P_3, or beyond the W5 shift)": [
+   0,
+   9,
+   49,
+   43,
+   41
+  ]
+ },
+ "the rest: by P_n too high / too low, median size": {
+  "P1": [
+   0,
+   0,
+   null
+  ],
+  "P2": [
+   0,
+   9,
+   0.022
+  ],
+  "P3": [
+   0,
+   49,
+   0.035
+  ],
+  "P4": [
+   0,
+   43,
+   0.022
+  ],
+  "P5": [
+   0,
+   41,
+   0.02
+  ]
+ },
+ "not testable": {
+  "0-5 P5": {
+   "not testable": 9,
+   "proven upper bound 1 (no check of the high side)": 9,
+   "shown - L: median": 0.371,
+   "shown above the player's rate by more than .02": 9,
+   "shown below the player's rate": 0,
+   "mean shown - player's rate": 0.308,
+   "after the W5 shift: testable again / wrong": [
+    0,
+    0
+   ]
+  },
+  "6-9 P4": {
+   "not testable": 7,
+   "proven upper bound 1 (no check of the high side)": 6,
+   "shown - L: median": 0.047,
+   "shown above the player's rate by more than .02": 4,
+   "shown below the player's rate": 2,
+   "mean shown - player's rate": 0.0366,
+   "after the W5 shift: testable again / wrong": [
+    0,
+    0
+   ]
+  },
+  "6-9 P5": {
+   "not testable": 10,
+   "proven upper bound 1 (no check of the high side)": 9,
+   "shown - L: median": 0.044,
+   "shown above the player's rate by more than .02": 5,
+   "shown below the player's rate": 1,
+   "mean shown - player's rate": 0.0667,
+   "after the W5 shift: testable again / wrong": [
+    1,
+    0
+   ]
+  },
+  "10+ P1": {
+   "not testable": 8,
+   "proven upper bound 1 (no check of the high side)": 3,
+   "shown - L: median": 0.109,
+   "shown above the player's rate by more than .02": 8,
+   "shown below the player's rate": 0,
+   "mean shown - player's rate": 0.0996,
+   "after the W5 shift: testable again / wrong": [
+    0,
+    0
+   ]
+  },
+  "10+ P2": {
+   "not testable": 38,
+   "proven upper bound 1 (no check of the high side)": 22,
+   "shown - L: median": 0.121,
+   "shown above the player's rate by more than .02": 31,
+   "shown below the player's rate": 2,
+   "mean shown - player's rate": 0.1018,
+   "after the W5 shift: testable again / wrong": [
+    0,
+    0
+   ]
+  },
+  "10+ P3": {
+   "not testable": 44,
+   "proven upper bound 1 (no check of the high side)": 31,
+   "shown - L: median": 0.051,
+   "shown above the player's rate by more than .02": 23,
+   "shown below the player's rate": 6,
+   "mean shown - player's rate": 0.0649,
+   "after the W5 shift: testable again / wrong": [
+    0,
+    0
+   ]
+  },
+  "10+ P4": {
+   "not testable": 69,
+   "proven upper bound 1 (no check of the high side)": 55,
+   "shown - L: median": 0.025,
+   "shown above the player's rate by more than .02": 30,
+   "shown below the player's rate": 18,
+   "mean shown - player's rate": 0.0608,
+   "after the W5 shift: testable again / wrong": [
+    0,
+    0
+   ]
+  },
+  "10+ P5": {
+   "not testable": 89,
+   "proven upper bound 1 (no check of the high side)": 72,
+   "shown - L: median": 0.018,
+   "shown above the player's rate by more than .02": 38,
+   "shown below the player's rate": 21,
+   "mean shown - player's rate": 0.0518,
+   "after the W5 shift: testable again / wrong": [
+    0,
+    0
+   ]
+  }
+ },
+ "10+: positions with a wrong value against other mid positions (mean; n)": {
+  "n": [
+   89,
+   68
+  ],
+  "lowest column": [
+   12.652,
+   12.647
+  ],
+  "highest column": [
+   17.348,
+   17.206
+  ],
+  "filled cells": [
+   140.955,
+   140.662
+  ],
+  "covered empty cells": [
+   13.056,
+   13.279
+  ],
+  "bumpiness": [
+   9.64,
+   9.368
+  ],
+  "place of the first T (current = 0, none = 9)": [
+   4.382,
+   3.471
+  ],
+  "T in HOLD": [
+   0.112,
+   0.103
+  ],
+  "after HOLD": [
+   0.247,
+   0.235
+  ],
+  "pieces left in the bag": [
+   4.124,
+   4.529
+  ],
+  "cut by the time limit": [
+   0.011,
+   0.0
+  ],
+  "shown P_2": [
+   0.891,
+   0.893
+  ],
+  "shown P_3": [
+   0.729,
+   0.748
+  ],
+  "shown P_5": [
+   0.471,
+   0.548
+  ]
+ },
+ "10+: share with a wrong value by highest column": {
+  "10-14": [
+   77,
+   1.3
+  ],
+  "15-16": [
+   105,
+   19.05
+  ],
+  "17-18": [
+   108,
+   49.07
+  ],
+  "19-20": [
+   61,
+   24.59
+  ]
+ },
+ "display proof: wrong values whose layer the display had certified / not": [
+  0,
+  186
+ ],
+ "wrong values in a position cut by the time limit": [
+  2,
+  186,
+  "positions cut:",
+  68
+ ],
+ "background proofs at 6+: not certified by the display, exact in the long proofs": {
+  "Rust solver within 0.25 s": {
+   "P1": {
+    "values": 1,
+    "were wrong": 0,
+    "were not testable": 0,
+    "were right (95%) or within .02": 0,
+    "shown off by more than .005 from the exact value": 0,
+    "largest error": 0.0
+   },
+   "P2": {
+    "values": 9,
+    "were wrong": 0,
+    "were not testable": 0,
+    "were right (95%) or within .02": 0,
+    "shown off by more than .005 from the exact value": 0,
+    "largest error": 0.003
+   },
+   "P3": {
+    "values": 8,
+    "were wrong": 0,
+    "were not testable": 0,
+    "were right (95%) or within .02": 0,
+    "shown off by more than .005 from the exact value": 0,
+    "largest error": 0.0
+   },
+   "P4": {
+    "values": 4,
+    "were wrong": 0,
+    "were not testable": 0,
+    "were right (95%) or within .02": 0,
+    "shown off by more than .005 from the exact value": 0,
+    "largest error": 0.0
+   },
+   "P5": {
+    "values": 7,
+    "were wrong": 0,
+    "were not testable": 0,
+    "were right (95%) or within .02": 0,
+    "shown off by more than .005 from the exact value": 0,
+    "largest error": 0.0
+   }
+  },
+  "Rust solver within 1.0 s": {
+   "P1": {
+    "values": 3,
+    "were wrong": 1,
+    "were not testable": 0,
+    "were right (95%) or within .02": 0,
+    "shown off by more than .005 from the exact value": 1,
+    "largest error": 0.045
+   },
+   "P2": {
+    "values": 26,
+    "were wrong": 3,
+    "were not testable": 0,
+    "were right (95%) or within .02": 0,
+    "shown off by more than .005 from the exact value": 3,
+    "largest error": 0.056
+   },
+   "P3": {
+    "values": 18,
+    "were wrong": 1,
+    "were not testable": 0,
+    "were right (95%) or within .02": 0,
+    "shown off by more than .005 from the exact value": 1,
+    "largest error": 0.054
+   },
+   "P4": {
+    "values": 7,
+    "were wrong": 0,
+    "were not testable": 0,
+    "were right (95%) or within .02": 0,
+    "shown off by more than .005 from the exact value": 0,
+    "largest error": 0.0
+   },
+   "P5": {
+    "values": 7,
+    "were wrong": 0,
+    "were not testable": 0,
+    "were right (95%) or within .02": 0,
+    "shown off by more than .005 from the exact value": 0,
+    "largest error": 0.0
+   }
+  },
+  "Rust solver within 4.0 s": {
+   "P1": {
+    "values": 4,
+    "were wrong": 1,
+    "were not testable": 0,
+    "were right (95%) or within .02": 0,
+    "shown off by more than .005 from the exact value": 1,
+    "largest error": 0.045
+   },
+   "P2": {
+    "values": 42,
+    "were wrong": 4,
+    "were not testable": 0,
+    "were right (95%) or within .02": 0,
+    "shown off by more than .005 from the exact value": 4,
+    "largest error": 0.056
+   },
+   "P3": {
+    "values": 19,
+    "were wrong": 1,
+    "were not testable": 0,
+    "were right (95%) or within .02": 0,
+    "shown off by more than .005 from the exact value": 1,
+    "largest error": 0.054
+   },
+   "P4": {
+    "values": 7,
+    "were wrong": 0,
+    "were not testable": 0,
+    "were right (95%) or within .02": 0,
+    "shown off by more than .005 from the exact value": 0,
+    "largest error": 0.0
+   },
+   "P5": {
+    "values": 7,
+    "were wrong": 0,
+    "were not testable": 0,
+    "were right (95%) or within .02": 0,
+    "shown off by more than .005 from the exact value": 0,
+    "largest error": 0.0
+   }
+  },
+  "any time (8 s C#, Rust, plan certificates)": {
+   "P1": {
+    "values": 7,
+    "were wrong": 2,
+    "were not testable": 0,
+    "were right (95%) or within .02": 0,
+    "shown off by more than .005 from the exact value": 2,
+    "largest error": 0.19
+   },
+   "P2": {
+    "values": 71,
+    "were wrong": 6,
+    "were not testable": 0,
+    "were right (95%) or within .02": 0,
+    "shown off by more than .005 from the exact value": 6,
+    "largest error": 0.064
+   },
+   "P3": {
+    "values": 339,
+    "were wrong": 2,
+    "were not testable": 0,
+    "were right (95%) or within .02": 0,
+    "shown off by more than .005 from the exact value": 2,
+    "largest error": 0.16
+   },
+   "P4": {
+    "values": 191,
+    "were wrong": 0,
+    "were not testable": 0,
+    "were right (95%) or within .02": 0,
+    "shown off by more than .005 from the exact value": 0,
+    "largest error": 0.0
+   },
+   "P5": {
+    "values": 29,
+    "were wrong": 0,
+    "were not testable": 0,
+    "were right (95%) or within .02": 0,
+    "shown off by more than .005 from the exact value": 0,
+    "largest error": 0.0
+   }
+  }
+ },
+ "values at 6+ certified by the display, by P_n": [
+  770,
+  629,
+  192,
+  61,
+  60
+ ],
+ "positions at 6+": 785,
+ "model: share of mid values judged too low for an error sd of .12, .09, .07, .05, .03 (threshold .03, no bias)": [
+  0.401,
+  0.369,
+  0.334,
+  0.274,
+  0.159
+ ]
+}
