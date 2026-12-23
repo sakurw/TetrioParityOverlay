@@ -1,0 +1,27 @@
+{
+ "rule": [
+  "How (d) of refit-w5-frozen.json is measured.",
+  "Fit: method, features and limits of reliability_fit.py. Labels: P_1 - P_3 and nearly decided P_4, P_5 as for W45 (acceptance and anatomy states); undecided P_4 and P_5 (W45 value .05 - .95)",
+  "from the games of player B on the fit positions of W5, because the old labels are results of weaker players. Noise of k games: p (1 - p) / k, p = (k x win rate + 4 x shown value) / (k + 4).",
+  "Ends of the range for P_3 - P_5: the wider ones of (1) the quantiles where the noise is below half of the spread, as before, and (2) those of all undecided P_4 and P_5 of player B, noise included.",
+  "A for an unproven 1.00 stays allowed or forbidden as for W45: the shift does not touch such values.",
+  "Exact values: the 10,354 solved positions and the 444 of the audit apart; P_1 - P_3 where solved, P_4 and P_5 where P_3 is exactly 0. Per P_n with 50 or more values of a class:",
+  "class A never off by more than .005; class B off by more than .05 in at most 2% (+ 2 SE). Fewer than 50 values: reported, no verdict.",
+  "Player B: test positions of W5 with 16 games, P_4 and P_5 apart, values without class A, weighted to their shares in play: the 5% - 95% range holds the win rate in at least 90% - 2 SE, for all of",
+  "them and for those the shift moved by more than .02 (30 or more positions). The noise of the games is added to the distance to each end (1.645 sd, as in reliability_fit.py).",
+  "SE: whole replay games."
+ ],
+ "sha256": {
+  "reliability_w5.py": "4439e26b7637513e29c0ee393a9f50a13df95ecead51c012287f964fc7d07ee5",
+  "reliability_fit.py": "3a4a458dd1cbb0e5a0ce27d93b00e38dfd0b91e0f10ee35702f6794de4421266",
+  "results/refit-w5-frozen.json": "07e4c9231d58617f223e5b525e74b9601c5e111462f3117c2e9fb5d12e09dccb",
+  "results/m2/candidates/next/reliability-work-W45/R-refit-acc.tsv": "fd161551f324ae1777200a9b0b7679a61b33182fb341723e1da42795d8defb48",
+  "results/m2/candidates/next/reliability-work-W45/R-refit-anat.tsv": "6cdbfd1347f35f782e141fea0ec3b127905723a7a520f262919fa8f73b4996fa",
+  "results/m2/candidates/next/final-W45/reliability.json": "d216e9c34ec2eee07999e86d93798dcfc44853966fb909964bde8e0d061604d8",
+  "results/m2/candidates/next/final-W45/model.json": "1e3d97c57a5b8e4ccc2d084ec84c961088bd3e16e882d4d705609bdcc265bf12",
+  "results/m2/remix/parts-pool.tsv": "cb03072b91ad8f6d3f6a8e947f2b31a85b071d9901726d5c9c63f82bef4df6d6",
+  "results/m2/remix/parts-audit.tsv": "243b6dc11326d3e58d58fef545129d24ece521a5b7571184bac9897192e1bff1",
+  "results/m2/remix/dump-pool.tsv": "b98c46f86a6bbc8cf983cac8673d0215ceda3cbd5c01575a03f9e23cba4bcec8",
+  "results/m2/remix/dump-audit.tsv": "1e2a30d75f8cd09044000affbbb0ca4321131ec3bbaa0bcaf7c69148bb2c1a35"
+ }
+}
