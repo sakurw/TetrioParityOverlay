@@ -1,0 +1,20 @@
+{
+ "fixed": "2026-12-24, before any refined value of a v3 position was computed. Development data (v3 is reported): this decides whether the lever is followed, not an acceptance.",
+ "question": "By how much do refined values cut the share of positions with a wrong value at lowest column 6 or more, judged with the frozen functions and the proofs and games of v3?",
+ "positions": "the 785 positions of v3 with lowest column 6 or more (results/m2/acceptance-v3/states49.bin, band 1 and 2); weights, proofs, games and bounds exactly as in acceptance_v3.report (limits, judge)",
+ "values": {
+  "first W45": "the shown value of v3 (official verdicts; must reproduce the official counts)",
+  "first W5": "first W45 with W5's shift for P_4 and P_5 (refit_w5.w5; the display's own proof bound taken as: a certified layer keeps its value, else 1)",
+  "refined": ["raw refined answers from m6_refine_b2.py on the L4 (move of run15, 16 lines, as the engine): P_2 at m = 1, P_3 at m = 4, P_4 at m = 4, P_5 at m = 4",
+              "corrections as adopted: P_2 and P_3 none; P_4 the refined shift of results/refiner-b2-20261224.json for m = 4 (logit + .5722, taper .02-.05 and .95-.98, never below raw); P_5 W5's shift of the first value applied to the refined average",
+              "an aim whose first value is .95 or more keeps its first value (as the engine); a layer the display certified keeps its value; P_1 is the first value",
+              "then the order of the display: a later P_n is never above an earlier one"]
+ },
+ "measure": "share of play at 6+ rows (weights of v3) with some value judged wrong: refined against first W5 (the product without the refiner), and against first W45",
+ "kill": "the lever is dropped if 'some value wrong at 6+' with refined values is not at least 1.0 point below that of first W5",
+ "reported as well, none of it a condition": ["share with all five right to 2 decimals (the goal line of v3), 1a and 1b", "rmse and mean of (value - player's win rate) for the mid values (shown .005 - .995) per P_n, binomial noise of 600 games removed",
+            "too-high side: values above a proven upper bound (count, new ones, largest), and values more than .02 above the player's 95% upper limit without a proof",
+            "by height (6-9, 10+) and after HOLD / at the start of a piece", "the same with L raised by player B's supplement, when its file exists (acceptance_v3_extra.stronger: 99% limit, L only rises)"],
+ "limits": ["the refined values come from the L4, the first values from this PC's app (search values agree within about .004)", "no proof bounds of the display itself are on file; certified layers are kept, others are not clipped", "one run of the lines per position",
+            "the judge counts a mid value as wrong only on the low side; a value moved up can leave 'wrong' without being more accurate: read the rmse and the too-high side with it"]
+}
