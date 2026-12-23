@@ -1,0 +1,26 @@
+{
+ "time of the rule": "2026-12-24 02:39:22",
+ "rule": {
+  "start": "from run15-best-30min.pt; after the W5 games, the v3 supplement and the metrics retraining; the smoke test on the GPU must pass first",
+  "data": "games of B (run15 frozen; refined where the shown value is .05 - .95, plain 64:5 elsewhere). Per round 4,096 games from undecided positions of training games and, from round 2 on for half of them, from positions of B's own earlier decisions, always with new pieces; and 4,096 games of the same player from random positions of training games. No game of the 1,000 validation positions, of an acceptance set, of the truth audit or of the test part of the replays; the games of the checkpoint positions are left out too",
+  "batch": "50% positions of the first kind of games, 30% of the second kind, 20% certified bounds; on top 384 decisions with their candidates and leaves. A position is used 3 times on average",
+  "checkpoint positions": "256 undecided positions of the W5 fit set cal, all from games that are kept out of training; 16 games each, P_5, plain 64:5 of the new net against run15, same pieces, after every round. They choose the checkpoint and stop the run, nothing else",
+  "stop": "at the first check after 60 minutes if the best check is below +.01; after two checks in a row that are worse than the one before; when another round would pass 3 hours",
+  "confirmation": "ONE evaluation of the best checkpoint: all undecided positions of the test part of the replays whose board is not among the 766 positions of the player test, in no W5 test set, in no acceptance set and not among the 1,000 (1,388 - 766 = 622 before the W5 test sets are taken out), 16 games each, P_5, plain 64:5, same pieces for both nets",
+  "pass": "confirmation: new net - run15 >= +.02 and more than 2 standard errors (paired, over replay games), AND on the truth audit |mean of (shown P_2 - exact)| <= .02 and the same for P_3 (first value of the search with the present mix, inside the proof bounds of the app)",
+  "reported only": "order of siblings on new decisions before they are trained on, for the start net and the net in training. B on top of the new net is not measured here",
+  "known limits": "the confirmation positions come from the same 279 games as the 766 (none of these games is used for training or for the choice of the checkpoint); run15 has seen the games of the checkpoint positions as training starts, the new net does not see them again",
+  "settings": {
+   "SIB": 0.5,
+   "DIFF": 1.0,
+   "ANCHOR": 0.1,
+   "REUSE": 3.0,
+   "LR": 0.0001,
+   "EMA": 0.98,
+   "BATCH": 8192,
+   "decisions per batch": 384,
+   "leaves per candidate": 4,
+   "hours": 3.0
+  }
+ }
+}
