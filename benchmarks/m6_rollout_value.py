@@ -147,7 +147,11 @@ def positions():
     V = torch.load(os.path.join(X, "fit-val-run15.pt"), map_location=dev)
     a = np.load(os.path.join(C.M2, "truth-audit", "audit.npz"))
     t = lambda k, d=np.int64: torch.from_numpy(a[k].astype(d)).to(dev)  # noqa: E731
-    return {"validation": ((V["rows"], V["hold"].long(), V["g0"].long(), V["win"].long()), (4, 5)), "audit": ((t("rows", np.int16), t("hold"), t("before"), t("win")), (2, 3))}
+    # "before" of the audit is the set after the current piece was drawn; g0 is the set it was drawn from
+    cur, left = t("win")[:, 0], t("before")
+    g0 = torch.where(left == 127, 0, left) | (1 << cur)
+    assert bool((C.tail(g0, t("win")) == t("bag")).all())
+    return {"validation": ((V["rows"], V["hold"].long(), V["g0"].long(), V["win"].long()), (4, 5)), "audit": ((t("rows", np.int16), t("hold"), g0, t("win")), (2, 3))}
 
 
 def run(A):

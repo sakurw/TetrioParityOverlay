@@ -155,6 +155,8 @@ def audit(pl, net, prox, co, width):
     from m6_fit --audit 1 on; run15 had seen the states marked in_v10)."""
     q = np.load(os.path.join(C.M2, "truth-audit", "audit.npz"))
     r, h, g, w = (torch.from_numpy(q[k].astype(np.int16 if k == "rows" else np.int64)).to(dev) for k in ("rows", "hold", "before", "win"))
+    g = torch.where(g == 127, 0, g) | (1 << w[:, 0])               # "before" is the set after the current piece was drawn
+    assert bool((C.tail(g, w) == torch.from_numpy(q["bag"].astype(np.int64)).to(dev)).all())
     out = {}
     for n in (1, 2, 3):
         v = combine(co, *shown_parts(pl, net, prox, r, h, g, w, n, width=width)).cpu().numpy()

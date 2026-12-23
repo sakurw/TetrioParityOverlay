@@ -1,0 +1,9 @@
+{
+ "time of the rule": "2026-12-23 19:41:53",
+ "rule": {
+  "passes": "P_5 of the refined player minus the base player on 1,000 undecided validation positions x 16 games >= +.01 and more than 2 standard errors (paired, over replay games), AND on the truth audit (middle exact values, 64 games each) the mean of (exact - played) over P_2 and P_3 positions together is not larger for the refined player",
+  "both players": "play in this run with the same engine, same positions and same pieces; the stored games of run15 are only a check of the base player",
+  "refined where": "shown value 0.05 - 0.95 and the best other first move within 0.1 of the best search value; 2 moves, 8 lines",
+  "limits": "the validation positions chose the time point of run15; if it passes, the confirmation is on positions that were never used"
+ }
+}
