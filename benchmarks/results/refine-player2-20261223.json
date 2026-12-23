@@ -1,0 +1,39 @@
+{
+ "time of the rule": "2026-12-23 22:40:46",
+ "rule": {
+  "starts only if": "the test of m6_refine_player.py passed",
+  "B or C replaces refined if": "P_5 on the new positions x 16 games: B (C) minus refined >= +.005 and more than 2 standard errors (paired, over replay games), AND on the audit positions (exact P_2 and P_3 together, 64 games) the mean of (exact - played) is not larger than that of refined",
+  "if both do": "C only if it beats B by more than 2 standard errors, else B (cheaper)",
+  "positions": "undecided ones (shown P_5 of the engine .05 - .95, lowest column 6 or more, HOLD free) of the test part of the old replays: no training start of any net here, not among the 1,000 validation positions, no board of an acceptance set; at most 8 per game, at least 3 pieces apart; dates before 2026-12-15",
+  "two comparisons": "B and C are both tested at 2 standard errors; a pass by less than 2.5 is called weak"
+ },
+ "arms (candidates, distance, leaves, lines, race)": {
+  "base": null,
+  "refined": [
+   2,
+   0.1,
+   32,
+   8,
+   false
+  ],
+  "B": [
+   3,
+   0.2,
+   128,
+   8,
+   false
+  ],
+  "C": [
+   3,
+   0.2,
+   128,
+   8,
+   true
+  ]
+ },
+ "positions": {
+  "available": 766,
+  "number": 766,
+  "replay games": 279
+ }
+}

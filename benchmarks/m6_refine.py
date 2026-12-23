@@ -124,7 +124,7 @@ class Engine:
         self.ctr, self.rk, self.topf = z(i32, 8), z(u8, CC, NN), z(i32, FC * NN)
         self.sel, self.list = z(u8, CC + 4), z(i32, groups * 128)
         self.tops = (TOP, TOP)                                       # leaves valued by the large net: root search, later searches (at most 128)
-        self.top = TOP
+        self.top, self.width = TOP, W                               # width: at most W
         self.cache, self.reads, self.searches, self.stop = OrderedDict(), 0, 0, lambda: False
 
     # ---------------------------------------------------------------- one batch of searches
@@ -135,9 +135,10 @@ class Engine:
                            np.array([n[4] for n in nodes], np.uint8))
 
     @torch.no_grad()
-    def arrays(self, rows, hold, bag, sq_, aims_np, second=False):
+    def arrays(self, rows, hold, bag, sq_, aims_np, second=False, firsts=False):
         """The same for arrays; at most `groups` (node, aim) pairs. second: also the best OTHER first move among the leaves that the large net valued:
-        rows [S, 5, 20], hold, spin, its search value (-1: there is none)."""
+        rows [S, 5, 20], hold, spin, its search value (-1: there is none).
+        firsts: instead every first move among those leaves, best first: node, aim - 1, search value, rows, hold, spin (searches that end early have none)."""
         K, S, FC, CC, ctr = self.K, len(rows), self.FC, self.CC, self.ctr
         self.searches += S
         af_, g = np.zeros((S, PLIES), np.uint8), bag.astype(np.int64)        # set after every piece: the first one is out already
@@ -204,7 +205,7 @@ class Engine:
             K("rKeyK", n * len(aims), v, own, croot, cs, f[4], 0, None if last else dup, done, n, A, len(aims), key)
             key, order = torch.sort(key, stable=True)
             start = torch.searchsorted(key, groups)
-            top = self.top if last else W
+            top = self.top if last else self.width
             sel = self.sel[:(n + 3) // 4 * 4 + 4]
             sel.zero_()
             K("rTopK", GR * top, key, order, start, GR, top, ctypes.c_longlong(len(key)), len(aims), sel, self.rk)
@@ -218,7 +219,7 @@ class Engine:
             if m:
                 ix = self.list[:m]
                 v = self.big(cr[:n], ch[:n], g1, qf, croot, self.mf[:n], None, None, idx=ix)
-                if second:
+                if second or firsts:
                     leaf = (v, ix.long(), f[5], own)
                 K("rBestK", m, v, ix, m, own, croot, cs, sel, 1, f[6], end, best, hit)        # here the aims of a child are those that chose it
                 K("rTakeK", GR, best, hit, GR, f[5], self.topf, end, W, k, val, choice, done)
@@ -238,6 +239,22 @@ class Engine:
         lg = lambda x: (lambda c: np.log(c / (1 - c)))(np.clip(x.astype(np.float64), self.clip, 1 - self.clip))  # noqa: E731
         p = 1 / (1 + np.exp(-(self.co[:, 0] + self.co[:, 1] * lg(v) + self.co[:, 2] * lg(q))))
         res = np.where(ok & (v > self.clip), p, 0.0), out[..., 9:].astype(np.int16), out[..., 8].astype(int), spin, ok, v, q
+        if firsts:
+            if leaf is None:
+                return (*res, tuple(np.zeros((0, *k)) for k in ((), (), (), (20,), (), ())))
+            v, ix, ff, own = leaf
+            a = torch.arange(NN, device=dev)[None]
+            at = a - self.cs[ix].long()[:, None]
+            grp, fst = self.croot[ix].long()[:, None] * NN + a, ff[own[ix].long()].long()
+            use = (self.sel[ix].long()[:, None] >> a & 1 > 0) & (at >= 0) & (done[grp] == 0)
+            x, key = v.gather(1, at.clamp(min=0))[use], (grp * CC + fst)[use]
+            key, inv = torch.unique(key, return_inverse=True)
+            x = torch.zeros(len(key), device=dev).scatter_reduce_(0, inv, x, "amax", include_self=False)
+            grp, fst = key // CC, key % CC
+            o = torch.argsort(grp.double() * 4 - x.double())         # by node and aim, best first
+            grp, fst, x = grp[o], fst[o], x[o]
+            self.reads += 1
+            return (*res, tuple(z.cpu().numpy() for z in (grp // NN, grp % NN, x, cr[fst], ch[fst].long(), ck[fst] > 0)))
         if not second:
             return res
         v2, c2 = torch.full((GR,), -1.0, device=dev), torch.full((GR,), -1, dtype=torch.int32, device=dev)
@@ -256,6 +273,14 @@ class Engine:
         out = torch.cat([v2[:, None], ms[:, None].float(), mh[:, None].float(), mr.float()], 1).cpu().numpy().reshape(S, NN, -1)
         self.reads += 1
         return (*res, (out[..., 3:].astype(np.int16), out[..., 2].astype(int), out[..., 1] > 0, out[..., 0].astype(np.float64)))
+
+    @torch.no_grad()
+    def child_net(self, rows, hold, bag, q5, left):
+        """Large net value of boards after a move [N]: P_left (1 where left is 0). bag: set before q5[0]."""
+        up = lambda z, t: torch.from_numpy(np.ascontiguousarray(z)).to(dev, t)  # noqa: E731
+        r, h, g, q, own = up(rows, torch.int16), up(hold, u8), up(bag, u8), up(q5, u8), torch.arange(len(rows), dtype=torch.int32, device=dev)
+        w = self.big(r, h, g, m6_fast.queue_step(g, q)[2], own, m6_fast.move_feats(r, h, q, 1), None, None).cpu().numpy()
+        return np.where(left > 0, w[np.arange(len(rows)), np.maximum(left, 1) - 1], 1.0)
 
     # ---------------------------------------------------------------- nodes and levels
     def store(self, part):
