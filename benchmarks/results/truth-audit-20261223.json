@@ -1,0 +1,5071 @@
+{
+ "states": 444,
+ "exact_mid_values_per_layer": [
+  60,
+  352,
+  57
+ ],
+ "games": 254,
+ "sources": {
+  "replay positions (labels-audit.npz)": 294,
+  "after-move / leaf positions (w-labels-audit.npz, one revealed piece each)": 150
+ },
+ "overlap": {
+  "all states come from training-split games": true,
+  "in labels-v10 (last max-form label file run15 loaded)": 246,
+  "note": "every state is a row of a training game, so run9 - run15 could have started self-play from the replay positions; run10 never saw labels; run15 loaded labels-v4, 5, 7, 8, 10 (max form) and no W-form file"
+ },
+ "lowest_column_histogram": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  2,
+  5,
+  56,
+  45,
+  60,
+  116,
+  119,
+  38,
+  3,
+  0
+ ],
+ "shown": {
+  "D": {
+   "milliseconds": {
+    "mean": 55.5,
+    "p95": 57.4,
+    "max": 66.9
+   },
+   "P1 with prover clamp": {
+    "all": {
+     "states": 60,
+     "games_clusters": 50,
+     "mean": -0.0355,
+     "se": 0.017,
+     "mean_abs": 0.0661,
+     "above_+0.02": 6,
+     "below_-0.02": 15,
+     "abs_gt_0.05": 0.3167,
+     "abs_gt_0.10": 0.2833
+    },
+    "lowest column 10-13": {
+     "states": 16,
+     "games_clusters": 14,
+     "mean": -0.0393,
+     "se": 0.0372,
+     "mean_abs": 0.0957,
+     "above_+0.02": 2,
+     "below_-0.02": 5,
+     "abs_gt_0.05": 0.4375,
+     "abs_gt_0.10": 0.4375
+    },
+    "14-15": {
+     "states": 38,
+     "games_clusters": 31,
+     "mean": -0.0298,
+     "se": 0.0181,
+     "mean_abs": 0.0544,
+     "above_+0.02": 4,
+     "below_-0.02": 8,
+     "abs_gt_0.05": 0.2632,
+     "abs_gt_0.10": 0.2105
+    },
+    "16+": {
+     "states": 6,
+     "games_clusters": 6,
+     "mean": -0.0611,
+     "se": 0.0389,
+     "mean_abs": 0.0611,
+     "above_+0.02": 0,
+     "below_-0.02": 2,
+     "abs_gt_0.05": 0.3333,
+     "abs_gt_0.10": 0.3333
+    },
+    "replay positions": {
+     "states": 50,
+     "games_clusters": 43,
+     "mean": -0.0309,
+     "se": 0.0189,
+     "mean_abs": 0.0677,
+     "above_+0.02": 6,
+     "below_-0.02": 13,
+     "abs_gt_0.05": 0.34,
+     "abs_gt_0.10": 0.3
+    },
+    "after-move / leaf positions": {
+     "states": 10,
+     "games_clusters": 9,
+     "mean": -0.0583,
+     "se": 0.0406,
+     "mean_abs": 0.0583,
+     "above_+0.02": 0,
+     "below_-0.02": 2,
+     "abs_gt_0.05": 0.2,
+     "abs_gt_0.10": 0.2
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 46,
+     "games_clusters": 40,
+     "mean": -0.0336,
+     "se": 0.0204,
+     "mean_abs": 0.0735,
+     "above_+0.02": 6,
+     "below_-0.02": 13,
+     "abs_gt_0.05": 0.3696,
+     "abs_gt_0.10": 0.3261
+    },
+    "position in no label file run15 loaded": {
+     "states": 14,
+     "games_clusters": 12,
+     "mean": -0.0417,
+     "se": 0.0295,
+     "mean_abs": 0.0417,
+     "above_+0.02": 0,
+     "below_-0.02": 2,
+     "abs_gt_0.05": 0.1429,
+     "abs_gt_0.10": 0.1429
+    },
+    "truth below 0.5": {
+     "states": 42,
+     "games_clusters": 36,
+     "mean": -0.0507,
+     "se": 0.0237,
+     "mean_abs": 0.0944,
+     "above_+0.02": 6,
+     "below_-0.02": 15,
+     "abs_gt_0.05": 0.4524,
+     "abs_gt_0.10": 0.4048
+    },
+    "truth 0.5 and above": {
+     "states": 18,
+     "games_clusters": 15,
+     "mean": -0.0,
+     "se": 0.0,
+     "mean_abs": 0.0,
+     "above_+0.02": 0,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 0.0,
+     "abs_gt_0.10": 0.0
+    }
+   },
+   "P1 search alone": {
+    "all": {
+     "states": 60,
+     "games_clusters": 50,
+     "mean": 0.052,
+     "se": 0.0392,
+     "mean_abs": 0.2399,
+     "above_+0.02": 31,
+     "below_-0.02": 28,
+     "abs_gt_0.05": 0.9333,
+     "abs_gt_0.10": 0.85
+    },
+    "lowest column 10-13": {
+     "states": 16,
+     "games_clusters": 14,
+     "mean": 0.0212,
+     "se": 0.0665,
+     "mean_abs": 0.2458,
+     "above_+0.02": 7,
+     "below_-0.02": 9,
+     "abs_gt_0.05": 1.0,
+     "abs_gt_0.10": 0.9375
+    },
+    "14-15": {
+     "states": 38,
+     "games_clusters": 31,
+     "mean": 0.0963,
+     "se": 0.0491,
+     "mean_abs": 0.2522,
+     "above_+0.02": 24,
+     "below_-0.02": 13,
+     "abs_gt_0.05": 0.9211,
+     "abs_gt_0.10": 0.8421
+    },
+    "16+": {
+     "states": 6,
+     "games_clusters": 6,
+     "mean": -0.1463,
+     "se": 0.0318,
+     "mean_abs": 0.1463,
+     "above_+0.02": 0,
+     "below_-0.02": 6,
+     "abs_gt_0.05": 0.8333,
+     "abs_gt_0.10": 0.6667
+    },
+    "replay positions": {
+     "states": 50,
+     "games_clusters": 43,
+     "mean": 0.0388,
+     "se": 0.0383,
+     "mean_abs": 0.2265,
+     "above_+0.02": 25,
+     "below_-0.02": 24,
+     "abs_gt_0.05": 0.94,
+     "abs_gt_0.10": 0.84
+    },
+    "after-move / leaf positions": {
+     "states": 10,
+     "games_clusters": 9,
+     "mean": 0.118,
+     "se": 0.1096,
+     "mean_abs": 0.3072,
+     "above_+0.02": 6,
+     "below_-0.02": 4,
+     "abs_gt_0.05": 0.9,
+     "abs_gt_0.10": 0.9
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 46,
+     "games_clusters": 40,
+     "mean": 0.0201,
+     "se": 0.0402,
+     "mean_abs": 0.2241,
+     "above_+0.02": 21,
+     "below_-0.02": 24,
+     "abs_gt_0.05": 0.9348,
+     "abs_gt_0.10": 0.8261
+    },
+    "position in no label file run15 loaded": {
+     "states": 14,
+     "games_clusters": 12,
+     "mean": 0.1568,
+     "se": 0.0822,
+     "mean_abs": 0.292,
+     "above_+0.02": 10,
+     "below_-0.02": 4,
+     "abs_gt_0.05": 0.9286,
+     "abs_gt_0.10": 0.9286
+    },
+    "truth below 0.5": {
+     "states": 42,
+     "games_clusters": 36,
+     "mean": -0.0199,
+     "se": 0.0429,
+     "mean_abs": 0.2159,
+     "above_+0.02": 15,
+     "below_-0.02": 26,
+     "abs_gt_0.05": 0.9048,
+     "abs_gt_0.10": 0.7857
+    },
+    "truth 0.5 and above": {
+     "states": 18,
+     "games_clusters": 15,
+     "mean": 0.2198,
+     "se": 0.0568,
+     "mean_abs": 0.2959,
+     "above_+0.02": 16,
+     "below_-0.02": 2,
+     "abs_gt_0.05": 1.0,
+     "abs_gt_0.10": 1.0
+    }
+   },
+   "P1 runtime proof": {
+    "exact in 60 ms": 15,
+    "upper bound below 1": 60,
+    "of": 60,
+    "truth outside the runtime bounds": 0
+   },
+   "P2 with prover clamp": {
+    "all": {
+     "states": 352,
+     "games_clusters": 219,
+     "mean": 0.0975,
+     "se": 0.011,
+     "mean_abs": 0.1509,
+     "above_+0.02": 179,
+     "below_-0.02": 64,
+     "abs_gt_0.05": 0.6449,
+     "abs_gt_0.10": 0.5369
+    },
+    "lowest column 10-13": {
+     "states": 87,
+     "games_clusters": 64,
+     "mean": 0.1084,
+     "se": 0.0278,
+     "mean_abs": 0.1754,
+     "above_+0.02": 41,
+     "below_-0.02": 22,
+     "abs_gt_0.05": 0.6667,
+     "abs_gt_0.10": 0.5747
+    },
+    "14-15": {
+     "states": 130,
+     "games_clusters": 95,
+     "mean": 0.1037,
+     "se": 0.0186,
+     "mean_abs": 0.1617,
+     "above_+0.02": 69,
+     "below_-0.02": 27,
+     "abs_gt_0.05": 0.6846,
+     "abs_gt_0.10": 0.5615
+    },
+    "16+": {
+     "states": 135,
+     "games_clusters": 99,
+     "mean": 0.0845,
+     "se": 0.0146,
+     "mean_abs": 0.1247,
+     "above_+0.02": 69,
+     "below_-0.02": 15,
+     "abs_gt_0.05": 0.5926,
+     "abs_gt_0.10": 0.4889
+    },
+    "replay positions": {
+     "states": 230,
+     "games_clusters": 167,
+     "mean": 0.1044,
+     "se": 0.0145,
+     "mean_abs": 0.1772,
+     "above_+0.02": 128,
+     "below_-0.02": 56,
+     "abs_gt_0.05": 0.7391,
+     "abs_gt_0.10": 0.613
+    },
+    "after-move / leaf positions": {
+     "states": 122,
+     "games_clusters": 95,
+     "mean": 0.0844,
+     "se": 0.014,
+     "mean_abs": 0.1012,
+     "above_+0.02": 51,
+     "below_-0.02": 8,
+     "abs_gt_0.05": 0.4672,
+     "abs_gt_0.10": 0.3934
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 191,
+     "games_clusters": 146,
+     "mean": 0.1016,
+     "se": 0.0156,
+     "mean_abs": 0.178,
+     "above_+0.02": 109,
+     "below_-0.02": 47,
+     "abs_gt_0.05": 0.7539,
+     "abs_gt_0.10": 0.6126
+    },
+    "position in no label file run15 loaded": {
+     "states": 161,
+     "games_clusters": 123,
+     "mean": 0.0927,
+     "se": 0.0139,
+     "mean_abs": 0.1187,
+     "above_+0.02": 70,
+     "below_-0.02": 17,
+     "abs_gt_0.05": 0.5155,
+     "abs_gt_0.10": 0.4472
+    },
+    "truth below 0.5": {
+     "states": 282,
+     "games_clusters": 186,
+     "mean": 0.0824,
+     "se": 0.0111,
+     "mean_abs": 0.1296,
+     "above_+0.02": 130,
+     "below_-0.02": 52,
+     "abs_gt_0.05": 0.5922,
+     "abs_gt_0.10": 0.4681
+    },
+    "truth 0.5 and above": {
+     "states": 70,
+     "games_clusters": 56,
+     "mean": 0.1582,
+     "se": 0.0295,
+     "mean_abs": 0.2366,
+     "above_+0.02": 49,
+     "below_-0.02": 12,
+     "abs_gt_0.05": 0.8571,
+     "abs_gt_0.10": 0.8143
+    }
+   },
+   "P2 search alone": {
+    "all": {
+     "states": 352,
+     "games_clusters": 219,
+     "mean": 0.2255,
+     "se": 0.0167,
+     "mean_abs": 0.3039,
+     "above_+0.02": 244,
+     "below_-0.02": 99,
+     "abs_gt_0.05": 0.9091,
+     "abs_gt_0.10": 0.7784
+    },
+    "lowest column 10-13": {
+     "states": 87,
+     "games_clusters": 64,
+     "mean": 0.1987,
+     "se": 0.0355,
+     "mean_abs": 0.3003,
+     "above_+0.02": 54,
+     "below_-0.02": 33,
+     "abs_gt_0.05": 0.9195,
+     "abs_gt_0.10": 0.8046
+    },
+    "14-15": {
+     "states": 130,
+     "games_clusters": 95,
+     "mean": 0.2172,
+     "se": 0.0288,
+     "mean_abs": 0.2988,
+     "above_+0.02": 86,
+     "below_-0.02": 39,
+     "abs_gt_0.05": 0.8846,
+     "abs_gt_0.10": 0.7615
+    },
+    "16+": {
+     "states": 135,
+     "games_clusters": 99,
+     "mean": 0.2508,
+     "se": 0.0253,
+     "mean_abs": 0.3111,
+     "above_+0.02": 104,
+     "below_-0.02": 27,
+     "abs_gt_0.05": 0.9259,
+     "abs_gt_0.10": 0.7778
+    },
+    "replay positions": {
+     "states": 230,
+     "games_clusters": 167,
+     "mean": 0.1944,
+     "se": 0.019,
+     "mean_abs": 0.2832,
+     "above_+0.02": 151,
+     "below_-0.02": 70,
+     "abs_gt_0.05": 0.8783,
+     "abs_gt_0.10": 0.7522
+    },
+    "after-move / leaf positions": {
+     "states": 122,
+     "games_clusters": 95,
+     "mean": 0.2842,
+     "se": 0.0267,
+     "mean_abs": 0.3428,
+     "above_+0.02": 93,
+     "below_-0.02": 29,
+     "abs_gt_0.05": 0.9672,
+     "abs_gt_0.10": 0.8279
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 191,
+     "games_clusters": 146,
+     "mean": 0.1926,
+     "se": 0.0208,
+     "mean_abs": 0.2854,
+     "above_+0.02": 129,
+     "below_-0.02": 56,
+     "abs_gt_0.05": 0.8953,
+     "abs_gt_0.10": 0.7592
+    },
+    "position in no label file run15 loaded": {
+     "states": 161,
+     "games_clusters": 123,
+     "mean": 0.2646,
+     "se": 0.0237,
+     "mean_abs": 0.3258,
+     "above_+0.02": 115,
+     "below_-0.02": 43,
+     "abs_gt_0.05": 0.9255,
+     "abs_gt_0.10": 0.8012
+    },
+    "truth below 0.5": {
+     "states": 282,
+     "games_clusters": 186,
+     "mean": 0.2289,
+     "se": 0.019,
+     "mean_abs": 0.3073,
+     "above_+0.02": 188,
+     "below_-0.02": 87,
+     "abs_gt_0.05": 0.8972,
+     "abs_gt_0.10": 0.7447
+    },
+    "truth 0.5 and above": {
+     "states": 70,
+     "games_clusters": 56,
+     "mean": 0.2118,
+     "se": 0.0297,
+     "mean_abs": 0.2902,
+     "above_+0.02": 56,
+     "below_-0.02": 12,
+     "abs_gt_0.05": 0.9571,
+     "abs_gt_0.10": 0.9143
+    }
+   },
+   "P2 runtime proof": {
+    "exact in 60 ms": 68,
+    "upper bound below 1": 274,
+    "of": 352,
+    "truth outside the runtime bounds": 0
+   },
+   "P3 with prover clamp": {
+    "all": {
+     "states": 57,
+     "games_clusters": 43,
+     "mean": 0.0611,
+     "se": 0.0256,
+     "mean_abs": 0.1124,
+     "above_+0.02": 20,
+     "below_-0.02": 24,
+     "abs_gt_0.05": 0.5088,
+     "abs_gt_0.10": 0.2807
+    },
+    "lowest column 10-13": {
+     "states": 12,
+     "games_clusters": 10,
+     "mean": 0.033,
+     "se": 0.0339,
+     "mean_abs": 0.0949,
+     "above_+0.02": 5,
+     "below_-0.02": 6,
+     "abs_gt_0.05": 0.75,
+     "abs_gt_0.10": 0.25
+    },
+    "14-15": {
+     "states": 18,
+     "games_clusters": 16,
+     "mean": 0.0528,
+     "se": 0.0449,
+     "mean_abs": 0.1117,
+     "above_+0.02": 4,
+     "below_-0.02": 9,
+     "abs_gt_0.05": 0.3889,
+     "abs_gt_0.10": 0.2778
+    },
+    "16+": {
+     "states": 27,
+     "games_clusters": 21,
+     "mean": 0.0791,
+     "se": 0.038,
+     "mean_abs": 0.1207,
+     "above_+0.02": 11,
+     "below_-0.02": 9,
+     "abs_gt_0.05": 0.4815,
+     "abs_gt_0.10": 0.2963
+    },
+    "replay positions": {
+     "states": 26,
+     "games_clusters": 22,
+     "mean": 0.0453,
+     "se": 0.0273,
+     "mean_abs": 0.103,
+     "above_+0.02": 10,
+     "below_-0.02": 12,
+     "abs_gt_0.05": 0.5769,
+     "abs_gt_0.10": 0.3077
+    },
+    "after-move / leaf positions": {
+     "states": 31,
+     "games_clusters": 28,
+     "mean": 0.0743,
+     "se": 0.0369,
+     "mean_abs": 0.1203,
+     "above_+0.02": 10,
+     "below_-0.02": 12,
+     "abs_gt_0.05": 0.4516,
+     "abs_gt_0.10": 0.2581
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 19,
+     "games_clusters": 16,
+     "mean": 0.0352,
+     "se": 0.027,
+     "mean_abs": 0.0888,
+     "above_+0.02": 7,
+     "below_-0.02": 9,
+     "abs_gt_0.05": 0.4737,
+     "abs_gt_0.10": 0.2632
+    },
+    "position in no label file run15 loaded": {
+     "states": 38,
+     "games_clusters": 33,
+     "mean": 0.074,
+     "se": 0.0325,
+     "mean_abs": 0.1242,
+     "above_+0.02": 13,
+     "below_-0.02": 15,
+     "abs_gt_0.05": 0.5263,
+     "abs_gt_0.10": 0.2895
+    },
+    "truth below 0.5": {
+     "states": 56,
+     "games_clusters": 42,
+     "mean": 0.0544,
+     "se": 0.0253,
+     "mean_abs": 0.1066,
+     "above_+0.02": 19,
+     "below_-0.02": 24,
+     "abs_gt_0.05": 0.5,
+     "abs_gt_0.10": 0.2679
+    },
+    "truth 0.5 and above": {
+     "states": 1,
+     "games_clusters": 1,
+     "mean": 0.4356,
+     "se": 0.0,
+     "mean_abs": 0.4356,
+     "above_+0.02": 1,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 1.0,
+     "abs_gt_0.10": 1.0
+    }
+   },
+   "P3 search alone": {
+    "all": {
+     "states": 57,
+     "games_clusters": 43,
+     "mean": 0.0722,
+     "se": 0.026,
+     "mean_abs": 0.1236,
+     "above_+0.02": 23,
+     "below_-0.02": 24,
+     "abs_gt_0.05": 0.5614,
+     "abs_gt_0.10": 0.3158
+    },
+    "lowest column 10-13": {
+     "states": 12,
+     "games_clusters": 10,
+     "mean": 0.033,
+     "se": 0.0339,
+     "mean_abs": 0.0949,
+     "above_+0.02": 5,
+     "below_-0.02": 6,
+     "abs_gt_0.05": 0.75,
+     "abs_gt_0.10": 0.25
+    },
+    "14-15": {
+     "states": 18,
+     "games_clusters": 16,
+     "mean": 0.064,
+     "se": 0.0448,
+     "mean_abs": 0.1229,
+     "above_+0.02": 6,
+     "below_-0.02": 9,
+     "abs_gt_0.05": 0.5,
+     "abs_gt_0.10": 0.3333
+    },
+    "16+": {
+     "states": 27,
+     "games_clusters": 21,
+     "mean": 0.0952,
+     "se": 0.0407,
+     "mean_abs": 0.1368,
+     "above_+0.02": 12,
+     "below_-0.02": 9,
+     "abs_gt_0.05": 0.5185,
+     "abs_gt_0.10": 0.3333
+    },
+    "replay positions": {
+     "states": 26,
+     "games_clusters": 22,
+     "mean": 0.053,
+     "se": 0.0271,
+     "mean_abs": 0.1107,
+     "above_+0.02": 12,
+     "below_-0.02": 12,
+     "abs_gt_0.05": 0.6538,
+     "abs_gt_0.10": 0.3462
+    },
+    "after-move / leaf positions": {
+     "states": 31,
+     "games_clusters": 28,
+     "mean": 0.0884,
+     "se": 0.0395,
+     "mean_abs": 0.1344,
+     "above_+0.02": 11,
+     "below_-0.02": 12,
+     "abs_gt_0.05": 0.4839,
+     "abs_gt_0.10": 0.2903
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 19,
+     "games_clusters": 16,
+     "mean": 0.0458,
+     "se": 0.0271,
+     "mean_abs": 0.0994,
+     "above_+0.02": 9,
+     "below_-0.02": 9,
+     "abs_gt_0.05": 0.5789,
+     "abs_gt_0.10": 0.3158
+    },
+    "position in no label file run15 loaded": {
+     "states": 38,
+     "games_clusters": 33,
+     "mean": 0.0855,
+     "se": 0.0338,
+     "mean_abs": 0.1357,
+     "above_+0.02": 14,
+     "below_-0.02": 15,
+     "abs_gt_0.05": 0.5526,
+     "abs_gt_0.10": 0.3158
+    },
+    "truth below 0.5": {
+     "states": 56,
+     "games_clusters": 42,
+     "mean": 0.0658,
+     "se": 0.0259,
+     "mean_abs": 0.118,
+     "above_+0.02": 22,
+     "below_-0.02": 24,
+     "abs_gt_0.05": 0.5536,
+     "abs_gt_0.10": 0.3036
+    },
+    "truth 0.5 and above": {
+     "states": 1,
+     "games_clusters": 1,
+     "mean": 0.4356,
+     "se": 0.0,
+     "mean_abs": 0.4356,
+     "above_+0.02": 1,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 1.0,
+     "abs_gt_0.10": 1.0
+    }
+   },
+   "P3 runtime proof": {
+    "exact in 60 ms": 2,
+    "upper bound below 1": 48,
+    "of": 57,
+    "truth outside the runtime bounds": 0
+   }
+  },
+  "C": {
+   "milliseconds": {
+    "mean": 55.3,
+    "p95": 57.3,
+    "max": 63.2
+   },
+   "P1 with prover clamp": {
+    "all": {
+     "states": 60,
+     "games_clusters": 50,
+     "mean": -0.0562,
+     "se": 0.0137,
+     "mean_abs": 0.0634,
+     "above_+0.02": 3,
+     "below_-0.02": 31,
+     "abs_gt_0.05": 0.4167,
+     "abs_gt_0.10": 0.2167
+    },
+    "lowest column 10-13": {
+     "states": 16,
+     "games_clusters": 14,
+     "mean": -0.0635,
+     "se": 0.0222,
+     "mean_abs": 0.0635,
+     "above_+0.02": 0,
+     "below_-0.02": 10,
+     "abs_gt_0.05": 0.4375,
+     "abs_gt_0.10": 0.1875
+    },
+    "14-15": {
+     "states": 38,
+     "games_clusters": 31,
+     "mean": -0.0553,
+     "se": 0.016,
+     "mean_abs": 0.0659,
+     "above_+0.02": 3,
+     "below_-0.02": 19,
+     "abs_gt_0.05": 0.4211,
+     "abs_gt_0.10": 0.2368
+    },
+    "16+": {
+     "states": 6,
+     "games_clusters": 6,
+     "mean": -0.0428,
+     "se": 0.0337,
+     "mean_abs": 0.0473,
+     "above_+0.02": 0,
+     "below_-0.02": 2,
+     "abs_gt_0.05": 0.3333,
+     "abs_gt_0.10": 0.1667
+    },
+    "replay positions": {
+     "states": 50,
+     "games_clusters": 43,
+     "mean": -0.0535,
+     "se": 0.0146,
+     "mean_abs": 0.062,
+     "above_+0.02": 3,
+     "below_-0.02": 27,
+     "abs_gt_0.05": 0.44,
+     "abs_gt_0.10": 0.22
+    },
+    "after-move / leaf positions": {
+     "states": 10,
+     "games_clusters": 9,
+     "mean": -0.0701,
+     "se": 0.0395,
+     "mean_abs": 0.0701,
+     "above_+0.02": 0,
+     "below_-0.02": 4,
+     "abs_gt_0.05": 0.3,
+     "abs_gt_0.10": 0.2
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 46,
+     "games_clusters": 40,
+     "mean": -0.0528,
+     "se": 0.0156,
+     "mean_abs": 0.0621,
+     "above_+0.02": 3,
+     "below_-0.02": 24,
+     "abs_gt_0.05": 0.4348,
+     "abs_gt_0.10": 0.2174
+    },
+    "position in no label file run15 loaded": {
+     "states": 14,
+     "games_clusters": 12,
+     "mean": -0.0676,
+     "se": 0.0294,
+     "mean_abs": 0.0676,
+     "above_+0.02": 0,
+     "below_-0.02": 7,
+     "abs_gt_0.05": 0.3571,
+     "abs_gt_0.10": 0.2143
+    },
+    "truth below 0.5": {
+     "states": 42,
+     "games_clusters": 36,
+     "mean": -0.0607,
+     "se": 0.0187,
+     "mean_abs": 0.0709,
+     "above_+0.02": 3,
+     "below_-0.02": 20,
+     "abs_gt_0.05": 0.4286,
+     "abs_gt_0.10": 0.2619
+    },
+    "truth 0.5 and above": {
+     "states": 18,
+     "games_clusters": 15,
+     "mean": -0.0458,
+     "se": 0.013,
+     "mean_abs": 0.0458,
+     "above_+0.02": 0,
+     "below_-0.02": 11,
+     "abs_gt_0.05": 0.3889,
+     "abs_gt_0.10": 0.1111
+    }
+   },
+   "P1 search alone": {
+    "all": {
+     "states": 60,
+     "games_clusters": 50,
+     "mean": -0.0865,
+     "se": 0.0165,
+     "mean_abs": 0.0999,
+     "above_+0.02": 6,
+     "below_-0.02": 44,
+     "abs_gt_0.05": 0.65,
+     "abs_gt_0.10": 0.3333
+    },
+    "lowest column 10-13": {
+     "states": 16,
+     "games_clusters": 14,
+     "mean": -0.1096,
+     "se": 0.0245,
+     "mean_abs": 0.1096,
+     "above_+0.02": 0,
+     "below_-0.02": 15,
+     "abs_gt_0.05": 0.75,
+     "abs_gt_0.10": 0.375
+    },
+    "14-15": {
+     "states": 38,
+     "games_clusters": 31,
+     "mean": -0.0757,
+     "se": 0.0208,
+     "mean_abs": 0.0951,
+     "above_+0.02": 6,
+     "below_-0.02": 25,
+     "abs_gt_0.05": 0.6053,
+     "abs_gt_0.10": 0.3158
+    },
+    "16+": {
+     "states": 6,
+     "games_clusters": 6,
+     "mean": -0.0937,
+     "se": 0.0439,
+     "mean_abs": 0.1044,
+     "above_+0.02": 0,
+     "below_-0.02": 4,
+     "abs_gt_0.05": 0.6667,
+     "abs_gt_0.10": 0.3333
+    },
+    "replay positions": {
+     "states": 50,
+     "games_clusters": 43,
+     "mean": -0.0801,
+     "se": 0.0169,
+     "mean_abs": 0.0911,
+     "above_+0.02": 4,
+     "below_-0.02": 36,
+     "abs_gt_0.05": 0.6,
+     "abs_gt_0.10": 0.32
+    },
+    "after-move / leaf positions": {
+     "states": 10,
+     "games_clusters": 9,
+     "mean": -0.119,
+     "se": 0.0501,
+     "mean_abs": 0.1439,
+     "above_+0.02": 2,
+     "below_-0.02": 8,
+     "abs_gt_0.05": 0.9,
+     "abs_gt_0.10": 0.4
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 46,
+     "games_clusters": 40,
+     "mean": -0.0819,
+     "se": 0.0181,
+     "mean_abs": 0.0934,
+     "above_+0.02": 4,
+     "below_-0.02": 33,
+     "abs_gt_0.05": 0.6087,
+     "abs_gt_0.10": 0.3261
+    },
+    "position in no label file run15 loaded": {
+     "states": 14,
+     "games_clusters": 12,
+     "mean": -0.1018,
+     "se": 0.0381,
+     "mean_abs": 0.1211,
+     "above_+0.02": 2,
+     "below_-0.02": 11,
+     "abs_gt_0.05": 0.7857,
+     "abs_gt_0.10": 0.3571
+    },
+    "truth below 0.5": {
+     "states": 42,
+     "games_clusters": 36,
+     "mean": -0.088,
+     "se": 0.0196,
+     "mean_abs": 0.1019,
+     "above_+0.02": 4,
+     "below_-0.02": 29,
+     "abs_gt_0.05": 0.6429,
+     "abs_gt_0.10": 0.381
+    },
+    "truth 0.5 and above": {
+     "states": 18,
+     "games_clusters": 15,
+     "mean": -0.0831,
+     "se": 0.0311,
+     "mean_abs": 0.0953,
+     "above_+0.02": 2,
+     "below_-0.02": 15,
+     "abs_gt_0.05": 0.6667,
+     "abs_gt_0.10": 0.2222
+    }
+   },
+   "P1 runtime proof": {
+    "exact in 60 ms": 15,
+    "upper bound below 1": 60,
+    "of": 60,
+    "truth outside the runtime bounds": 0
+   },
+   "P2 with prover clamp": {
+    "all": {
+     "states": 352,
+     "games_clusters": 219,
+     "mean": -0.0028,
+     "se": 0.0058,
+     "mean_abs": 0.0675,
+     "above_+0.02": 99,
+     "below_-0.02": 113,
+     "abs_gt_0.05": 0.4602,
+     "abs_gt_0.10": 0.2869
+    },
+    "lowest column 10-13": {
+     "states": 87,
+     "games_clusters": 64,
+     "mean": -0.0108,
+     "se": 0.0142,
+     "mean_abs": 0.0831,
+     "above_+0.02": 24,
+     "below_-0.02": 35,
+     "abs_gt_0.05": 0.5172,
+     "abs_gt_0.10": 0.3793
+    },
+    "14-15": {
+     "states": 130,
+     "games_clusters": 95,
+     "mean": 0.0074,
+     "se": 0.0098,
+     "mean_abs": 0.0715,
+     "above_+0.02": 43,
+     "below_-0.02": 44,
+     "abs_gt_0.05": 0.5154,
+     "abs_gt_0.10": 0.2923
+    },
+    "16+": {
+     "states": 135,
+     "games_clusters": 99,
+     "mean": -0.0076,
+     "se": 0.0084,
+     "mean_abs": 0.0535,
+     "above_+0.02": 32,
+     "below_-0.02": 34,
+     "abs_gt_0.05": 0.3704,
+     "abs_gt_0.10": 0.2222
+    },
+    "replay positions": {
+     "states": 230,
+     "games_clusters": 167,
+     "mean": -0.015,
+     "se": 0.0073,
+     "mean_abs": 0.0766,
+     "above_+0.02": 64,
+     "below_-0.02": 96,
+     "abs_gt_0.05": 0.5217,
+     "abs_gt_0.10": 0.3174
+    },
+    "after-move / leaf positions": {
+     "states": 122,
+     "games_clusters": 95,
+     "mean": 0.02,
+     "se": 0.0079,
+     "mean_abs": 0.0503,
+     "above_+0.02": 35,
+     "below_-0.02": 17,
+     "abs_gt_0.05": 0.3443,
+     "abs_gt_0.10": 0.2295
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 191,
+     "games_clusters": 146,
+     "mean": -0.0079,
+     "se": 0.0079,
+     "mean_abs": 0.0744,
+     "above_+0.02": 55,
+     "below_-0.02": 78,
+     "abs_gt_0.05": 0.5183,
+     "abs_gt_0.10": 0.3089
+    },
+    "position in no label file run15 loaded": {
+     "states": 161,
+     "games_clusters": 123,
+     "mean": 0.0032,
+     "se": 0.0079,
+     "mean_abs": 0.0592,
+     "above_+0.02": 44,
+     "below_-0.02": 35,
+     "abs_gt_0.05": 0.3913,
+     "abs_gt_0.10": 0.2609
+    },
+    "truth below 0.5": {
+     "states": 282,
+     "games_clusters": 186,
+     "mean": -0.0004,
+     "se": 0.0051,
+     "mean_abs": 0.0532,
+     "above_+0.02": 73,
+     "below_-0.02": 82,
+     "abs_gt_0.05": 0.4113,
+     "abs_gt_0.10": 0.234
+    },
+    "truth 0.5 and above": {
+     "states": 70,
+     "games_clusters": 56,
+     "mean": -0.0127,
+     "se": 0.0207,
+     "mean_abs": 0.125,
+     "above_+0.02": 26,
+     "below_-0.02": 31,
+     "abs_gt_0.05": 0.6571,
+     "abs_gt_0.10": 0.5
+    }
+   },
+   "P2 search alone": {
+    "all": {
+     "states": 352,
+     "games_clusters": 219,
+     "mean": -0.009,
+     "se": 0.0074,
+     "mean_abs": 0.0926,
+     "above_+0.02": 138,
+     "below_-0.02": 156,
+     "abs_gt_0.05": 0.6364,
+     "abs_gt_0.10": 0.3892
+    },
+    "lowest column 10-13": {
+     "states": 87,
+     "games_clusters": 64,
+     "mean": -0.0152,
+     "se": 0.0163,
+     "mean_abs": 0.107,
+     "above_+0.02": 32,
+     "below_-0.02": 42,
+     "abs_gt_0.05": 0.6667,
+     "abs_gt_0.10": 0.4828
+    },
+    "14-15": {
+     "states": 130,
+     "games_clusters": 95,
+     "mean": -0.0013,
+     "se": 0.0125,
+     "mean_abs": 0.094,
+     "above_+0.02": 53,
+     "below_-0.02": 57,
+     "abs_gt_0.05": 0.6615,
+     "abs_gt_0.10": 0.3692
+    },
+    "16+": {
+     "states": 135,
+     "games_clusters": 99,
+     "mean": -0.0125,
+     "se": 0.0105,
+     "mean_abs": 0.0821,
+     "above_+0.02": 53,
+     "below_-0.02": 57,
+     "abs_gt_0.05": 0.5926,
+     "abs_gt_0.10": 0.3481
+    },
+    "replay positions": {
+     "states": 230,
+     "games_clusters": 167,
+     "mean": -0.026,
+     "se": 0.0086,
+     "mean_abs": 0.0942,
+     "above_+0.02": 74,
+     "below_-0.02": 119,
+     "abs_gt_0.05": 0.6217,
+     "abs_gt_0.10": 0.3913
+    },
+    "after-move / leaf positions": {
+     "states": 122,
+     "games_clusters": 95,
+     "mean": 0.0229,
+     "se": 0.0106,
+     "mean_abs": 0.0897,
+     "above_+0.02": 64,
+     "below_-0.02": 37,
+     "abs_gt_0.05": 0.6639,
+     "abs_gt_0.10": 0.3852
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 191,
+     "games_clusters": 146,
+     "mean": -0.0193,
+     "se": 0.0092,
+     "mean_abs": 0.0909,
+     "above_+0.02": 63,
+     "below_-0.02": 97,
+     "abs_gt_0.05": 0.6073,
+     "abs_gt_0.10": 0.3665
+    },
+    "position in no label file run15 loaded": {
+     "states": 161,
+     "games_clusters": 123,
+     "mean": 0.0032,
+     "se": 0.01,
+     "mean_abs": 0.0947,
+     "above_+0.02": 75,
+     "below_-0.02": 59,
+     "abs_gt_0.05": 0.6708,
+     "abs_gt_0.10": 0.4161
+    },
+    "truth below 0.5": {
+     "states": 282,
+     "games_clusters": 186,
+     "mean": -0.007,
+     "se": 0.0072,
+     "mean_abs": 0.0824,
+     "above_+0.02": 109,
+     "below_-0.02": 123,
+     "abs_gt_0.05": 0.6206,
+     "abs_gt_0.10": 0.3546
+    },
+    "truth 0.5 and above": {
+     "states": 70,
+     "games_clusters": 56,
+     "mean": -0.0173,
+     "se": 0.0216,
+     "mean_abs": 0.1339,
+     "above_+0.02": 29,
+     "below_-0.02": 33,
+     "abs_gt_0.05": 0.7,
+     "abs_gt_0.10": 0.5286
+    }
+   },
+   "P2 runtime proof": {
+    "exact in 60 ms": 66,
+    "upper bound below 1": 272,
+    "of": 352,
+    "truth outside the runtime bounds": 0
+   },
+   "P3 with prover clamp": {
+    "all": {
+     "states": 57,
+     "games_clusters": 43,
+     "mean": 0.0112,
+     "se": 0.0159,
+     "mean_abs": 0.07,
+     "above_+0.02": 17,
+     "below_-0.02": 27,
+     "abs_gt_0.05": 0.4912,
+     "abs_gt_0.10": 0.2456
+    },
+    "lowest column 10-13": {
+     "states": 12,
+     "games_clusters": 10,
+     "mean": -0.0028,
+     "se": 0.0246,
+     "mean_abs": 0.062,
+     "above_+0.02": 4,
+     "below_-0.02": 7,
+     "abs_gt_0.05": 0.5833,
+     "abs_gt_0.10": 0.1667
+    },
+    "14-15": {
+     "states": 18,
+     "games_clusters": 16,
+     "mean": 0.0065,
+     "se": 0.0286,
+     "mean_abs": 0.078,
+     "above_+0.02": 3,
+     "below_-0.02": 11,
+     "abs_gt_0.05": 0.3889,
+     "abs_gt_0.10": 0.2778
+    },
+    "16+": {
+     "states": 27,
+     "games_clusters": 21,
+     "mean": 0.0206,
+     "se": 0.0249,
+     "mean_abs": 0.0683,
+     "above_+0.02": 10,
+     "below_-0.02": 9,
+     "abs_gt_0.05": 0.5185,
+     "abs_gt_0.10": 0.2593
+    },
+    "replay positions": {
+     "states": 26,
+     "games_clusters": 22,
+     "mean": 0.0197,
+     "se": 0.0243,
+     "mean_abs": 0.0864,
+     "above_+0.02": 9,
+     "below_-0.02": 13,
+     "abs_gt_0.05": 0.6154,
+     "abs_gt_0.10": 0.3846
+    },
+    "after-move / leaf positions": {
+     "states": 31,
+     "games_clusters": 28,
+     "mean": 0.0042,
+     "se": 0.0153,
+     "mean_abs": 0.0563,
+     "above_+0.02": 8,
+     "below_-0.02": 14,
+     "abs_gt_0.05": 0.3871,
+     "abs_gt_0.10": 0.129
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 19,
+     "games_clusters": 16,
+     "mean": 0.0282,
+     "se": 0.0269,
+     "mean_abs": 0.0811,
+     "above_+0.02": 7,
+     "below_-0.02": 8,
+     "abs_gt_0.05": 0.5789,
+     "abs_gt_0.10": 0.3684
+    },
+    "position in no label file run15 loaded": {
+     "states": 38,
+     "games_clusters": 33,
+     "mean": 0.0028,
+     "se": 0.0161,
+     "mean_abs": 0.0645,
+     "above_+0.02": 10,
+     "below_-0.02": 19,
+     "abs_gt_0.05": 0.4474,
+     "abs_gt_0.10": 0.1842
+    },
+    "truth below 0.5": {
+     "states": 56,
+     "games_clusters": 42,
+     "mean": 0.0074,
+     "se": 0.0159,
+     "mean_abs": 0.0672,
+     "above_+0.02": 16,
+     "below_-0.02": 27,
+     "abs_gt_0.05": 0.4821,
+     "abs_gt_0.10": 0.2321
+    },
+    "truth 0.5 and above": {
+     "states": 1,
+     "games_clusters": 1,
+     "mean": 0.2285,
+     "se": 0.0,
+     "mean_abs": 0.2285,
+     "above_+0.02": 1,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 1.0,
+     "abs_gt_0.10": 1.0
+    }
+   },
+   "P3 search alone": {
+    "all": {
+     "states": 57,
+     "games_clusters": 43,
+     "mean": 0.0132,
+     "se": 0.0159,
+     "mean_abs": 0.072,
+     "above_+0.02": 18,
+     "below_-0.02": 27,
+     "abs_gt_0.05": 0.5088,
+     "abs_gt_0.10": 0.2456
+    },
+    "lowest column 10-13": {
+     "states": 12,
+     "games_clusters": 10,
+     "mean": -0.0028,
+     "se": 0.0246,
+     "mean_abs": 0.062,
+     "above_+0.02": 4,
+     "below_-0.02": 7,
+     "abs_gt_0.05": 0.5833,
+     "abs_gt_0.10": 0.1667
+    },
+    "14-15": {
+     "states": 18,
+     "games_clusters": 16,
+     "mean": 0.0129,
+     "se": 0.0291,
+     "mean_abs": 0.0844,
+     "above_+0.02": 4,
+     "below_-0.02": 11,
+     "abs_gt_0.05": 0.4444,
+     "abs_gt_0.10": 0.2778
+    },
+    "16+": {
+     "states": 27,
+     "games_clusters": 21,
+     "mean": 0.0206,
+     "se": 0.0249,
+     "mean_abs": 0.0683,
+     "above_+0.02": 10,
+     "below_-0.02": 9,
+     "abs_gt_0.05": 0.5185,
+     "abs_gt_0.10": 0.2593
+    },
+    "replay positions": {
+     "states": 26,
+     "games_clusters": 22,
+     "mean": 0.0241,
+     "se": 0.0242,
+     "mean_abs": 0.0908,
+     "above_+0.02": 10,
+     "below_-0.02": 13,
+     "abs_gt_0.05": 0.6538,
+     "abs_gt_0.10": 0.3846
+    },
+    "after-move / leaf positions": {
+     "states": 31,
+     "games_clusters": 28,
+     "mean": 0.0042,
+     "se": 0.0153,
+     "mean_abs": 0.0563,
+     "above_+0.02": 8,
+     "below_-0.02": 14,
+     "abs_gt_0.05": 0.3871,
+     "abs_gt_0.10": 0.129
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 19,
+     "games_clusters": 16,
+     "mean": 0.0342,
+     "se": 0.0268,
+     "mean_abs": 0.0871,
+     "above_+0.02": 8,
+     "below_-0.02": 8,
+     "abs_gt_0.05": 0.6316,
+     "abs_gt_0.10": 0.3684
+    },
+    "position in no label file run15 loaded": {
+     "states": 38,
+     "games_clusters": 33,
+     "mean": 0.0028,
+     "se": 0.0161,
+     "mean_abs": 0.0645,
+     "above_+0.02": 10,
+     "below_-0.02": 19,
+     "abs_gt_0.05": 0.4474,
+     "abs_gt_0.10": 0.1842
+    },
+    "truth below 0.5": {
+     "states": 56,
+     "games_clusters": 42,
+     "mean": 0.0094,
+     "se": 0.0159,
+     "mean_abs": 0.0692,
+     "above_+0.02": 17,
+     "below_-0.02": 27,
+     "abs_gt_0.05": 0.5,
+     "abs_gt_0.10": 0.2321
+    },
+    "truth 0.5 and above": {
+     "states": 1,
+     "games_clusters": 1,
+     "mean": 0.2285,
+     "se": 0.0,
+     "mean_abs": 0.2285,
+     "above_+0.02": 1,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 1.0,
+     "abs_gt_0.10": 1.0
+    }
+   },
+   "P3 runtime proof": {
+    "exact in 60 ms": 2,
+    "upper bound below 1": 47,
+    "of": 57,
+    "truth outside the runtime bounds": 0
+   }
+  },
+  "W": {
+   "milliseconds": {
+    "mean": 56.1,
+    "p95": 60.7,
+    "max": 80.5
+   },
+   "P1 with prover clamp": {
+    "all": {
+     "states": 60,
+     "games_clusters": 50,
+     "mean": -0.0426,
+     "se": 0.0153,
+     "mean_abs": 0.0671,
+     "above_+0.02": 10,
+     "below_-0.02": 25,
+     "abs_gt_0.05": 0.4667,
+     "abs_gt_0.10": 0.2333
+    },
+    "lowest column 10-13": {
+     "states": 16,
+     "games_clusters": 14,
+     "mean": -0.0478,
+     "se": 0.0326,
+     "mean_abs": 0.0782,
+     "above_+0.02": 3,
+     "below_-0.02": 6,
+     "abs_gt_0.05": 0.4375,
+     "abs_gt_0.10": 0.3125
+    },
+    "14-15": {
+     "states": 38,
+     "games_clusters": 31,
+     "mean": -0.0431,
+     "se": 0.0162,
+     "mean_abs": 0.066,
+     "above_+0.02": 6,
+     "below_-0.02": 18,
+     "abs_gt_0.05": 0.5,
+     "abs_gt_0.10": 0.2105
+    },
+    "16+": {
+     "states": 6,
+     "games_clusters": 6,
+     "mean": -0.0254,
+     "se": 0.0362,
+     "mean_abs": 0.0441,
+     "above_+0.02": 1,
+     "below_-0.02": 1,
+     "abs_gt_0.05": 0.3333,
+     "abs_gt_0.10": 0.1667
+    },
+    "replay positions": {
+     "states": 50,
+     "games_clusters": 43,
+     "mean": -0.0303,
+     "se": 0.0157,
+     "mean_abs": 0.0597,
+     "above_+0.02": 10,
+     "below_-0.02": 20,
+     "abs_gt_0.05": 0.46,
+     "abs_gt_0.10": 0.22
+    },
+    "after-move / leaf positions": {
+     "states": 10,
+     "games_clusters": 9,
+     "mean": -0.1041,
+     "se": 0.0468,
+     "mean_abs": 0.1041,
+     "above_+0.02": 0,
+     "below_-0.02": 5,
+     "abs_gt_0.05": 0.5,
+     "abs_gt_0.10": 0.3
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 46,
+     "games_clusters": 40,
+     "mean": -0.0282,
+     "se": 0.017,
+     "mean_abs": 0.0602,
+     "above_+0.02": 10,
+     "below_-0.02": 17,
+     "abs_gt_0.05": 0.4565,
+     "abs_gt_0.10": 0.2174
+    },
+    "position in no label file run15 loaded": {
+     "states": 14,
+     "games_clusters": 12,
+     "mean": -0.0898,
+     "se": 0.0347,
+     "mean_abs": 0.0898,
+     "above_+0.02": 0,
+     "below_-0.02": 8,
+     "abs_gt_0.05": 0.5,
+     "abs_gt_0.10": 0.2857
+    },
+    "truth below 0.5": {
+     "states": 42,
+     "games_clusters": 36,
+     "mean": -0.0387,
+     "se": 0.0213,
+     "mean_abs": 0.0736,
+     "above_+0.02": 10,
+     "below_-0.02": 14,
+     "abs_gt_0.05": 0.4524,
+     "abs_gt_0.10": 0.2381
+    },
+    "truth 0.5 and above": {
+     "states": 18,
+     "games_clusters": 15,
+     "mean": -0.0518,
+     "se": 0.0131,
+     "mean_abs": 0.0518,
+     "above_+0.02": 0,
+     "below_-0.02": 11,
+     "abs_gt_0.05": 0.5,
+     "abs_gt_0.10": 0.2222
+    }
+   },
+   "P1 search alone": {
+    "all": {
+     "states": 60,
+     "games_clusters": 50,
+     "mean": -0.0584,
+     "se": 0.0179,
+     "mean_abs": 0.0955,
+     "above_+0.02": 17,
+     "below_-0.02": 34,
+     "abs_gt_0.05": 0.6167,
+     "abs_gt_0.10": 0.3167
+    },
+    "lowest column 10-13": {
+     "states": 16,
+     "games_clusters": 14,
+     "mean": -0.0572,
+     "se": 0.033,
+     "mean_abs": 0.0969,
+     "above_+0.02": 5,
+     "below_-0.02": 10,
+     "abs_gt_0.05": 0.5625,
+     "abs_gt_0.10": 0.375
+    },
+    "14-15": {
+     "states": 38,
+     "games_clusters": 31,
+     "mean": -0.06,
+     "se": 0.0213,
+     "mean_abs": 0.0945,
+     "above_+0.02": 10,
+     "below_-0.02": 22,
+     "abs_gt_0.05": 0.6316,
+     "abs_gt_0.10": 0.2895
+    },
+    "16+": {
+     "states": 6,
+     "games_clusters": 6,
+     "mean": -0.0518,
+     "se": 0.0549,
+     "mean_abs": 0.0982,
+     "above_+0.02": 2,
+     "below_-0.02": 2,
+     "abs_gt_0.05": 0.6667,
+     "abs_gt_0.10": 0.3333
+    },
+    "replay positions": {
+     "states": 50,
+     "games_clusters": 43,
+     "mean": -0.0454,
+     "se": 0.019,
+     "mean_abs": 0.0857,
+     "above_+0.02": 15,
+     "below_-0.02": 27,
+     "abs_gt_0.05": 0.58,
+     "abs_gt_0.10": 0.28
+    },
+    "after-move / leaf positions": {
+     "states": 10,
+     "games_clusters": 9,
+     "mean": -0.1239,
+     "se": 0.0495,
+     "mean_abs": 0.1448,
+     "above_+0.02": 2,
+     "below_-0.02": 7,
+     "abs_gt_0.05": 0.8,
+     "abs_gt_0.10": 0.5
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 46,
+     "games_clusters": 40,
+     "mean": -0.0448,
+     "se": 0.0205,
+     "mean_abs": 0.0882,
+     "above_+0.02": 15,
+     "below_-0.02": 24,
+     "abs_gt_0.05": 0.587,
+     "abs_gt_0.10": 0.2826
+    },
+    "position in no label file run15 loaded": {
+     "states": 14,
+     "games_clusters": 12,
+     "mean": -0.1032,
+     "se": 0.0374,
+     "mean_abs": 0.1196,
+     "above_+0.02": 2,
+     "below_-0.02": 10,
+     "abs_gt_0.05": 0.7143,
+     "abs_gt_0.10": 0.4286
+    },
+    "truth below 0.5": {
+     "states": 42,
+     "games_clusters": 36,
+     "mean": -0.0435,
+     "se": 0.0221,
+     "mean_abs": 0.0888,
+     "above_+0.02": 15,
+     "below_-0.02": 19,
+     "abs_gt_0.05": 0.5238,
+     "abs_gt_0.10": 0.2619
+    },
+    "truth 0.5 and above": {
+     "states": 18,
+     "games_clusters": 15,
+     "mean": -0.0933,
+     "se": 0.0319,
+     "mean_abs": 0.1111,
+     "above_+0.02": 2,
+     "below_-0.02": 15,
+     "abs_gt_0.05": 0.8333,
+     "abs_gt_0.10": 0.4444
+    }
+   },
+   "P1 runtime proof": {
+    "exact in 60 ms": 16,
+    "upper bound below 1": 60,
+    "of": 60,
+    "truth outside the runtime bounds": 0
+   },
+   "P2 with prover clamp": {
+    "all": {
+     "states": 352,
+     "games_clusters": 219,
+     "mean": 0.0051,
+     "se": 0.0052,
+     "mean_abs": 0.0592,
+     "above_+0.02": 113,
+     "below_-0.02": 105,
+     "abs_gt_0.05": 0.429,
+     "abs_gt_0.10": 0.233
+    },
+    "lowest column 10-13": {
+     "states": 87,
+     "games_clusters": 64,
+     "mean": -0.0009,
+     "se": 0.0117,
+     "mean_abs": 0.067,
+     "above_+0.02": 28,
+     "below_-0.02": 30,
+     "abs_gt_0.05": 0.4713,
+     "abs_gt_0.10": 0.2874
+    },
+    "14-15": {
+     "states": 130,
+     "games_clusters": 95,
+     "mean": 0.0149,
+     "se": 0.0084,
+     "mean_abs": 0.0653,
+     "above_+0.02": 50,
+     "below_-0.02": 43,
+     "abs_gt_0.05": 0.4923,
+     "abs_gt_0.10": 0.2538
+    },
+    "16+": {
+     "states": 135,
+     "games_clusters": 99,
+     "mean": -0.0003,
+     "se": 0.008,
+     "mean_abs": 0.0482,
+     "above_+0.02": 35,
+     "below_-0.02": 32,
+     "abs_gt_0.05": 0.3407,
+     "abs_gt_0.10": 0.1778
+    },
+    "replay positions": {
+     "states": 230,
+     "games_clusters": 167,
+     "mean": -0.0063,
+     "se": 0.0062,
+     "mean_abs": 0.0632,
+     "above_+0.02": 73,
+     "below_-0.02": 90,
+     "abs_gt_0.05": 0.4783,
+     "abs_gt_0.10": 0.2174
+    },
+    "after-move / leaf positions": {
+     "states": 122,
+     "games_clusters": 95,
+     "mean": 0.0267,
+     "se": 0.0076,
+     "mean_abs": 0.0516,
+     "above_+0.02": 40,
+     "below_-0.02": 15,
+     "abs_gt_0.05": 0.3361,
+     "abs_gt_0.10": 0.2623
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 191,
+     "games_clusters": 146,
+     "mean": -0.0022,
+     "se": 0.0066,
+     "mean_abs": 0.0629,
+     "above_+0.02": 61,
+     "below_-0.02": 74,
+     "abs_gt_0.05": 0.4817,
+     "abs_gt_0.10": 0.2199
+    },
+    "position in no label file run15 loaded": {
+     "states": 161,
+     "games_clusters": 123,
+     "mean": 0.0139,
+     "se": 0.007,
+     "mean_abs": 0.0547,
+     "above_+0.02": 52,
+     "below_-0.02": 31,
+     "abs_gt_0.05": 0.3665,
+     "abs_gt_0.10": 0.2484
+    },
+    "truth below 0.5": {
+     "states": 282,
+     "games_clusters": 186,
+     "mean": 0.0094,
+     "se": 0.0051,
+     "mean_abs": 0.0509,
+     "above_+0.02": 89,
+     "below_-0.02": 73,
+     "abs_gt_0.05": 0.383,
+     "abs_gt_0.10": 0.2092
+    },
+    "truth 0.5 and above": {
+     "states": 70,
+     "games_clusters": 56,
+     "mean": -0.0121,
+     "se": 0.0158,
+     "mean_abs": 0.0924,
+     "above_+0.02": 24,
+     "below_-0.02": 32,
+     "abs_gt_0.05": 0.6143,
+     "abs_gt_0.10": 0.3286
+    }
+   },
+   "P2 search alone": {
+    "all": {
+     "states": 352,
+     "games_clusters": 219,
+     "mean": 0.0039,
+     "se": 0.0064,
+     "mean_abs": 0.0807,
+     "above_+0.02": 159,
+     "below_-0.02": 140,
+     "abs_gt_0.05": 0.5966,
+     "abs_gt_0.10": 0.3153
+    },
+    "lowest column 10-13": {
+     "states": 87,
+     "games_clusters": 64,
+     "mean": -0.0035,
+     "se": 0.0125,
+     "mean_abs": 0.0818,
+     "above_+0.02": 36,
+     "below_-0.02": 36,
+     "abs_gt_0.05": 0.5862,
+     "abs_gt_0.10": 0.3448
+    },
+    "14-15": {
+     "states": 130,
+     "games_clusters": 95,
+     "mean": 0.0103,
+     "se": 0.0102,
+     "mean_abs": 0.0838,
+     "above_+0.02": 62,
+     "below_-0.02": 55,
+     "abs_gt_0.05": 0.6154,
+     "abs_gt_0.10": 0.3154
+    },
+    "16+": {
+     "states": 135,
+     "games_clusters": 99,
+     "mean": 0.0026,
+     "se": 0.0104,
+     "mean_abs": 0.077,
+     "above_+0.02": 61,
+     "below_-0.02": 49,
+     "abs_gt_0.05": 0.5852,
+     "abs_gt_0.10": 0.2963
+    },
+    "replay positions": {
+     "states": 230,
+     "games_clusters": 167,
+     "mean": -0.0137,
+     "se": 0.0074,
+     "mean_abs": 0.0766,
+     "above_+0.02": 84,
+     "below_-0.02": 109,
+     "abs_gt_0.05": 0.5609,
+     "abs_gt_0.10": 0.2652
+    },
+    "after-move / leaf positions": {
+     "states": 122,
+     "games_clusters": 95,
+     "mean": 0.0373,
+     "se": 0.0095,
+     "mean_abs": 0.0884,
+     "above_+0.02": 75,
+     "below_-0.02": 31,
+     "abs_gt_0.05": 0.6639,
+     "abs_gt_0.10": 0.4098
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 191,
+     "games_clusters": 146,
+     "mean": -0.0095,
+     "se": 0.0079,
+     "mean_abs": 0.0767,
+     "above_+0.02": 70,
+     "below_-0.02": 89,
+     "abs_gt_0.05": 0.5707,
+     "abs_gt_0.10": 0.267
+    },
+    "position in no label file run15 loaded": {
+     "states": 161,
+     "games_clusters": 123,
+     "mean": 0.0199,
+     "se": 0.0086,
+     "mean_abs": 0.0855,
+     "above_+0.02": 89,
+     "below_-0.02": 51,
+     "abs_gt_0.05": 0.6273,
+     "abs_gt_0.10": 0.3727
+    },
+    "truth below 0.5": {
+     "states": 282,
+     "games_clusters": 186,
+     "mean": 0.0092,
+     "se": 0.0065,
+     "mean_abs": 0.0759,
+     "above_+0.02": 134,
+     "below_-0.02": 106,
+     "abs_gt_0.05": 0.5816,
+     "abs_gt_0.10": 0.3085
+    },
+    "truth 0.5 and above": {
+     "states": 70,
+     "games_clusters": 56,
+     "mean": -0.0171,
+     "se": 0.0169,
+     "mean_abs": 0.1002,
+     "above_+0.02": 25,
+     "below_-0.02": 34,
+     "abs_gt_0.05": 0.6571,
+     "abs_gt_0.10": 0.3429
+    }
+   },
+   "P2 runtime proof": {
+    "exact in 60 ms": 70,
+    "upper bound below 1": 273,
+    "of": 352,
+    "truth outside the runtime bounds": 0
+   },
+   "P3 with prover clamp": {
+    "all": {
+     "states": 57,
+     "games_clusters": 43,
+     "mean": -0.0078,
+     "se": 0.0127,
+     "mean_abs": 0.0545,
+     "above_+0.02": 15,
+     "below_-0.02": 27,
+     "abs_gt_0.05": 0.4561,
+     "abs_gt_0.10": 0.1754
+    },
+    "lowest column 10-13": {
+     "states": 12,
+     "games_clusters": 10,
+     "mean": -0.022,
+     "se": 0.0181,
+     "mean_abs": 0.0478,
+     "above_+0.02": 3,
+     "below_-0.02": 7,
+     "abs_gt_0.05": 0.4167,
+     "abs_gt_0.10": 0.0833
+    },
+    "14-15": {
+     "states": 18,
+     "games_clusters": 16,
+     "mean": -0.0145,
+     "se": 0.0185,
+     "mean_abs": 0.0572,
+     "above_+0.02": 3,
+     "below_-0.02": 11,
+     "abs_gt_0.05": 0.3889,
+     "abs_gt_0.10": 0.2222
+    },
+    "16+": {
+     "states": 27,
+     "games_clusters": 21,
+     "mean": 0.0029,
+     "se": 0.0206,
+     "mean_abs": 0.0557,
+     "above_+0.02": 9,
+     "below_-0.02": 9,
+     "abs_gt_0.05": 0.5185,
+     "abs_gt_0.10": 0.1852
+    },
+    "replay positions": {
+     "states": 26,
+     "games_clusters": 22,
+     "mean": -0.0085,
+     "se": 0.0182,
+     "mean_abs": 0.0668,
+     "above_+0.02": 8,
+     "below_-0.02": 15,
+     "abs_gt_0.05": 0.5769,
+     "abs_gt_0.10": 0.1923
+    },
+    "after-move / leaf positions": {
+     "states": 31,
+     "games_clusters": 28,
+     "mean": -0.0073,
+     "se": 0.0117,
+     "mean_abs": 0.0443,
+     "above_+0.02": 7,
+     "below_-0.02": 12,
+     "abs_gt_0.05": 0.3548,
+     "abs_gt_0.10": 0.1613
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 19,
+     "games_clusters": 16,
+     "mean": -0.0027,
+     "se": 0.0209,
+     "mean_abs": 0.0656,
+     "above_+0.02": 6,
+     "below_-0.02": 11,
+     "abs_gt_0.05": 0.5263,
+     "abs_gt_0.10": 0.2105
+    },
+    "position in no label file run15 loaded": {
+     "states": 38,
+     "games_clusters": 33,
+     "mean": -0.0104,
+     "se": 0.0122,
+     "mean_abs": 0.049,
+     "above_+0.02": 9,
+     "below_-0.02": 16,
+     "abs_gt_0.05": 0.4211,
+     "abs_gt_0.10": 0.1579
+    },
+    "truth below 0.5": {
+     "states": 56,
+     "games_clusters": 42,
+     "mean": -0.0096,
+     "se": 0.0128,
+     "mean_abs": 0.0539,
+     "above_+0.02": 14,
+     "below_-0.02": 27,
+     "abs_gt_0.05": 0.4464,
+     "abs_gt_0.10": 0.1786
+    },
+    "truth 0.5 and above": {
+     "states": 1,
+     "games_clusters": 1,
+     "mean": 0.0914,
+     "se": 0.0,
+     "mean_abs": 0.0914,
+     "above_+0.02": 1,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 1.0,
+     "abs_gt_0.10": 0.0
+    }
+   },
+   "P3 search alone": {
+    "all": {
+     "states": 57,
+     "games_clusters": 43,
+     "mean": -0.0075,
+     "se": 0.0127,
+     "mean_abs": 0.0562,
+     "above_+0.02": 16,
+     "below_-0.02": 28,
+     "abs_gt_0.05": 0.4737,
+     "abs_gt_0.10": 0.1754
+    },
+    "lowest column 10-13": {
+     "states": 12,
+     "games_clusters": 10,
+     "mean": -0.022,
+     "se": 0.0181,
+     "mean_abs": 0.0478,
+     "above_+0.02": 3,
+     "below_-0.02": 7,
+     "abs_gt_0.05": 0.4167,
+     "abs_gt_0.10": 0.0833
+    },
+    "14-15": {
+     "states": 18,
+     "games_clusters": 16,
+     "mean": -0.0131,
+     "se": 0.0187,
+     "mean_abs": 0.0623,
+     "above_+0.02": 4,
+     "below_-0.02": 12,
+     "abs_gt_0.05": 0.4444,
+     "abs_gt_0.10": 0.2222
+    },
+    "16+": {
+     "states": 27,
+     "games_clusters": 21,
+     "mean": 0.0028,
+     "se": 0.0206,
+     "mean_abs": 0.0559,
+     "above_+0.02": 9,
+     "below_-0.02": 9,
+     "abs_gt_0.05": 0.5185,
+     "abs_gt_0.10": 0.1852
+    },
+    "replay positions": {
+     "states": 26,
+     "games_clusters": 22,
+     "mean": -0.0075,
+     "se": 0.0183,
+     "mean_abs": 0.0703,
+     "above_+0.02": 9,
+     "below_-0.02": 16,
+     "abs_gt_0.05": 0.6154,
+     "abs_gt_0.10": 0.1923
+    },
+    "after-move / leaf positions": {
+     "states": 31,
+     "games_clusters": 28,
+     "mean": -0.0074,
+     "se": 0.0117,
+     "mean_abs": 0.0444,
+     "above_+0.02": 7,
+     "below_-0.02": 12,
+     "abs_gt_0.05": 0.3548,
+     "abs_gt_0.10": 0.1613
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 19,
+     "games_clusters": 16,
+     "mean": -0.0014,
+     "se": 0.0209,
+     "mean_abs": 0.0704,
+     "above_+0.02": 7,
+     "below_-0.02": 12,
+     "abs_gt_0.05": 0.5789,
+     "abs_gt_0.10": 0.2105
+    },
+    "position in no label file run15 loaded": {
+     "states": 38,
+     "games_clusters": 33,
+     "mean": -0.0105,
+     "se": 0.0122,
+     "mean_abs": 0.0491,
+     "above_+0.02": 9,
+     "below_-0.02": 16,
+     "abs_gt_0.05": 0.4211,
+     "abs_gt_0.10": 0.1579
+    },
+    "truth below 0.5": {
+     "states": 56,
+     "games_clusters": 42,
+     "mean": -0.0092,
+     "se": 0.0128,
+     "mean_abs": 0.0556,
+     "above_+0.02": 15,
+     "below_-0.02": 28,
+     "abs_gt_0.05": 0.4643,
+     "abs_gt_0.10": 0.1786
+    },
+    "truth 0.5 and above": {
+     "states": 1,
+     "games_clusters": 1,
+     "mean": 0.0914,
+     "se": 0.0,
+     "mean_abs": 0.0914,
+     "above_+0.02": 1,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 1.0,
+     "abs_gt_0.10": 0.0
+    }
+   },
+   "P3 runtime proof": {
+    "exact in 60 ms": 2,
+    "upper bound below 1": 48,
+    "of": 57,
+    "truth outside the runtime bounds": 0
+   }
+  },
+  "A": {
+   "milliseconds": {
+    "mean": 56.4,
+    "p95": 57.8,
+    "max": 275.4
+   },
+   "P1 with prover clamp": {
+    "all": {
+     "states": 60,
+     "games_clusters": 50,
+     "mean": 0.0018,
+     "se": 0.0194,
+     "mean_abs": 0.0785,
+     "above_+0.02": 13,
+     "below_-0.02": 10,
+     "abs_gt_0.05": 0.3667,
+     "abs_gt_0.10": 0.35
+    },
+    "lowest column 10-13": {
+     "states": 16,
+     "games_clusters": 14,
+     "mean": -0.0189,
+     "se": 0.0382,
+     "mean_abs": 0.0943,
+     "above_+0.02": 3,
+     "below_-0.02": 4,
+     "abs_gt_0.05": 0.4375,
+     "abs_gt_0.10": 0.4375
+    },
+    "14-15": {
+     "states": 38,
+     "games_clusters": 31,
+     "mean": 0.0047,
+     "se": 0.0223,
+     "mean_abs": 0.0783,
+     "above_+0.02": 8,
+     "below_-0.02": 6,
+     "abs_gt_0.05": 0.3684,
+     "abs_gt_0.10": 0.3421
+    },
+    "16+": {
+     "states": 6,
+     "games_clusters": 6,
+     "mean": 0.0383,
+     "se": 0.0327,
+     "mean_abs": 0.0383,
+     "above_+0.02": 2,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 0.1667,
+     "abs_gt_0.10": 0.1667
+    },
+    "replay positions": {
+     "states": 50,
+     "games_clusters": 43,
+     "mean": 0.0138,
+     "se": 0.0217,
+     "mean_abs": 0.0826,
+     "above_+0.02": 13,
+     "below_-0.02": 8,
+     "abs_gt_0.05": 0.4,
+     "abs_gt_0.10": 0.38
+    },
+    "after-move / leaf positions": {
+     "states": 10,
+     "games_clusters": 9,
+     "mean": -0.0583,
+     "se": 0.0406,
+     "mean_abs": 0.0583,
+     "above_+0.02": 0,
+     "below_-0.02": 2,
+     "abs_gt_0.05": 0.2,
+     "abs_gt_0.10": 0.2
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 46,
+     "games_clusters": 40,
+     "mean": 0.0192,
+     "se": 0.0232,
+     "mean_abs": 0.0855,
+     "above_+0.02": 13,
+     "below_-0.02": 7,
+     "abs_gt_0.05": 0.413,
+     "abs_gt_0.10": 0.3913
+    },
+    "position in no label file run15 loaded": {
+     "states": 14,
+     "games_clusters": 12,
+     "mean": -0.0555,
+     "se": 0.0317,
+     "mean_abs": 0.0555,
+     "above_+0.02": 0,
+     "below_-0.02": 3,
+     "abs_gt_0.05": 0.2143,
+     "abs_gt_0.10": 0.2143
+    },
+    "truth below 0.5": {
+     "states": 42,
+     "games_clusters": 36,
+     "mean": 0.0091,
+     "se": 0.0274,
+     "mean_abs": 0.1057,
+     "above_+0.02": 13,
+     "below_-0.02": 8,
+     "abs_gt_0.05": 0.4762,
+     "abs_gt_0.10": 0.4762
+    },
+    "truth 0.5 and above": {
+     "states": 18,
+     "games_clusters": 15,
+     "mean": -0.0152,
+     "se": 0.0117,
+     "mean_abs": 0.0152,
+     "above_+0.02": 0,
+     "below_-0.02": 2,
+     "abs_gt_0.05": 0.1111,
+     "abs_gt_0.10": 0.0556
+    }
+   },
+   "P1 search alone": {
+    "all": {
+     "states": 60,
+     "games_clusters": 50,
+     "mean": 0.1461,
+     "se": 0.0402,
+     "mean_abs": 0.2619,
+     "above_+0.02": 44,
+     "below_-0.02": 14,
+     "abs_gt_0.05": 0.8667,
+     "abs_gt_0.10": 0.7833
+    },
+    "lowest column 10-13": {
+     "states": 16,
+     "games_clusters": 14,
+     "mean": 0.0868,
+     "se": 0.0689,
+     "mean_abs": 0.2511,
+     "above_+0.02": 10,
+     "below_-0.02": 6,
+     "abs_gt_0.05": 0.9375,
+     "abs_gt_0.10": 0.75
+    },
+    "14-15": {
+     "states": 38,
+     "games_clusters": 31,
+     "mean": 0.1921,
+     "se": 0.0493,
+     "mean_abs": 0.2921,
+     "above_+0.02": 30,
+     "below_-0.02": 7,
+     "abs_gt_0.05": 0.8947,
+     "abs_gt_0.10": 0.8684
+    },
+    "16+": {
+     "states": 6,
+     "games_clusters": 6,
+     "mean": 0.0127,
+     "se": 0.0606,
+     "mean_abs": 0.0989,
+     "above_+0.02": 4,
+     "below_-0.02": 1,
+     "abs_gt_0.05": 0.5,
+     "abs_gt_0.10": 0.3333
+    },
+    "replay positions": {
+     "states": 50,
+     "games_clusters": 43,
+     "mean": 0.151,
+     "se": 0.041,
+     "mean_abs": 0.2533,
+     "above_+0.02": 37,
+     "below_-0.02": 11,
+     "abs_gt_0.05": 0.86,
+     "abs_gt_0.10": 0.76
+    },
+    "after-move / leaf positions": {
+     "states": 10,
+     "games_clusters": 9,
+     "mean": 0.1214,
+     "se": 0.1117,
+     "mean_abs": 0.3048,
+     "above_+0.02": 7,
+     "below_-0.02": 3,
+     "abs_gt_0.05": 0.9,
+     "abs_gt_0.10": 0.9
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 46,
+     "games_clusters": 40,
+     "mean": 0.1469,
+     "se": 0.0431,
+     "mean_abs": 0.2496,
+     "above_+0.02": 34,
+     "below_-0.02": 10,
+     "abs_gt_0.05": 0.8478,
+     "abs_gt_0.10": 0.7391
+    },
+    "position in no label file run15 loaded": {
+     "states": 14,
+     "games_clusters": 12,
+     "mean": 0.1435,
+     "se": 0.0952,
+     "mean_abs": 0.3021,
+     "above_+0.02": 10,
+     "below_-0.02": 4,
+     "abs_gt_0.05": 0.9286,
+     "abs_gt_0.10": 0.9286
+    },
+    "truth below 0.5": {
+     "states": 42,
+     "games_clusters": 36,
+     "mean": 0.1193,
+     "se": 0.0476,
+     "mean_abs": 0.2478,
+     "above_+0.02": 29,
+     "below_-0.02": 11,
+     "abs_gt_0.05": 0.8095,
+     "abs_gt_0.10": 0.7143
+    },
+    "truth 0.5 and above": {
+     "states": 18,
+     "games_clusters": 15,
+     "mean": 0.2085,
+     "se": 0.0642,
+     "mean_abs": 0.2946,
+     "above_+0.02": 15,
+     "below_-0.02": 3,
+     "abs_gt_0.05": 1.0,
+     "abs_gt_0.10": 0.9444
+    }
+   },
+   "P1 runtime proof": {
+    "exact in 60 ms": 15,
+    "upper bound below 1": 60,
+    "of": 60,
+    "truth outside the runtime bounds": 0
+   },
+   "P2 with prover clamp": {
+    "all": {
+     "states": 352,
+     "games_clusters": 219,
+     "mean": 0.123,
+     "se": 0.0114,
+     "mean_abs": 0.1661,
+     "above_+0.02": 206,
+     "below_-0.02": 54,
+     "abs_gt_0.05": 0.6818,
+     "abs_gt_0.10": 0.5653
+    },
+    "lowest column 10-13": {
+     "states": 87,
+     "games_clusters": 64,
+     "mean": 0.1256,
+     "se": 0.0282,
+     "mean_abs": 0.1853,
+     "above_+0.02": 47,
+     "below_-0.02": 19,
+     "abs_gt_0.05": 0.6897,
+     "abs_gt_0.10": 0.5632
+    },
+    "14-15": {
+     "states": 130,
+     "games_clusters": 95,
+     "mean": 0.1297,
+     "se": 0.0192,
+     "mean_abs": 0.1707,
+     "above_+0.02": 81,
+     "below_-0.02": 20,
+     "abs_gt_0.05": 0.7154,
+     "abs_gt_0.10": 0.5538
+    },
+    "16+": {
+     "states": 135,
+     "games_clusters": 99,
+     "mean": 0.115,
+     "se": 0.0158,
+     "mean_abs": 0.1492,
+     "above_+0.02": 78,
+     "below_-0.02": 15,
+     "abs_gt_0.05": 0.6444,
+     "abs_gt_0.10": 0.5778
+    },
+    "replay positions": {
+     "states": 230,
+     "games_clusters": 167,
+     "mean": 0.1373,
+     "se": 0.015,
+     "mean_abs": 0.1933,
+     "above_+0.02": 147,
+     "below_-0.02": 45,
+     "abs_gt_0.05": 0.7652,
+     "abs_gt_0.10": 0.6174
+    },
+    "after-move / leaf positions": {
+     "states": 122,
+     "games_clusters": 95,
+     "mean": 0.0962,
+     "se": 0.0137,
+     "mean_abs": 0.1147,
+     "above_+0.02": 59,
+     "below_-0.02": 9,
+     "abs_gt_0.05": 0.5246,
+     "abs_gt_0.10": 0.4672
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 191,
+     "games_clusters": 146,
+     "mean": 0.1388,
+     "se": 0.0161,
+     "mean_abs": 0.1923,
+     "above_+0.02": 125,
+     "below_-0.02": 37,
+     "abs_gt_0.05": 0.7749,
+     "abs_gt_0.10": 0.6283
+    },
+    "position in no label file run15 loaded": {
+     "states": 161,
+     "games_clusters": 123,
+     "mean": 0.1044,
+     "se": 0.0144,
+     "mean_abs": 0.1349,
+     "above_+0.02": 81,
+     "below_-0.02": 17,
+     "abs_gt_0.05": 0.5714,
+     "abs_gt_0.10": 0.4907
+    },
+    "truth below 0.5": {
+     "states": 282,
+     "games_clusters": 186,
+     "mean": 0.1104,
+     "se": 0.0118,
+     "mean_abs": 0.144,
+     "above_+0.02": 152,
+     "below_-0.02": 43,
+     "abs_gt_0.05": 0.6241,
+     "abs_gt_0.10": 0.5142
+    },
+    "truth 0.5 and above": {
+     "states": 70,
+     "games_clusters": 56,
+     "mean": 0.1739,
+     "se": 0.0297,
+     "mean_abs": 0.2552,
+     "above_+0.02": 54,
+     "below_-0.02": 11,
+     "abs_gt_0.05": 0.9143,
+     "abs_gt_0.10": 0.7714
+    }
+   },
+   "P2 search alone": {
+    "all": {
+     "states": 352,
+     "games_clusters": 219,
+     "mean": 0.2926,
+     "se": 0.0174,
+     "mean_abs": 0.3506,
+     "above_+0.02": 277,
+     "below_-0.02": 67,
+     "abs_gt_0.05": 0.9062,
+     "abs_gt_0.10": 0.8125
+    },
+    "lowest column 10-13": {
+     "states": 87,
+     "games_clusters": 64,
+     "mean": 0.2586,
+     "se": 0.0368,
+     "mean_abs": 0.33,
+     "above_+0.02": 61,
+     "below_-0.02": 23,
+     "abs_gt_0.05": 0.8621,
+     "abs_gt_0.10": 0.7356
+    },
+    "14-15": {
+     "states": 130,
+     "games_clusters": 95,
+     "mean": 0.2737,
+     "se": 0.0307,
+     "mean_abs": 0.3416,
+     "above_+0.02": 100,
+     "below_-0.02": 26,
+     "abs_gt_0.05": 0.9,
+     "abs_gt_0.10": 0.7846
+    },
+    "16+": {
+     "states": 135,
+     "games_clusters": 99,
+     "mean": 0.3327,
+     "se": 0.0251,
+     "mean_abs": 0.3727,
+     "above_+0.02": 116,
+     "below_-0.02": 18,
+     "abs_gt_0.05": 0.9407,
+     "abs_gt_0.10": 0.8889
+    },
+    "replay positions": {
+     "states": 230,
+     "games_clusters": 167,
+     "mean": 0.2603,
+     "se": 0.0206,
+     "mean_abs": 0.3315,
+     "above_+0.02": 172,
+     "below_-0.02": 52,
+     "abs_gt_0.05": 0.8826,
+     "abs_gt_0.10": 0.7826
+    },
+    "after-move / leaf positions": {
+     "states": 122,
+     "games_clusters": 95,
+     "mean": 0.3535,
+     "se": 0.0257,
+     "mean_abs": 0.3867,
+     "above_+0.02": 105,
+     "below_-0.02": 15,
+     "abs_gt_0.05": 0.9508,
+     "abs_gt_0.10": 0.8689
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 191,
+     "games_clusters": 146,
+     "mean": 0.2627,
+     "se": 0.0226,
+     "mean_abs": 0.3333,
+     "above_+0.02": 143,
+     "below_-0.02": 42,
+     "abs_gt_0.05": 0.8848,
+     "abs_gt_0.10": 0.7958
+    },
+    "position in no label file run15 loaded": {
+     "states": 161,
+     "games_clusters": 123,
+     "mean": 0.3281,
+     "se": 0.0238,
+     "mean_abs": 0.3712,
+     "above_+0.02": 134,
+     "below_-0.02": 25,
+     "abs_gt_0.05": 0.9317,
+     "abs_gt_0.10": 0.8323
+    },
+    "truth below 0.5": {
+     "states": 282,
+     "games_clusters": 186,
+     "mean": 0.3147,
+     "se": 0.0191,
+     "mean_abs": 0.3623,
+     "above_+0.02": 219,
+     "below_-0.02": 55,
+     "abs_gt_0.05": 0.8865,
+     "abs_gt_0.10": 0.805
+    },
+    "truth 0.5 and above": {
+     "states": 70,
+     "games_clusters": 56,
+     "mean": 0.2036,
+     "se": 0.0325,
+     "mean_abs": 0.3035,
+     "above_+0.02": 58,
+     "below_-0.02": 12,
+     "abs_gt_0.05": 0.9857,
+     "abs_gt_0.10": 0.8429
+    }
+   },
+   "P2 runtime proof": {
+    "exact in 60 ms": 55,
+    "upper bound below 1": 269,
+    "of": 352,
+    "truth outside the runtime bounds": 0
+   },
+   "P3 with prover clamp": {
+    "all": {
+     "states": 57,
+     "games_clusters": 43,
+     "mean": 0.0832,
+     "se": 0.0252,
+     "mean_abs": 0.1192,
+     "above_+0.02": 26,
+     "below_-0.02": 19,
+     "abs_gt_0.05": 0.5789,
+     "abs_gt_0.10": 0.2632
+    },
+    "lowest column 10-13": {
+     "states": 12,
+     "games_clusters": 10,
+     "mean": 0.0268,
+     "se": 0.0319,
+     "mean_abs": 0.0913,
+     "above_+0.02": 5,
+     "below_-0.02": 6,
+     "abs_gt_0.05": 0.75,
+     "abs_gt_0.10": 0.1667
+    },
+    "14-15": {
+     "states": 18,
+     "games_clusters": 16,
+     "mean": 0.095,
+     "se": 0.0502,
+     "mean_abs": 0.1333,
+     "above_+0.02": 7,
+     "below_-0.02": 6,
+     "abs_gt_0.05": 0.5,
+     "abs_gt_0.10": 0.2778
+    },
+    "16+": {
+     "states": 27,
+     "games_clusters": 21,
+     "mean": 0.1005,
+     "se": 0.036,
+     "mean_abs": 0.1223,
+     "above_+0.02": 14,
+     "below_-0.02": 7,
+     "abs_gt_0.05": 0.5556,
+     "abs_gt_0.10": 0.2963
+    },
+    "replay positions": {
+     "states": 26,
+     "games_clusters": 22,
+     "mean": 0.0794,
+     "se": 0.0316,
+     "mean_abs": 0.1287,
+     "above_+0.02": 13,
+     "below_-0.02": 11,
+     "abs_gt_0.05": 0.7692,
+     "abs_gt_0.10": 0.3077
+    },
+    "after-move / leaf positions": {
+     "states": 31,
+     "games_clusters": 28,
+     "mean": 0.0864,
+     "se": 0.0343,
+     "mean_abs": 0.1113,
+     "above_+0.02": 13,
+     "below_-0.02": 8,
+     "abs_gt_0.05": 0.4194,
+     "abs_gt_0.10": 0.2258
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 19,
+     "games_clusters": 16,
+     "mean": 0.0615,
+     "se": 0.0269,
+     "mean_abs": 0.107,
+     "above_+0.02": 9,
+     "below_-0.02": 8,
+     "abs_gt_0.05": 0.6842,
+     "abs_gt_0.10": 0.3158
+    },
+    "position in no label file run15 loaded": {
+     "states": 38,
+     "games_clusters": 33,
+     "mean": 0.0941,
+     "se": 0.0329,
+     "mean_abs": 0.1254,
+     "above_+0.02": 17,
+     "below_-0.02": 11,
+     "abs_gt_0.05": 0.5263,
+     "abs_gt_0.10": 0.2368
+    },
+    "truth below 0.5": {
+     "states": 56,
+     "games_clusters": 42,
+     "mean": 0.0764,
+     "se": 0.0249,
+     "mean_abs": 0.1131,
+     "above_+0.02": 25,
+     "below_-0.02": 19,
+     "abs_gt_0.05": 0.5714,
+     "abs_gt_0.10": 0.25
+    },
+    "truth 0.5 and above": {
+     "states": 1,
+     "games_clusters": 1,
+     "mean": 0.4626,
+     "se": 0.0,
+     "mean_abs": 0.4626,
+     "above_+0.02": 1,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 1.0,
+     "abs_gt_0.10": 1.0
+    }
+   },
+   "P3 search alone": {
+    "all": {
+     "states": 57,
+     "games_clusters": 43,
+     "mean": 0.1031,
+     "se": 0.0302,
+     "mean_abs": 0.1391,
+     "above_+0.02": 29,
+     "below_-0.02": 19,
+     "abs_gt_0.05": 0.6316,
+     "abs_gt_0.10": 0.3158
+    },
+    "lowest column 10-13": {
+     "states": 12,
+     "games_clusters": 10,
+     "mean": 0.0268,
+     "se": 0.0319,
+     "mean_abs": 0.0913,
+     "above_+0.02": 5,
+     "below_-0.02": 6,
+     "abs_gt_0.05": 0.75,
+     "abs_gt_0.10": 0.1667
+    },
+    "14-15": {
+     "states": 18,
+     "games_clusters": 16,
+     "mean": 0.1023,
+     "se": 0.0506,
+     "mean_abs": 0.1406,
+     "above_+0.02": 8,
+     "below_-0.02": 6,
+     "abs_gt_0.05": 0.5556,
+     "abs_gt_0.10": 0.3333
+    },
+    "16+": {
+     "states": 27,
+     "games_clusters": 21,
+     "mean": 0.1375,
+     "se": 0.0497,
+     "mean_abs": 0.1593,
+     "above_+0.02": 16,
+     "below_-0.02": 7,
+     "abs_gt_0.05": 0.6296,
+     "abs_gt_0.10": 0.3704
+    },
+    "replay positions": {
+     "states": 26,
+     "games_clusters": 22,
+     "mean": 0.0845,
+     "se": 0.0319,
+     "mean_abs": 0.1338,
+     "above_+0.02": 14,
+     "below_-0.02": 11,
+     "abs_gt_0.05": 0.8077,
+     "abs_gt_0.10": 0.3462
+    },
+    "after-move / leaf positions": {
+     "states": 31,
+     "games_clusters": 28,
+     "mean": 0.1187,
+     "se": 0.0443,
+     "mean_abs": 0.1436,
+     "above_+0.02": 15,
+     "below_-0.02": 8,
+     "abs_gt_0.05": 0.4839,
+     "abs_gt_0.10": 0.2903
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 19,
+     "games_clusters": 16,
+     "mean": 0.0684,
+     "se": 0.0281,
+     "mean_abs": 0.1139,
+     "above_+0.02": 10,
+     "below_-0.02": 8,
+     "abs_gt_0.05": 0.7368,
+     "abs_gt_0.10": 0.3684
+    },
+    "position in no label file run15 loaded": {
+     "states": 38,
+     "games_clusters": 33,
+     "mean": 0.1204,
+     "se": 0.0384,
+     "mean_abs": 0.1517,
+     "above_+0.02": 19,
+     "below_-0.02": 11,
+     "abs_gt_0.05": 0.5789,
+     "abs_gt_0.10": 0.2895
+    },
+    "truth below 0.5": {
+     "states": 56,
+     "games_clusters": 42,
+     "mean": 0.0967,
+     "se": 0.0303,
+     "mean_abs": 0.1333,
+     "above_+0.02": 28,
+     "below_-0.02": 19,
+     "abs_gt_0.05": 0.625,
+     "abs_gt_0.10": 0.3036
+    },
+    "truth 0.5 and above": {
+     "states": 1,
+     "games_clusters": 1,
+     "mean": 0.4626,
+     "se": 0.0,
+     "mean_abs": 0.4626,
+     "above_+0.02": 1,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 1.0,
+     "abs_gt_0.10": 1.0
+    }
+   },
+   "P3 runtime proof": {
+    "exact in 60 ms": 2,
+    "upper bound below 1": 47,
+    "of": 57,
+    "truth outside the runtime bounds": 0
+   }
+  }
+ },
+ "played": {
+  "run10f@64.5": {
+   "games": 93800,
+   "games per state and layer (min)": 200,
+   "P1 optimum - played": {
+    "all": {
+     "states": 60,
+     "games_clusters": 50,
+     "mean": 0.0706,
+     "se": 0.0144,
+     "mean_abs": 0.0783,
+     "above_+0.02": 26,
+     "below_-0.02": 6,
+     "abs_gt_0.05": 0.35,
+     "abs_gt_0.10": 0.3167
+    },
+    "lowest column 10-13": {
+     "states": 16,
+     "games_clusters": 14,
+     "mean": 0.0363,
+     "se": 0.018,
+     "mean_abs": 0.044,
+     "above_+0.02": 5,
+     "below_-0.02": 1,
+     "abs_gt_0.05": 0.1875,
+     "abs_gt_0.10": 0.1875
+    },
+    "14-15": {
+     "states": 38,
+     "games_clusters": 31,
+     "mean": 0.0917,
+     "se": 0.0212,
+     "mean_abs": 0.0999,
+     "above_+0.02": 20,
+     "below_-0.02": 5,
+     "abs_gt_0.05": 0.4474,
+     "abs_gt_0.10": 0.3947
+    },
+    "16+": {
+     "states": 6,
+     "games_clusters": 6,
+     "mean": 0.0288,
+     "se": 0.029,
+     "mean_abs": 0.0333,
+     "above_+0.02": 1,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 0.1667,
+     "abs_gt_0.10": 0.1667
+    },
+    "replay positions": {
+     "states": 50,
+     "games_clusters": 43,
+     "mean": 0.0664,
+     "se": 0.015,
+     "mean_abs": 0.0753,
+     "above_+0.02": 20,
+     "below_-0.02": 6,
+     "abs_gt_0.05": 0.34,
+     "abs_gt_0.10": 0.32
+    },
+    "after-move / leaf positions": {
+     "states": 10,
+     "games_clusters": 9,
+     "mean": 0.0918,
+     "se": 0.0422,
+     "mean_abs": 0.0932,
+     "above_+0.02": 6,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 0.4,
+     "abs_gt_0.10": 0.3
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 46,
+     "games_clusters": 40,
+     "mean": 0.0646,
+     "se": 0.0153,
+     "mean_abs": 0.0744,
+     "above_+0.02": 18,
+     "below_-0.02": 6,
+     "abs_gt_0.05": 0.3261,
+     "abs_gt_0.10": 0.3043
+    },
+    "position in no label file run15 loaded": {
+     "states": 14,
+     "games_clusters": 12,
+     "mean": 0.0903,
+     "se": 0.0331,
+     "mean_abs": 0.0913,
+     "above_+0.02": 8,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 0.4286,
+     "abs_gt_0.10": 0.3571
+    },
+    "truth below 0.5": {
+     "states": 42,
+     "games_clusters": 36,
+     "mean": 0.0478,
+     "se": 0.0138,
+     "mean_abs": 0.0555,
+     "above_+0.02": 14,
+     "below_-0.02": 4,
+     "abs_gt_0.05": 0.2381,
+     "abs_gt_0.10": 0.2381
+    },
+    "truth 0.5 and above": {
+     "states": 18,
+     "games_clusters": 15,
+     "mean": 0.1239,
+     "se": 0.0325,
+     "mean_abs": 0.1315,
+     "above_+0.02": 12,
+     "below_-0.02": 2,
+     "abs_gt_0.05": 0.6111,
+     "abs_gt_0.10": 0.5
+    },
+    "played above the optimum by more than 3 standard errors": 0,
+    "mean standard error of one state": 0.0134,
+    "plain win share - optimum (no luck subtraction), mean": -0.0684
+   },
+   "P2 optimum - played": {
+    "all": {
+     "states": 352,
+     "games_clusters": 219,
+     "mean": 0.0361,
+     "se": 0.0054,
+     "mean_abs": 0.0431,
+     "above_+0.02": 95,
+     "below_-0.02": 16,
+     "abs_gt_0.05": 0.1761,
+     "abs_gt_0.10": 0.1278
+    },
+    "lowest column 10-13": {
+     "states": 87,
+     "games_clusters": 64,
+     "mean": 0.0302,
+     "se": 0.0102,
+     "mean_abs": 0.0412,
+     "above_+0.02": 23,
+     "below_-0.02": 7,
+     "abs_gt_0.05": 0.1609,
+     "abs_gt_0.10": 0.1264
+    },
+    "14-15": {
+     "states": 130,
+     "games_clusters": 95,
+     "mean": 0.0488,
+     "se": 0.011,
+     "mean_abs": 0.0546,
+     "above_+0.02": 40,
+     "below_-0.02": 6,
+     "abs_gt_0.05": 0.2154,
+     "abs_gt_0.10": 0.1538
+    },
+    "16+": {
+     "states": 135,
+     "games_clusters": 99,
+     "mean": 0.0276,
+     "se": 0.0062,
+     "mean_abs": 0.0333,
+     "above_+0.02": 32,
+     "below_-0.02": 3,
+     "abs_gt_0.05": 0.1481,
+     "abs_gt_0.10": 0.1037
+    },
+    "replay positions": {
+     "states": 230,
+     "games_clusters": 167,
+     "mean": 0.0452,
+     "se": 0.0076,
+     "mean_abs": 0.052,
+     "above_+0.02": 73,
+     "below_-0.02": 10,
+     "abs_gt_0.05": 0.2087,
+     "abs_gt_0.10": 0.1522
+    },
+    "after-move / leaf positions": {
+     "states": 122,
+     "games_clusters": 95,
+     "mean": 0.0189,
+     "se": 0.0058,
+     "mean_abs": 0.0265,
+     "above_+0.02": 22,
+     "below_-0.02": 6,
+     "abs_gt_0.05": 0.1148,
+     "abs_gt_0.10": 0.082
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 191,
+     "games_clusters": 146,
+     "mean": 0.0386,
+     "se": 0.0076,
+     "mean_abs": 0.0452,
+     "above_+0.02": 58,
+     "below_-0.02": 8,
+     "abs_gt_0.05": 0.1885,
+     "abs_gt_0.10": 0.1309
+    },
+    "position in no label file run15 loaded": {
+     "states": 161,
+     "games_clusters": 123,
+     "mean": 0.033,
+     "se": 0.0076,
+     "mean_abs": 0.0407,
+     "above_+0.02": 37,
+     "below_-0.02": 8,
+     "abs_gt_0.05": 0.1615,
+     "abs_gt_0.10": 0.1242
+    },
+    "truth below 0.5": {
+     "states": 282,
+     "games_clusters": 186,
+     "mean": 0.0193,
+     "se": 0.0032,
+     "mean_abs": 0.0266,
+     "above_+0.02": 65,
+     "below_-0.02": 13,
+     "abs_gt_0.05": 0.1312,
+     "abs_gt_0.10": 0.0851
+    },
+    "truth 0.5 and above": {
+     "states": 70,
+     "games_clusters": 56,
+     "mean": 0.1037,
+     "se": 0.0211,
+     "mean_abs": 0.1095,
+     "above_+0.02": 30,
+     "below_-0.02": 3,
+     "abs_gt_0.05": 0.3571,
+     "abs_gt_0.10": 0.3
+    },
+    "played above the optimum by more than 3 standard errors": 0,
+    "mean standard error of one state": 0.0126,
+    "plain win share - optimum (no luck subtraction), mean": -0.0333
+   },
+   "P3 optimum - played": {
+    "all": {
+     "states": 57,
+     "games_clusters": 43,
+     "mean": 0.0151,
+     "se": 0.0043,
+     "mean_abs": 0.0191,
+     "above_+0.02": 17,
+     "below_-0.02": 1,
+     "abs_gt_0.05": 0.1053,
+     "abs_gt_0.10": 0.0351
+    },
+    "lowest column 10-13": {
+     "states": 12,
+     "games_clusters": 10,
+     "mean": 0.0305,
+     "se": 0.0131,
+     "mean_abs": 0.0318,
+     "above_+0.02": 6,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 0.1667,
+     "abs_gt_0.10": 0.0833
+    },
+    "14-15": {
+     "states": 18,
+     "games_clusters": 16,
+     "mean": 0.0135,
+     "se": 0.0072,
+     "mean_abs": 0.0175,
+     "above_+0.02": 5,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 0.1111,
+     "abs_gt_0.10": 0.0556
+    },
+    "16+": {
+     "states": 27,
+     "games_clusters": 21,
+     "mean": 0.0092,
+     "se": 0.0044,
+     "mean_abs": 0.0146,
+     "above_+0.02": 6,
+     "below_-0.02": 1,
+     "abs_gt_0.05": 0.0741,
+     "abs_gt_0.10": 0.0
+    },
+    "replay positions": {
+     "states": 26,
+     "games_clusters": 22,
+     "mean": 0.0258,
+     "se": 0.0088,
+     "mean_abs": 0.0301,
+     "above_+0.02": 12,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 0.2308,
+     "abs_gt_0.10": 0.0769
+    },
+    "after-move / leaf positions": {
+     "states": 31,
+     "games_clusters": 28,
+     "mean": 0.0061,
+     "se": 0.0026,
+     "mean_abs": 0.0099,
+     "above_+0.02": 5,
+     "below_-0.02": 1,
+     "abs_gt_0.05": 0.0,
+     "abs_gt_0.10": 0.0
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 19,
+     "games_clusters": 16,
+     "mean": 0.0249,
+     "se": 0.0109,
+     "mean_abs": 0.0292,
+     "above_+0.02": 8,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 0.2105,
+     "abs_gt_0.10": 0.1053
+    },
+    "position in no label file run15 loaded": {
+     "states": 38,
+     "games_clusters": 33,
+     "mean": 0.0101,
+     "se": 0.0033,
+     "mean_abs": 0.0141,
+     "above_+0.02": 9,
+     "below_-0.02": 1,
+     "abs_gt_0.05": 0.0526,
+     "abs_gt_0.10": 0.0
+    },
+    "truth below 0.5": {
+     "states": 56,
+     "games_clusters": 42,
+     "mean": 0.0142,
+     "se": 0.0042,
+     "mean_abs": 0.0183,
+     "above_+0.02": 16,
+     "below_-0.02": 1,
+     "abs_gt_0.05": 0.0893,
+     "abs_gt_0.10": 0.0357
+    },
+    "truth 0.5 and above": {
+     "states": 1,
+     "games_clusters": 1,
+     "mean": 0.0639,
+     "se": 0.0,
+     "mean_abs": 0.0639,
+     "above_+0.02": 1,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 1.0,
+     "abs_gt_0.10": 0.0
+    },
+    "played above the optimum by more than 3 standard errors": 0,
+    "mean standard error of one state": 0.0094,
+    "plain win share - optimum (no luck subtraction), mean": -0.0144
+   }
+  },
+  "run15b30@64.5": {
+   "games": 93800,
+   "games per state and layer (min)": 200,
+   "P1 optimum - played": {
+    "all": {
+     "states": 60,
+     "games_clusters": 50,
+     "mean": 0.0347,
+     "se": 0.0102,
+     "mean_abs": 0.0448,
+     "above_+0.02": 16,
+     "below_-0.02": 5,
+     "abs_gt_0.05": 0.2,
+     "abs_gt_0.10": 0.1667
+    },
+    "lowest column 10-13": {
+     "states": 16,
+     "games_clusters": 14,
+     "mean": 0.0433,
+     "se": 0.018,
+     "mean_abs": 0.049,
+     "above_+0.02": 5,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 0.25,
+     "abs_gt_0.10": 0.25
+    },
+    "14-15": {
+     "states": 38,
+     "games_clusters": 31,
+     "mean": 0.0369,
+     "se": 0.0142,
+     "mean_abs": 0.0491,
+     "above_+0.02": 11,
+     "below_-0.02": 5,
+     "abs_gt_0.05": 0.2105,
+     "abs_gt_0.10": 0.1579
+    },
+    "16+": {
+     "states": 6,
+     "games_clusters": 6,
+     "mean": -0.0028,
+     "se": 0.0032,
+     "mean_abs": 0.0069,
+     "above_+0.02": 0,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 0.0,
+     "abs_gt_0.10": 0.0
+    },
+    "replay positions": {
+     "states": 50,
+     "games_clusters": 43,
+     "mean": 0.0238,
+     "se": 0.0082,
+     "mean_abs": 0.0359,
+     "above_+0.02": 12,
+     "below_-0.02": 5,
+     "abs_gt_0.05": 0.18,
+     "abs_gt_0.10": 0.14
+    },
+    "after-move / leaf positions": {
+     "states": 10,
+     "games_clusters": 9,
+     "mean": 0.0889,
+     "se": 0.0423,
+     "mean_abs": 0.0896,
+     "above_+0.02": 4,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 0.3,
+     "abs_gt_0.10": 0.3
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 46,
+     "games_clusters": 40,
+     "mean": 0.0206,
+     "se": 0.0083,
+     "mean_abs": 0.0336,
+     "above_+0.02": 10,
+     "below_-0.02": 5,
+     "abs_gt_0.05": 0.1522,
+     "abs_gt_0.10": 0.1304
+    },
+    "position in no label file run15 loaded": {
+     "states": 14,
+     "games_clusters": 12,
+     "mean": 0.0809,
+     "se": 0.0326,
+     "mean_abs": 0.0818,
+     "above_+0.02": 6,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 0.3571,
+     "abs_gt_0.10": 0.2857
+    },
+    "truth below 0.5": {
+     "states": 42,
+     "games_clusters": 36,
+     "mean": 0.0145,
+     "se": 0.0093,
+     "mean_abs": 0.0252,
+     "above_+0.02": 6,
+     "below_-0.02": 3,
+     "abs_gt_0.05": 0.0714,
+     "abs_gt_0.10": 0.0714
+    },
+    "truth 0.5 and above": {
+     "states": 18,
+     "games_clusters": 15,
+     "mean": 0.0817,
+     "se": 0.0232,
+     "mean_abs": 0.0907,
+     "above_+0.02": 10,
+     "below_-0.02": 2,
+     "abs_gt_0.05": 0.5,
+     "abs_gt_0.10": 0.3889
+    },
+    "played above the optimum by more than 3 standard errors": 0,
+    "mean standard error of one state": 0.0145,
+    "plain win share - optimum (no luck subtraction), mean": -0.0334
+   },
+   "P2 optimum - played": {
+    "all": {
+     "states": 352,
+     "games_clusters": 219,
+     "mean": 0.0146,
+     "se": 0.0026,
+     "mean_abs": 0.0216,
+     "above_+0.02": 65,
+     "below_-0.02": 11,
+     "abs_gt_0.05": 0.0994,
+     "abs_gt_0.10": 0.0568
+    },
+    "lowest column 10-13": {
+     "states": 87,
+     "games_clusters": 64,
+     "mean": 0.0104,
+     "se": 0.0043,
+     "mean_abs": 0.0209,
+     "above_+0.02": 16,
+     "below_-0.02": 4,
+     "abs_gt_0.05": 0.092,
+     "abs_gt_0.10": 0.046
+    },
+    "14-15": {
+     "states": 130,
+     "games_clusters": 95,
+     "mean": 0.0159,
+     "se": 0.0039,
+     "mean_abs": 0.0215,
+     "above_+0.02": 26,
+     "below_-0.02": 3,
+     "abs_gt_0.05": 0.1,
+     "abs_gt_0.10": 0.0538
+    },
+    "16+": {
+     "states": 135,
+     "games_clusters": 99,
+     "mean": 0.0161,
+     "se": 0.0049,
+     "mean_abs": 0.0221,
+     "above_+0.02": 23,
+     "below_-0.02": 4,
+     "abs_gt_0.05": 0.1037,
+     "abs_gt_0.10": 0.0667
+    },
+    "replay positions": {
+     "states": 230,
+     "games_clusters": 167,
+     "mean": 0.0194,
+     "se": 0.0036,
+     "mean_abs": 0.0255,
+     "above_+0.02": 54,
+     "below_-0.02": 5,
+     "abs_gt_0.05": 0.1261,
+     "abs_gt_0.10": 0.0739
+    },
+    "after-move / leaf positions": {
+     "states": 122,
+     "games_clusters": 95,
+     "mean": 0.0056,
+     "se": 0.0027,
+     "mean_abs": 0.0142,
+     "above_+0.02": 11,
+     "below_-0.02": 6,
+     "abs_gt_0.05": 0.0492,
+     "abs_gt_0.10": 0.0246
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 191,
+     "games_clusters": 146,
+     "mean": 0.0226,
+     "se": 0.0043,
+     "mean_abs": 0.0284,
+     "above_+0.02": 50,
+     "below_-0.02": 5,
+     "abs_gt_0.05": 0.1414,
+     "abs_gt_0.10": 0.089
+    },
+    "position in no label file run15 loaded": {
+     "states": 161,
+     "games_clusters": 123,
+     "mean": 0.0051,
+     "se": 0.0022,
+     "mean_abs": 0.0136,
+     "above_+0.02": 15,
+     "below_-0.02": 6,
+     "abs_gt_0.05": 0.0497,
+     "abs_gt_0.10": 0.0186
+    },
+    "truth below 0.5": {
+     "states": 282,
+     "games_clusters": 186,
+     "mean": 0.0102,
+     "se": 0.0021,
+     "mean_abs": 0.0175,
+     "above_+0.02": 46,
+     "below_-0.02": 10,
+     "abs_gt_0.05": 0.0674,
+     "abs_gt_0.10": 0.039
+    },
+    "truth 0.5 and above": {
+     "states": 70,
+     "games_clusters": 56,
+     "mean": 0.0324,
+     "se": 0.0086,
+     "mean_abs": 0.038,
+     "above_+0.02": 19,
+     "below_-0.02": 1,
+     "abs_gt_0.05": 0.2286,
+     "abs_gt_0.10": 0.1286
+    },
+    "played above the optimum by more than 3 standard errors": 0,
+    "mean standard error of one state": 0.0119,
+    "plain win share - optimum (no luck subtraction), mean": -0.0116
+   },
+   "P3 optimum - played": {
+    "all": {
+     "states": 57,
+     "games_clusters": 43,
+     "mean": 0.014,
+     "se": 0.0048,
+     "mean_abs": 0.0173,
+     "above_+0.02": 15,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 0.1053,
+     "abs_gt_0.10": 0.0351
+    },
+    "lowest column 10-13": {
+     "states": 12,
+     "games_clusters": 10,
+     "mean": 0.0115,
+     "se": 0.0093,
+     "mean_abs": 0.0147,
+     "above_+0.02": 1,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 0.0833,
+     "abs_gt_0.10": 0.0833
+    },
+    "14-15": {
+     "states": 18,
+     "games_clusters": 16,
+     "mean": 0.0135,
+     "se": 0.006,
+     "mean_abs": 0.0165,
+     "above_+0.02": 6,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 0.1111,
+     "abs_gt_0.10": 0.0
+    },
+    "16+": {
+     "states": 27,
+     "games_clusters": 21,
+     "mean": 0.0154,
+     "se": 0.0063,
+     "mean_abs": 0.0189,
+     "above_+0.02": 8,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 0.1111,
+     "abs_gt_0.10": 0.037
+    },
+    "replay positions": {
+     "states": 26,
+     "games_clusters": 22,
+     "mean": 0.0174,
+     "se": 0.0067,
+     "mean_abs": 0.0216,
+     "above_+0.02": 8,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 0.1923,
+     "abs_gt_0.10": 0.0385
+    },
+    "after-move / leaf positions": {
+     "states": 31,
+     "games_clusters": 28,
+     "mean": 0.0111,
+     "se": 0.0045,
+     "mean_abs": 0.0136,
+     "above_+0.02": 7,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 0.0323,
+     "abs_gt_0.10": 0.0323
+    },
+    "position was in a label file run15 loaded (labels-v10)": {
+     "states": 19,
+     "games_clusters": 16,
+     "mean": 0.0213,
+     "se": 0.0086,
+     "mean_abs": 0.025,
+     "above_+0.02": 7,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 0.2105,
+     "abs_gt_0.10": 0.0526
+    },
+    "position in no label file run15 loaded": {
+     "states": 38,
+     "games_clusters": 33,
+     "mean": 0.0103,
+     "se": 0.004,
+     "mean_abs": 0.0134,
+     "above_+0.02": 8,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 0.0526,
+     "abs_gt_0.10": 0.0263
+    },
+    "truth below 0.5": {
+     "states": 56,
+     "games_clusters": 42,
+     "mean": 0.0132,
+     "se": 0.0048,
+     "mean_abs": 0.0166,
+     "above_+0.02": 14,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 0.0893,
+     "abs_gt_0.10": 0.0357
+    },
+    "truth 0.5 and above": {
+     "states": 1,
+     "games_clusters": 1,
+     "mean": 0.0556,
+     "se": 0.0,
+     "mean_abs": 0.0556,
+     "above_+0.02": 1,
+     "below_-0.02": 0,
+     "abs_gt_0.05": 1.0,
+     "abs_gt_0.10": 0.0
+    },
+    "played above the optimum by more than 3 standard errors": 0,
+    "mean standard error of one state": 0.0087,
+    "plain win share - optimum (no luck subtraction), mean": -0.0136
+   }
+  },
+  "best of the players per state (upward biased by selection)": {
+   "P1 optimum - played": {
+    "states": 60,
+    "games_clusters": 50,
+    "mean": 0.0262,
+    "se": 0.0095,
+    "mean_abs": 0.0383,
+    "above_+0.02": 14,
+    "below_-0.02": 7,
+    "abs_gt_0.05": 0.1667,
+    "abs_gt_0.10": 0.1167
+   },
+   "P2 optimum - played": {
+    "states": 352,
+    "games_clusters": 219,
+    "mean": 0.0093,
+    "se": 0.0022,
+    "mean_abs": 0.0181,
+    "above_+0.02": 50,
+    "below_-0.02": 18,
+    "abs_gt_0.05": 0.0739,
+    "abs_gt_0.10": 0.0369
+   },
+   "P3 optimum - played": {
+    "states": 57,
+    "games_clusters": 43,
+    "mean": 0.0073,
+    "se": 0.0026,
+    "mean_abs": 0.0123,
+    "above_+0.02": 12,
+    "below_-0.02": 1,
+    "abs_gt_0.05": 0.0526,
+    "abs_gt_0.10": 0.0
+   }
+  }
+ },
+ "worst": {
+  "shown D": {
+   "P1": [
+    {
+     "state": 196,
+     "lowest column": 12,
+     "truth": 0.3333,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 17,
+     "lowest column": 15,
+     "truth": 0.3333,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 439,
+     "lowest column": 15,
+     "truth": 0.3333,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 217,
+     "lowest column": 12,
+     "truth": 0.25,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 101,
+     "lowest column": 14,
+     "truth": 0.25,
+     "shown": 0.5,
+     "search alone": 0.5718
+    },
+    {
+     "state": 79,
+     "lowest column": 12,
+     "truth": 0.25,
+     "shown": 0.5,
+     "search alone": 0.7418
+    },
+    {
+     "state": 352,
+     "lowest column": 15,
+     "truth": 0.25,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 177,
+     "lowest column": 12,
+     "truth": 0.25,
+     "shown": 0.4512,
+     "search alone": 0.4512
+    }
+   ],
+   "P2": [
+    {
+     "state": 9,
+     "lowest column": 14,
+     "truth": 0.2857,
+     "shown": 0.9659,
+     "search alone": 0.9659
+    },
+    {
+     "state": 62,
+     "lowest column": 14,
+     "truth": 0.2857,
+     "shown": 0.9405,
+     "search alone": 0.9405
+    },
+    {
+     "state": 27,
+     "lowest column": 16,
+     "truth": 0.3333,
+     "shown": 0.9749,
+     "search alone": 0.9749
+    },
+    {
+     "state": 235,
+     "lowest column": 13,
+     "truth": 0.2333,
+     "shown": 0.861,
+     "search alone": 0.861
+    },
+    {
+     "state": 415,
+     "lowest column": 13,
+     "truth": 0.3333,
+     "shown": 0.9536,
+     "search alone": 0.9536
+    },
+    {
+     "state": 240,
+     "lowest column": 16,
+     "truth": 0.3333,
+     "shown": 0.9464,
+     "search alone": 0.9464
+    },
+    {
+     "state": 6,
+     "lowest column": 13,
+     "truth": 0.1667,
+     "shown": 0.772,
+     "search alone": 0.772
+    },
+    {
+     "state": 430,
+     "lowest column": 15,
+     "truth": 0.2,
+     "shown": 0.8052,
+     "search alone": 0.8052
+    }
+   ],
+   "P3": [
+    {
+     "state": 419,
+     "lowest column": 16,
+     "truth": 0.3048,
+     "shown": 0.93,
+     "search alone": 0.93
+    },
+    {
+     "state": 368,
+     "lowest column": 16,
+     "truth": 0.3333,
+     "shown": 0.8667,
+     "search alone": 0.8914
+    },
+    {
+     "state": 294,
+     "lowest column": 15,
+     "truth": 0.2167,
+     "shown": 0.7477,
+     "search alone": 0.7477
+    },
+    {
+     "state": 226,
+     "lowest column": 15,
+     "truth": 0.5,
+     "shown": 0.9356,
+     "search alone": 0.9356
+    },
+    {
+     "state": 54,
+     "lowest column": 12,
+     "truth": 0.3048,
+     "shown": 0.7267,
+     "search alone": 0.7267
+    },
+    {
+     "state": 370,
+     "lowest column": 17,
+     "truth": 0.1429,
+     "shown": 0.486,
+     "search alone": 0.486
+    },
+    {
+     "state": 346,
+     "lowest column": 17,
+     "truth": 0.2857,
+     "shown": 0.5714,
+     "search alone": 0.8071
+    },
+    {
+     "state": 353,
+     "lowest column": 16,
+     "truth": 0.1905,
+     "shown": 0.4682,
+     "search alone": 0.4682
+    }
+   ]
+  },
+  "shown C": {
+   "P1": [
+    {
+     "state": 196,
+     "lowest column": 12,
+     "truth": 0.3333,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 17,
+     "lowest column": 15,
+     "truth": 0.3333,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 439,
+     "lowest column": 15,
+     "truth": 0.3333,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 352,
+     "lowest column": 15,
+     "truth": 0.25,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 90,
+     "lowest column": 14,
+     "truth": 0.2,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 24,
+     "lowest column": 16,
+     "truth": 0.2,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 15,
+     "lowest column": 14,
+     "truth": 0.6667,
+     "shown": 0.4894,
+     "search alone": 0.4894
+    },
+    {
+     "state": 255,
+     "lowest column": 13,
+     "truth": 0.6667,
+     "shown": 0.5265,
+     "search alone": 0.5265
+    }
+   ],
+   "P2": [
+    {
+     "state": 124,
+     "lowest column": 16,
+     "truth": 0.556,
+     "shown": 0.1429,
+     "search alone": 0.0067
+    },
+    {
+     "state": 247,
+     "lowest column": 13,
+     "truth": 0.65,
+     "shown": 0.2418,
+     "search alone": 0.2418
+    },
+    {
+     "state": 228,
+     "lowest column": 14,
+     "truth": 0.5262,
+     "shown": 0.1244,
+     "search alone": 0.1244
+    },
+    {
+     "state": 390,
+     "lowest column": 14,
+     "truth": 0.5,
+     "shown": 0.9001,
+     "search alone": 0.9001
+    },
+    {
+     "state": 127,
+     "lowest column": 15,
+     "truth": 0.5833,
+     "shown": 0.8755,
+     "search alone": 0.8755
+    },
+    {
+     "state": 415,
+     "lowest column": 13,
+     "truth": 0.3333,
+     "shown": 0.6233,
+     "search alone": 0.6233
+    },
+    {
+     "state": 37,
+     "lowest column": 15,
+     "truth": 0.6667,
+     "shown": 0.954,
+     "search alone": 0.954
+    },
+    {
+     "state": 188,
+     "lowest column": 13,
+     "truth": 0.5,
+     "shown": 0.2262,
+     "search alone": 0.2262
+    }
+   ],
+   "P3": [
+    {
+     "state": 294,
+     "lowest column": 15,
+     "truth": 0.2167,
+     "shown": 0.4912,
+     "search alone": 0.4912
+    },
+    {
+     "state": 202,
+     "lowest column": 14,
+     "truth": 0.1905,
+     "shown": 0.448,
+     "search alone": 0.448
+    },
+    {
+     "state": 226,
+     "lowest column": 15,
+     "truth": 0.5,
+     "shown": 0.7285,
+     "search alone": 0.7285
+    },
+    {
+     "state": 392,
+     "lowest column": 16,
+     "truth": 0.0238,
+     "shown": 0.2301,
+     "search alone": 0.2301
+    },
+    {
+     "state": 44,
+     "lowest column": 16,
+     "truth": 0.0238,
+     "shown": 0.208,
+     "search alone": 0.208
+    },
+    {
+     "state": 45,
+     "lowest column": 16,
+     "truth": 0.1429,
+     "shown": 0.3183,
+     "search alone": 0.3183
+    },
+    {
+     "state": 193,
+     "lowest column": 15,
+     "truth": 0.1405,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 280,
+     "lowest column": 16,
+     "truth": 0.0238,
+     "shown": 0.1638,
+     "search alone": 0.1638
+    }
+   ]
+  },
+  "shown W": {
+   "P1": [
+    {
+     "state": 196,
+     "lowest column": 12,
+     "truth": 0.3333,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 17,
+     "lowest column": 15,
+     "truth": 0.3333,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 332,
+     "lowest column": 10,
+     "truth": 0.3333,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 439,
+     "lowest column": 15,
+     "truth": 0.3333,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 352,
+     "lowest column": 15,
+     "truth": 0.25,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 24,
+     "lowest column": 16,
+     "truth": 0.2,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 90,
+     "lowest column": 14,
+     "truth": 0.2,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 15,
+     "lowest column": 14,
+     "truth": 0.6667,
+     "shown": 0.4976,
+     "search alone": 0.4976
+    }
+   ],
+   "P2": [
+    {
+     "state": 124,
+     "lowest column": 16,
+     "truth": 0.556,
+     "shown": 0.1429,
+     "search alone": 0.0067
+    },
+    {
+     "state": 390,
+     "lowest column": 14,
+     "truth": 0.5,
+     "shown": 0.8762,
+     "search alone": 0.8762
+    },
+    {
+     "state": 247,
+     "lowest column": 13,
+     "truth": 0.65,
+     "shown": 0.3179,
+     "search alone": 0.3179
+    },
+    {
+     "state": 412,
+     "lowest column": 17,
+     "truth": 0.5,
+     "shown": 0.7442,
+     "search alone": 0.7442
+    },
+    {
+     "state": 415,
+     "lowest column": 13,
+     "truth": 0.3333,
+     "shown": 0.5767,
+     "search alone": 0.5767
+    },
+    {
+     "state": 169,
+     "lowest column": 15,
+     "truth": 0.3333,
+     "shown": 0.5669,
+     "search alone": 0.5669
+    },
+    {
+     "state": 394,
+     "lowest column": 16,
+     "truth": 0.1667,
+     "shown": 0.3906,
+     "search alone": 0.3906
+    },
+    {
+     "state": 38,
+     "lowest column": 12,
+     "truth": 0.3333,
+     "shown": 0.5477,
+     "search alone": 0.5477
+    }
+   ],
+   "P3": [
+    {
+     "state": 202,
+     "lowest column": 14,
+     "truth": 0.1905,
+     "shown": 0.3636,
+     "search alone": 0.3636
+    },
+    {
+     "state": 392,
+     "lowest column": 16,
+     "truth": 0.0238,
+     "shown": 0.176,
+     "search alone": 0.176
+    },
+    {
+     "state": 45,
+     "lowest column": 16,
+     "truth": 0.1429,
+     "shown": 0.2873,
+     "search alone": 0.2873
+    },
+    {
+     "state": 193,
+     "lowest column": 15,
+     "truth": 0.1405,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 353,
+     "lowest column": 16,
+     "truth": 0.1905,
+     "shown": 0.0614,
+     "search alone": 0.0614
+    },
+    {
+     "state": 231,
+     "lowest column": 12,
+     "truth": 0.1429,
+     "shown": 0.0172,
+     "search alone": 0.0172
+    },
+    {
+     "state": 294,
+     "lowest column": 15,
+     "truth": 0.2167,
+     "shown": 0.337,
+     "search alone": 0.337
+    },
+    {
+     "state": 286,
+     "lowest column": 15,
+     "truth": 0.2857,
+     "shown": 0.1707,
+     "search alone": 0.1707
+    }
+   ]
+  },
+  "shown A": {
+   "P1": [
+    {
+     "state": 17,
+     "lowest column": 15,
+     "truth": 0.3333,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 439,
+     "lowest column": 15,
+     "truth": 0.3333,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 196,
+     "lowest column": 12,
+     "truth": 0.3333,
+     "shown": 0.0,
+     "search alone": 0.0
+    },
+    {
+     "state": 165,
+     "lowest column": 15,
+     "truth": 0.25,
+     "shown": 0.5,
+     "search alone": 0.5625
+    },
+    {
+     "state": 79,
+     "lowest column": 12,
+     "truth": 0.25,
+     "shown": 0.5,
+     "search alone": 0.8808
+    },
+    {
+     "state": 101,
+     "lowest column": 14,
+     "truth": 0.25,
+     "shown": 0.5,
+     "search alone": 0.663
+    },
+    {
+     "state": 177,
+     "lowest column": 12,
+     "truth": 0.25,
+     "shown": 0.5,
+     "search alone": 0.681
+    },
+    {
+     "state": 166,
+     "lowest column": 14,
+     "truth": 0.25,
+     "shown": 0.5,
+     "search alone": 0.5162
+    }
+   ],
+   "P2": [
+    {
+     "state": 211,
+     "lowest column": 16,
+     "truth": 0.1667,
+     "shown": 0.9048,
+     "search alone": 0.9048
+    },
+    {
+     "state": 9,
+     "lowest column": 14,
+     "truth": 0.2857,
+     "shown": 0.9558,
+     "search alone": 0.9558
+    },
+    {
+     "state": 62,
+     "lowest column": 14,
+     "truth": 0.2857,
+     "shown": 0.9556,
+     "search alone": 0.9556
+    },
+    {
+     "state": 235,
+     "lowest column": 13,
+     "truth": 0.2333,
+     "shown": 0.8732,
+     "search alone": 0.8732
+    },
+    {
+     "state": 415,
+     "lowest column": 13,
+     "truth": 0.3333,
+     "shown": 0.9708,
+     "search alone": 0.9708
+    },
+    {
+     "state": 169,
+     "lowest column": 15,
+     "truth": 0.3333,
+     "shown": 0.9621,
+     "search alone": 0.9621
+    },
+    {
+     "state": 6,
+     "lowest column": 13,
+     "truth": 0.1667,
+     "shown": 0.7929,
+     "search alone": 0.7929
+    },
+    {
+     "state": 145,
+     "lowest column": 13,
+     "truth": 0.2905,
+     "shown": 0.916,
+     "search alone": 0.916
+    }
+   ],
+   "P3": [
+    {
+     "state": 419,
+     "lowest column": 16,
+     "truth": 0.3048,
+     "shown": 0.9314,
+     "search alone": 0.9314
+    },
+    {
+     "state": 294,
+     "lowest column": 15,
+     "truth": 0.2167,
+     "shown": 0.8077,
+     "search alone": 0.8077
+    },
+    {
+     "state": 368,
+     "lowest column": 16,
+     "truth": 0.3333,
+     "shown": 0.8667,
+     "search alone": 0.8926
+    },
+    {
+     "state": 259,
+     "lowest column": 15,
+     "truth": 0.1429,
+     "shown": 0.65,
+     "search alone": 0.65
+    },
+    {
+     "state": 226,
+     "lowest column": 15,
+     "truth": 0.5,
+     "shown": 0.9626,
+     "search alone": 0.9626
+    },
+    {
+     "state": 371,
+     "lowest column": 16,
+     "truth": 0.1429,
+     "shown": 0.5421,
+     "search alone": 0.5421
+    },
+    {
+     "state": 54,
+     "lowest column": 12,
+     "truth": 0.3048,
+     "shown": 0.6818,
+     "search alone": 0.6818
+    },
+    {
+     "state": 45,
+     "lowest column": 16,
+     "truth": 0.1429,
+     "shown": 0.4874,
+     "search alone": 0.4874
+    }
+   ]
+  },
+  "played run10f@64.5": {
+   "P1": [
+    {
+     "state": 215,
+     "lowest column": 14,
+     "truth": 0.5,
+     "played": 0.0242,
+     "se": 0.0245
+    },
+    {
+     "state": 439,
+     "lowest column": 15,
+     "truth": 0.3333,
+     "played": 0.0003,
+     "se": 0.0005
+    },
+    {
+     "state": 440,
+     "lowest column": 14,
+     "truth": 0.6667,
+     "played": 0.3368,
+     "se": 0.0064
+    },
+    {
+     "state": 17,
+     "lowest column": 15,
+     "truth": 0.3333,
+     "played": 0.0058,
+     "se": 0.0035
+    },
+    {
+     "state": 212,
+     "lowest column": 14,
+     "truth": 0.75,
+     "played": 0.4884,
+     "se": 0.0124
+    },
+    {
+     "state": 216,
+     "lowest column": 14,
+     "truth": 0.2,
+     "played": -0.0088,
+     "se": 0.0065
+    },
+    {
+     "state": 272,
+     "lowest column": 14,
+     "truth": 0.2,
+     "played": 0.0004,
+     "se": 0.0061
+    },
+    {
+     "state": 59,
+     "lowest column": 14,
+     "truth": 0.6,
+     "played": 0.4044,
+     "se": 0.0057
+    }
+   ],
+   "P2": [
+    {
+     "state": 37,
+     "lowest column": 15,
+     "truth": 0.6667,
+     "played": -0.0045,
+     "se": 0.0037
+    },
+    {
+     "state": 76,
+     "lowest column": 12,
+     "truth": 0.9583,
+     "played": 0.3429,
+     "se": 0.0268
+    },
+    {
+     "state": 330,
+     "lowest column": 14,
+     "truth": 0.75,
+     "played": 0.1949,
+     "se": 0.0124
+    },
+    {
+     "state": 228,
+     "lowest column": 14,
+     "truth": 0.5262,
+     "played": -0.0037,
+     "se": 0.0054
+    },
+    {
+     "state": 247,
+     "lowest column": 13,
+     "truth": 0.65,
+     "played": 0.1563,
+     "se": 0.016
+    },
+    {
+     "state": 128,
+     "lowest column": 15,
+     "truth": 0.6667,
+     "played": 0.2234,
+     "se": 0.0211
+    },
+    {
+     "state": 25,
+     "lowest column": 16,
+     "truth": 0.7667,
+     "played": 0.3293,
+     "se": 0.004
+    },
+    {
+     "state": 250,
+     "lowest column": 15,
+     "truth": 0.5655,
+     "played": 0.13,
+     "se": 0.0093
+    }
+   ],
+   "P3": [
+    {
+     "state": 271,
+     "lowest column": 12,
+     "truth": 0.1429,
+     "played": -0.0119,
+     "se": 0.0227
+    },
+    {
+     "state": 193,
+     "lowest column": 15,
+     "truth": 0.1405,
+     "played": 0.0324,
+     "se": 0.0041
+    },
+    {
+     "state": 219,
+     "lowest column": 13,
+     "truth": 0.0905,
+     "played": -0.0003,
+     "se": 0.0017
+    },
+    {
+     "state": 293,
+     "lowest column": 17,
+     "truth": 0.0786,
+     "played": 0.0016,
+     "se": 0.0076
+    },
+    {
+     "state": 162,
+     "lowest column": 16,
+     "truth": 0.0905,
+     "played": 0.0247,
+     "se": 0.0101
+    },
+    {
+     "state": 226,
+     "lowest column": 15,
+     "truth": 0.5,
+     "played": 0.4361,
+     "se": 0.0186
+    },
+    {
+     "state": 346,
+     "lowest column": 17,
+     "truth": 0.2857,
+     "played": 0.2454,
+     "se": 0.0171
+    },
+    {
+     "state": 279,
+     "lowest column": 12,
+     "truth": 0.1905,
+     "played": 0.1602,
+     "se": 0.0199
+    }
+   ]
+  },
+  "played run15b30@64.5": {
+   "P1": [
+    {
+     "state": 439,
+     "lowest column": 15,
+     "truth": 0.3333,
+     "played": 0.0001,
+     "se": 0.0001
+    },
+    {
+     "state": 440,
+     "lowest column": 14,
+     "truth": 0.6667,
+     "played": 0.3387,
+     "se": 0.0082
+    },
+    {
+     "state": 159,
+     "lowest column": 12,
+     "truth": 0.6667,
+     "played": 0.4813,
+     "se": 0.0189
+    },
+    {
+     "state": 255,
+     "lowest column": 13,
+     "truth": 0.6667,
+     "played": 0.4956,
+     "se": 0.0149
+    },
+    {
+     "state": 134,
+     "lowest column": 15,
+     "truth": 0.75,
+     "played": 0.5827,
+     "se": 0.0175
+    },
+    {
+     "state": 92,
+     "lowest column": 12,
+     "truth": 0.6667,
+     "played": 0.5022,
+     "se": 0.0188
+    },
+    {
+     "state": 21,
+     "lowest column": 14,
+     "truth": 0.5,
+     "played": 0.3406,
+     "se": 0.0074
+    },
+    {
+     "state": 178,
+     "lowest column": 12,
+     "truth": 0.2857,
+     "played": 0.1317,
+     "se": 0.0087
+    }
+   ],
+   "P2": [
+    {
+     "state": 124,
+     "lowest column": 16,
+     "truth": 0.556,
+     "played": 0.1584,
+     "se": 0.0103
+    },
+    {
+     "state": 118,
+     "lowest column": 15,
+     "truth": 0.2333,
+     "played": -0.0011,
+     "se": 0.0057
+    },
+    {
+     "state": 14,
+     "lowest column": 15,
+     "truth": 0.7083,
+     "played": 0.4891,
+     "se": 0.0149
+    },
+    {
+     "state": 195,
+     "lowest column": 16,
+     "truth": 0.4,
+     "played": 0.2195,
+     "se": 0.0197
+    },
+    {
+     "state": 199,
+     "lowest column": 13,
+     "truth": 0.6,
+     "played": 0.4202,
+     "se": 0.0233
+    },
+    {
+     "state": 359,
+     "lowest column": 16,
+     "truth": 0.2,
+     "played": 0.0221,
+     "se": 0.0123
+    },
+    {
+     "state": 85,
+     "lowest column": 16,
+     "truth": 0.8333,
+     "played": 0.6649,
+     "se": 0.0335
+    },
+    {
+     "state": 77,
+     "lowest column": 13,
+     "truth": 0.5,
+     "played": 0.3369,
+     "se": 0.0094
+    }
+   ],
+   "P3": [
+    {
+     "state": 353,
+     "lowest column": 16,
+     "truth": 0.1905,
+     "played": 0.0648,
+     "se": 0.0169
+    },
+    {
+     "state": 279,
+     "lowest column": 12,
+     "truth": 0.1905,
+     "played": 0.0796,
+     "se": 0.0183
+    },
+    {
+     "state": 286,
+     "lowest column": 15,
+     "truth": 0.2857,
+     "played": 0.2031,
+     "se": 0.0131
+    },
+    {
+     "state": 293,
+     "lowest column": 17,
+     "truth": 0.0786,
+     "played": 0.0036,
+     "se": 0.0039
+    },
+    {
+     "state": 162,
+     "lowest column": 16,
+     "truth": 0.0905,
+     "played": 0.0265,
+     "se": 0.01
+    },
+    {
+     "state": 226,
+     "lowest column": 15,
+     "truth": 0.5,
+     "played": 0.4444,
+     "se": 0.0155
+    },
+    {
+     "state": 346,
+     "lowest column": 17,
+     "truth": 0.2857,
+     "played": 0.2469,
+     "se": 0.0143
+    },
+    {
+     "state": 193,
+     "lowest column": 15,
+     "truth": 0.1405,
+     "played": 0.1104,
+     "se": 0.0059
+    }
+   ]
+  }
+ },
+ "truth_check_brute_force": {
+  "values compared": 263,
+  "outside the label interval": 0
+ },
+ "injected_plans": {
+  "setup": "states of the proof-scaling sample whose P_4 / P_5 certificate reached 0.995; per state a fresh search (90 s for P_4, 120 s for P_5), then a second fresh search with the plans and the lazy-proof flags of the first one offered first at every node; all plans counted again, all leaves proven again; 1 thread per state, 7 states in parallel",
+  "results": {
+   "P5": {
+    "states": 28,
+    "certified_first_run": 25,
+    "certified_with_injected_plans": 27,
+    "both": 25,
+    "first_run": {
+     "median_s": 85.2,
+     "p90_s": 120.4,
+     "share_plan_search_beam": 0.33,
+     "share_counting_orders": 0.241,
+     "share_leaf_proofs": 0.428,
+     "median_nodes": 98.0
+    },
+    "injected": {
+     "median_s": 25.6,
+     "p90_s": 70.8,
+     "share_plan_search_beam": 0.383,
+     "share_counting_orders": 0.296,
+     "share_leaf_proofs": 0.32,
+     "median_nodes": 60.0,
+     "median_s_counting_plus_leaf_proofs_only": 17.3,
+     "states_at_most_20_s": 7
+    }
+   },
+   "P4": {
+    "states": 68,
+    "certified_first_run": 65,
+    "certified_with_injected_plans": 68,
+    "both": 65,
+    "first_run": {
+     "median_s": 22.3,
+     "p90_s": 74.0,
+     "share_plan_search_beam": 0.353,
+     "share_counting_orders": 0.23,
+     "share_leaf_proofs": 0.416,
+     "median_nodes": 28.0
+    },
+    "injected": {
+     "median_s": 5.7,
+     "p90_s": 24.0,
+     "share_plan_search_beam": 0.463,
+     "share_counting_orders": 0.283,
+     "share_leaf_proofs": 0.252,
+     "median_nodes": 16.0,
+     "median_s_counting_plus_leaf_proofs_only": 3.6,
+     "states_at_most_20_s": 54
+    }
+   }
+  },
+  "verdict": "P_5 median with injected plans 25.6 s (> 20 s): by the agreed rule the learned-proposer idea is dropped"
+ },
+ "extension_lowest_column_6_13": {
+  "pool": {
+   "states": 3875,
+   "by source": {
+    "first acceptance sample": 587,
+    "final acceptance sample": 318,
+    "older replay states (population)": 2970
+   },
+   "lowest column": "6-13",
+   "note": "random states with lowest column 6-13, no after-hold states; exact duplicates removed"
+  },
+  "random": {
+   "selection": "500 states drawn at random from the pool",
+   "tried": 156,
+   "by source": {
+    "first acceptance sample": 17,
+    "final acceptance sample": 10,
+    "older replay states (population)": 129
+   },
+   "layers": {
+    "P1": {
+     "exact": 156,
+     "exact 0": 2,
+     "exact 1": 154,
+     "exact in .02-.98": 0,
+     "not solved": 0,
+     "of them with an upper bound below 1": 0,
+     "of them with a lower bound above 0.5": 0
+    },
+    "P2": {
+     "exact": 152,
+     "exact 0": 4,
+     "exact 1": 147,
+     "exact in .02-.98": 1,
+     "not solved": 4,
+     "of them with an upper bound below 1": 1,
+     "of them with a lower bound above 0.5": 2
+    },
+    "P3": {
+     "exact": 99,
+     "exact 0": 4,
+     "exact 1": 94,
+     "exact in .02-.98": 1,
+     "not solved": 57,
+     "of them with an upper bound below 1": 1,
+     "of them with a lower bound above 0.5": 45
+    },
+    "P4": {
+     "exact": 24,
+     "exact 0": 4,
+     "exact 1": 20,
+     "exact in .02-.98": 0,
+     "not solved": 132,
+     "of them with an upper bound below 1": 2,
+     "of them with a lower bound above 0.5": 59
+    }
+   },
+   "contradictions": {
+    "W": {
+     "P1": {
+      "states": 156,
+      "shown above the certified upper bound by > 0.005": 0,
+      "by > 0.02": 0,
+      "by > 0.10": 0,
+      "shown below the certified lower bound by > 0.005": 0,
+      "by > 0.02 ": 0,
+      "by > 0.10 ": 0,
+      "not solved exactly": 0,
+      "not solved and shown above the upper bound by > 0.005": 0,
+      "not solved and shown below the lower bound by > 0.005": 0
+     },
+     "P2": {
+      "states": 156,
+      "shown above the certified upper bound by > 0.005": 0,
+      "by > 0.02": 0,
+      "by > 0.10": 0,
+      "shown below the certified lower bound by > 0.005": 0,
+      "by > 0.02 ": 0,
+      "by > 0.10 ": 0,
+      "not solved exactly": 4,
+      "not solved and shown above the upper bound by > 0.005": 0,
+      "not solved and shown below the lower bound by > 0.005": 0
+     },
+     "P3": {
+      "states": 156,
+      "shown above the certified upper bound by > 0.005": 0,
+      "by > 0.02": 0,
+      "by > 0.10": 0,
+      "shown below the certified lower bound by > 0.005": 0,
+      "by > 0.02 ": 0,
+      "by > 0.10 ": 0,
+      "not solved exactly": 57,
+      "not solved and shown above the upper bound by > 0.005": 0,
+      "not solved and shown below the lower bound by > 0.005": 0
+     },
+     "P4": {
+      "states": 156,
+      "shown above the certified upper bound by > 0.005": 0,
+      "by > 0.02": 0,
+      "by > 0.10": 0,
+      "shown below the certified lower bound by > 0.005": 0,
+      "by > 0.02 ": 0,
+      "by > 0.10 ": 0,
+      "not solved exactly": 132,
+      "not solved and shown above the upper bound by > 0.005": 0,
+      "not solved and shown below the lower bound by > 0.005": 0
+     },
+     "P5 (upper bound of P_4 only)": {
+      "states": 156,
+      "shown above the certified upper bound by > 0.005": 0,
+      "by > 0.02": 0
+     }
+    },
+    "D": {
+     "P1": {
+      "states": 156,
+      "shown above the certified upper bound by > 0.005": 0,
+      "by > 0.02": 0,
+      "by > 0.10": 0,
+      "shown below the certified lower bound by > 0.005": 0,
+      "by > 0.02 ": 0,
+      "by > 0.10 ": 0,
+      "not solved exactly": 0,
+      "not solved and shown above the upper bound by > 0.005": 0,
+      "not solved and shown below the lower bound by > 0.005": 0
+     },
+     "P2": {
+      "states": 156,
+      "shown above the certified upper bound by > 0.005": 1,
+      "by > 0.02": 1,
+      "by > 0.10": 1,
+      "shown below the certified lower bound by > 0.005": 0,
+      "by > 0.02 ": 0,
+      "by > 0.10 ": 0,
+      "not solved exactly": 4,
+      "not solved and shown above the upper bound by > 0.005": 0,
+      "not solved and shown below the lower bound by > 0.005": 0
+     },
+     "P3": {
+      "states": 156,
+      "shown above the certified upper bound by > 0.005": 1,
+      "by > 0.02": 1,
+      "by > 0.10": 1,
+      "shown below the certified lower bound by > 0.005": 0,
+      "by > 0.02 ": 0,
+      "by > 0.10 ": 0,
+      "not solved exactly": 57,
+      "not solved and shown above the upper bound by > 0.005": 0,
+      "not solved and shown below the lower bound by > 0.005": 0
+     },
+     "P4": {
+      "states": 156,
+      "shown above the certified upper bound by > 0.005": 1,
+      "by > 0.02": 1,
+      "by > 0.10": 1,
+      "shown below the certified lower bound by > 0.005": 0,
+      "by > 0.02 ": 0,
+      "by > 0.10 ": 0,
+      "not solved exactly": 132,
+      "not solved and shown above the upper bound by > 0.005": 1,
+      "not solved and shown below the lower bound by > 0.005": 0
+     },
+     "P5 (upper bound of P_4 only)": {
+      "states": 156,
+      "shown above the certified upper bound by > 0.005": 1,
+      "by > 0.02": 1
+     }
+    }
+   }
+  },
+  "shown undecided": {
+   "selection": "states of the pool whose shown P_3 (model W) is in .05-.95, in random order",
+   "tried": 186,
+   "by source": {
+    "first acceptance sample": 37,
+    "final acceptance sample": 14,
+    "older replay states (population)": 135
+   },
+   "layers": {
+    "P1": {
+     "exact": 167,
+     "exact 0": 0,
+     "exact 1": 167,
+     "exact in .02-.98": 0,
+     "not solved": 19,
+     "of them with an upper bound below 1": 7,
+     "of them with a lower bound above 0.5": 15
+    },
+    "P2": {
+     "exact": 69,
+     "exact 0": 0,
+     "exact 1": 68,
+     "exact in .02-.98": 1,
+     "not solved": 117,
+     "of them with an upper bound below 1": 30,
+     "of them with a lower bound above 0.5": 70
+    },
+    "P3": {
+     "exact": 4,
+     "exact 0": 0,
+     "exact 1": 3,
+     "exact in .02-.98": 1,
+     "not solved": 182,
+     "of them with an upper bound below 1": 48,
+     "of them with a lower bound above 0.5": 12
+    },
+    "P4": {
+     "exact": 0,
+     "exact 0": 0,
+     "exact 1": 0,
+     "exact in .02-.98": 0,
+     "not solved": 186,
+     "of them with an upper bound below 1": 49,
+     "of them with a lower bound above 0.5": 0
+    }
+   },
+   "contradictions": {
+    "W": {
+     "P1": {
+      "states": 186,
+      "shown above the certified upper bound by > 0.005": 0,
+      "by > 0.02": 0,
+      "by > 0.10": 0,
+      "shown below the certified lower bound by > 0.005": 1,
+      "by > 0.02 ": 1,
+      "by > 0.10 ": 0,
+      "not solved exactly": 19,
+      "not solved and shown above the upper bound by > 0.005": 0,
+      "not solved and shown below the lower bound by > 0.005": 0
+     },
+     "P2": {
+      "states": 186,
+      "shown above the certified upper bound by > 0.005": 3,
+      "by > 0.02": 2,
+      "by > 0.10": 0,
+      "shown below the certified lower bound by > 0.005": 12,
+      "by > 0.02 ": 6,
+      "by > 0.10 ": 2,
+      "not solved exactly": 117,
+      "not solved and shown above the upper bound by > 0.005": 2,
+      "not solved and shown below the lower bound by > 0.005": 2
+     },
+     "P3": {
+      "states": 186,
+      "shown above the certified upper bound by > 0.005": 1,
+      "by > 0.02": 0,
+      "by > 0.10": 0,
+      "shown below the certified lower bound by > 0.005": 4,
+      "by > 0.02 ": 4,
+      "by > 0.10 ": 1,
+      "not solved exactly": 182,
+      "not solved and shown above the upper bound by > 0.005": 1,
+      "not solved and shown below the lower bound by > 0.005": 0
+     },
+     "P4": {
+      "states": 186,
+      "shown above the certified upper bound by > 0.005": 0,
+      "by > 0.02": 0,
+      "by > 0.10": 0,
+      "shown below the certified lower bound by > 0.005": 0,
+      "by > 0.02 ": 0,
+      "by > 0.10 ": 0,
+      "not solved exactly": 186,
+      "not solved and shown above the upper bound by > 0.005": 0,
+      "not solved and shown below the lower bound by > 0.005": 0
+     },
+     "P5 (upper bound of P_4 only)": {
+      "states": 186,
+      "shown above the certified upper bound by > 0.005": 0,
+      "by > 0.02": 0
+     }
+    },
+    "D": {
+     "P1": {
+      "states": 186,
+      "shown above the certified upper bound by > 0.005": 0,
+      "by > 0.02": 0,
+      "by > 0.10": 0,
+      "shown below the certified lower bound by > 0.005": 1,
+      "by > 0.02 ": 0,
+      "by > 0.10 ": 0,
+      "not solved exactly": 19,
+      "not solved and shown above the upper bound by > 0.005": 0,
+      "not solved and shown below the lower bound by > 0.005": 0
+     },
+     "P2": {
+      "states": 186,
+      "shown above the certified upper bound by > 0.005": 4,
+      "by > 0.02": 4,
+      "by > 0.10": 3,
+      "shown below the certified lower bound by > 0.005": 8,
+      "by > 0.02 ": 4,
+      "by > 0.10 ": 1,
+      "not solved exactly": 117,
+      "not solved and shown above the upper bound by > 0.005": 3,
+      "not solved and shown below the lower bound by > 0.005": 2
+     },
+     "P3": {
+      "states": 186,
+      "shown above the certified upper bound by > 0.005": 2,
+      "by > 0.02": 2,
+      "by > 0.10": 2,
+      "shown below the certified lower bound by > 0.005": 9,
+      "by > 0.02 ": 6,
+      "by > 0.10 ": 1,
+      "not solved exactly": 182,
+      "not solved and shown above the upper bound by > 0.005": 1,
+      "not solved and shown below the lower bound by > 0.005": 6
+     },
+     "P4": {
+      "states": 186,
+      "shown above the certified upper bound by > 0.005": 0,
+      "by > 0.02": 0,
+      "by > 0.10": 0,
+      "shown below the certified lower bound by > 0.005": 0,
+      "by > 0.02 ": 0,
+      "by > 0.10 ": 0,
+      "not solved exactly": 186,
+      "not solved and shown above the upper bound by > 0.005": 0,
+      "not solved and shown below the lower bound by > 0.005": 0
+     },
+     "P5 (upper bound of P_4 only)": {
+      "states": 186,
+      "shown above the certified upper bound by > 0.005": 0,
+      "by > 0.02": 0
+     }
+    }
+   }
+  },
+  "exact_intermediate_values_found": {
+   "count per layer": {
+    "P1": 0,
+    "P2": 2,
+    "P3": 2,
+    "P4": 0
+   },
+   "values": [
+    {
+     "set": "random",
+     "state": 2039,
+     "layer": 2,
+     "lowest column": 6,
+     "truth": 0.8333,
+     "shown W": 0.8333,
+     "shown D": 0.9997
+    },
+    {
+     "set": "random",
+     "state": 2039,
+     "layer": 3,
+     "lowest column": 6,
+     "truth": 0.8333,
+     "shown W": 0.8333,
+     "shown D": 0.9997
+    },
+    {
+     "set": "shown undecided",
+     "state": 2565,
+     "layer": 2,
+     "lowest column": 13,
+     "truth": 0.4,
+     "shown W": 0.4123,
+     "shown D": 0.6
+    },
+    {
+     "set": "shown undecided",
+     "state": 3224,
+     "layer": 3,
+     "lowest column": 12,
+     "truth": 0.2857,
+     "shown W": 0.2446,
+     "shown D": 0.4884
+    }
+   ],
+   "shown W - truth (P_2..P_4)": {
+    "n": 4,
+    "mean": -0.0072,
+    "mean abs": 0.0133,
+    "above +0.02": 0,
+    "below -0.02": 1
+   },
+   "shown D - truth (P_2..P_4)": {
+    "n": 4,
+    "mean": 0.1839,
+    "mean abs": 0.1839,
+    "above +0.02": 4,
+    "below -0.02": 0
+   }
+  }
+ }
+}

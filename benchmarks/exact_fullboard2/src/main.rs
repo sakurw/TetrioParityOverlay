@@ -938,6 +938,119 @@ fn cmd_labelw(a: &[String]) {
     });
 }
 
+/// inject <states> <out.tsv> <seconds> <n> <index file>: a certificate search, then the same search again from scratch with the
+/// plans of the first one offered first at every node (all plans counted again, all leaves proven again).
+/// Line: index n | lo seconds evals beams plans covers t_beam t_cover t_oracle oracle_ok/oracle | the same for the second run
+fn cmd_inject(a: &[String]) {
+    use std::io::Write;
+    let st = load_states(&a[0]);
+    let secs: f64 = a[2].parse().unwrap();
+    let n: u32 = a[3].parse().unwrap();
+    let idx: Vec<usize> = std::fs::read_to_string(&a[4]).unwrap().split_whitespace().map(|x| x.parse().unwrap()).collect();
+    let done: std::collections::HashSet<usize> = std::fs::read_to_string(&a[1]).unwrap_or_default().lines().map(|l| l.split('\t').next().unwrap().parse().unwrap()).collect();
+    let mut out = std::fs::OpenOptions::new().create(true).append(true).open(&a[1]).unwrap();
+    let feas = solver::Feas::new();
+    let net = std::env::var("ORDER_NET").ok().map(|p| net::Net::load(&p));
+    let mut v = solver::Solver::new(256, &feas, net.as_ref());
+    v.lt = solver::Lt::new(256);
+    for &i in &idx {
+        if done.contains(&i) { continue }
+        let mut line = format!("{i}\t{n}");
+        let mut hints = std::collections::HashMap::new();
+        let mut hint_root = None;
+        for pass in 0..2 {
+            v.tt.clear();
+            v.lt.clear();
+            let mut g = bag::Bag::new(&mut v);
+            bag_env(&mut g);
+            if pass == 1 { g.hints = std::mem::take(&mut hints); g.hint_root = hint_root }
+            let t = std::time::Instant::now();
+            g.deadline = Some(t + std::time::Duration::from_secs_f64(secs));
+            let (lo, cert) = g.root(&st[i], n, 3);
+            line += &format!("\t|\t{lo:.6}\t{:.2}\t{}\t{}\t{}\t{}\t{:.2}\t{:.2}\t{:.2}\t{}/{}", t.elapsed().as_secs_f64(), g.st.evals, g.st.beams, g.st.plans, g.st.covers, g.st.t_beam, g.st.t_cover, g.st.t_oracle, g.st.oracle_ok, g.st.oracle);
+            if pass == 0 {
+                for (k, m) in &g.memo { hints.insert(*k, (m.lazy, m.plans.iter().map(|p| p.0.clone()).collect::<Vec<_>>())); }
+                if let Some(c) = &cert {
+                    hints.insert((c.b, c.h, c.n as u8), (c.lazy, c.plans.iter().map(|p| p.0.clone()).collect()));
+                    hint_root = Some((c.b, c.h, c.n));
+                }
+            }
+        }
+        writeln!(out, "{line}").unwrap();
+    }
+}
+
+/// audit <states> <out.tsv> <threads> <index file>: bounds of P_1..P_4 for the truth audit. Per layer: old solver (2 / 6 / 60 / 30 s),
+/// then for an open layer the anytime upper bound + interval search (6 s) and a plan certificate (10 s, n >= 2). P_4 is skipped
+/// (interval of P_3 copied down as upper bound) when P_3 is exactly 0. Line: index n lo hi seconds; "index end". Resumes; STOPA stops.
+fn cmd_audit(a: &[String]) {
+    use std::sync::{atomic::{AtomicUsize, Ordering}, Mutex};
+    let st = load_states(&a[0]);
+    let threads: usize = a[2].parse().unwrap();
+    let idx: Vec<usize> = std::fs::read_to_string(&a[3]).unwrap().split_whitespace().map(|x| x.parse().unwrap()).collect();
+    let done: std::collections::HashSet<usize> = std::fs::read_to_string(&a[1]).unwrap_or_default().lines().filter(|l| l.ends_with("end")).map(|l| l.split('\t').next().unwrap().parse().unwrap()).collect();
+    let out = Mutex::new(std::fs::OpenOptions::new().create(true).append(true).open(&a[1]).unwrap());
+    let feas = solver::Feas::new();
+    let net = std::env::var("ORDER_NET").ok().map(|p| net::Net::load(&p));
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|sc| {
+        for _ in 0..threads {
+            sc.spawn(|| {
+                let mut v = solver::Solver::new(512, &feas, net.as_ref());
+                v.lt = solver::Lt::new(128);
+                loop {
+                    let j = next.fetch_add(1, Ordering::Relaxed);
+                    if j >= idx.len() || std::path::Path::new("STOPA").exists() { return }
+                    let i = idx[j];
+                    if done.contains(&i) { continue }
+                    v.tt.clear();
+                    let mut text = String::new();
+                    let mut cap = 1f64;
+                    let mut open3 = false;
+                    for n in 1..=4u32 {
+                        let t = std::time::Instant::now();
+                        let (mut lo, mut hi) = (0f64, cap);
+                        // P_4 only where P_3 was solved exactly (else it gets the bound of P_3 and nothing more)
+                        if cap > 0. && !(n == 4 && open3) {
+                            v.deadline = Some(t + std::time::Duration::from_secs_f64([2., 6., 60., 30.][n as usize - 1]));
+                            let (l, h) = v.solve(&st[i], n);
+                            lo = l;
+                            hi = hi.min(h);
+                            v.aborted = false;
+                            if hi - lo > 1e-5 {
+                                v.ubm.clear();
+                                v.ub_depth = 0;
+                                v.ub_hi = 1.;
+                                v.deadline = Some(std::time::Instant::now() + std::time::Duration::from_secs_f64(6.));
+                                let (l, h) = v.solve_new(&st[i], n);
+                                lo = lo.max(l);
+                                hi = hi.min(h);
+                                v.aborted = false;
+                            }
+                            v.deadline = None;
+                            if hi - lo > 1e-5 && n >= 2 {
+                                v.lt.clear();
+                                let mut g = bag::Bag::new(&mut v);
+                                g.lazy_nodes = [50_000, 100_000, 0, 0, 0];
+                                g.deadline = Some(std::time::Instant::now() + std::time::Duration::from_secs_f64(10.));
+                                let (l, _) = g.root(&st[i], n, 3);
+                                if l > lo { lo = l.min(hi) }
+                            }
+                            v.aborted = false;
+                            v.deadline = None;
+                        } else if cap <= 0. { hi = 0. }
+                        if n == 3 { open3 = hi - lo > 1e-5 }
+                        cap = cap.min(hi);
+                        text += &format!("{i}\t{n}\t{lo:.7}\t{hi:.7}\t{:.2}\n", t.elapsed().as_secs_f64());
+                    }
+                    text += &format!("{i}\tend\n");
+                    out.lock().unwrap().write_all(text.as_bytes()).unwrap();
+                }
+            });
+        }
+    });
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     match a.get(1).map(|s| s.as_str()) {
@@ -957,6 +1070,8 @@ fn main() {
         Some("relaxub") => cmd_relaxub(&a[2..]),
         Some("ivl") => cmd_ivl(&a[2..]),
         Some("label") => cmd_label(&a[2..]),
+        Some("audit") => cmd_audit(&a[2..]),
+        Some("inject") => cmd_inject(&a[2..]),
         Some("labelw") => cmd_labelw(&a[2..]),
         Some("killer") => cmd_killer(&a[2..]),
         Some("wildub") => cmd_wildub(&a[2..]),

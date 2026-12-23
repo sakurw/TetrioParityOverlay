@@ -64,6 +64,10 @@ pub struct Bag<'a, 'b> {
     pub memo: HashMap<(Board, u8, u8), Memo>,
     pub no_oracle: std::collections::HashSet<(Board, u8, u8)>,
     pub mperm: Vec<usize>,
+    /// Plans to try first at a node (from an earlier proof), with "this node was proven by the lazy prover". Hints only
+    /// change the order of the search: every plan is counted again and every leaf is proven again.
+    pub hints: HashMap<(Board, u8, u8), (bool, Vec<Plan>)>,
+    pub hint_root: Option<(Board, u8, u32)>,
     pub st: Stats,
     pub deadline: Option<std::time::Instant>,
     pub aborted: bool,
@@ -154,7 +158,7 @@ impl<'p> Legal<'p> {
 
 impl<'a, 'b> Bag<'a, 'b> {
     pub fn new(sv: &'b mut Solver<'a>) -> Self {
-        Bag { sv, perms: all_perms(), memo: HashMap::new(), no_oracle: std::collections::HashSet::new(), mperm: Vec::new(), st: Stats { evals: 0, plans: 0, beams: 0, hits: 0, oracle: 0, oracle_ok: 0, covers: 0, t_beam: 0., t_cover: 0., t_oracle: 0. }, deadline: None, aborted: false,
+        Bag { sv, perms: all_perms(), memo: HashMap::new(), no_oracle: std::collections::HashSet::new(), mperm: Vec::new(), hints: HashMap::new(), hint_root: None, st: Stats { evals: 0, plans: 0, beams: 0, hits: 0, oracle: 0, oracle_ok: 0, covers: 0, t_beam: 0., t_cover: 0., t_oracle: 0. }, deadline: None, aborted: false,
             beam: 24, keep: 24, sched: vec![(48, 2), (160, 4), (400, 8), (400, 16)], max_kids: 24, tol: 0.001, theta: 0.0002,
             lazy_n: 2, lazy_nodes: [100_000, 200_000, 0, 0, 0], keep_pct: 25, level: 3, use_mirror: false, mirror_hits: 0, thetas: vec![0.05, 0.01, 0.002, 0.0004], passes: 0, prior_scale: 1., root_beam: 64, root_plans: Vec::new(), verbose: 0 }
     }
@@ -425,7 +429,9 @@ impl<'a, 'b> Bag<'a, 'b> {
         self.tick();
         if self.aborted || depth > n as usize + 2 { return 0. }
         let tb = std::time::Instant::now();
-        let orc = subset.is_none() && !self.memo.contains_key(&key) && !self.no_oracle.contains(&key) && self.oracle(b, h0, n);
+        // with hints: the lazy prover is only asked where it succeeded before
+        let ask = self.hints.get(&key).is_none_or(|h| h.0);
+        let orc = ask && subset.is_none() && !self.memo.contains_key(&key) && !self.no_oracle.contains(&key) && self.oracle(b, h0, n);
         self.st.t_oracle += tb.elapsed().as_secs_f64();
         if orc {
             self.memo.insert(key, Memo { lo: 1., done: true, mass: f32::MAX, lazy: true, plans: Vec::new() });
@@ -450,7 +456,9 @@ impl<'a, 'b> Bag<'a, 'b> {
         let mut stored: Vec<(Plan, f32)> = Vec::new();
         let mut seen = std::collections::HashSet::new();
         let mut kids = 0usize;
-        let sched: Vec<(usize, usize)> = self.sched.iter().copied().take(self.level + 2).collect();
+        let mut sched: Vec<(usize, usize)> = self.sched.iter().copied().take(self.level + 2).collect();
+        let hinted: Vec<Plan> = self.hints.get(&key).map_or(Vec::new(), |h| h.1.clone());
+        if !hinted.is_empty() { sched.insert(0, (0, 0)) }
         let max_kids = self.max_kids.min(4 << self.level);
         'rounds: for (round, &(beam, seeds)) in sched.iter().enumerate() {
             let idxs: Vec<usize> = (0..NP).filter(|i| open[i >> 6] >> (i & 63) & 1 != 0).collect();
@@ -461,6 +469,7 @@ impl<'a, 'b> Bag<'a, 'b> {
             self.beam = beam;
             self.keep = (beam * self.keep_pct / 100).max(16);
             let tb = std::time::Instant::now();
+            if beam == 0 { plans.extend(hinted.iter().cloned()) }
             for s in 0..k {
                 let o = self.perms[idxs[(s * idxs.len() / k + round * 7919) % idxs.len()]];
                 self.beam_plans(b, h0, n, &o, &mut plans, &mut seen);
@@ -617,6 +626,9 @@ impl<'a, 'b> Bag<'a, 'b> {
         self.sv.width = wd;
         let mut best: (f64, Option<RootCert>) = (0., None);
         let mut order: Vec<usize> = (0..cur.len().min(cands)).collect();
+        if let Some(hr) = self.hint_root {
+            if let Some(j) = cur.iter().position(|nd| (nd.b, nd.h, nd.n) == hr) { order.retain(|&x| x != j); order.insert(0, j) }
+        }
         let thetas = self.thetas.clone();
         for (pass, &th) in thetas.iter().enumerate() {
             self.theta = th;
