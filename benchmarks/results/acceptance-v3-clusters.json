@@ -1,0 +1,51 @@
+{
+ "states": 1600,
+ "number of replay ids (as in the report)": 836,
+ "number of real games": 820,
+ "number of rounds": 560,
+ "number of replay files": 87,
+ "states of games that are in the sample under two ids": 74,
+ "states drawn twice": 1,
+ "lines": {
+  "goal": {
+   "%": 90.65,
+   "% with every state once": 90.65,
+   "se over replay ids (as in the report)": 0.66,
+   "se over real games": 0.66,
+   "se over rounds": 0.66,
+   "se over replay files": 0.71
+  },
+  "1a": {
+   "%": 95.14,
+   "% with every state once": 95.13,
+   "se over replay ids (as in the report)": 0.47,
+   "se over real games": 0.47,
+   "se over rounds": 0.47,
+   "se over replay files": 0.45
+  },
+  "1b": {
+   "%": 92.72,
+   "% with every state once": 92.72,
+   "se over replay ids (as in the report)": 0.56,
+   "se over real games": 0.57,
+   "se over rounds": 0.58,
+   "se over replay files": 0.57
+  },
+  "some value wrong": {
+   "%": 4.26,
+   "% with every state once": 4.26,
+   "se over replay ids (as in the report)": 0.42,
+   "se over real games": 0.42,
+   "se over rounds": 0.43,
+   "se over replay files": 0.41
+  },
+  "some value wrong, min height 0-5": {
+   "%": 0.0,
+   "% with every state once": 0.0,
+   "se over replay ids (as in the report)": 0.0,
+   "se over real games": 0.0,
+   "se over rounds": 0.0,
+   "se over replay files": 0.0
+  }
+ }
+}

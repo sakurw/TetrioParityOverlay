@@ -1,0 +1,53 @@
+{
+ "what": "Does it matter for W5 that some fit positions come from replays that are also in a check or test set? Written before any result of player B was read; decides nothing:",
+ "all fit positions (frozen, decides)": {
+  "shifts": {
+   "4": [
+    [
+     0.5118147064298271,
+     0.30322993603849085,
+     0.36682618733843186,
+     0.2865666200602514
+    ]
+   ],
+   "5": [
+    [
+     0.6375949771100817,
+     0.47695900644541334,
+     0.3005123209622902,
+     0.767676153190055
+    ]
+   ]
+  },
+  "a": true,
+  "b": true,
+  "c": true,
+  "e": true,
+  "d": true
+ },
+ "without the shared replays": {
+  "shifts": {
+   "4": [
+    [
+     0.46055373175440545,
+     0.28500426952407754,
+     0.38301361727827027,
+     0.2756283452668584
+    ]
+   ],
+   "5": [
+    [
+     0.6297368123685751,
+     0.4891076289001342,
+     0.2780955296974113,
+     0.7672578516597881
+    ]
+   ]
+  },
+  "a": true,
+  "b": true,
+  "c": true,
+  "e": true,
+  "d": true
+ }
+}

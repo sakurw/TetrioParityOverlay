@@ -1,0 +1,681 @@
+{
+ "shifts": {
+  "4": [
+   [
+    0.5118147064298271,
+    0.30322993603849085,
+    0.36682618733843186,
+    0.2865666200602514
+   ]
+  ],
+  "5": [
+   [
+    0.6375949771100817,
+    0.47695900644541334,
+    0.3005123209622902,
+    0.767676153190055
+   ]
+  ]
+ },
+ "W5": {
+  "pool": {
+   "P1 A": {
+    "values": 9856,
+    "off by more than 0.005": [
+     0.0,
+     0.0
+    ],
+    "pass": true
+   },
+   "P1 C": {
+    "values": 224,
+    "off by more than 0.05": [
+     0.20089285714285715,
+     0.029055691125127764
+    ],
+    "pass": null
+   },
+   "P2 A": {
+    "values": 5740,
+    "off by more than 0.005": [
+     0.0,
+     0.0
+    ],
+    "pass": true
+   },
+   "P2 B": {
+    "values": 7,
+    "off by more than 0.05": [
+     0.0,
+     0.0
+    ],
+    "pass": null
+   },
+   "P2 C": {
+    "values": 2435,
+    "off by more than 0.05": [
+     0.08747433264887064,
+     0.0063628581603946185
+    ],
+    "pass": null
+   },
+   "P3 A": {
+    "values": 2038,
+    "off by more than 0.005": [
+     0.0,
+     0.0
+    ],
+    "pass": true
+   },
+   "P3 B": {
+    "values": 1582,
+    "off by more than 0.05": [
+     0.0006321112515802782,
+     0.0006317543511158843
+    ],
+    "pass": true
+   },
+   "P3 C": {
+    "values": 84,
+    "off by more than 0.05": [
+     0.6428571428571429,
+     0.05796301606568923
+    ],
+    "pass": null
+   },
+   "P4 A": {
+    "values": 1620,
+    "off by more than 0.005": [
+     0.0,
+     0.0
+    ],
+    "pass": true
+   },
+   "P4 B": {
+    "values": 466,
+    "off by more than 0.05": [
+     0.0,
+     0.0
+    ],
+    "pass": true
+   },
+   "P5 A": {
+    "values": 1620,
+    "off by more than 0.005": [
+     0.0,
+     0.0
+    ],
+    "pass": true
+   },
+   "P5 B": {
+    "values": 466,
+    "off by more than 0.05": [
+     0.0,
+     0.0
+    ],
+    "pass": true
+   },
+   "pass": true
+  },
+  "audit": {
+   "P1 A": {
+    "values": 395,
+    "off by more than 0.005": [
+     0.0,
+     0.0
+    ],
+    "pass": true
+   },
+   "P1 C": {
+    "values": 45,
+    "off by more than 0.05": [
+     0.6,
+     0.07933191546957209
+    ],
+    "pass": null
+   },
+   "P2 A": {
+    "values": 100,
+    "off by more than 0.005": [
+     0.0,
+     0.0
+    ],
+    "pass": true
+   },
+   "P2 B": {
+    "values": 2,
+    "off by more than 0.05": [
+     0.0,
+     0.0
+    ],
+    "pass": null
+   },
+   "P2 C": {
+    "values": 316,
+    "off by more than 0.05": [
+     0.49050632911392406,
+     0.027764092489228273
+    ],
+    "pass": null
+   },
+   "P3 A": {
+    "values": 10,
+    "off by more than 0.005": [
+     0.0,
+     0.0
+    ],
+    "pass": null
+   },
+   "P3 B": {
+    "values": 207,
+    "off by more than 0.05": [
+     0.004830917874396135,
+     0.004772418960734198
+    ],
+    "pass": true
+   },
+   "P3 C": {
+    "values": 46,
+    "off by more than 0.05": [
+     0.5434782608695652,
+     0.087369735894657
+    ],
+    "pass": null
+   },
+   "P4 A": {
+    "values": 9,
+    "off by more than 0.005": [
+     0.0,
+     0.0
+    ],
+    "pass": null
+   },
+   "P4 B": {
+    "values": 191,
+    "off by more than 0.05": [
+     0.0,
+     0.0
+    ],
+    "pass": true
+   },
+   "P5 A": {
+    "values": 9,
+    "off by more than 0.005": [
+     0.0,
+     0.0
+    ],
+    "pass": null
+   },
+   "P5 B": {
+    "values": 191,
+    "off by more than 0.05": [
+     0.0,
+     0.0
+    ],
+    "pass": true
+   },
+   "pass": true
+  },
+  "player B": {
+   "P4 all": {
+    "positions": 1004,
+    "range holds the win rate": [
+     0.9966482869978665,
+     0.0006373924313353008
+    ],
+    "win rate below / above it": [
+     0.0012742177455636369,
+     0.0020774952565701726
+    ],
+    "mean width": 0.02738309726300442,
+    "pass": true
+   },
+   "P4 moved by more than .02": {
+    "positions": 605,
+    "range holds the win rate": [
+     0.9448607694906087,
+     0.008880508801403108
+    ],
+    "win rate below / above it": [
+     0.020962232132363635,
+     0.034176998377027694
+    ],
+    "mean width": 0.4008063693072808,
+    "pass": true
+   },
+   "P4 undecided": {
+    "positions": 704,
+    "range holds the win rate": [
+     0.9506049158908054,
+     0.00811277236877388
+    ],
+    "win rate below / above it": [
+     0.01877848511357456,
+     0.03061659899561994
+    ],
+    "mean width": 0.36694424684118043,
+    "pass": null
+   },
+   "P4 class B": {
+    "positions": 330,
+    "range holds the win rate": [
+     1.0,
+     0.0
+    ],
+    "win rate below / above it": [
+     0.0,
+     0.0
+    ],
+    "mean width": 0.002205824623386927,
+    "pass": null
+   },
+   "P4 class C": {
+    "positions": 674,
+    "range holds the win rate": [
+     0.9517615441880661,
+     0.007991082521376482
+    ],
+    "win rate below / above it": [
+     0.018338770764388897,
+     0.029899685047545095
+    ],
+    "mean width": 0.36456165667643103,
+    "pass": null
+   },
+   "P4 share of the classes in tall play, nearly decided and undecided: A, B, C": [
+    0.0,
+    0.9305178213995687,
+    0.0694821786004313
+   ],
+   "P5 all": {
+    "positions": 1311,
+    "range holds the win rate": [
+     0.9905563500083512,
+     0.003571284551965109
+    ],
+    "win rate below / above it": [
+     0.002564636316704464,
+     0.006879013674944439
+    ],
+    "mean width": 0.0308167841884372,
+    "pass": true
+   },
+   "P5 moved by more than .02": {
+    "positions": 1014,
+    "range holds the win rate": [
+     0.935946212069787,
+     0.008951746778519338
+    ],
+    "win rate below / above it": [
+     0.02736603234945324,
+     0.036687755580759804
+    ],
+    "mean width": 0.3039286688707425,
+    "pass": true
+   },
+   "P5 undecided": {
+    "positions": 1011,
+    "range holds the win rate": [
+     0.930361690643098,
+     0.009786067462606135
+    ],
+    "win rate below / above it": [
+     0.02975193643034044,
+     0.03988637292656133
+    ],
+    "mean width": 0.31845769650670347,
+    "pass": null
+   },
+   "P5 class B": {
+    "positions": 365,
+    "range holds the win rate": [
+     0.9962295003652634,
+     0.0037755785920525683
+    ],
+    "win rate below / above it": [
+     0.0,
+     0.003770499634736639
+    ],
+    "mean width": 0.002838481966338103,
+    "pass": null
+   },
+   "P5 class C": {
+    "positions": 946,
+    "range holds the win rate": [
+     0.9313538910698644,
+     0.009901864778228709
+    ],
+    "win rate below / above it": [
+     0.029328033491054395,
+     0.03931807543908128
+    ],
+    "mean width": 0.32278582859323207,
+    "pass": null
+   },
+   "P5 share of the classes in tall play, nearly decided and undecided: A, B, C": [
+    0.0,
+    0.9125534169385503,
+    0.0874465830614496
+   ],
+   "pass": true
+  }
+ },
+ "for comparison, W45 with its classes": {
+  "pool": {
+   "P1 A": {
+    "values": 9856,
+    "off by more than 0.005": [
+     0.0,
+     0.0
+    ],
+    "pass": true
+   },
+   "P1 C": {
+    "values": 224,
+    "off by more than 0.05": [
+     0.20089285714285715,
+     0.029055691125127764
+    ],
+    "pass": null
+   },
+   "P2 A": {
+    "values": 5740,
+    "off by more than 0.005": [
+     0.0,
+     0.0
+    ],
+    "pass": true
+   },
+   "P2 B": {
+    "values": 7,
+    "off by more than 0.05": [
+     0.0,
+     0.0
+    ],
+    "pass": null
+   },
+   "P2 C": {
+    "values": 2435,
+    "off by more than 0.05": [
+     0.08747433264887064,
+     0.0063628581603946185
+    ],
+    "pass": null
+   },
+   "P3 A": {
+    "values": 2038,
+    "off by more than 0.005": [
+     0.0,
+     0.0
+    ],
+    "pass": true
+   },
+   "P3 B": {
+    "values": 1581,
+    "off by more than 0.05": [
+     0.002530044275774826,
+     0.0012552381420527904
+    ],
+    "pass": true
+   },
+   "P3 C": {
+    "values": 85,
+    "off by more than 0.05": [
+     0.6,
+     0.0565002892778122
+    ],
+    "pass": null
+   },
+   "P4 A": {
+    "values": 1620,
+    "off by more than 0.005": [
+     0.0,
+     0.0
+    ],
+    "pass": true
+   },
+   "P4 B": {
+    "values": 466,
+    "off by more than 0.05": [
+     0.0,
+     0.0
+    ],
+    "pass": true
+   },
+   "P5 A": {
+    "values": 1620,
+    "off by more than 0.005": [
+     0.0,
+     0.0
+    ],
+    "pass": true
+   },
+   "P5 B": {
+    "values": 466,
+    "off by more than 0.05": [
+     0.0,
+     0.0
+    ],
+    "pass": true
+   },
+   "pass": true
+  },
+  "audit": {
+   "P1 A": {
+    "values": 395,
+    "off by more than 0.005": [
+     0.0,
+     0.0
+    ],
+    "pass": true
+   },
+   "P1 C": {
+    "values": 45,
+    "off by more than 0.05": [
+     0.6,
+     0.07933191546957209
+    ],
+    "pass": null
+   },
+   "P2 A": {
+    "values": 100,
+    "off by more than 0.005": [
+     0.0,
+     0.0
+    ],
+    "pass": true
+   },
+   "P2 B": {
+    "values": 2,
+    "off by more than 0.05": [
+     0.0,
+     0.0
+    ],
+    "pass": null
+   },
+   "P2 C": {
+    "values": 316,
+    "off by more than 0.05": [
+     0.49050632911392406,
+     0.027764092489228273
+    ],
+    "pass": null
+   },
+   "P3 A": {
+    "values": 10,
+    "off by more than 0.005": [
+     0.0,
+     0.0
+    ],
+    "pass": null
+   },
+   "P3 B": {
+    "values": 217,
+    "off by more than 0.05": [
+     0.018433179723502304,
+     0.0090966607583219
+    ],
+    "pass": true
+   },
+   "P3 C": {
+    "values": 36,
+    "off by more than 0.05": [
+     0.6111111111111112,
+     0.09413439698516768
+    ],
+    "pass": null
+   },
+   "P4 A": {
+    "values": 9,
+    "off by more than 0.005": [
+     0.0,
+     0.0
+    ],
+    "pass": null
+   },
+   "P4 B": {
+    "values": 191,
+    "off by more than 0.05": [
+     0.0,
+     0.0
+    ],
+    "pass": true
+   },
+   "P5 A": {
+    "values": 9,
+    "off by more than 0.005": [
+     0.0,
+     0.0
+    ],
+    "pass": null
+   },
+   "P5 B": {
+    "values": 191,
+    "off by more than 0.05": [
+     0.0,
+     0.0
+    ],
+    "pass": true
+   },
+   "pass": true
+  },
+  "player B": {
+   "P4 all": {
+    "positions": 1004,
+    "range holds the win rate": [
+     0.9920578871248323,
+     0.0014813432853762025
+    ],
+    "win rate below / above it": [
+     0.0005090928155237241,
+     0.007433020059644041
+    ],
+    "mean width": 0.02748694423333536,
+    "pass": true
+   },
+   "P4 undecided": {
+    "positions": 704,
+    "range holds the win rate": [
+     0.8829549745983989,
+     0.018458845713808618
+    ],
+    "win rate below / above it": [
+     0.00750263594352255,
+     0.10954238945807851
+    ],
+    "mean width": 0.36279484928814765,
+    "pass": null
+   },
+   "P4 class B": {
+    "positions": 294,
+    "range holds the win rate": [
+     1.0,
+     0.0
+    ],
+    "win rate below / above it": [
+     0.0,
+     0.0
+    ],
+    "mean width": 0.0016948656161529978,
+    "pass": null
+   },
+   "P4 class C": {
+    "positions": 710,
+    "range holds the win rate": [
+     0.9003444279515422,
+     0.016749327603668526
+    ],
+    "win rate below / above it": [
+     0.006387964582498456,
+     0.09326760746595922
+    ],
+    "mean width": 0.3253271772332058,
+    "pass": null
+   },
+   "P4 share of the classes in tall play, nearly decided and undecided: A, B, C": [
+    0.0,
+    0.9203043772474068,
+    0.0796956227525933
+   ],
+   "P5 all": {
+    "positions": 1311,
+    "range holds the win rate": [
+     0.9888386144322977,
+     0.003603431998838056
+    ],
+    "win rate below / above it": [
+     0.00029164920162726686,
+     0.01086973636607507
+    ],
+    "mean width": 0.03700903874364023,
+    "pass": true
+   },
+   "P5 undecided": {
+    "positions": 1011,
+    "range holds the win rate": [
+     0.9104345144856044,
+     0.010585552765532956
+    ],
+    "win rate below / above it": [
+     0.0033833758222390074,
+     0.08618210969215655
+    ],
+    "mean width": 0.3806951099778149,
+    "pass": null
+   },
+   "P5 class B": {
+    "positions": 294,
+    "range holds the win rate": [
+     0.9961719195389597,
+     0.003832873019590991
+    ],
+    "win rate below / above it": [
+     0.0,
+     0.003828080461040353
+    ],
+    "mean width": 0.0027090708766645396,
+    "pass": null
+   },
+   "P5 class C": {
+    "positions": 1017,
+    "range holds the win rate": [
+     0.9236890454967883,
+     0.008874057339630053
+    ],
+    "win rate below / above it": [
+     0.002882680051978826,
+     0.07342827445123264
+    ],
+    "mean width": 0.34173222815590404,
+    "pass": null
+   },
+   "P5 share of the classes in tall play, nearly decided and undecided: A, B, C": [
+    0.0,
+    0.8988270649644025,
+    0.10117293503559759
+   ],
+   "pass": true
+  }
+ },
+ "pass d": true
+}
