@@ -32,7 +32,8 @@ Fit. Per P_n (4 and 5) and range of the W45 value (.05 - .25 - .50 - .75 - .95) 
 best = the shift that makes the weighted mean of the values in this range equal to the mean result of the stronger player; SE = its spread over 400 bootstrap draws of whole replay
 games, x sqrt(G / (G - 1)); q = one-sided t quantile at 2.5% / number of ranges of this P_n, with the effective number of replay games (weights) - 1 degrees of freedom. Between the middles of two ranges the shift runs through the smaller of the
 two at the border, so no value gets more than its own range proves. No shift at .02 and below or .98 and above (practically decided; .05 and .95 are the limits of "undecided"), a
-straight line in the logit between .02 and .05 and between .95 and .98. P_1 - P_3 and positions with lowest column under 6 stay. The best fitting shifts are reported, not used.
+straight line in the logit between .02 and .05 and between .95 and .98. A shift is lowered where its fall to the
+next range would turn the order of two values around (at most 90% of the rise of the logit). P_1 - P_3 and positions with lowest column under 6 stay. The best fitting shifts are reported, not used.
 Height: ranges are split at lowest column 10 only if that lowers the squared error on the fit positions, five folds by replay game, by more than 2 paired SE (decided per P_n by `fit`).
 W5 replaces W45 if it passes everything, else W45 stays. P_3 is right on average against its exact values and is not touched.
 (a) exact P_2 and P_3 of the 444 audit states, .02 - .98, all and label-unseen: mean signed error within +-.02 and mean abs error not above W45's by more than 1 paired SE.
@@ -56,6 +57,14 @@ def curve(v, a):
     # the function has to rise with v: a fall of the shift must stay below the rise of the logit
     assert (np.diff(y) > -np.diff(lg(np.array(x)))).all(), f"shifts {a} would turn the order of two values around"
     return np.interp(lg(v), lg(np.array(x)), y)
+
+
+def ordered(a):
+    """Range shifts, lowered where the fall to the next range (or to nothing at .98) would turn the order of two values around: at most 90% of the rise of the logit."""
+    a, room = [float(x) for x in a], .9 * (lg(np.array([.25, .5, .75, .98])) - lg(np.array([.15, .375, .625, .95])))
+    for k in range(3, -1, -1):
+        a[k] = min(a[k], (a[k + 1] if k < 3 else 0.0) + float(room[k]))
+    return a
 
 
 def move(v, a, height):
@@ -119,7 +128,7 @@ def shifts(v, y, game, height, draws=400, seed=1, w=None, split=False):
             for u, z in zip(r, (best, used, float(x.std()), int(k.sum()), len(np.unique(g[k])))):
                 r[u].append(z)
         for u in out:
-            out[u].append(r[u])
+            out[u].append(ordered(r[u]) if u in ("best", "used") else r[u])
     return out
 
 
@@ -306,7 +315,7 @@ def freeze():
     arm = sys.argv[2]
     assert arm in ("refined", "B", "C") and not os.path.exists(FROZEN), "arm, or already frozen"
     assert not glob.glob(O + "games-*"), "games exist already"
-    f = ["refit_w5.py", "remix_test.py", *(O + x for x in sorted(os.listdir(O)) if x.endswith((".npz", ".bin", ".npy")) or x.startswith(("parts-", "dump-")))]
+    f = ["refit_w5.py", "remix_test.py", "m6_refit_w5_games.py", "m6_refine_player2.py", "m6_refine_player.py", "m6_refine.py", *(O + x for x in sorted(os.listdir(O)) if x.endswith((".npz", ".bin", ".npy")) or x.startswith(("parts-", "dump-")))]
     json.dump({"rule": RULE, "player": arm, "W45": W45, "sha256": {x: sha(x) for x in f}}, open(FROZEN, "w", newline="\n"), indent=1)
     print("frozen", sha(FROZEN))
 

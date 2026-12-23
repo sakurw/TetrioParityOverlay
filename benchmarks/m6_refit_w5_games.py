@@ -81,12 +81,13 @@ def refined():
     S = [load(n) for n in names]
     size = [len(x["bag"]) for x in S]
     at = np.concatenate([[0], np.cumsum(size)])
-    want = {n: np.zeros(at[-1], bool) for n in (3, 4, 5)}
+    want = {n: np.zeros(at[-1], bool) for n in (3, 4, 5) if all(os.path.exists(os.path.join(D, f"index-{m}-P{n}.npy")) for m in names)}
+    assert 4 in want and 5 in want
     for k, m in enumerate(names):
         for n in want:
             want[n][at[k] + np.load(os.path.join(D, f"index-{m}-P{n}.npy"))] = True
     out = {n: {m: np.full(at[-1], np.nan) for m in (1, 2, 4)} for n in want}
-    E, todo = E_.Engine(E_.NET, E_.SHOWN), np.nonzero(want[3] | want[4] | want[5])[0]
+    E, todo = E_.Engine(E_.NET, E_.SHOWN), np.nonzero(np.any(list(want.values()), 0))[0]
     t = time.time()
     for c, i in enumerate(todo):
         if os.path.exists(os.path.join(D, "STOP")):

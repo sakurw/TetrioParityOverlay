@@ -1,0 +1,126 @@
+{
+ "rule": [
+  "Positions: lowest column 6 or more. Fit on cal (undecided piece starts) and play (random tall displays, after HOLD as often as in play) and playhold (more displays after HOLD); test on",
+  "held (the 766), heldplay and heldhold (the same two kinds from other games). Eight games per fit position, 16 per test position. Both sides are weighted to the shares in play of the kind of position: six bins of the W45 value x three heights x HOLD used or not.",
+  "Fit. Per P_n (4 and 5) and range of the W45 value (.05 - .25 - .50 - .75 - .95) one shift of the logit: max(0, best - q x SE).",
+  "best = the shift that makes the weighted mean of the values in this range equal to the mean result of the stronger player; SE = its spread over 400 bootstrap draws of whole replay",
+  "games, x sqrt(G / (G - 1)); q = one-sided t quantile at 2.5% / number of ranges of this P_n, with the effective number of replay games (weights) - 1 degrees of freedom. Between the middles of two ranges the shift runs through the smaller of the",
+  "two at the border, so no value gets more than its own range proves. No shift at .02 and below or .98 and above (practically decided; .05 and .95 are the limits of \"undecided\"), a",
+  "straight line in the logit between .02 and .05 and between .95 and .98. A shift is lowered where its fall to the",
+  "next range would turn the order of two values around (at most 90% of the rise of the logit). P_1 - P_3 and positions with lowest column under 6 stay. The best fitting shifts are reported, not used.",
+  "Height: ranges are split at lowest column 10 only if that lowers the squared error on the fit positions, five folds by replay game, by more than 2 paired SE (decided per P_n by `fit`).",
+  "W5 replaces W45 if it passes everything, else W45 stays. P_3 is right on average against its exact values and is not touched.",
+  "(a) exact P_2 and P_3 of the 444 audit states, .02 - .98, all and label-unseen: mean signed error within +-.02 and mean abs error not above W45's by more than 1 paired SE.",
+  "(b) test positions, games of the stronger player, each P_n that moved, undecided ones: the squared error (noise removed) falls by more than 2 paired SE; the mean of shown - games is",
+  "    not above +.01; in no cell (value bins, tails included; heights x below/above .5; after HOLD) with 30 or more positions is the mean of shown - games above +.02 and beyond 2 SE.",
+  "(c) no new shown value more than .005 above a sound upper bound (audit, 10,354 solved positions, 1,200 acceptance states, the 1,000 and the 766).",
+  "(d) after a refit of the reliability classes: class A never off by more than .005, class B off by more than .05 in at most 2% (+ 2 SE), per P_n with 50 or more values; where P_4 and P_5",
+  "    have no exact value, the 5% - 95% range must hold the win rate of the stronger player as often as promised (90%, - 2 SE), whole and for the values that moved by more than .02.",
+  "(e) refined values (m = 1, 2, 4): the engine stays as it is, the same function is applied once to the averaged value; undecided test positions, weighted: mean of",
+  "    refined - first within +-.02 for every P_n and m, and refined values not above the games by more than .01. If (e) fails, neither the first nor the refined formula changes.",
+  "SE: whole replay games. A stronger player is still a lower bound: \"shown is not above the games\" proves that a mean is not too high, \"above\" does not prove that it is."
+ ],
+ "player": "B",
+ "W45": [
+  [
+   [
+    0.5255603790283203,
+    0.8047168254852295,
+    0.4780365824699402
+   ],
+   [
+    0.5255603790283203,
+    0.8047168254852295,
+    0.4780365824699402
+   ],
+   [
+    0.5255603790283203,
+    0.8047168254852295,
+    0.4780365824699402
+   ],
+   [
+    0.9117,
+    0.8265,
+    0.496
+   ],
+   [
+    0.9117,
+    0.8265,
+    0.496
+   ]
+  ],
+  [
+   [
+    0.38123455891653235,
+    1.0140004155914257,
+    0.18320527305864096
+   ],
+   [
+    0.38123455891653235,
+    1.0140004155914257,
+    0.18320527305864096
+   ],
+   [
+    0.38123455891653235,
+    1.0140004155914257,
+    0.18320527305864096
+   ],
+   [
+    0.821,
+    1.242,
+    0.119
+   ],
+   [
+    0.821,
+    1.242,
+    0.119
+   ]
+  ]
+ ],
+ "sha256": {
+  "refit_w5.py": "155a3e24e72ec1e931600d90c275d44f5fc867faa83f3dc968e8e5ff20507c7b",
+  "remix_test.py": "5ba586a0f41efa18781166e53c89857bd34e840451ad939d0e6628db6ec80576",
+  "m6_refit_w5_games.py": "749f1b4d969cd646cc9898495d4c1328e95c18bf287166277962616980d1d94c",
+  "m6_refine_player2.py": "304d50a5a561297ad25fd5f6b2dd14f5259943b7960061f08be66262cc67ab55",
+  "m6_refine_player.py": "50925d184f86bc556484385fd923dcc8d9e2b517c52332750c36a74ed06f094f",
+  "m6_refine.py": "c96d2495d0e1b020a4f4b324ace060c2cb29a81ee66c92c875790d4b34c002ce",
+  "results/m2/refit-w5/cal.bin": "3ca55f747cc39fa454daa182a43c9ead32bfbda34904428a91716cea57958f74",
+  "results/m2/refit-w5/cal.npz": "eb7c1bd6ce14f5535472fa386f4ba80d727144824eadca45f5f1909630b94d22",
+  "results/m2/refit-w5/dump-cal.tsv": "4a7ef51116b6144ce1010d507552b62af6666c8906db69eabc0a7df0b5120d00",
+  "results/m2/refit-w5/dump-held.tsv": "7e264803d2ec4e7f3b516f6a91267a75b1c2ecf68b6407c110860be50606d6bf",
+  "results/m2/refit-w5/dump-heldhold.tsv": "72d905e90588f89004c71006a976a7edcc5a22f3036521a114cf9673fef39ce1",
+  "results/m2/refit-w5/dump-heldplay.tsv": "7f49254e1674b4dda8e549cceeae81af344ff01ee2cacac5d5ff2e3a585b70a5",
+  "results/m2/refit-w5/dump-play.tsv": "54c905e2e674e68374e419b6c02f778fba681460550fa595006978bd0818c8bd",
+  "results/m2/refit-w5/dump-playhold.tsv": "d5d9f3308c8db0115231b7769e875b048773e5a27d19fdcf89e55bbb68eb0452",
+  "results/m2/refit-w5/held.bin": "16ab4e7ee579045730d70e59e4d53712ec83d93706c9e97930c79e5656bbb12e",
+  "results/m2/refit-w5/held.npz": "28c532463b36640f999ec736edc257b10a067a068cd14461fde051bac9584e0a",
+  "results/m2/refit-w5/heldhold.bin": "a979fe768966c491c1a9fff7221f11d316582c371f73f2c1c551ded0d8bc3aea",
+  "results/m2/refit-w5/heldhold.npz": "52b79cabe6a639d9130b1667b6895c17520843ec3d0d08a2c8b5c792b020de36",
+  "results/m2/refit-w5/heldplay.bin": "24954c0f3ab0614834e2e9dddbb0091f1f93b13886be6d503c66ddf0de8460e6",
+  "results/m2/refit-w5/heldplay.npz": "d94a73e0e093c91e89a5cda4960bda8e1619fe751debcd03a6fe766d316bd1c4",
+  "results/m2/refit-w5/index-cal-P4.npy": "ef5809054958de12f927f3ca05b25827f2be632e6744f5a068014f63d93e61cd",
+  "results/m2/refit-w5/index-cal-P5.npy": "de9486b85e4701aa9413f2eb1b3cbe9c54b0acac1007ea7a1c8ac6dd1e171411",
+  "results/m2/refit-w5/index-held-P4.npy": "6b9e9ccc65de5d16ee8e756353e9978d289f63d01f6082951fe0bf898b5b1efd",
+  "results/m2/refit-w5/index-held-P5.npy": "24655921f622c6a4755c5e8a2109b79d06412ea9e0ea45891fe15a8b63c4e8ab",
+  "results/m2/refit-w5/index-heldhold-P4.npy": "7a90929c2839864b9fbc6f32daed0134c9eab8d0b89544906d1551c4f810df93",
+  "results/m2/refit-w5/index-heldhold-P5.npy": "9b9575a6134cb9200083f37d436c3c602e081ac5a2cec41b1520b44a10c7db47",
+  "results/m2/refit-w5/index-heldplay-P4.npy": "1adbe7a0c9b551a25416bb53d503bd63939896d8aa1369d5ad5055a082120a3a",
+  "results/m2/refit-w5/index-heldplay-P5.npy": "bd70d82d3b983717feb0893f60b25ba2ac3474524ae833ab04222d95db8bd6c6",
+  "results/m2/refit-w5/index-play-P4.npy": "cef493f31a9203d10f23c063138c1786785a58cefbdc2baf7953923c3b45f71e",
+  "results/m2/refit-w5/index-play-P5.npy": "6829371d47229f652a57dc6e5e47bee08a6f3a835eb4e06a17342bc4fd4b4e15",
+  "results/m2/refit-w5/index-playhold-P4.npy": "72368809f7c1d53b02e405901ce50418a2cbfb8530bc153d34e9d8af59a26a1b",
+  "results/m2/refit-w5/index-playhold-P5.npy": "f11a41eea6f132122c0e22840f9cc1a76804973c388ca3cdc8fc75cb0571b13c",
+  "results/m2/refit-w5/parts-cal.tsv": "6f8b3ab33adf4506fccce9087093115f4bfa03486fb403f75b90d35ac8a582c9",
+  "results/m2/refit-w5/parts-held.tsv": "a494fb293f3d8e8432e97523d93d32e6f2aed84e5bc22b423078f8256545881b",
+  "results/m2/refit-w5/parts-heldhold.tsv": "dbd48ec94eb19b6da99b77f450e71624a55c7ff7089f14db6d0cd15b02785b65",
+  "results/m2/refit-w5/parts-heldplay.tsv": "172d00a0600d34e3e53f53933e1ad6cf409f2592734022dc7adfda64caa4f94c",
+  "results/m2/refit-w5/parts-play.tsv": "59ce3c628d3e7affc40883274fe98fae0d78920c6d504e09081af7e8856c3e2d",
+  "results/m2/refit-w5/parts-playhold.tsv": "b0495ba70071769ec72bc6308115891ddb6b42518a45e657174b4bd27e3a3ff1",
+  "results/m2/refit-w5/play.bin": "66f6ec199f59455504cae9b83ca94dfc4fd88d67ce9eef7ddd68ec9064d8465a",
+  "results/m2/refit-w5/play.npz": "8cd7c465e1b74f663a4ad337ad99e622851cd07ff5c172a508fb317e6b43f234",
+  "results/m2/refit-w5/playhold.bin": "ced4834198c3728d6d9642036838b55d5d813097cc57c3a5dd3696f7a0cb17f6",
+  "results/m2/refit-w5/playhold.npz": "d4518397fa0124dfbc3c33a991ac9a3714f25f02ef647a6fdefb182f04d37eb0",
+  "results/m2/refit-w5/refined-held-P4.npz": "bf60d2b94706c564d3096d5d5ec406f6ddf8223d5f483fd2c8b7eb6e825c6506",
+  "results/m2/refit-w5/refined-held-P5.npz": "7df40da824d296315011f92b4831783f7d14eb858e2692d588838198fb0a0aec"
+ }
+}

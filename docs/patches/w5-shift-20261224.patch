@@ -1,0 +1,532 @@
+diff --git a/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs b/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
+index 2bc252c..ea06a6b 100644
+--- a/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
++++ b/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
+@@ -25,7 +25,11 @@ public sealed class QueueNetContinuationEvaluator(IContinuationRootEvaluator sea
+     public ContinuationEvaluation Evaluate(ContinuationRootRequest root, Action<ContinuationEvaluation> first, CancellationToken cancellationToken)
+     {
+         var used = options(root.RemainingBagHypotheses.Count);
+-        if (search is not ContinuationCertifiedEvaluator certified) return Convert(root, search.Evaluate(root, used, cancellationToken), used);
++        if (search is not ContinuationCertifiedEvaluator certified)
++        {
++            var plain = search.Evaluate(root, used, cancellationToken);
++            return Convert(root, QueueSearch?.ShownValue is { } shown ? shown.Show(root, plain, used, null) : plain, used);
++        }
+         var result = certified.Evaluate(root, used, unproven => first(Open(root, unproven, used, null, Convert(root, unproven, used) with { IsProvisional = true })), cancellationToken);
+         var value = Convert(root, result, used, certified.LastProof);
+         if (certified.LastProof is not { } proof) return Open(root, result, used, null, value) with { Detail = $"{value.Detail} · {(certified.LastError is TimeoutException ? "証明は時間切れ" : $"証明に失敗（{certified.LastError?.GetType().Name}）")}" };
+@@ -64,7 +68,7 @@ public sealed class QueueNetContinuationEvaluator(IContinuationRootEvaluator sea
+     public ContinuationEvaluation? FromRefiner(ContinuationRootRequest root, IReadOnlyList<ContinuationBetterValue?> values)
+     {
+         if (values.Skip(1).Any(v => v is null)) return null;
+-        var p = Ordered(values.Select(v => v is { } x ? (float)x.P : float.NaN).ToArray());
++        var p = Ordered(values.Select(v => v is { } x ? (float)x.P : float.NaN).Select((p, n) => (float)Shifted(root, n + 1, p)).ToArray());
+         var mean = ContinuationProbabilities.FromSpan(p);
+         return new ContinuationEvaluation(mean, mean, mean, TimeSpan.Zero)
+         {
+@@ -90,7 +94,7 @@ public sealed class QueueNetContinuationEvaluator(IContinuationRootEvaluator sea
+         ContinuationBounds Bounds(int n) => proof?.Bounds[n] ?? ContinuationBounds.Unknown;
+         var p = value.Mean.ToArray();
+         for (var n = 0; n < p.Length; n++)
+-            if (better[n] is { } v) p[n] = (float)Math.Clamp(v.P, Bounds(n).Lo, Math.Max(Bounds(n).Lo, Bounds(n).Hi));
++            if (better[n] is { } v) p[n] = (float)Math.Clamp(Shifted(root, n + 1, v.P), Bounds(n).Lo, Math.Max(Bounds(n).Lo, Bounds(n).Hi));
+         p = Ordered(p);
+         var values = ContinuationProbabilities.FromSpan(p);
+         var moves = better.Max(b => b?.Moves ?? 0);
+@@ -106,6 +110,12 @@ public sealed class QueueNetContinuationEvaluator(IContinuationRootEvaluator sea
+         };
+     }
+ 
++    /// <summary>
++    /// The refiners average values without the shift of the model (ContinuationShownValue.Shift); it is added here, once, as for the first value. Otherwise every better
++    /// value would fall back by that much.
++    /// </summary>
++    private double Shifted(ContinuationRootRequest root, int n, double v) => QueueSearch?.ShownValue?.Shift is { } shift ? shift.At(n, v, root) : v;
++
+     /// <summary>
+     /// P_n is at least P_(n + 1). Only the later one gives way: P_1 and P_2 were checked with exact values, the later ones less or not at all. The values are inside
+     /// their proven bounds, which have the same order, so this leaves them inside.
+diff --git a/tests/TetrioParity.Continuation.Tests/Program.cs b/tests/TetrioParity.Continuation.Tests/Program.cs
+index 43dedac..f81d972 100644
+--- a/tests/TetrioParity.Continuation.Tests/Program.cs
++++ b/tests/TetrioParity.Continuation.Tests/Program.cs
+@@ -72,6 +72,7 @@ internal static class Program
+             ("a net with queue inputs waits for three NEXT pieces", MinNext),
+             ("refiner: settings, off by default", RefinerTests.Settings),
+             ("refiner: better values keep bounds, order and metrics", RefinerTests.BetterValuesFit),
++            ("refiner: shift of the model, once for every value", RefinerTests.ShiftedOnce),
+             ("refiner: which value is shown, never back", RefinerTests.WhichValueIsShown),
+             ("refiner: answers of old positions, failures", RefinerTests.OldAnswersAndFailures),
+             ("refiner on the CPU", RefinerTests.OnTheCpu),
+diff --git a/tests/TetrioParity.Continuation.Tests/RefinerTests.cs b/tests/TetrioParity.Continuation.Tests/RefinerTests.cs
+index 13f0202..77f2bce 100644
+--- a/tests/TetrioParity.Continuation.Tests/RefinerTests.cs
++++ b/tests/TetrioParity.Continuation.Tests/RefinerTests.cs
+@@ -609,6 +609,67 @@ internal static class RefinerTests
+         finally { (evaluator as IDisposable)?.Dispose(); }
+     }
+ 
++    /// <summary>A model with "logit-mix-2": first value, better values and those that come before the search get the same shift, once.</summary>
++    public static void ShiftedOnce()
++    {
++        var source = Path.Combine(RecordedFlowTests.Fixtures, "queue", "tiny-look");
++        var folder = Directory.CreateTempSubdirectory("tetrio-continuation-shift-").FullName;
++        try
++        {
++            foreach (var f in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
++            {
++                var to = Path.Combine(folder, Path.GetRelativePath(source, f));
++                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
++                File.Copy(f, to);
++            }
++            var file = Path.Combine(folder, "model.json");
++            var manifest = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!;
++            IContinuationProbabilityEvaluator With(string formula, string shift)
++            {
++                manifest["shownValue"] = System.Text.Json.Nodes.JsonNode.Parse("{ \"formula\": \"" + formula + "\", \"clip\": 0.001, \"beam\": 24, \"depth\": 5, \"coefficients\": [[2,0.3,0],[1.5,0.3,0],[1,0.3,0],[0,0.3,0],[-1,0.3,0]]" + shift + " }");
++                File.WriteAllText(file, manifest.ToJsonString());
++                return ContinuationProbabilityFeature.LoadEvaluator(new(true, folder));
++            }
++            var old = With("logit-mix-1", "");
++            var made = With("logit-mix-2", ", \"shift\": { \"least_height\": 6, \"split_height\": 10, \"ranges\": [null, null, null, [[0.3,0.3,0.3,0.3]], [[0.4,0.4,0.4,0.4]]] }");
++            try
++            {
++                static double Up(double v, double a) => 1 / (1 + Math.Exp(-(Math.Log(v / (1 - v)) + a)));
++                bool Near(double a, double b) => Math.Abs(a - b) < 1e-5;
++                var (moved, compared) = (0, 0);
++                var random = new Random(8);
++                for (var k = 0; k < 40; k++)
++                {
++                    var rows = new ushort[40];
++                    var height = k % 8 == 0 ? 4 : 8 + random.Next(8);
++                    for (var y = 0; y < height; y++) rows[y] = (ushort)(0x3FF & ~(1 << random.Next(5)));
++                    var lowest = Enumerable.Range(0, 10).Min(x => Enumerable.Range(0, 20).Where(y => (rows[y] >> x & 1) != 0).Select(y => y + 1).DefaultIfEmpty(0).Max());
++                    var root = Root with { Rows = rows };
++                    var (a, b) = (old.Evaluate(root, CancellationToken.None), made.Evaluate(root, CancellationToken.None));
++                    Check(a.Mean.P1 == b.Mean.P1 && a.Mean.P2 == b.Mean.P2 && a.Mean.P3 == b.Mean.P3 && b.Mean.P4 >= a.Mean.P4 && b.Mean.P5 >= a.Mean.P5, "P_1 to P_3 stay");
++                    if (lowest < 6) Check(a.Mean == b.Mean, "low board");
++                    if (b.Mean.P4 > a.Mean.P4) moved++;
++                    if (a.Refine is not { } before || b.Refine is not { } after) continue;
++                    compared++;
++                    ContinuationBetterValue?[] better = [null, null, null, new(.05, 2), new(.05, 2)];
++                    var (p, q) = (before(better), after(better));
++                    Check(q.Mean.P4 >= p.Mean.P4 && q.Mean.P4 <= Math.Max(p.Mean.P4, Up(.05, .3)) + 1e-5 && q.Mean.P5 <= Math.Max(p.Mean.P5, Up(.05, .4)) + 1e-5, $"better values, once: {p.Mean} {q.Mean}");
++                }
++                Check(moved > 5 && compared > 5, $"moved {moved}, compared {compared}");
++                var tall = new ushort[40];
++                for (var y = 0; y < 8; y++) tall[y] = (ushort)(0x3FF & ~(1 << (y % 2)));
++                foreach (var (rows, a4, a5) in new[] { (tall, .3, .4), (new ushort[40], 0.0, 0.0) })
++                {
++                    var r = Root with { Rows = rows };
++                    var early = ((QueueNetContinuationEvaluator)made).FromRefiner(r, [null, new(.9, 1), new(.8, 1), new(.5, 1), new(.3, 1)])!.Mean;
++                    Check(Near(early.P2, .9) && Near(early.P3, .8) && Near(early.P4, Up(.5, a4)) && Near(early.P5, Up(.3, a5)), $"before the search: {early}");
++                }
++            }
++            finally { (old as IDisposable)?.Dispose(); (made as IDisposable)?.Dispose(); }
++        }
++        finally { Directory.Delete(folder, true); }
++    }
++
+     /// <summary>
+     /// The refiner on the CPU with a tiny net: the mean over the next piece of what the search says after its own move; it can be cancelled, and it does not
+     /// disturb a search that runs at the same time.
+diff --git a/tools/ContinuationRuntime.Tests/Fixtures/queue/value-shift.json b/tools/ContinuationRuntime.Tests/Fixtures/queue/value-shift.json
+new file mode 100644
+index 0000000..100c681
+--- /dev/null
++++ b/tools/ContinuationRuntime.Tests/Fixtures/queue/value-shift.json
+@@ -0,0 +1 @@
++{"source": "benchmarks/refit_w5.py move", "value": [0.0, 0.02, 0.0200001, 0.03, 0.05, 0.15, 0.25, 0.375, 0.5, 0.625, 0.75, 0.85, 0.95, 0.9799999, 0.98, 1.0, 0.625095466604667, 0.8972138009695755, 0.7756856902451935, 0.22520718999059186, 0.30016628491122543, 0.8735534453962619, 0.005265304565574724, 0.8212284183827663, 0.7970694287520462, 0.4679349528437208, 0.3030324268193135, 0.2784256121007733, 0.2548695876541246, 0.4450763058826466, 0.5045482589579533, 0.5534973520744925, 0.9955002834343927, 0.7926619192137531, 0.6221792294411627, 0.9889601476818849, 0.21530869823559895, 0.16021203385784455, 0.6125396042730308, 0.04394200796138337, 0.03568027877359614, 0.5148888202713703, 0.4662060253252891, 0.9171677731928523, 0.6292262544910104, 0.5141176465995139, 0.49687343539350426, 0.24751492202733083, 0.01179402554250586, 0.19240214398531064, 0.6920321208818392, 0.2006067239869952, 0.3695363106022067, 0.0037342420520759534, 0.8300477298017456, 0.15446108106143985, 0.26759930456378545, 0.8803321539808286, 0.5097908098684232, 0.8471502463658693, 0.6397171669425262, 0.7417709473618571, 0.09149560506304566, 0.5411438213764888, 0.50777223630035, 0.8713393766928806, 0.3612640590141576, 0.5981840672072131, 0.05925164234550362, 0.3876318011107287, 0.32303634625820665, 0.15019972907045187, 0.8163381038190757, 0.37944617155031246, 0.9787478844112216, 0.5899916930106103, 0.6050562538298513, 0.6379965807883322, 0.6764502438127883, 0.1507880191683687, 0.44031346718818754, 0.23956396182952333, 0.40249829810398163, 0.09670409393174562, 0.9678280510488214, 0.21500403735588003, 0.6717651626112849, 0.3004200814790703, 0.8740770261495044, 0.6622147383384538, 0.13161581580830573, 0.8450743208745529, 0.9449481711449795, 0.9039167881959268, 0.5697191478592772, 0.1454599537609269, 0.19246349496833237, 0.9279056847445244, 0.5523264876672638, 0.18055249844891164, 0.8840568941964699, 0.6415717052224807, 0.5696942744738079, 0.3762878361299201, 0.41095528215712984, 0.23948921268184487, 0.03805728669123909, 0.876218808109271, 0.4677302168140961, 0.5476351992137353, 0.3221633097802251, 0.7513249198549279, 0.025196870801760363, 0.37218527256520395, 0.03035029438411163, 0.12289210220500935, 0.9671482353973677, 0.6577607300385144, 0.4282202463894813, 0.5237401079104803, 0.8728092085647744, 0.3442106669960262, 0.5902909822897147, 0.6836843733395437, 0.35541377702351207, 0.5190984864959901, 0.7652473832785226, 0.9091793139905502, 0.1510622780768155, 0.9334193923074285, 0.005178865815432143, 0.752977503597754, 0.8105268303172452, 0.13676405154258153, 0.41890365091318515, 0.8152562779950456, 0.014271189684610608, 0.6284619478662907, 0.7930236580980341, 0.5130035828222085, 0.7258494205510871, 0.22642348269714407, 0.19852114799267284, 0.3631269505503516, 0.17940602756714652, 0.34606143911247844, 0.9481240614108147, 0.5733327176111209, 0.34006806742083984, 0.2715246198087853, 0.9520394907075223, 0.44447820964711326, 0.9803947508805895, 0.515522669106271, 0.521166129026224, 0.8965405237160008, 0.7427674182150396, 0.5806528638528226, 0.4266495038362583, 0.8781878594182805, 0.4116461499068884, 0.9227595761684675, 0.06871535212186153, 0.42999686190116304, 0.519514819877859, 0.9509381955818498, 0.25099924666475815, 0.8060391472621088, 0.6764711999985934, 0.717085904281123, 0.6296221828402035, 0.97156070846158, 0.33268145921132486, 0.39827555967937056, 0.2029117522135162, 0.05070405527227051, 0.2129081949753392, 0.9154643971239083, 0.8401688171583896, 0.11240574149257898, 0.6037790253168653, 0.4791964948896248, 0.5946848704882786, 0.6592750066090632, 0.3066594908888719, 0.9613508447364569, 0.4658400350611249, 0.6281008548649069, 0.6352261838997132, 0.18388939650969116, 0.06186541815637414, 0.4115168234979749, 0.7640300884384686, 0.8152217882917717, 0.729989249002065, 0.113204952525223, 0.9133548615310455, 0.8020365779972838, 0.8776913666495335, 0.5233041529751773], "lowest": [17, 19, 6, 0, 3, 0, 9, 0, 5, 5, 14, 5, 19, 3, 20, 11, 5, 0, 6, 12, 2, 3, 2, 14, 1, 0, 9, 6, 11, 19, 18, 11, 13, 17, 9, 13, 4, 12, 4, 4, 15, 12, 7, 0, 4, 16, 9, 20, 18, 17, 0, 1, 12, 7, 17, 6, 3, 2, 6, 13, 2, 16, 6, 6, 13, 18, 9, 16, 6, 2, 17, 16, 15, 18, 10, 4, 12, 12, 8, 13, 5, 12, 16, 2, 9, 13, 1, 13, 19, 17, 14, 16, 7, 6, 1, 15, 6, 18, 9, 18, 2, 3, 7, 0, 10, 13, 13, 4, 3, 11, 13, 19, 18, 7, 3, 5, 18, 9, 20, 13, 12, 2, 12, 7, 17, 2, 4, 13, 14, 17, 11, 7, 6, 7, 13, 11, 6, 4, 14, 5, 4, 6, 17, 9, 12, 1, 7, 15, 16, 12, 18, 6, 3, 1, 4, 16, 18, 2, 10, 2, 17, 2, 13, 1, 15, 19, 15, 5, 17, 6, 15, 17, 10, 13, 17, 3, 0, 9, 3, 18, 18, 7, 6, 14, 9, 2, 13, 15, 1, 16, 11, 17, 17, 14, 7, 7, 15, 1, 4, 10], "cases": [{"ranges": [[0.3, 0.39, 0.28, 0.16]], "result": [0.0, 0.02, 0.02000013166633766, 0.03, 0.05, 0.15, 0.3103224420123704, 0.375, 0.5, 0.625, 0.7787871285056837, 0.85, 0.9570754776902315, 0.9799999, 0.98, 1.0, 0.625095466604667, 0.8972138009695755, 0.8022948117129174, 0.28179507257421493, 0.30016628491122543, 0.8735534453962619, 0.005265304565574724, 0.8435248802467429, 0.7970694287520462, 0.4679349528437208, 0.3793721646997715, 0.34753790178229255, 0.31672661172327926, 0.5267034074364746, 0.5740008528043029, 0.6212392743038462, 0.9955002834343927, 0.817730446147702, 0.6854232120742064, 0.9889601476818849, 0.21530869823559895, 0.2047850945921378, 0.6125396042730308, 0.04394200796138337, 0.04276159472616766, 0.584086769850464, 0.5433336646731372, 0.9171677731928523, 0.6292262544910104, 0.5833365814450799, 0.5671387346058273, 0.3074835728124992, 0.01179402554250586, 0.24333591587840178, 0.6920321208818392, 0.2006067239869952, 0.46312045606692875, 0.0037342420520759534, 0.8514432196641288, 0.19781102788227387, 0.26759930456378545, 0.8803321539808286, 0.5791215340124928, 0.866738347032577, 0.6397171669425262, 0.7727768406806639, 0.11967527769204608, 0.6094374689525853, 0.5771516492126079, 0.8882365422780756, 0.4529088600986495, 0.6632708221981931, 0.0783570328002336, 0.3876318011107287, 0.404940650251937, 0.19262617258962275, 0.8391250066389883, 0.4735309951430546, 0.9789646063070852, 0.5899916930106103, 0.6696446035395873, 0.6974694453140218, 0.7253641763267175, 0.19334282830912516, 0.44031346718818754, 0.2983700658345003, 0.49250215843764256, 0.09670409393174562, 0.9702969567771635, 0.26992132625538856, 0.6717651626112849, 0.37601163255125797, 0.8906597695427635, 0.7150490409073045, 0.1698420589835433, 0.8648860262900834, 0.952702939493498, 0.9169433434761195, 0.5697191478592772, 0.18684193056110104, 0.24340861297435187, 0.9379033520858878, 0.6201241320636944, 0.22923978840076195, 0.8840568941964699, 0.6415717052224807, 0.6365922620497212, 0.3762878361299201, 0.4993769192755963, 0.2982841652919926, 0.04651959906208912, 0.876218808109271, 0.4677302168140961, 0.6156489139525254, 0.4038310738940396, 0.7800042366283811, 0.027101598301133376, 0.4663770760920618, 0.03035029438411163, 0.12289210220500935, 0.969774852009518, 0.7118195949210785, 0.5132822240126926, 0.5926742978637116, 0.8895378108239332, 0.3442106669960262, 0.6559208506210112, 0.7306040839746666, 0.44564951499296035, 0.5190984864959901, 0.7652473832785226, 0.9215543162908411, 0.1936768350868713, 0.9426996637584232, 0.005178865815432143, 0.7815216522140013, 0.8338880239916363, 0.17618217576239617, 0.5057995247906695, 0.8381507915987458, 0.014271189684610608, 0.6284619478662907, 0.8180584874007962, 0.5130035828222085, 0.7258494205510871, 0.2832052727671908, 0.25057218624293837, 0.4552139535439898, 0.22787013224079852, 0.34606143911247844, 0.9554525542190653, 0.640022475433689, 0.4264646832244426, 0.33854248918217045, 0.9585459967507365, 0.5262296396561298, 0.9803947508805895, 0.515522669106271, 0.521166129026224, 0.9104680686254065, 0.7735039180191475, 0.5806528638528226, 0.5120240088099739, 0.8781878594182805, 0.4999366312383332, 0.9227595761684675, 0.09057845639345162, 0.42999686190116304, 0.5885801661768989, 0.9577508107729819, 0.31163745873635407, 0.8060391472621088, 0.7253793564948917, 0.7548159544785101, 0.6913759808979331, 0.9731963416609598, 0.41715877133818796, 0.4890529484229441, 0.2557466431090757, 0.05070405527227051, 0.2129081949753392, 0.9270517222271077, 0.8401688171583896, 0.14599063232268597, 0.6684617980261005, 0.5534616991638089, 0.6600162814436503, 0.7129176874164124, 0.3840300485866033, 0.9613508447364569, 0.5430473064014623, 0.690267993508102, 0.6352261838997132, 0.2332204105891777, 0.08174037765376271, 0.4998318779057891, 0.7916504701735193, 0.8381197273658778, 0.7641934608701024, 0.14698908915343434, 0.9252077178465511, 0.8020365779972838, 0.8776913666495335, 0.5922523177432704]}, {"ranges": [[0, 0.2, 0, 0.5]], "result": [0.0, 0.02, 0.020000100000000003, 0.03, 0.05, 0.15, 0.25, 0.375, 0.5, 0.625, 0.75, 0.85, 0.9690648656695329, 0.9799999, 0.98, 1.0, 0.625095466604667, 0.8972138009695755, 0.7945224815509462, 0.22520718999059186, 0.30016628491122543, 0.8735534453962619, 0.005265304565574724, 0.8652581203095283, 0.7970694287520462, 0.4679349528437208, 0.3224604098969152, 0.28853801331800044, 0.2565406701263324, 0.4664950811566897, 0.5045482589579533, 0.5534973520744925, 0.9955002834343927, 0.8222464433116004, 0.6221792294411627, 0.9889601476818849, 0.21530869823559895, 0.16021203385784455, 0.6125396042730308, 0.04394200796138337, 0.03568027877359614, 0.5148888202713703, 0.4794173856801932, 0.9171677731928523, 0.6292262544910104, 0.5141176465995139, 0.4980975418502742, 0.24751492202733083, 0.01179402554250586, 0.19240214398531066, 0.6920321208818392, 0.2006067239869952, 0.4152843622932367, 0.0037342420520759534, 0.8775156701704737, 0.15446108106143985, 0.26759930456378545, 0.8803321539808286, 0.5097908098684232, 0.8997983882258673, 0.6397171669425262, 0.7417709473618571, 0.09149560506304566, 0.5411438213764888, 0.50777223630035, 0.917802205235193, 0.40372296761200904, 0.5981840672072131, 0.05925164234550362, 0.3876318011107287, 0.3502862068194466, 0.15019972907045187, 0.8582455549511755, 0.4257262714580535, 0.9794179840445153, 0.5899916930106103, 0.6050562538298513, 0.6379965807883322, 0.6764502438127883, 0.1507880191683687, 0.44031346718818754, 0.23956396182952333, 0.4401905590336585, 0.09670409393174562, 0.9749481860750518, 0.21500403735588006, 0.6717651626112849, 0.3188404447986093, 0.919642390841667, 0.6622147383384539, 0.13161581580830573, 0.8972013804661966, 0.9658700827307839, 0.9394327946277881, 0.5697191478592772, 0.1454599537609269, 0.19246349496833237, 0.9549959622482634, 0.5523264876672638, 0.18055249844891164, 0.8840568941964699, 0.6415717052224807, 0.5696942744738079, 0.3762878361299201, 0.4454523449187813, 0.23948921268184487, 0.0380572866912391, 0.876218808109271, 0.4677302168140961, 0.5476351992137353, 0.3490685970229089, 0.7523632381998185, 0.02519687080176037, 0.4189839253420232, 0.03035029438411163, 0.12289210220500935, 0.9746976909015885, 0.6577607300385144, 0.4561329361698133, 0.5237401079104803, 0.9187907115592281, 0.3442106669960262, 0.5902909822897147, 0.6836843733395437, 0.39554134688820175, 0.5190984864959901, 0.7652473832785226, 0.9428730281832407, 0.1510622780768155, 0.9585304238661262, 0.005178865815432143, 0.7553015578075901, 0.8497181528212645, 0.13676405154258153, 0.4503789545405059, 0.8566739187845734, 0.014271189684610608, 0.6284619478662907, 0.8228206949867904, 0.5130035828222085, 0.7258494205510871, 0.22642348269714407, 0.19852114799267284, 0.4063274774939652, 0.17940602756714652, 0.34606143911247844, 0.9678800331064128, 0.5733327176111209, 0.37407679354572143, 0.2791080683381606, 0.969678798978639, 0.4661283317506414, 0.9803947508805895, 0.515522669106271, 0.521166129026224, 0.934585764260639, 0.7427674182150396, 0.5806528638528226, 0.45516429272130005, 0.8781878594182805, 0.4458812560444135, 0.9227595761684675, 0.06871535212186154, 0.42999686190116304, 0.519514819877859, 0.9693457536937631, 0.25133985472553766, 0.8060391472621088, 0.6764711999985934, 0.717085904281123, 0.6296221828402035, 0.9763738799790472, 0.3637517214034935, 0.4375548991986833, 0.2029117522135162, 0.05070405527227051, 0.2129081949753392, 0.9469624201320768, 0.8401688171583896, 0.11240574149257901, 0.6037790253168654, 0.4873369427333644, 0.5946848704882786, 0.6592750066090632, 0.3274925277941687, 0.9613508447364569, 0.47919403915642245, 0.6281008548649069, 0.6352261838997132, 0.18388939650969116, 0.06186541815637415, 0.4458009767369424, 0.774671686108545, 0.8566236934331776, 0.729989249002065, 0.11320495252522302, 0.9455921845809575, 0.8020365779972838, 0.8776913666495335, 0.5233041529751773]}, {"ranges": [[0.1, 0, 0.3, 0.2], [0.4, 0.25, 0.5, 0]], "result": [0.0, 0.02, 0.020000110555440428, 0.03, 0.05, 0.15, 0.25, 0.375, 0.5, 0.625, 0.75, 0.85, 0.95, 0.9799999, 0.98, 1.0, 0.625095466604667, 0.8972138009695755, 0.808562897470735, 0.2782273183741559, 0.30016628491122543, 0.8735534453962619, 0.005265304565574724, 0.8212284183827663, 0.7970694287520462, 0.4679349528437208, 0.3030324268193135, 0.2784256121007733, 0.3051680816942386, 0.507353251093511, 0.5688345001316542, 0.6387496230595685, 0.9955002834343927, 0.7926619192137532, 0.6882071084521328, 0.9889601476818849, 0.21530869823559895, 0.21839639209837627, 0.6125396042730308, 0.04394200796138337, 0.045407473480079986, 0.5838815285446087, 0.46620602532528915, 0.9171677731928523, 0.6292262544910104, 0.5827638966301035, 0.4968734353935043, 0.29759557304853773, 0.01179402554250586, 0.24875527510346235, 0.6920321208818392, 0.2006067239869952, 0.42942278534905554, 0.0037342420520759534, 0.8300477298017456, 0.16721884118912442, 0.26759930456378545, 0.8803321539808286, 0.5155377836142164, 0.8471502463658693, 0.6397171669425262, 0.7487821583231201, 0.10015452720364128, 0.5650835935059896, 0.5735396618903613, 0.8713393766928806, 0.36126405901415765, 0.6990210091787873, 0.06507765731754943, 0.3876318011107287, 0.3799282589092952, 0.2085967499931134, 0.8163381038190757, 0.4398182762579906, 0.9787478844112216, 0.5899916930106103, 0.7079290314483077, 0.7348103940594152, 0.7308502985933487, 0.20917782689080958, 0.44031346718818754, 0.29074769553845065, 0.4637969006714161, 0.09670409393174562, 0.9708848989220009, 0.2691974950484778, 0.6717651626112849, 0.3554201102947791, 0.8740770261495046, 0.7378982928954315, 0.18441048211057293, 0.845074320874553, 0.9544730520219511, 0.9199393080584691, 0.5697191478592772, 0.20251282264605958, 0.20079482963390136, 0.9279056847445245, 0.5825983385174466, 0.23776604506479487, 0.8840568941964699, 0.6415717052224807, 0.6095445722144889, 0.3762878361299201, 0.47252328492222734, 0.29068303582001914, 0.049718896308461574, 0.876218808109271, 0.4677302168140961, 0.6305682775988777, 0.37898754441378973, 0.7513249198549279, 0.027767086085176407, 0.37218527256520395, 0.03035029438411163, 0.12289210220500935, 0.9671482353973677, 0.7168899591487273, 0.49022219332634986, 0.5966535732769965, 0.8728092085647744, 0.3442106669960262, 0.6886645239527834, 0.7362433825242514, 0.4145163311963679, 0.5190984864959901, 0.7652473832785226, 0.9091793139905502, 0.2094484912275264, 0.9334193923074285, 0.005178865815432143, 0.7882745309642465, 0.8393550318362377, 0.14900443212493272, 0.4806906996452964, 0.8152562779950456, 0.014271189684610608, 0.6284619478662907, 0.7930236580980341, 0.5130035828222085, 0.7258494205510871, 0.23002392999822419, 0.25435357848676854, 0.3631269505503516, 0.23669191944925216, 0.34606143911247844, 0.9571243924281583, 0.6659806680455433, 0.3981951764069542, 0.32368217806151167, 0.9520394907075224, 0.4444782096471133, 0.9803947508805895, 0.515522669106271, 0.521166129026224, 0.8965405237160009, 0.7489284662849416, 0.5806528638528226, 0.48861837301578215, 0.8781878594182805, 0.4732345021851138, 0.9227595761684675, 0.09916005536543533, 0.42999686190116304, 0.5905696740518783, 0.9509381955818498, 0.30084231390271465, 0.8060391472621088, 0.739754877076409, 0.7611017641719534, 0.733758937122105, 0.97156070846158, 0.3902926962887433, 0.45942554807002883, 0.2583403657494927, 0.05070405527227051, 0.2129081949753392, 0.9297110145119662, 0.8401688171583896, 0.15890478208317477, 0.7062812402206473, 0.4791964948896248, 0.6476013308781211, 0.7375193035808624, 0.3066594908888719, 0.9613508447364569, 0.5282565980235363, 0.7335687117783661, 0.6352261838997132, 0.240881174888713, 0.08956710573163537, 0.473101385478104, 0.7640300884384686, 0.8152217882917717, 0.7707001857384431, 0.12363879405392449, 0.9133548615310455, 0.8020365779972838, 0.8776913666495335, 0.5960269799053514]}]}
+\ No newline at end of file
+diff --git a/tools/ContinuationRuntime.Tests/Program.cs b/tools/ContinuationRuntime.Tests/Program.cs
+index 2859783..c6f1a69 100644
+--- a/tools/ContinuationRuntime.Tests/Program.cs
++++ b/tools/ContinuationRuntime.Tests/Program.cs
+@@ -90,6 +90,10 @@ internal static class Program
+         Run("queue V1 mixed shown value: formula, limits, refused entries", () => ShownValueTests.Formula());
+         Run("queue V2 mixed shown value in the search", () => ShownValueTests.InTheSearch(look, Path.Combine(fixtures, "e1-states.bin")));
+         Run("queue A1 value after one move, also after HOLD", () => AfterMoveTests.LikeSearchesOfTheNextPositions(look, Path.Combine(fixtures, "e1-states.bin")));
++        Run("queue V5 shift of the shown value vs Python", () => ValueShiftTests.Function(Path.Combine(fixtures, "queue", "value-shift.json")));
++        Run("queue V6 shift: entries that are refused, same numbers", () => ValueShiftTests.Entries());
++        Run("queue V7a shift: bounds and order", () => ValueShiftTests.Bounds(look, Path.Combine(fixtures, "e1-states.bin")));
++        Run("queue V7 shift with search and proof", () => ValueShiftTests.InTheSearch(look, Path.Combine(fixtures, "e1-states.bin")));
+         Run("queue V4 wider last step for undecided positions", () => ShownValueTests.WideStep(look, Path.Combine(fixtures, "e1-states.bin")));
+         var app = opts.GetValueOrDefault("app-model") ?? FindUp(Path.Combine("benchmarks", "results", "m2", "app-model"));
+         Run("queue V3 mixed shown value vs Python (200 positions)", () => ShownValueTests.MatchesPython(Path.Combine(fixtures, "queue", "shown-value.json"), app));
+diff --git a/tools/ContinuationRuntime.Tests/ValueShiftTests.cs b/tools/ContinuationRuntime.Tests/ValueShiftTests.cs
+new file mode 100644
+index 0000000..96c80b2
+--- /dev/null
++++ b/tools/ContinuationRuntime.Tests/ValueShiftTests.cs
+@@ -0,0 +1,141 @@
++using System.Text.Json.Nodes;
++using TetrioParity.ContinuationRuntime;
++
++namespace TetrioParity.ContinuationRuntime.Tests;
++
++/// <summary>ContinuationValueShift: the shown value moved toward a stronger player. The function against Python; in the search with the proof.</summary>
++internal static class ValueShiftTests
++{
++    private const string One = "[null, null, null, [[0.3, 0.39, 0.28, 0.16]], [[0.31, 0.4, 0.32, 0.24]]]";
++    private static string Shift(string ranges, int least = 6) => $$"""{ "least_height": {{least}}, "split_height": 10, "ranges": {{ranges}} }""";
++    private static string Entry(string? shift, string formula) => $$"""
++        { "formula": "{{formula}}", "clip": 0.001, "beam": 24, "depth": 5, "coefficients": [[2, 0.3, 0], [1.5, 0.3, 0], [1, 0.3, 0], [0, 0.3, 0], [-1, 0.3, 0]]{{(shift is null ? "" : $", \"shift\": {shift}")}} }
++        """;
++
++    private static ContinuationShownValue Parse(string? shift, string? formula = null) =>
++        ContinuationShownValue.Parse(JsonNode.Parse(Entry(shift, formula ?? (shift is null ? ContinuationShownValue.Formula : ContinuationShownValue.ShiftedFormula))))!;
++
++    public static void Function(string fixture)
++    {
++        var j = JsonNode.Parse(File.ReadAllText(fixture))!;
++        double[] D(JsonNode? n) => n!.AsArray().Select(v => (double)v!).ToArray();
++        var (value, lowest, worst, moved) = (D(j["value"]), D(j["lowest"]), 0.0, 0);
++        foreach (var c in j["cases"]!.AsArray())
++        {
++            var shift = Parse(Shift($"[null, null, null, null, {c!["ranges"]!.ToJsonString()}]")).Shift!;
++            var expected = D(c["result"]);
++            for (var i = 0; i < value.Length; i++)
++            {
++                var v = shift.At(5, value[i], (int)lowest[i]);
++                worst = Math.Max(worst, Math.Abs(v - expected[i]));
++                if (v > value[i]) moved++;
++                Assert.True(shift.At(4, value[i], (int)lowest[i]) == value[i], "null: stays");
++            }
++            foreach (var h in new[] { 6, 9, 10, 20 })
++                for (var k = 1; k < 5000; k++) Assert.True(shift.At(5, k / 5000.0, h) > shift.At(5, (k - 1) / 5000.0, h), $"order of two values at {k / 5000.0}");
++        }
++        Program.Info($"{3 * value.Length} values, {moved} moved, against Python max|diff|={worst:E1}");
++        Assert.True(worst < 1e-12 && moved > 200, "function");
++    }
++
++    public static void Entries()
++    {
++        Assert.True(Parse(null).Shift is null && Parse(Shift(One)).Shift is { LeastHeight: 6, SplitHeight: 10 }, "old and new entry");
++        foreach (var bad in new[]
++        {
++            Entry(Shift(One), ContinuationShownValue.Formula), Entry(null, ContinuationShownValue.ShiftedFormula), // an old runtime would show the values without it
++            Entry(Shift("[null, null, null, null]"), "logit-mix-2"), Entry(Shift("[null, null, null, null, [[0.1, 0.1, 0.1]]]"), "logit-mix-2"), Entry(Shift("[null, null, null, null, []]"), "logit-mix-2"),
++            Entry(Shift("[null, null, null, null, [[0.1, 0.1, 0.1, -0.1]]]"), "logit-mix-2"), Entry(Shift("[null, null, null, null, [[0, 0, 0, 1]]]"), "logit-mix-2"),
++            Entry(Shift("[null, null, null, null, [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]]"), "logit-mix-2"), Entry(Shift("[null, null, null, null, \"a\"]"), "logit-mix-2"),
++            Entry(Shift(One).Replace("\"split_height\": 10, ", ""), "logit-mix-2"), Entry(Shift(One, 12), "logit-mix-2"),
++        }) Assert.Throws<InvalidDataException>(() => ContinuationShownValue.Parse(JsonNode.Parse(bad)), bad);
++        // the reliability classes are tied to the numbers
++        Assert.True(ContinuationShownValue.Same(Parse(Shift(One)), Parse(Shift(One))) && !ContinuationShownValue.Same(Parse(Shift(One)), Parse(null))
++            && !ContinuationShownValue.Same(Parse(Shift(One)), Parse(Shift(One.Replace("0.16", "0.17")))) && !ContinuationShownValue.Same(Parse(Shift(One)), Parse(Shift(One, 7))), "same numbers");
++    }
++
++    /// <summary>Made-up results and bounds: never above a bound, in order, never lower than before, one value for Mean, Min and Max.</summary>
++    public static void Bounds(string model, string starts)
++    {
++        var search = ContinuationQueueRootSearch.Load(model);
++        var o = search.DisplayFor(1) with { Threads = 1, BudgetMilliseconds = 0 };
++        var rows = new ushort[40];
++        for (var y = 0; y < 8; y++) rows[y] = (ushort)(0x3FF & ~(1 << (y % 2)));
++        var r = GoldenTests.ToRequest(GoldenTests.ReadStarts(starts)[0]) with { Rows = rows };
++        using var prover = new ContinuationProver(null);
++        var (result, proof, shown) = (search.Evaluate(r, o, CancellationToken.None), prover.Prove(r, new ContinuationProofOptions(1, 1), CancellationToken.None), Parse(Shift(One)));
++        var lowest = ContinuationReliabilityModel.Shape(rows).Lowest;
++        var (random, capped, ordered) = (new Random(4), 0, 0);
++        for (var k = 0; k < 2000; k++)
++        {
++            var hi = Enumerable.Range(0, 5).Select(_ => random.Next(2) == 0 ? 1 : random.NextDouble()).OrderDescending().ToArray();
++            var v = Enumerable.Range(0, 5).Select(i => random.NextDouble()).OrderDescending().Select((x, i) => (float)Math.Min(x, hi[i])).ToArray();
++            for (var i = 1; i < 5; i++) v[i] = Math.Min(v[i], v[i - 1]);
++            var mean = ContinuationProbabilities.FromSpan(v);
++            var p = shown.Show(r, result with { Mean = mean, Min = mean, Max = mean }, o, proof with { Bounds = hi.Select(h => new ContinuationBounds(0, h)).ToArray() });
++            Assert.True(p.Min == p.Mean && p.Max == p.Mean && p.Mean.P1 == mean.P1 && p.Mean.P2 == mean.P2 && p.Mean.P3 == mean.P3, "P_1 to P_3 stay");
++            for (var n = 4; n <= 5; n++)
++            {
++                var free = shown.Shift!.At(n, mean[n], lowest);
++                var expected = Math.Min(Math.Min(free, hi[n - 1]), p.Mean[n - 1]);
++                if (free > hi[n - 1] + 1e-6) capped++; else if (free > p.Mean[n - 1] + 1e-6) ordered++;
++                Assert.True(Math.Abs(p.Mean[n] - expected) < 1e-6 && p.Mean[n] <= hi[n - 1] + 1e-6 && p.Mean[n] >= mean[n], $"P{n}: {mean[n]} -> {p.Mean[n]}, bound {hi[n - 1]}, expected {expected}");
++            }
++        }
++        Program.Info($"{capped} values stopped by a bound, {ordered} by the one before");
++        Assert.True(capped > 100 && ordered > 100, "both cases");
++    }
++
++    public static void InTheSearch(string model, string starts)
++    {
++        ContinuationQueueRootSearch Load(ContinuationShownValue shown) => new(ContinuationQueueModel.Load(model), null, Directory.Exists(Path.Combine(model, "small")) ? ContinuationQueueModel.Load(Path.Combine(model, "small")) : null) { ShownValue = shown };
++        var (plain, moved) = (Load(Parse(null)), Load(Parse(Shift(One, 3))));
++        var shift = moved.ShownValue!.Shift!;
++        using var prover = new ContinuationProver(null);
++        var proofs = new ContinuationCertifiedOptions { Proof = new ContinuationProofOptions(200, 1) };
++        using var b = new ContinuationCertifiedEvaluator(moved, prover, proofs);
++        var none = CancellationToken.None;
++        var o = plain.DisplayFor(1) with { Threads = 1, BudgetMilliseconds = 60_000 };
++        var (changed, capped, low, early) = (0, 0, 0, 0);
++        var random = new Random(3);
++        foreach (var (s, k) in GoldenTests.ReadStarts(starts).Where((_, i) => i % 12 == 0).Select((s, k) => (s, k)))
++        {
++            var r = GoldenTests.ToRequest(s);
++            if (k % 3 == 0)
++            {
++                var rows = new ushort[40]; // tall with little room: useful upper bounds
++                for (var y = 0; y < 13 + k % 6; y++) rows[y] = (ushort)(0x3FF & ~(1 << (y % 3 == 0 ? 2 + random.Next(6) : 4)));
++                r = r with { Rows = rows };
++            }
++            var lowest = ContinuationReliabilityModel.Shape(r.Rows).Lowest;
++            Assert.True(plain.Evaluate(r, o, none).Mean == moved.Evaluate(r, o, none).Mean, "the search itself does not use it (the refiners average its values)");
++            var y1 = b.Evaluate(r, o, u =>
++            {
++                early++;
++                var inner = plain.Evaluate(r, o, none);
++                if (!u.IsDeadEnd) Assert.True(Math.Abs(u.Mean[4] - Math.Min(u.Mean[3], shift.At(4, inner.Mean[4], lowest))) < 1e-6, "before the proof");
++            }, none);
++            var proof = b.LastProof!;
++            var x = plain.Evaluate(r, o, none); // the values before the shift, in the same bounds (the prover knows more the second time)
++            x = x with { Mean = proof.Clamp(x.Mean) };
++            Assert.True(y1.Steps.Select(q => q.Mean).SequenceEqual(x.Steps.Select(q => q.Mean)), "the steps keep the values before");
++            if (x.IsDeadEnd) { Assert.True(y1.Mean == x.Mean, "no placement"); continue; }
++            if (lowest < 3) low++;
++            for (var n = 1; n <= 5; n++)
++            {
++                var free = shift.At(n, x.Mean[n], lowest);
++                var expected = Math.Min(Math.Min(free, proof.Bounds[n - 1].Hi), n > 1 ? y1.Mean[n - 1] : 1);
++                if (free > proof.Bounds[n - 1].Hi + 1e-6) capped++;
++                Assert.True(Math.Abs(y1.Mean[n] - Math.Max(expected, x.Mean[n])) < 1e-6, $"P{n}: {x.Mean[n]} -> {y1.Mean[n]}, expected {expected}");
++                Assert.True(y1.Mean[n] <= proof.Bounds[n - 1].Hi + 1e-6 && y1.Mean[n] >= x.Mean[n] && (n == 1 || y1.Mean[n] <= y1.Mean[n - 1]) && (n > 3 && lowest >= 3 || y1.Mean[n] == x.Mean[n]), $"P{n}: bounds, order, only P_4 and P_5");
++                if (y1.Mean[n] > x.Mean[n] + 1e-4) changed++;
++            }
++            // results of another search than the fitted one stay
++            Assert.True(moved.ShownValue.Show(r, x with { IsCut = true }, o, null).Mean == x.Mean && moved.ShownValue.Show(r, x with { BagHypotheses = 2 }, o, null).Mean == x.Mean
++                && moved.ShownValue.Show(r, x with { DepthUsed = 3 }, o, null).Mean == x.Mean && moved.ShownValue.Show(r, x with { Beam = 8 }, o, null).Mean == x.Mean
++                && moved.ShownValue.Show(r, x, o with { Mix = false }, null).Mean == x.Mean, "other searches");
++        }
++        Program.Info($"{changed} values moved, {capped} stopped by a proven bound, {low} low boards without it, {early} shown before the proof");
++        Assert.True(changed > 10 && low > 0, "all cases seen");
++    }
++}
+diff --git a/tools/ContinuationRuntime/ContinuationCertifiedEvaluator.cs b/tools/ContinuationRuntime/ContinuationCertifiedEvaluator.cs
+index 56aaf3a..bf39889 100644
+--- a/tools/ContinuationRuntime/ContinuationCertifiedEvaluator.cs
++++ b/tools/ContinuationRuntime/ContinuationCertifiedEvaluator.cs
+@@ -23,6 +23,7 @@ public sealed record ContinuationCertifiedOptions
+ /// instance = one caller at a time. Does not dispose the inner evaluator or the prover. ContinuationSearchOptions.BudgetMilliseconds
+ /// limits the whole call, plus ProofGraceMilliseconds: a proof that is not ready by then (its own budget is shorter, but its threads may get no processor time) is
+ /// given up, and the inner result is returned as it is.
++/// A shift of the shown value (ContinuationShownValue.Shift) comes last, after the bounds, and never above them; it is there without a proof too.
+ /// </summary>
+ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator inner, ContinuationProver prover, ContinuationCertifiedOptions? options = null)
+     : IContinuationRootEvaluator, IDisposable
+@@ -33,6 +34,7 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
+     private readonly Alarm _alarm = new();
+ 
+     public IContinuationRootEvaluator Inner => inner;
++    private readonly ContinuationShownValue? _shown = (inner as ContinuationQueueRootSearch)?.ShownValue;
+     public string ModelId => inner.ModelId;
+     public string RulesId => inner.RulesId;
+ 
+@@ -45,7 +47,7 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
+     public ContinuationRootResult Evaluate(ContinuationRootRequest request, ContinuationSearchOptions options, CancellationToken cancellationToken) =>
+         Evaluate(request, options, null, cancellationToken);
+ 
+-    /// <summary>unproven: called with the inner result as it is, when that is ready before the proof (LastProof is null then).</summary>
++    /// <summary>unproven: called with the inner result as it is shown, when that is ready before the proof (LastProof is null then).</summary>
+     public ContinuationRootResult Evaluate(ContinuationRootRequest request, ContinuationSearchOptions options, Action<ContinuationRootResult>? unproven,
+         CancellationToken cancellationToken)
+     {
+@@ -68,7 +70,7 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
+             result = inner.Evaluate(request, options, cancellationToken);
+             if (!ready.WaitOne(0))
+             {
+-                unproven?.Invoke(result);
++                unproven?.Invoke(Show(result, null));
+                 _alarm.Wait(end, ready, cancellationToken.WaitHandle);
+                 cancellationToken.ThrowIfCancellationRequested();
+             }
+@@ -83,7 +85,7 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
+         if (found is not { } proof)
+         {
+             LastError = failed is null or OperationCanceledException ? new TimeoutException("the proof was not ready in time") : failed;
+-            return result;
++            return Show(result, null);
+         }
+         LastProof = proof;
+         if (_options.PonderThreads > 0)
+@@ -91,13 +93,15 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
+             var token = (_ponder = new CancellationTokenSource(_options.PonderLimit)).Token;
+             _pondering = Task.Run(() => prover.Ponder(request, _options.PonderThreads, token), CancellationToken.None);
+         }
+-        return result with
++        return Show(result with
+         {
+             Mean = proof.Clamp(result.Mean),
+             Min = ContinuationProof.Clamp(result.Min, proof.Min),
+             Max = ContinuationProof.Clamp(result.Max, proof.Max),
+             Elapsed = result.Elapsed > proof.Elapsed ? result.Elapsed : proof.Elapsed,
+-        };
++        }, proof);
++
++        ContinuationRootResult Show(ContinuationRootResult r, ContinuationProof? p) => _shown is null ? r : _shown.Show(request, r, options, p);
+     }
+ 
+     /// <summary>Ends the work after the last Evaluate (for example when the game ends).</summary>
+diff --git a/tools/ContinuationRuntime/ContinuationShownValue.cs b/tools/ContinuationRuntime/ContinuationShownValue.cs
+index b0e2656..1259726 100644
+--- a/tools/ContinuationRuntime/ContinuationShownValue.cs
++++ b/tools/ContinuationRuntime/ContinuationShownValue.cs
+@@ -12,10 +12,12 @@ namespace TetrioParity.ContinuationRuntime;
+ /// Optional "wide": { "beam", "least_height", "low", "high", "coefficients" }: a wider last step with its own numbers for the display, only for
+ /// positions that need it: lowest column at least least_height, and some P_n of the step before strictly between low and high. It uses time that is
+ /// left; without it the result is complete too (ContinuationRootResult.Beam tells which one it is).
++/// "formula": "logit-mix-2" is the same with "shift" (ContinuationValueShift), which is added when the value is shown: a runtime that does not know it refuses
++/// the folder instead of showing other values than those that were tested.
+ /// </summary>
+ public sealed class ContinuationShownValue
+ {
+-    public const string Formula = "logit-mix-1";
++    public const string Formula = "logit-mix-1", ShiftedFormula = "logit-mix-2";
+ 
+     private readonly double[][] _coefficients;
+ 
+@@ -27,6 +29,9 @@ public sealed class ContinuationShownValue
+ 
+     public WideStep? Wide { get; }
+ 
++    /// <summary>Null: none. The search itself does not use it: ContinuationCertifiedEvaluator and Show do.</summary>
++    public ContinuationValueShift? Shift { get; private init; }
++
+     public double Clip { get; }
+     public int Beam { get; }
+     public int Depth { get; }
+@@ -40,7 +45,8 @@ public sealed class ContinuationShownValue
+         if (entry is null) return null;
+         try
+         {
+-            if ((string?)entry["formula"] != Formula) throw new InvalidDataException($"model.json: unknown shownValue formula {entry["formula"]}");
++            var shifted = (string?)entry["formula"] == ShiftedFormula;
++            if (!shifted && (string?)entry["formula"] != Formula) throw new InvalidDataException($"model.json: unknown shownValue formula {entry["formula"]}");
+             static double[][] Numbers(JsonNode? n)
+             {
+                 var c = n?.AsArray().Select(r => r!.AsArray().Select(v => (double)v!).ToArray()).ToArray() ?? [];
+@@ -56,7 +62,8 @@ public sealed class ContinuationShownValue
+                 wide = new((int?)w["beam"] ?? 0, (int?)w["least_height"] ?? -1, (double?)w["low"] ?? -1, (double?)w["high"] ?? -1, Numbers(w["coefficients"]));
+                 if (wide.Beam <= beam || wide.LeastHeight < 0 || !(wide.Low >= 0 && wide.High > wide.Low && wide.High <= 1)) throw new InvalidDataException("model.json: shownValue wide");
+             }
+-            return new(clip, beam, depth, c, wide);
++            if (shifted != entry["shift"] is not null) throw new InvalidDataException($"model.json: shownValue shift belongs to {ShiftedFormula}, and only to it");
++            return new(clip, beam, depth, c, wide) { Shift = shifted ? ContinuationValueShift.Parse(entry["shift"]!) : null };
+         }
+         catch (Exception e) when (e is InvalidOperationException or FormatException) { throw new InvalidDataException($"model.json: shownValue: {e.Message}", e); }
+     }
+@@ -73,6 +80,14 @@ public sealed class ContinuationShownValue
+         return 1 / (1 + Math.Exp(-(c[0] + c[1] * Logit(v) + c[2] * Logit(w))));
+     }
+ 
++    /// <summary>
++    /// The result of the search as it is shown: with Shift, when there is one and the result is of the search the formula was fitted for (not cut, one bag
++    /// hypothesis, 5 NEXT pieces). proof: null = none (yet); the result has to be inside its bounds already.
++    /// </summary>
++    public ContinuationRootResult Show(ContinuationRootRequest request, ContinuationRootResult result, ContinuationSearchOptions options, ContinuationProof? proof) =>
++        Shift is null || !options.Mix || result.IsCut || result.IsDeadEnd || result.BagHypotheses != 1 || result.DepthUsed != Depth || result.Beam != Beam && result.Beam != Wide?.Beam
++            ? result : Shift.Apply(request, result, proof);
++
+     private double Logit(double x)
+     {
+         x = Math.Clamp(x, Clip, 1 - Clip);
+@@ -81,7 +96,7 @@ public sealed class ContinuationShownValue
+ 
+     /// <summary>The same numbers (null = no mix).</summary>
+     internal static bool Same(ContinuationShownValue? a, ContinuationShownValue? b) => a is null || b is null ? ReferenceEquals(a, b)
+-        : a.Clip == b.Clip && a.Beam == b.Beam && a.Depth == b.Depth && Same(a._coefficients, b._coefficients) && (a.Wide is null) == (b.Wide is null)
++        : a.Clip == b.Clip && a.Beam == b.Beam && a.Depth == b.Depth && Same(a._coefficients, b._coefficients) && ContinuationValueShift.Same(a.Shift, b.Shift) && (a.Wide is null) == (b.Wide is null)
+           && (a.Wide is null || a.Wide with { Coefficients = b.Wide!.Coefficients } == b.Wide && Same(a.Wide.Coefficients, b.Wide.Coefficients));
+ 
+     private static bool Same(IReadOnlyList<IReadOnlyList<double>> a, IReadOnlyList<IReadOnlyList<double>> b) => a.Zip(b).All(x => x.First.SequenceEqual(x.Second));
+diff --git a/tools/ContinuationRuntime/ContinuationValueShift.cs b/tools/ContinuationRuntime/ContinuationValueShift.cs
+new file mode 100644
+index 0000000..befaca7
+--- /dev/null
++++ b/tools/ContinuationRuntime/ContinuationValueShift.cs
+@@ -0,0 +1,87 @@
++// A second step of the shown value: the fitted mix (ContinuationShownValue) is moved toward the results of a stronger player, by the smallest amount its
++// games prove in each range of the value. Fit and rule: benchmarks/refit_w5.py (curve, move, w5). Off unless "shownValue" has "shift".
++using System.Text.Json.Nodes;
++
++namespace TetrioParity.ContinuationRuntime;
++
++/// <summary>
++/// "shift": { "least_height": 6, "split_height": 10, "ranges": [null or [[s1, s2, s3, s4]] or two such rows, for P_1 .. P_5] }.
++/// s1 .. s4 are added to the logit of a value of .05-.25, .25-.5, .5-.75, .75-.95; between the middles of two ranges the shift runs through the smaller one
++/// at the border, and it fades to nothing at .02 and .98. Two rows: lowest column below split_height, and from there on. Only for positions whose lowest
++/// column is at least least_height. The function takes the value as it was shown before (inside the proven bounds, in order), or the average of a refiner.
++/// </summary>
++public sealed class ContinuationValueShift
++{
++    private const int Ranges = 4;
++    private const double Least = 0.02, Most = 0.98;
++    private static readonly double[] Knots = [.. new[] { Least, .05, .15, .25, .375, .5, .625, .75, .85, .95, Most }.Select(Logit)];
++
++    private readonly double[]?[][] _shifts; // [n - 1][row]: shift at every knot; null = stays
++
++    public int LeastHeight { get; }
++    public int SplitHeight { get; }
++
++    private ContinuationValueShift(int leastHeight, int splitHeight, double[]?[][] shifts) => (LeastHeight, SplitHeight, _shifts) = (leastHeight, splitHeight, shifts);
++
++    internal static ContinuationValueShift Parse(JsonNode entry)
++    {
++        static InvalidDataException Bad(string what) => new($"model.json: shownValue shift: {what}");
++        var (least, split) = ((int?)entry["least_height"] ?? -1, (int?)entry["split_height"] ?? -1);
++        if (least < 0 || split <= least) throw Bad("least_height and a larger split_height are needed");
++        if (entry["ranges"] is not JsonArray { Count: ContinuationValueConstants.MaxN } ranges) throw Bad("ranges needs 5 entries");
++        var shifts = ranges.Select(r => r is null ? [] : r.AsArray().Select(row =>
++        {
++            var s = row!.AsArray().Select(v => (double)v!).ToArray();
++            if (s.Length != Ranges || !s.All(v => double.IsFinite(v) && v >= 0)) throw Bad("4 finite numbers, not negative, per row");
++            double[] y = [0, s[0], s[0], Math.Min(s[0], s[1]), s[1], Math.Min(s[1], s[2]), s[2], Math.Min(s[2], s[3]), s[3], s[3], 0];
++            for (var i = 1; i < y.Length; i++)
++                if (y[i] - y[i - 1] <= Knots[i - 1] - Knots[i]) throw Bad("these numbers would turn the order of two values around");
++            return y;
++        }).ToArray()).ToArray();
++        if (shifts.Any(r => r.Length > 2) || ranges.Any(r => r is JsonArray { Count: 0 })) throw Bad("null, one or two rows per P_n");
++        return new(least, split, shifts);
++    }
++
++    private static double Logit(double x) => Math.Log(x / (1 - x));
++
++    /// <summary>n = 1..5, v = value shown before, lowest = height of the lowest column. Never lower than v.</summary>
++    public double At(int n, double v, int lowest)
++    {
++        var rows = _shifts[n - 1];
++        if (rows.Length == 0 || lowest < LeastHeight || !(v > Least && v < Most)) return v;
++        var y = rows[rows.Length == 2 && lowest >= SplitHeight ? 1 : 0]!;
++        var x = Logit(v);
++        var i = 1;
++        while (i < Knots.Length - 1 && x > Knots[i]) i++;
++        var shift = y[i - 1] + (y[i] - y[i - 1]) * (x - Knots[i - 1]) / (Knots[i] - Knots[i - 1]);
++        return Math.Max(v, 1 / (1 + Math.Exp(-(x + shift))));
++    }
++
++    /// <summary>n = 1..5 for the board of a request.</summary>
++    public double At(int n, double v, ContinuationRootRequest request) => At(n, v, ContinuationReliabilityModel.Shape(request.Rows).Lowest);
++
++    /// <summary>
++    /// The result of a complete search with one bag hypothesis as it is shown; ContinuationRootResult.Steps keep the values before. proof: null = none (yet).
++    /// The proven bounds hold, and P_n is at least P_(n + 1); only the later one gives way.
++    /// </summary>
++    internal ContinuationRootResult Apply(ContinuationRootRequest request, ContinuationRootResult result, ContinuationProof? proof)
++    {
++        var lowest = ContinuationReliabilityModel.Shape(request.Rows).Lowest;
++        var v = result.Mean.ToArray();
++        var changed = false;
++        for (var n = 1; n <= v.Length; n++)
++        {
++            var before = v[n - 1];
++            var moved = Math.Min(At(n, before, lowest), proof?.Bounds[n - 1].Hi ?? 1);
++            if (moved > before) v[n - 1] = (float)moved;
++            if (n > 1 && v[n - 1] > v[n - 2]) v[n - 1] = v[n - 2];
++            changed |= v[n - 1] != before;
++        }
++        if (!changed) return result;
++        var mean = ContinuationProbabilities.FromSpan(v);
++        return result with { Mean = mean, Min = mean, Max = mean };
++    }
++
++    internal static bool Same(ContinuationValueShift? a, ContinuationValueShift? b) => a is null || b is null ? ReferenceEquals(a, b)
++        : a.LeastHeight == b.LeastHeight && a.SplitHeight == b.SplitHeight && a._shifts.Zip(b._shifts).All(p => p.First.Length == p.Second.Length && p.First.Zip(p.Second).All(r => r.First!.SequenceEqual(r.Second!)));
++}
