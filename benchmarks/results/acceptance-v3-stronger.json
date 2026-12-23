@@ -1,0 +1,222 @@
+{
+ "what": "SUPPLEMENT: does not change the verdict of acceptance-v3.json",
+ "rule": {
+  "states": "every state of v3 with min height 6 or more where the shown P_3, P_4 or P_5 is above .05 and below .95 and not proven; chosen from the shown values and the proofs, never from played results",
+  "games": "600 per state, aiming at 5 T-spins, other random pieces than v3; the count is fixed before the first game",
+  "limit": "exact 99% lower limit of its win rate per value; L of the supplement = the larger one of the frozen L and this limit, so L can only rise; coverage per value at least 94%",
+  "use": "reported next to the verdict; never replaces it"
+ },
+ "states played": 116,
+ "games per state": 600,
+ "tables": {
+  "frozen": {
+   "all": {
+    "goal": [
+     90.65,
+     0.67
+    ],
+    "1a": [
+     95.14,
+     0.46
+    ],
+    "1b": [
+     92.72,
+     0.57
+    ],
+    "left out of 1a": [
+     2.53,
+     0.32
+    ],
+    "some value wrong (a minimum)": [
+     4.26,
+     0.42
+    ]
+   },
+   "0-5": {
+    "goal": [
+     97.06,
+     0.6
+    ],
+    "1a": [
+     99.26,
+     0.3
+    ],
+    "1b": [
+     98.9,
+     0.36
+    ],
+    "left out of 1a": [
+     0.37,
+     0.21
+    ],
+    "some value wrong (a minimum)": [
+     0.0,
+     0.0
+    ]
+   },
+   "6-9": {
+    "goal": [
+     94.01,
+     1.16
+    ],
+    "1a": [
+     95.8,
+     0.98
+    ],
+    "1b": [
+     94.7,
+     1.07
+    ],
+    "left out of 1a": [
+     1.15,
+     0.51
+    ],
+    "some value wrong (a minimum)": [
+     4.15,
+     0.97
+    ]
+   },
+   "10+": {
+    "goal": [
+     53.85,
+     2.67
+    ],
+    "1a": [
+     70.03,
+     2.63
+    ],
+    "1b": [
+     59.26,
+     2.61
+    ],
+    "left out of 1a": [
+     15.38,
+     1.85
+    ],
+    "some value wrong (a minimum)": [
+     25.36,
+     2.28
+    ]
+   }
+  },
+  "with the stronger player": {
+   "all": {
+    "goal": [
+     90.65,
+     0.67
+    ],
+    "1a": [
+     94.35,
+     0.5
+    ],
+    "1b": [
+     92.72,
+     0.57
+    ],
+    "left out of 1a": [
+     1.73,
+     0.28
+    ],
+    "some value wrong (a minimum)": [
+     5.07,
+     0.47
+    ]
+   },
+   "0-5": {
+    "goal": [
+     97.06,
+     0.6
+    ],
+    "1a": [
+     99.26,
+     0.3
+    ],
+    "1b": [
+     98.9,
+     0.36
+    ],
+    "left out of 1a": [
+     0.37,
+     0.21
+    ],
+    "some value wrong (a minimum)": [
+     0.0,
+     0.0
+    ]
+   },
+   "6-9": {
+    "goal": [
+     94.01,
+     1.16
+    ],
+    "1a": [
+     95.58,
+     1.01
+    ],
+    "1b": [
+     94.7,
+     1.07
+    ],
+    "left out of 1a": [
+     0.92,
+     0.46
+    ],
+    "some value wrong (a minimum)": [
+     4.38,
+     1.0
+    ]
+   },
+   "10+": {
+    "goal": [
+     53.85,
+     2.67
+    ],
+    "1a": [
+     65.62,
+     2.72
+    ],
+    "1b": [
+     59.26,
+     2.61
+    ],
+    "left out of 1a": [
+     9.69,
+     1.55
+    ],
+    "some value wrong (a minimum)": [
+     31.05,
+     2.54
+    ]
+   }
+  }
+ },
+ "values newly wrong, P1..P5": [
+  0,
+  1,
+  8,
+  20,
+  30
+ ],
+ "win rate, stronger minus the player of v3, P1..P5: mean, se": [
+  [
+   0.0007,
+   0.0008
+  ],
+  [
+   0.003,
+   0.0018
+  ],
+  [
+   0.0121,
+   0.0053
+  ],
+  [
+   0.037,
+   0.0067
+  ],
+  [
+   0.0766,
+   0.0086
+  ]
+ ]
+}
