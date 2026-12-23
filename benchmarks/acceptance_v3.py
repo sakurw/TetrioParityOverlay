@@ -92,7 +92,8 @@ def freeze(candidate, player):
     assert not os.path.exists(FROZEN), "already frozen"
     os.makedirs(D, exist_ok=True)
     if not TEST:
-        assert not git("status", "--porcelain", "--", "tools/ContinuationRuntime", *CODE), "commit the runtime, these scripts and the protocol first"
+        # the extractor is a local, untracked tool: it is held by its hash in the frozen file, not by a commit
+        assert not git("status", "--porcelain", "--", "tools/ContinuationRuntime", *[c for c in CODE if not c.startswith("tools/replay-extract/")]), "commit the runtime, these scripts and the protocol first"
     bin_ = os.path.join(D, "bin")
     os.makedirs(bin_, exist_ok=True)
     shutil.copy(os.path.join(A.M2, "acceptance-final", "build", "bagproof-fixed.exe"), os.path.join(bin_, "bagproof.exe"))
