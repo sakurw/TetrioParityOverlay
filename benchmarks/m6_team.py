@@ -21,7 +21,7 @@ from m6_common import EMPTY, NL, dev  # noqa: F401
 
 
 class Team:
-    def __init__(self, paths, kind="mix", width=64, top=32):
+    def __init__(self, paths, kind="mix", width=64, top=32, load=16000):
         self.pl = M.Player(paths[0])                               # installs the fused functions in m6_common
         self.nets = []
         for p in paths:
@@ -30,7 +30,7 @@ class Team:
             x.load_state_dict(ck["proxy"])
             self.pl.fast[id(n)], self.pl.fast[id(x)] = m6_fast.Frozen(C, n), m6_fast.Frozen(C, x)
             self.nets.append((n, x))
-        self.kind, self.w, self.top = kind, width, top
+        self.kind, self.w, self.top, self.load = kind, width, top, load      # load: states x width per call (memory against waits)
 
     @torch.no_grad()
     def pick(self, r, h, need, sq, af):
@@ -38,7 +38,7 @@ class Team:
         n = len(r)
         n0, x0 = self.nets[0]
         if self.kind == "one":
-            return C.pick_spec(n0, r, h, need, sq, af, f"8:3+{self.w}:5", inner=x0, top=self.top)
+            return C.pick_spec(n0, r, h, need, sq, af, f"8:3+{self.w}:5", inner=x0, top=self.top, load=self.load)
         o, cr, ch, kd, _ = C.children(r, h, sq[:, 0])
         cnt = torch.bincount(o, minlength=n)
         first = torch.cumsum(cnt, 0) - cnt

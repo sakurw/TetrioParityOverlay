@@ -7159,6 +7159,986 @@
    ],
    "crashes_logged_by_supervisor": 0
   },
+  "run17": {
+   "config": {
+    "tag": "run17",
+    "init": "run15-best-30min.pt",
+    "actor": "exact/run15-best-30min.pt",
+    "team": "one:64",
+    "val": "fit-val-vote.pt",
+    "hours": 2.8,
+    "wall": 9.95,
+    "envs": 16384,
+    "group": 4096,
+    "seg": 24,
+    "lam": 0.95,
+    "topk": 3,
+    "max_moves": 90,
+    "ring": 2097152,
+    "batch": 8192,
+    "reuse": 2.0,
+    "lr": 5e-05,
+    "lr_end": 0.01,
+    "ema": 0.998,
+    "hard": 0.3,
+    "anchor": 0.1,
+    "leaf": 0.8,
+    "leaf_moves": 5,
+    "leaf_batch": 0.2,
+    "leaf_roots": 512,
+    "proof": 1,
+    "wproof": 1,
+    "seed": 2,
+    "rest": 0.0,
+    "width": 64,
+    "load": 64000,
+    "cal": "fit-cal-vote.pt",
+    "val2": "results/m2/m6/exact/fit-val-run15.pt",
+    "audit": 1,
+    "until": "12:56",
+    "no_best_min": 120.0,
+    "val_min": 20.0,
+    "save_min": 3.0,
+    "gpu_gb": 8.0,
+    "rule (fixed before the start)": "candidate only if (1) J at 64:5 with the refitted mix is >= 3% below run15-best-30min at 64:5 (.0831-.0835, fit-val-vote.pt) by more than 2 paired SE (change + 2 SE <= -3%, bootstrap over games), (2) mean abs error of P_2 and of P_3 on the truth audit (middle states) is not above the start net's, (3) |signed error of P_2| <= .02; at most 3 rollbacks; ends after 120 min without a new best and at 13:00"
+   },
+   "evals": [],
+   "validation": [
+    {
+     "min": 0.4,
+     "val": {
+      "P4": {
+       "gap": -0.0582,
+       "rmse": 0.1083,
+       "mae": 0.0745,
+       "rmse_10+": 0.1144,
+       "rmse_6-9": 0.0954
+      },
+      "P5": {
+       "gap": -0.0651,
+       "rmse": 0.1325,
+       "mae": 0.1023,
+       "rmse_10+": 0.1401,
+       "rmse_6-9": 0.116
+      },
+      "J": 0.083,
+      "shown P4": {
+       "gap": -0.0057,
+       "rmse": 0.0678,
+       "mae": 0.0489,
+       "rmse_10+": 0.0796,
+       "rmse_6-9": 0.0343
+      },
+      "shown P5": {
+       "gap": -0.0027,
+       "rmse": 0.0982,
+       "mae": 0.0714,
+       "rmse_10+": 0.1064,
+       "rmse_6-9": 0.0799
+      },
+      "coef": [
+       0.381,
+       1.101,
+       0.199
+      ],
+      "J_max": 0.1204,
+      "audit": {
+       "P1": {
+        "middle": {
+         "n": 60,
+         "signed": -0.0469,
+         "mae": 0.0733
+        },
+        "middle, unseen": {
+         "n": 14,
+         "signed": -0.082,
+         "mae": 0.0919
+        },
+        "all exact": {
+         "n": 440,
+         "signed": -0.0065,
+         "mae": 0.0101
+        }
+       },
+       "P2": {
+        "middle": {
+         "n": 352,
+         "signed": -0.0006,
+         "mae": 0.0754
+        },
+        "middle, unseen": {
+         "n": 161,
+         "signed": 0.0094,
+         "mae": 0.0802
+        },
+        "all exact": {
+         "n": 418,
+         "signed": -0.0005,
+         "mae": 0.0636
+        }
+       },
+       "P3": {
+        "middle": {
+         "n": 57,
+         "signed": -0.0171,
+         "mae": 0.0529
+        },
+        "middle, unseen": {
+         "n": 38,
+         "signed": -0.0196,
+         "mae": 0.0462
+        },
+        "all exact": {
+         "n": 263,
+         "signed": -0.0034,
+         "mae": 0.0122
+        }
+       }
+      },
+      "J change against the start": {
+       "change": 0.0,
+       "paired se": 0.0
+      }
+     },
+     "best_J": 0.083,
+     "act": "best",
+     "rollbacks": 0
+    },
+    {
+     "min": 21.4,
+     "val": {
+      "P4": {
+       "gap": -0.054,
+       "rmse": 0.1091,
+       "mae": 0.0728,
+       "rmse_10+": 0.1154,
+       "rmse_6-9": 0.0958
+      },
+      "P5": {
+       "gap": -0.0623,
+       "rmse": 0.1319,
+       "mae": 0.0994,
+       "rmse_10+": 0.1409,
+       "rmse_6-9": 0.1122
+      },
+      "J": 0.0878,
+      "shown P4": {
+       "gap": -0.0081,
+       "rmse": 0.0761,
+       "mae": 0.0518,
+       "rmse_10+": 0.086,
+       "rmse_6-9": 0.0517
+      },
+      "shown P5": {
+       "gap": -0.0013,
+       "rmse": 0.0995,
+       "mae": 0.0721,
+       "rmse_10+": 0.1079,
+       "rmse_6-9": 0.0806
+      },
+      "coef": [
+       0.367,
+       1.141,
+       0.113
+      ],
+      "J_max": 0.1205,
+      "audit": {
+       "P1": {
+        "middle": {
+         "n": 60,
+         "signed": -0.0671,
+         "mae": 0.0802
+        },
+        "middle, unseen": {
+         "n": 14,
+         "signed": -0.0947,
+         "mae": 0.1028
+        },
+        "all exact": {
+         "n": 440,
+         "signed": -0.0093,
+         "mae": 0.0111
+        }
+       },
+       "P2": {
+        "middle": {
+         "n": 352,
+         "signed": -0.0034,
+         "mae": 0.0725
+        },
+        "middle, unseen": {
+         "n": 161,
+         "signed": -0.0061,
+         "mae": 0.0756
+        },
+        "all exact": {
+         "n": 418,
+         "signed": -0.0029,
+         "mae": 0.0611
+        }
+       },
+       "P3": {
+        "middle": {
+         "n": 57,
+         "signed": -0.0062,
+         "mae": 0.059
+        },
+        "middle, unseen": {
+         "n": 38,
+         "signed": -0.009,
+         "mae": 0.0529
+        },
+        "all exact": {
+         "n": 263,
+         "signed": -0.0009,
+         "mae": 0.0135
+        }
+       }
+      },
+      "second reference": {
+       "J": 0.0918,
+       "shown P4": {
+        "gap": -0.0326,
+        "rmse": 0.0912,
+        "mae": 0.0553,
+        "rmse_10+": 0.096,
+        "rmse_6-9": 0.0811
+       },
+       "shown P5": {
+        "gap": -0.0328,
+        "rmse": 0.0924,
+        "mae": 0.0698,
+        "rmse_10+": 0.102,
+        "rmse_6-9": 0.0696
+       }
+      },
+      "J change against the start": {
+       "change": 0.0582,
+       "paired se": 0.0204
+      }
+     },
+     "best_J": 0.083,
+     "act": "",
+     "rollbacks": 0
+    },
+    {
+     "min": 41.6,
+     "val": {
+      "P4": {
+       "gap": -0.0496,
+       "rmse": 0.1023,
+       "mae": 0.0698,
+       "rmse_10+": 0.1095,
+       "rmse_6-9": 0.0865
+      },
+      "P5": {
+       "gap": -0.0615,
+       "rmse": 0.1337,
+       "mae": 0.0997,
+       "rmse_10+": 0.1416,
+       "rmse_6-9": 0.1167
+      },
+      "J": 0.08685,
+      "shown P4": {
+       "gap": -0.0038,
+       "rmse": 0.0754,
+       "mae": 0.0514,
+       "rmse_10+": 0.0853,
+       "rmse_6-9": 0.0505
+      },
+      "shown P5": {
+       "gap": -0.0006,
+       "rmse": 0.0983,
+       "mae": 0.0714,
+       "rmse_10+": 0.1052,
+       "rmse_6-9": 0.0832
+      },
+      "coef": [
+       0.343,
+       1.08,
+       0.153
+      ],
+      "J_max": 0.118,
+      "audit": {
+       "P1": {
+        "middle": {
+         "n": 60,
+         "signed": -0.0752,
+         "mae": 0.0872
+        },
+        "middle, unseen": {
+         "n": 14,
+         "signed": -0.1114,
+         "mae": 0.117
+        },
+        "all exact": {
+         "n": 440,
+         "signed": -0.0104,
+         "mae": 0.0121
+        }
+       },
+       "P2": {
+        "middle": {
+         "n": 352,
+         "signed": -0.0219,
+         "mae": 0.0699
+        },
+        "middle, unseen": {
+         "n": 161,
+         "signed": -0.0169,
+         "mae": 0.0699
+        },
+        "all exact": {
+         "n": 418,
+         "signed": -0.0184,
+         "mae": 0.059
+        }
+       },
+       "P3": {
+        "middle": {
+         "n": 57,
+         "signed": 0.002,
+         "mae": 0.0566
+        },
+        "middle, unseen": {
+         "n": 38,
+         "signed": -0.0047,
+         "mae": 0.0496
+        },
+        "all exact": {
+         "n": 263,
+         "signed": 0.0012,
+         "mae": 0.0133
+        }
+       }
+      },
+      "second reference": {
+       "J": 0.09115,
+       "shown P4": {
+        "gap": -0.0283,
+        "rmse": 0.0888,
+        "mae": 0.0542,
+        "rmse_10+": 0.0934,
+        "rmse_6-9": 0.0789
+       },
+       "shown P5": {
+        "gap": -0.0321,
+        "rmse": 0.0935,
+        "mae": 0.0702,
+        "rmse_10+": 0.1039,
+        "rmse_6-9": 0.0686
+       }
+      },
+      "J change against the start": {
+       "change": 0.0465,
+       "paired se": 0.0311
+      }
+     },
+     "best_J": 0.083,
+     "act": "rollback",
+     "rollbacks": 1
+    },
+    {
+     "min": 61.7,
+     "val": {
+      "P4": {
+       "gap": -0.0462,
+       "rmse": 0.1018,
+       "mae": 0.0691,
+       "rmse_10+": 0.1089,
+       "rmse_6-9": 0.0861
+      },
+      "P5": {
+       "gap": -0.0547,
+       "rmse": 0.1283,
+       "mae": 0.0963,
+       "rmse_10+": 0.1362,
+       "rmse_6-9": 0.1111
+      },
+      "J": 0.0884,
+      "shown P4": {
+       "gap": -0.0063,
+       "rmse": 0.0766,
+       "mae": 0.052,
+       "rmse_10+": 0.0864,
+       "rmse_6-9": 0.0526
+      },
+      "shown P5": {
+       "gap": -0.001,
+       "rmse": 0.1002,
+       "mae": 0.0721,
+       "rmse_10+": 0.1091,
+       "rmse_6-9": 0.0799
+      },
+      "coef": [
+       0.296,
+       1.139,
+       0.091
+      ],
+      "J_max": 0.11505,
+      "audit": {
+       "P1": {
+        "middle": {
+         "n": 60,
+         "signed": -0.0835,
+         "mae": 0.094
+        },
+        "middle, unseen": {
+         "n": 14,
+         "signed": -0.1271,
+         "mae": 0.1271
+        },
+        "all exact": {
+         "n": 440,
+         "signed": -0.0115,
+         "mae": 0.013
+        }
+       },
+       "P2": {
+        "middle": {
+         "n": 352,
+         "signed": -0.0255,
+         "mae": 0.0676
+        },
+        "middle, unseen": {
+         "n": 161,
+         "signed": -0.0244,
+         "mae": 0.071
+        },
+        "all exact": {
+         "n": 418,
+         "signed": -0.0215,
+         "mae": 0.057
+        }
+       },
+       "P3": {
+        "middle": {
+         "n": 57,
+         "signed": -0.0152,
+         "mae": 0.05
+        },
+        "middle, unseen": {
+         "n": 38,
+         "signed": -0.0181,
+         "mae": 0.0419
+        },
+        "all exact": {
+         "n": 263,
+         "signed": -0.0026,
+         "mae": 0.0118
+        }
+       }
+      },
+      "second reference": {
+       "J": 0.0911,
+       "shown P4": {
+        "gap": -0.0308,
+        "rmse": 0.0887,
+        "mae": 0.0546,
+        "rmse_10+": 0.0922,
+        "rmse_6-9": 0.0815
+       },
+       "shown P5": {
+        "gap": -0.0325,
+        "rmse": 0.0935,
+        "mae": 0.0703,
+        "rmse_10+": 0.103,
+        "rmse_6-9": 0.0713
+       }
+      },
+      "J change against the start": {
+       "change": 0.0655,
+       "paired se": 0.0211
+      }
+     },
+     "best_J": 0.083,
+     "act": "",
+     "rollbacks": 1
+    },
+    {
+     "min": 82.0,
+     "val": {
+      "P4": {
+       "gap": -0.0456,
+       "rmse": 0.1003,
+       "mae": 0.0685,
+       "rmse_10+": 0.1073,
+       "rmse_6-9": 0.085
+      },
+      "P5": {
+       "gap": -0.054,
+       "rmse": 0.1283,
+       "mae": 0.0958,
+       "rmse_10+": 0.1355,
+       "rmse_6-9": 0.1128
+      },
+      "J": 0.08825,
+      "shown P4": {
+       "gap": -0.0046,
+       "rmse": 0.0783,
+       "mae": 0.0526,
+       "rmse_10+": 0.0873,
+       "rmse_6-9": 0.0565
+      },
+      "shown P5": {
+       "gap": -0.0011,
+       "rmse": 0.0982,
+       "mae": 0.0716,
+       "rmse_10+": 0.105,
+       "rmse_6-9": 0.0831
+      },
+      "coef": [
+       0.278,
+       1.108,
+       0.11
+      ],
+      "J_max": 0.1143,
+      "audit": {
+       "P1": {
+        "middle": {
+         "n": 60,
+         "signed": -0.0798,
+         "mae": 0.0876
+        },
+        "middle, unseen": {
+         "n": 14,
+         "signed": -0.1284,
+         "mae": 0.1285
+        },
+        "all exact": {
+         "n": 440,
+         "signed": -0.0111,
+         "mae": 0.0121
+        }
+       },
+       "P2": {
+        "middle": {
+         "n": 352,
+         "signed": -0.0277,
+         "mae": 0.0672
+        },
+        "middle, unseen": {
+         "n": 161,
+         "signed": -0.0266,
+         "mae": 0.0715
+        },
+        "all exact": {
+         "n": 418,
+         "signed": -0.0233,
+         "mae": 0.0567
+        }
+       },
+       "P3": {
+        "middle": {
+         "n": 57,
+         "signed": -0.0077,
+         "mae": 0.0524
+        },
+        "middle, unseen": {
+         "n": 38,
+         "signed": -0.012,
+         "mae": 0.0451
+        },
+        "all exact": {
+         "n": 263,
+         "signed": -0.0009,
+         "mae": 0.0124
+        }
+       }
+      },
+      "second reference": {
+       "J": 0.0906,
+       "shown P4": {
+        "gap": -0.0291,
+        "rmse": 0.0881,
+        "mae": 0.0543,
+        "rmse_10+": 0.0921,
+        "rmse_6-9": 0.0799
+       },
+       "shown P5": {
+        "gap": -0.0326,
+        "rmse": 0.0931,
+        "mae": 0.0701,
+        "rmse_10+": 0.1031,
+        "rmse_6-9": 0.0694
+       }
+      },
+      "J change against the start": {
+       "change": 0.0627,
+       "paired se": 0.0254
+      }
+     },
+     "best_J": 0.083,
+     "act": "rollback",
+     "rollbacks": 2
+    },
+    {
+     "min": 102.7,
+     "val": {
+      "P4": {
+       "gap": -0.0472,
+       "rmse": 0.1038,
+       "mae": 0.0692,
+       "rmse_10+": 0.1054,
+       "rmse_6-9": 0.1006
+      },
+      "P5": {
+       "gap": -0.0513,
+       "rmse": 0.1286,
+       "mae": 0.0963,
+       "rmse_10+": 0.1343,
+       "rmse_6-9": 0.1164
+      },
+      "J": 0.08675,
+      "shown P4": {
+       "gap": -0.0071,
+       "rmse": 0.0731,
+       "mae": 0.0508,
+       "rmse_10+": 0.0832,
+       "rmse_6-9": 0.0474
+      },
+      "shown P5": {
+       "gap": -0.0011,
+       "rmse": 0.1004,
+       "mae": 0.0725,
+       "rmse_10+": 0.1083,
+       "rmse_6-9": 0.0827
+      },
+      "coef": [
+       0.263,
+       1.128,
+       0.112
+      ],
+      "J_max": 0.1162,
+      "audit": {
+       "P1": {
+        "middle": {
+         "n": 60,
+         "signed": -0.0816,
+         "mae": 0.0927
+        },
+        "middle, unseen": {
+         "n": 14,
+         "signed": -0.1257,
+         "mae": 0.1282
+        },
+        "all exact": {
+         "n": 440,
+         "signed": -0.0113,
+         "mae": 0.0128
+        }
+       },
+       "P2": {
+        "middle": {
+         "n": 352,
+         "signed": -0.0241,
+         "mae": 0.0708
+        },
+        "middle, unseen": {
+         "n": 161,
+         "signed": -0.0208,
+         "mae": 0.0725
+        },
+        "all exact": {
+         "n": 418,
+         "signed": -0.0203,
+         "mae": 0.0597
+        }
+       },
+       "P3": {
+        "middle": {
+         "n": 57,
+         "signed": -0.0206,
+         "mae": 0.0519
+        },
+        "middle, unseen": {
+         "n": 38,
+         "signed": -0.0226,
+         "mae": 0.0446
+        },
+        "all exact": {
+         "n": 263,
+         "signed": -0.0041,
+         "mae": 0.012
+        }
+       }
+      },
+      "second reference": {
+       "J": 0.0927,
+       "shown P4": {
+        "gap": -0.0316,
+        "rmse": 0.0898,
+        "mae": 0.0552,
+        "rmse_10+": 0.0916,
+        "rmse_6-9": 0.0861
+       },
+       "shown P5": {
+        "gap": -0.0326,
+        "rmse": 0.0956,
+        "mae": 0.0713,
+        "rmse_10+": 0.1046,
+        "rmse_6-9": 0.075
+       }
+      },
+      "J change against the start": {
+       "change": 0.045,
+       "paired se": 0.0184
+      }
+     },
+     "best_J": 0.083,
+     "act": "",
+     "rollbacks": 2
+    },
+    {
+     "min": 122.5,
+     "val": {
+      "P4": {
+       "gap": -0.0466,
+       "rmse": 0.1047,
+       "mae": 0.0694,
+       "rmse_10+": 0.1072,
+       "rmse_6-9": 0.0995
+      },
+      "P5": {
+       "gap": -0.0517,
+       "rmse": 0.1289,
+       "mae": 0.0964,
+       "rmse_10+": 0.1348,
+       "rmse_6-9": 0.1164
+      },
+      "J": 0.08655,
+      "shown P4": {
+       "gap": -0.0061,
+       "rmse": 0.0728,
+       "mae": 0.0509,
+       "rmse_10+": 0.0815,
+       "rmse_6-9": 0.0519
+      },
+      "shown P5": {
+       "gap": -0.0014,
+       "rmse": 0.1003,
+       "mae": 0.0726,
+       "rmse_10+": 0.109,
+       "rmse_6-9": 0.0809
+      },
+      "coef": [
+       0.266,
+       1.115,
+       0.11
+      ],
+      "J_max": 0.1168,
+      "audit": {
+       "P1": {
+        "middle": {
+         "n": 60,
+         "signed": -0.089,
+         "mae": 0.0961
+        },
+        "middle, unseen": {
+         "n": 14,
+         "signed": -0.1296,
+         "mae": 0.1296
+        },
+        "all exact": {
+         "n": 440,
+         "signed": -0.0123,
+         "mae": 0.0133
+        }
+       },
+       "P2": {
+        "middle": {
+         "n": 352,
+         "signed": -0.0272,
+         "mae": 0.07
+        },
+        "middle, unseen": {
+         "n": 161,
+         "signed": -0.0264,
+         "mae": 0.0715
+        },
+        "all exact": {
+         "n": 418,
+         "signed": -0.0229,
+         "mae": 0.059
+        }
+       },
+       "P3": {
+        "middle": {
+         "n": 57,
+         "signed": -0.0178,
+         "mae": 0.0513
+        },
+        "middle, unseen": {
+         "n": 38,
+         "signed": -0.02,
+         "mae": 0.0434
+        },
+        "all exact": {
+         "n": 263,
+         "signed": -0.0033,
+         "mae": 0.012
+        }
+       }
+      },
+      "second reference": {
+       "J": 0.0925,
+       "shown P4": {
+        "gap": -0.0306,
+        "rmse": 0.0905,
+        "mae": 0.0555,
+        "rmse_10+": 0.0917,
+        "rmse_6-9": 0.088
+       },
+       "shown P5": {
+        "gap": -0.0329,
+        "rmse": 0.0945,
+        "mae": 0.0712,
+        "rmse_10+": 0.1034,
+        "rmse_6-9": 0.0742
+       }
+      },
+      "J change against the start": {
+       "change": 0.0432,
+       "paired se": 0.0177
+      }
+     },
+     "best_J": 0.083,
+     "act": "rollback",
+     "rollbacks": 3
+    },
+    {
+     "min": 123.1,
+     "val": {
+      "P4": {
+       "gap": -0.0582,
+       "rmse": 0.1083,
+       "mae": 0.0745,
+       "rmse_10+": 0.1144,
+       "rmse_6-9": 0.0954
+      },
+      "P5": {
+       "gap": -0.0651,
+       "rmse": 0.1325,
+       "mae": 0.1023,
+       "rmse_10+": 0.1401,
+       "rmse_6-9": 0.116
+      },
+      "J": 0.083,
+      "shown P4": {
+       "gap": -0.0057,
+       "rmse": 0.0678,
+       "mae": 0.0489,
+       "rmse_10+": 0.0796,
+       "rmse_6-9": 0.0343
+      },
+      "shown P5": {
+       "gap": -0.0027,
+       "rmse": 0.0982,
+       "mae": 0.0714,
+       "rmse_10+": 0.1064,
+       "rmse_6-9": 0.0799
+      },
+      "coef": [
+       0.381,
+       1.101,
+       0.199
+      ],
+      "J_max": 0.1204,
+      "audit": {
+       "P1": {
+        "middle": {
+         "n": 60,
+         "signed": -0.0469,
+         "mae": 0.0733
+        },
+        "middle, unseen": {
+         "n": 14,
+         "signed": -0.082,
+         "mae": 0.0919
+        },
+        "all exact": {
+         "n": 440,
+         "signed": -0.0065,
+         "mae": 0.0101
+        }
+       },
+       "P2": {
+        "middle": {
+         "n": 352,
+         "signed": -0.0006,
+         "mae": 0.0754
+        },
+        "middle, unseen": {
+         "n": 161,
+         "signed": 0.0094,
+         "mae": 0.0802
+        },
+        "all exact": {
+         "n": 418,
+         "signed": -0.0005,
+         "mae": 0.0636
+        }
+       },
+       "P3": {
+        "middle": {
+         "n": 57,
+         "signed": -0.0171,
+         "mae": 0.0529
+        },
+        "middle, unseen": {
+         "n": 38,
+         "signed": -0.0196,
+         "mae": 0.0462
+        },
+        "all exact": {
+         "n": 263,
+         "signed": -0.0034,
+         "mae": 0.0122
+        }
+       }
+      },
+      "second reference": {
+       "J": 0.0888,
+       "shown P4": {
+        "gap": -0.0302,
+        "rmse": 0.085,
+        "mae": 0.0533,
+        "rmse_10+": 0.0909,
+        "rmse_6-9": 0.0721
+       },
+       "shown P5": {
+        "gap": -0.0342,
+        "rmse": 0.0926,
+        "mae": 0.0695,
+        "rmse_10+": 0.1016,
+        "rmse_6-9": 0.0718
+       }
+      },
+      "J change against the start": {
+       "change": 0.0,
+       "paired se": 0.0
+      }
+     },
+     "best_J": 0.083,
+     "act": "",
+     "rollbacks": 3
+    }
+   ],
+   "progress": [
+    {
+     "min": 0.1,
+     "starts": 95012
+    }
+   ],
+   "exits": [
+    {
+     "time": "2026-12-23 12:11:43",
+     "start": 0,
+     "exit_code": 0
+    }
+   ],
+   "crashes_logged_by_supervisor": 0
+  },
   "run1": {
    "config": {
     "tag": "run1",

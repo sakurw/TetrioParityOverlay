@@ -57,15 +57,15 @@ def search(pl, net, prox, r, h, g, w, n, spec, chunk=256):
                       for i in torch.arange(len(r), device=dev).split(chunk)]).float()
 
 
-def shown_parts(pl, net, prox, r, h, g, w, n, chunk=256):
-    """(maximum of the 24:5 search, net value of the chosen move) for P_n."""
+def shown_parts(pl, net, prox, r, h, g, w, n, chunk=256, width=24):
+    """(maximum of the <width>:5 search, net value of the chosen move) for P_n."""
     pl.fast[id(net)], pl.fast[id(prox)] = m6_fast.Frozen(C, net), m6_fast.Frozen(C, prox)
     af, V, W = bags(g, w), [], []
     for i in torch.arange(len(r), device=dev).split(chunk):
-        b, (cr, ch, kd), v = C.pick_spec(net, r[i], h[i], torch.full((len(i),), n, device=dev), w[i], af[i], "24:5", inner=prox)
+        b, (cr, ch, kd), v = C.pick_spec(net, r[i], h[i], torch.full((len(i),), n, device=dev), w[i], af[i], f"{width}:5", inner=prox)
         j = b.clamp(min=0)
         q = C.child_values(net, torch.arange(len(i), device=dev), cr[j], ch[j], af[i][:, 0], w[i][:, 1:6])
-        V.append(v); W.append(torch.where(kd[j] != 0, q[:, n - 2], q[:, n - 1]) * (b >= 0))
+        V.append(v); W.append(torch.where(kd[j] != 0, q[:, n - 2] if n > 1 else torch.ones_like(v), q[:, n - 1]) * (b >= 0))
     return torch.cat(V).float(), torch.cat(W).float()
 
 
@@ -75,9 +75,9 @@ def combine(co, v, w):
     return torch.where(v <= 1e-3, 0.0, p)
 
 
-def fit_shown(K, pl, net, prox):
+def fit_shown(K, pl, net, prox, width=24):
     """a, b, c by Newton steps on labels in [0, 1]-ish (luck-removed results of single games)."""
-    v, w = shown_parts(pl, net, prox, K["rows"], K["hold"], K["g0"], K["win"], 5)
+    v, w = shown_parts(pl, net, prox, K["rows"], K["hold"], K["g0"], K["win"], 5, width=width)
     lg = lambda x: torch.logit(x.clamp(1e-3, 1 - 1e-3)).double()  # noqa: E731
     A, y = torch.stack([torch.ones_like(v).double(), lg(v), lg(w)], 1), K["label"].double()
     co, pr = torch.tensor([0., .5, .5], device=dev).double(), torch.tensor([0., .5, .5], device=dev).double()
@@ -132,19 +132,36 @@ def make_cal_team():
     print("states", n, "won", x.mean().item(), "run9 labels", old, round(time.time() - t), "s")
 
 
-def score(T, pl, net, prox, K=None):
+def score(T, pl, net, prox, K=None, width=24, keep=None):
     """Errors of the plain search maximum; with K also of the fitted shown value ("shown", the criterion J)."""
     out = _score(T, pl, net, prox)
     if K is not None:
-        co, low, Js = fit_shown(K, pl, net, prox), M.lowest_column(T["rows"]), []
+        co, low, Js = fit_shown(K, pl, net, prox, width), M.lowest_column(T["rows"]), []
         for n in (4, 5):
             y = T["wins"][n].to(dev)
-            e = combine(co, *shown_parts(pl, net, prox, T["rows"], T["hold"], T["g0"], T["win"], n)) - y.mean(1)
+            e = combine(co, *shown_parts(pl, net, prox, T["rows"], T["hold"], T["g0"], T["win"], n, width=width)) - y.mean(1)
+            if keep is not None:
+                keep[n] = (e.square() - y.var(1) / y.shape[1]).cpu()
             nz = y.var(1) / y.shape[1]
             f = lambda q: round(max((e[q].square().mean() - nz[q].mean()).item(), 0) ** 0.5, 4)  # noqa: E731
             out[f"shown P{n}"] = {"gap": round(e.mean().item(), 4), "rmse": f(low >= 0), "mae": round(e.abs().mean().item(), 4), "rmse_10+": f(low >= 10), "rmse_6-9": f(low < 10)}
             Js.append(out[f"shown P{n}"]["rmse"])
         out["coef"], out["J_max"], out["J"] = [round(x, 3) for x in co.tolist()], out["J"], round(sum(Js) / 2, 5)
+    return out
+
+
+def audit(pl, net, prox, co, width):
+    """Shown value (search + mix, no proof bounds) against the exact P_1..P_3 of the truth audit (m2/truth-audit/audit.npz, never trained on
+    from m6_fit --audit 1 on; run15 had seen the states marked in_v10)."""
+    q = np.load(os.path.join(C.M2, "truth-audit", "audit.npz"))
+    r, h, g, w = (torch.from_numpy(q[k].astype(np.int16 if k == "rows" else np.int64)).to(dev) for k in ("rows", "hold", "before", "win"))
+    out = {}
+    for n in (1, 2, 3):
+        v = combine(co, *shown_parts(pl, net, prox, r, h, g, w, n, width=width)).cpu().numpy()
+        ex = q["hi"][:, n - 1] - q["lo"][:, n - 1] <= 1e-4
+        d, new = v - q["lo"][:, n - 1], ~q["in_v10"]
+        f = lambda m: {"n": int(m.sum()), "signed": round(float(d[m].mean()), 4), "mae": round(float(np.abs(d[m]).mean()), 4)} if m.any() else None  # noqa: E731
+        out[f"P{n}"] = {"middle": f(ex & q["mid"][:, n - 1]), "middle, unseen": f(ex & q["mid"][:, n - 1] & new), "all exact": f(ex)}
     return out
 
 
@@ -247,6 +264,11 @@ def make_wins():
 
 
 # ------------------------------------------------ training ------------------------------------------------
+RULE = ("candidate only if (1) J at 64:5 with the refitted mix is >= 3% below run15-best-30min at 64:5 (.0831-.0835, fit-val-vote.pt) by more than 2 paired SE "
+        "(change + 2 SE <= -3%, bootstrap over games), (2) mean abs error of P_2 and of P_3 on the truth audit (middle states) is not above the start net's, "
+        "(3) |signed error of P_2| <= .02; at most 3 rollbacks; ends after 120 min without a new best and at 13:00")
+
+
 def train():
     ap = argparse.ArgumentParser()
     ap.add_argument("tag"); ap.add_argument("--init", required=True); ap.add_argument("--actor", required=True)
@@ -261,6 +283,9 @@ def train():
     ap.add_argument("--leaf-moves", type=int, default=5); ap.add_argument("--leaf-batch", type=float, default=0.2); ap.add_argument("--leaf-roots", type=int, default=192); ap.add_argument("--proof", type=int, default=0)
     ap.add_argument("--wproof", type=int, default=0, help="also the certified W-form bounds (w-labels-v*.npz)"); ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--rest", type=float, default=0.0, help="idle time after every segment, as a multiple of its duration: leaves the GPU to another run")
+    ap.add_argument("--width", type=int, default=24, help="display search whose leaves are trained and whose value is scored"); ap.add_argument("--load", type=int, default=16000)
+    ap.add_argument("--cal", default="fit-cal.pt"); ap.add_argument("--val2", default="", help="second reference player, reported only"); ap.add_argument("--audit", type=int, default=0)
+    ap.add_argument("--until", default="", help="HH:MM: ends by itself then"); ap.add_argument("--no-best-min", type=float, default=0.0, help="ends after this many minutes without a new best")
     ap.add_argument("--val-min", type=float, default=30.0); ap.add_argument("--save-min", type=float, default=3.0); ap.add_argument("--gpu-gb", type=float, default=6.0)
     A = ap.parse_args(sys.argv[2:])
     torch.cuda.set_per_process_memory_fraction(A.gpu_gb / 16)
@@ -272,7 +297,7 @@ def train():
     old = torch.load(CK, map_location=dev) if os.path.exists(CK) else None
     torch.manual_seed(A.seed * 1_000_003 + (old["iters"] if old else 0))
     kind, width = A.team.split(":")
-    team = m6_team.Team(A.actor.split(","), kind, int(width))
+    team = m6_team.Team(A.actor.split(","), kind, int(width), load=A.load)
     pl = team.pl
     ini = torch.load(A.init, map_location=dev)
 
@@ -290,12 +315,18 @@ def train():
     opt = make_opt()
     if old:
         opt.load_state_dict(old["opt"])
-    s0 = dict(spent=0.0, iters=0, updates=0, samples=0, scale=1.0, best=None, bad=0, rollbacks=0, val_at=0.0)
-    s = {k: old[k] for k in s0} if old else s0
-    json.dump({**vars(A), "init": os.path.basename(A.init), "actor": A.actor.replace("\\", "/").split("results/m2/m6/")[-1], "val": os.path.basename(A.val)}, open(os.path.join(D, "config.json"), "w"), indent=1)
+    s0 = dict(base_err=None, best_min=0.0, spent=0.0, iters=0, updates=0, samples=0, scale=1.0, best=None, bad=0, rollbacks=0, val_at=0.0)
+    s = {k: old.get(k, s0[k]) for k in s0} if old else s0
+    json.dump({**vars(A), "init": os.path.basename(A.init), "actor": A.actor.replace("\\", "/").split("results/m2/m6/")[-1], "val": os.path.basename(A.val), **({"rule (fixed before the start)": RULE} if A.audit else {})}, open(os.path.join(D, "config.json"), "w"), indent=1)
     T0, spent0 = time.time(), s["spent"]
     V = torch.load(A.val, map_location=dev)
-    KAL = torch.load(os.path.join(X, "fit-cal.pt"), map_location=dev)
+    KAL = torch.load(os.path.join(X, A.cal), map_location=dev)
+    if A.audit:
+        import m6_closed_loop
+        GV = torch.from_numpy(m6_closed_loop.games_of_val())
+        gen_ = torch.Generator().manual_seed(5)
+        GW = torch.stack([torch.bincount(torch.randint(int(GV.max()) + 1, (int(GV.max()) + 1,), generator=gen_), minlength=int(GV.max()) + 1)[GV].double() for _ in range(2000)])
+        assert len(GV) == len(V["rows"])
 
     def emit(r):
         r = {"min": round((spent0 + time.time() - T0) / 60, 1), **r}
@@ -316,13 +347,22 @@ def train():
     keep[sp["held_games_rows"]] = False
     fin = os.path.join(C.M2, "acceptance-final", "final-games-real-npz-train-rows.npz")        # games of the frozen final sample
     keep[np.load(fin)["rows"]] = False                             # (stops with an error when the list is missing, on purpose)
+    AUD = None
+    if A.audit:                                                    # every replay game of an audited state leaves starts, labels and mix states
+        aq = np.load(os.path.join(C.M2, "truth-audit", "audit.npz"))
+        keep[np.load(os.path.join(X, "audit-games-rows.npz"))["rows"]] = False
+        AUD = {x.tobytes() for x in aq["rows"].astype(np.int32)}
+    clean = lambda rows: np.array([x.tobytes() not in AUD for x in rows.astype(np.int32)]) if AUD else np.ones(len(rows), bool)  # noqa: E731
     pack = lambda f, k: [torch.from_numpy(f[p + q][k].astype(np.int16 if q == "rows" else np.uint8)).to(dev) for p, q in ((k_, q_) for k_ in [pre] for q_ in ("rows", "hold", "g0", "win"))]  # noqa: E731
     pre = "train_"
     R = pack(z, keep)
     tz = np.load(os.path.join(C.M2, "error-anatomy", "train-states.npz"))
     key = lambda f, p: np.concatenate([f[p + "rows"].astype(np.int32), f[p + "hold"][:, None].astype(np.int32), f[p + "win"].astype(np.int32)], 1)  # noqa: E731
     bad = {x.tobytes() for x in key(z, "train_")[~keep]}
-    ku = np.array([x.tobytes() not in bad for x in key(tz, "")])
+    ku = np.array([x.tobytes() not in bad for x in key(tz, "")]) & clean(tz["rows"])
+    kc = np.array([x.tobytes() not in bad for x in key({k: KAL[k].cpu().numpy() for k in ("rows", "hold", "win")}, "")])
+    KAL = {k: v[torch.from_numpy(kc).to(dev)] if torch.is_tensor(v) else v for k, v in KAL.items()}
+    emit({"mix states": int(kc.sum())})
     pre = ""
     U_ = pack(tz, ku)
     weight = torch.ones(len(U_[0]), device=dev)
@@ -349,7 +389,7 @@ def train():
         r, h, g, need, sq = r[k], h[k].long(), g[k].long(), need[k], torch.cat([q[k], x6[k, None]], 1).long()
         pl.fast[id(ema)], pl.fast[id(pema)] = m6_fast.Frozen(C, ema), m6_fast.Frozen(C, pema)
         af, lv = bags(g, sq), {}
-        b, (cr, ch, kd), _v = C.pick_beam(ema, r, h, need, sq, af, 5, 24, inner=pema, leaves=lv)
+        b, (cr, ch, kd), _v = C.pick_beam(ema, r, h, need, sq, af, 5, A.width, inner=pema, leaves=lv)
         j = b.clamp(min=0)
         n2 = need - (kd[j] != 0).long()
         z = torch.nonzero((b >= 0) & (n2 > 0)).squeeze(1)
@@ -409,7 +449,7 @@ def train():
         if not f or f[-1] == PV:
             return
         q = np.load(os.path.join(d, f[-1]))
-        u = (q["row"] >= 0) & ~np.isin(q["row"], np.nonzero(~keep)[0])
+        u = (q["row"] >= 0) & ~np.isin(q["row"], np.nonzero(~keep)[0]) & clean(q["rows"])
         PV = f[-1]
         PF = {k: torch.from_numpy(q[k][u].astype(np.int16 if k == "rows" else np.int64)).to(dev) for k in ("rows", "hold", "win", "g0")} | {k: torch.from_numpy(q[k][u]).to(dev) for k in ("lo", "hi")}
         emit({"proofs": PV, "states": int(u.sum()), "dropped": int((~u).sum()), "upper bounds < .999": int((q["hi"][u] < .999).sum()), "proven 1": int((q["lo"][u] > .99999).sum())})
@@ -424,7 +464,7 @@ def train():
         if not f or f[-1] == WV:
             return
         q = np.load(os.path.join(d, f[-1]))
-        u = (q["row"] >= 0) & ~np.isin(q["row"], np.nonzero(~keep)[0]) & np.isfinite(q["lo"]).all(1) & np.isfinite(q["hi"]).all(1)
+        u = (q["row"] >= 0) & ~np.isin(q["row"], np.nonzero(~keep)[0]) & clean(q["rows"]) & np.isfinite(q["lo"]).all(1) & np.isfinite(q["hi"]).all(1)
         t = {k: torch.from_numpy(q[k][u].astype(np.int16 if k == "rows" else np.int64)).to(dev) for k in ("rows", "hold", "q", "bag")}
         g = t["bag"]
         for k in range(4, -1, -1):                                 # bag set before q1 from the set after q5 (a full set = just refilled)
@@ -503,7 +543,7 @@ def train():
             sq = torch.cat([q, x6[:, None]], 1).long()
             af = bags(g.long(), sq)
             r2, h2, kd, ok = torch.empty_like(r), torch.empty_like(h), torch.zeros(n, dtype=u8, device=dev), torch.zeros(n, dtype=torch.bool, device=dev)
-            for i in ar.split(1024):
+            for i in ar.split(4096):
                 b, c, _v = team.pick(r[i], h[i].long(), need[i], sq[i], af[i])
                 j = b.clamp(min=0)
                 ok[i] = b >= 0
@@ -547,12 +587,26 @@ def train():
         return [torch.cat([x[i] for x in S_]) for i in range(5)] + [L.clamp(-.5, 1.5), fl_]
 
     def validate():
-        r = score(V, pl, ema, pema, KAL)
+        now_ = {}
+        r = score(V, pl, ema, pema, KAL, A.width, now_)
+        co = torch.tensor(r["coef"], device=dev)
+        if A.audit:
+            r["audit"] = audit(pl, ema, pema, co, A.width)
+        if A.val2 and os.path.exists(A.val2):
+            V2 = torch.load(A.val2, map_location=dev)
+            r["second reference"] = {k: v for k, v in score(V2, pl, ema, pema, KAL, A.width).items() if k in ("shown P4", "shown P5", "J")}
+        if A.audit:
+            x_ = torch.stack([now_[4], now_[5]]).double().cpu()
+            if s["base_err"] is None:
+                s["base_err"] = x_
+            jj = lambda z: ((z @ GW.T) / GW.sum(1)).clamp(min=0).sqrt().mean(0)  # noqa: E731
+            j0 = s["base_err"].cpu()
+            r["J change against the start"] = {"change": round((x_.mean(1).clamp(min=0).sqrt().mean() / j0.mean(1).clamp(min=0).sqrt().mean()).item() - 1, 4), "paired se": round((jj(x_) / jj(j0)).std().item(), 4)}
         b = s["best"]
         good = b is None or r["J"] < b
         act = "best" if good else ""
         if good:
-            s["best"], s["bad"] = r["J"], 0
+            s["best"], s["bad"], s["best_min"] = r["J"], 0, (spent0 + time.time() - T0) / 60
             save(BEST, False)
         elif r["J"] > 1.02 * b:
             s["bad"] += 1
@@ -572,10 +626,13 @@ def train():
     while True:
         now = spent0 + time.time() - T0
         prog = now / 3600 / A.hours
-        if prog >= 1 or time.time() - T0 > A.wall * 3600 or os.path.exists(STOP) or s["rollbacks"] >= 3:
+        if prog >= 1 or time.time() - T0 > A.wall * 3600 or os.path.exists(STOP) or s["rollbacks"] >= 3 or (A.until and time.strftime("%H:%M") >= A.until):
             break
         if now / 60 >= s["val_at"]:
             validate()
+            if A.no_best_min and now / 60 - s["best_min"] > A.no_best_min:
+                emit({"early stop": "no new best for", "min": A.no_best_min})
+                break
             s["val_at"] = now / 60 + A.val_min
             save(CK)
         if order is None or s["iters"] % len(order) == 0:
@@ -595,7 +652,7 @@ def train():
         for a, b in zip(lring, [*x, L, fl]):
             a[at] = b[z].to(a.dtype)
         lrp, lrn = (lrp + len(z)) % len(lring[0]), min(len(lring[0]), lrn + len(z))
-        if PF is not None and (PR is None or s["iters"] % 60 == 0):
+        if PF is not None and (PR is None or s["iters"] % max(1, 60 * 2048 // A.group) == 0):
             load_proofs()
             if A.wproof:
                 load_wproofs()
