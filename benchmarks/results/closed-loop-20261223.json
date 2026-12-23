@@ -1,0 +1,3122 @@
+{
+ "task": "Does a search that re-chooses its moves after every revealed piece (closed loop), with leaves that still see five next pieces, beat the\nfixed-plan beam over the six visible pieces? No training.\n\nSearch: placement depth D. Moves 1..D place pieces that are visible already (current + 5 next), so the reachable (board, hold, T-spins left)\nnodes do not depend on the reveals: one shared graph per state, `width` nodes per level kept by the small ranking net (it sees the visible\npieces, the others hidden). After each of the moves 1..D-1 one piece enters the queue; every possible one is enumerated from the bag\nremainder with its exact probability. Leaf = large net on (board, hold, five visible pieces: the rest of the known ones + the revealed ones).\n  V_D(node, r1..r_(D-1)) = net                    U_k(node, r1..rk) = max over the kept children of V_(k+1)(child, r1..rk)\n  V_k(node, r1..r_(k-1)) = mean over rk of U_k    shown value = max over first moves of V_1.\nA finished aim is 1, a position without a legal move 0. A node whose children were all cut by the width takes no part in the maximum.",
+ "states": 1000,
+ "replay games": 158,
+ "reference": "vote player, 16 games per state and aim",
+ "kill rule": {
+  "rule": "stop if depth 4 cuts the MSE by < 15% against run15 width 64 AND the depth-4 actor gains < +.01",
+  "MSE cut of depth 4": -0.4172,
+  "se": 0.1068,
+  "actor gain of depth 4": -0.1323,
+  "actor se": 0.0108,
+  "decision": "STOP"
+ },
+ "values": {
+  "run15 beam 24:5": {
+   "cost per state": {
+    "children": 0.0,
+    "nodes": 0.0,
+    "small net": 0.0,
+    "leaves": 0.0,
+    "large net": 0.0,
+    "net evaluations of both nets": 3075,
+    "ms per state on the shared GPU": 1.3
+   },
+   "coefficients a b c": {
+    "all validation states": [
+     0.568535514458438,
+     0.8538880374032723,
+     0.39314988469422113
+    ],
+    "training states": [
+     0.607788019746089,
+     0.7834598928972955,
+     0.44709430682762946
+    ]
+   },
+   "mix, cross-validated": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.074,
+      "se": 0.0054,
+      "mean signed error": -0.0043,
+      "se of it": 0.0029,
+      "mae": 0.0523
+     },
+     "P5": {
+      "rmse": 0.1039,
+      "se": 0.0064,
+      "mean signed error": 0.0021,
+      "se of it": 0.0041,
+      "mae": 0.0752
+     },
+     "J": 0.0889,
+     "MSE against run15 beam 64:5": 0.1257,
+     "se of it": 0.0637
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0801,
+      "se": 0.0059,
+      "mean signed error": -0.0037,
+      "se of it": 0.0039,
+      "mae": 0.0589
+     },
+     "P5": {
+      "rmse": 0.113,
+      "se": 0.0079,
+      "mean signed error": 0.0041,
+      "se of it": 0.0055,
+      "mae": 0.0826
+     },
+     "J": 0.0965,
+     "MSE against run15 beam 64:5": 0.0732,
+     "se of it": 0.0671
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0602,
+      "se": 0.0119,
+      "mean signed error": -0.0054,
+      "se of it": 0.0041,
+      "mae": 0.0395
+     },
+     "P5": {
+      "rmse": 0.0832,
+      "se": 0.0105,
+      "mean signed error": -0.0019,
+      "se of it": 0.0058,
+      "mae": 0.0606
+     },
+     "J": 0.0717,
+     "MSE against run15 beam 64:5": 0.3634,
+     "se of it": 0.171
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.1914,
+     "rmse of the baseline": 0.1835,
+     "MSE change": 0.0876
+    }
+   },
+   "mix, fitted on training states": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0738,
+      "se": 0.0054,
+      "mean signed error": -0.0002,
+      "se of it": 0.003,
+      "mae": 0.0524
+     },
+     "P5": {
+      "rmse": 0.1049,
+      "se": 0.0065,
+      "mean signed error": 0.007,
+      "se of it": 0.0041,
+      "mae": 0.0756
+     },
+     "J": 0.0894,
+     "MSE against run15 beam 64:5": 0.1346,
+     "se of it": 0.0732
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0801,
+      "se": 0.006,
+      "mean signed error": 0.0008,
+      "se of it": 0.0039,
+      "mae": 0.0589
+     },
+     "P5": {
+      "rmse": 0.1141,
+      "se": 0.0079,
+      "mean signed error": 0.0096,
+      "se of it": 0.0055,
+      "mae": 0.0832
+     },
+     "J": 0.0971,
+     "MSE against run15 beam 64:5": 0.0819,
+     "se of it": 0.0785
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0596,
+      "se": 0.0112,
+      "mean signed error": -0.0023,
+      "se of it": 0.0042,
+      "mae": 0.0396
+     },
+     "P5": {
+      "rmse": 0.0839,
+      "se": 0.0106,
+      "mean signed error": 0.0018,
+      "se of it": 0.0059,
+      "mae": 0.0608
+     },
+     "J": 0.0718,
+     "MSE against run15 beam 64:5": 0.3749,
+     "se of it": 0.1798
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.1892,
+     "rmse of the baseline": 0.1824,
+     "MSE change": 0.0763
+    }
+   },
+   "no mix": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.1083,
+      "se": 0.0056,
+      "mean signed error": -0.0582,
+      "se of it": 0.0036,
+      "mae": 0.0745
+     },
+     "P5": {
+      "rmse": 0.1325,
+      "se": 0.0065,
+      "mean signed error": -0.0651,
+      "se of it": 0.0048,
+      "mae": 0.1023
+     },
+     "J": 0.1204,
+     "MSE against run15 beam 64:5": 0.4484,
+     "se of it": 0.0741
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.1144,
+      "se": 0.0065,
+      "mean signed error": -0.0622,
+      "se of it": 0.0048,
+      "mae": 0.0823
+     },
+     "P5": {
+      "rmse": 0.1401,
+      "se": 0.0082,
+      "mean signed error": -0.0659,
+      "se of it": 0.0061,
+      "mae": 0.1095
+     },
+     "J": 0.1272,
+     "MSE against run15 beam 64:5": 0.4089,
+     "se of it": 0.0907
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0954,
+      "se": 0.0108,
+      "mean signed error": -0.0503,
+      "se of it": 0.0054,
+      "mae": 0.0592
+     },
+     "P5": {
+      "rmse": 0.116,
+      "se": 0.0102,
+      "mean signed error": -0.0635,
+      "se of it": 0.0069,
+      "mae": 0.0884
+     },
+     "J": 0.1057,
+     "MSE against run15 beam 64:5": 0.5737,
+     "se of it": 0.1418
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.2295,
+     "rmse of the baseline": 0.2058,
+     "MSE change": 0.2428
+    }
+   },
+   "P4 search minus net at the chosen move": -0.0153,
+   "P5 search minus net at the chosen move": -0.0192
+  },
+  "run15 beam 64:5": {
+   "cost per state": {
+    "children": 0.0,
+    "nodes": 0.0,
+    "small net": 0.0,
+    "leaves": 0.0,
+    "large net": 0.0,
+    "net evaluations of both nets": 7236,
+    "ms per state on the shared GPU": 1.9
+   },
+   "coefficients a b c": {
+    "all validation states": [
+     0.4308370135575649,
+     1.0129914620812606,
+     0.2404265068353523
+    ],
+    "training states": [
+     0.5068484847196927,
+     1.115417127995138,
+     0.14057313809544505
+    ]
+   },
+   "mix, cross-validated": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0674,
+      "se": 0.0051,
+      "mean signed error": -0.0029,
+      "se of it": 0.003,
+      "mae": 0.0494
+     },
+     "P5": {
+      "rmse": 0.0995,
+      "se": 0.0063,
+      "mean signed error": 0.0012,
+      "se of it": 0.004,
+      "mae": 0.0724
+     },
+     "J": 0.0835,
+     "MSE against run15 beam 64:5": 0.0,
+     "se of it": 0.0
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.079,
+      "se": 0.0062,
+      "mean signed error": -0.0027,
+      "se of it": 0.0042,
+      "mae": 0.0572
+     },
+     "P5": {
+      "rmse": 0.1078,
+      "se": 0.0081,
+      "mean signed error": 0.0042,
+      "se of it": 0.0052,
+      "mae": 0.0791
+     },
+     "J": 0.0934,
+     "MSE against run15 beam 64:5": 0.0,
+     "se of it": 0.0
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.035,
+      "se": 0.0092,
+      "mean signed error": -0.0033,
+      "se of it": 0.0031,
+      "mae": 0.0341
+     },
+     "P5": {
+      "rmse": 0.0807,
+      "se": 0.0085,
+      "mean signed error": -0.0047,
+      "se of it": 0.0058,
+      "mae": 0.0591
+     },
+     "J": 0.0578,
+     "MSE against run15 beam 64:5": 0.0,
+     "se of it": 0.0
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.1835,
+     "rmse of the baseline": 0.1835,
+     "MSE change": 0.0
+    }
+   },
+   "mix, fitted on training states": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0672,
+      "se": 0.0052,
+      "mean signed error": 0.0016,
+      "se of it": 0.0029,
+      "mae": 0.0488
+     },
+     "P5": {
+      "rmse": 0.0999,
+      "se": 0.0067,
+      "mean signed error": 0.0074,
+      "se of it": 0.0039,
+      "mae": 0.0715
+     },
+     "J": 0.0836,
+     "MSE against run15 beam 64:5": 0.0,
+     "se of it": 0.0
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0789,
+      "se": 0.0063,
+      "mean signed error": 0.002,
+      "se of it": 0.0041,
+      "mae": 0.0569
+     },
+     "P5": {
+      "rmse": 0.1084,
+      "se": 0.0086,
+      "mean signed error": 0.0108,
+      "se of it": 0.0051,
+      "mae": 0.078
+     },
+     "J": 0.0936,
+     "MSE against run15 beam 64:5": 0.0,
+     "se of it": 0.0
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0345,
+      "se": 0.0097,
+      "mean signed error": 0.0007,
+      "se of it": 0.0032,
+      "mae": 0.0329
+     },
+     "P5": {
+      "rmse": 0.0808,
+      "se": 0.0085,
+      "mean signed error": 0.0007,
+      "se of it": 0.0057,
+      "mae": 0.0587
+     },
+     "J": 0.0576,
+     "MSE against run15 beam 64:5": 0.0,
+     "se of it": 0.0
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.1824,
+     "rmse of the baseline": 0.1824,
+     "MSE change": 0.0
+    }
+   },
+   "no mix": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0842,
+      "se": 0.005,
+      "mean signed error": -0.0409,
+      "se of it": 0.0034,
+      "mae": 0.0632
+     },
+     "P5": {
+      "rmse": 0.1146,
+      "se": 0.0059,
+      "mean signed error": -0.0471,
+      "se of it": 0.0044,
+      "mae": 0.0919
+     },
+     "J": 0.0994,
+     "MSE against run15 beam 64:5": 0.0,
+     "se of it": 0.0
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0936,
+      "se": 0.0064,
+      "mean signed error": -0.0435,
+      "se of it": 0.0047,
+      "mae": 0.0709
+     },
+     "P5": {
+      "rmse": 0.1202,
+      "se": 0.0079,
+      "mean signed error": -0.0454,
+      "se of it": 0.0055,
+      "mae": 0.0976
+     },
+     "J": 0.1069,
+     "MSE against run15 beam 64:5": 0.0,
+     "se of it": 0.0
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0618,
+      "se": 0.0055,
+      "mean signed error": -0.0357,
+      "se of it": 0.004,
+      "mae": 0.0482
+     },
+     "P5": {
+      "rmse": 0.1025,
+      "se": 0.0081,
+      "mean signed error": -0.0505,
+      "se of it": 0.0064,
+      "mae": 0.0805
+     },
+     "J": 0.0822,
+     "MSE against run15 beam 64:5": 0.0,
+     "se of it": 0.0
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.2058,
+     "rmse of the baseline": 0.2058,
+     "MSE change": 0.0
+    }
+   },
+   "P4 search minus net at the chosen move": 0.0065,
+   "P5 search minus net at the chosen move": 0.0036
+  },
+  "run15 closed D2 w48": {
+   "cost per state": {
+    "children": 1006.5,
+    "nodes": 79.4,
+    "small net": 835.4,
+    "leaves": 47.7,
+    "large net": 191.9,
+    "net evaluations of both nets": 1028,
+    "ms per state on the shared GPU": 0.5
+   },
+   "coefficients a b c": {
+    "all validation states": [
+     0.05326364472942103,
+     1.001952119659191,
+     0.3044821106279994
+    ],
+    "training states": [
+     0.059370234245877514,
+     1.0554432682956472,
+     0.260771035797344
+    ]
+   },
+   "mix, cross-validated": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.1109,
+      "se": 0.0066,
+      "mean signed error": -0.0014,
+      "se of it": 0.0043,
+      "mae": 0.0683
+     },
+     "P5": {
+      "rmse": 0.1401,
+      "se": 0.0066,
+      "mean signed error": 0.0012,
+      "se of it": 0.0054,
+      "mae": 0.0954
+     },
+     "J": 0.1255,
+     "MSE against run15 beam 64:5": 1.2092,
+     "se of it": 0.2077
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.1227,
+      "se": 0.0079,
+      "mean signed error": 0.0044,
+      "se of it": 0.0059,
+      "mae": 0.0782
+     },
+     "P5": {
+      "rmse": 0.1528,
+      "se": 0.0078,
+      "mean signed error": 0.0097,
+      "se of it": 0.0071,
+      "mae": 0.107
+     },
+     "J": 0.1378,
+     "MSE against run15 beam 64:5": 1.1488,
+     "se of it": 0.2271
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0829,
+      "se": 0.012,
+      "mean signed error": -0.0129,
+      "se of it": 0.0054,
+      "mae": 0.0488
+     },
+     "P5": {
+      "rmse": 0.111,
+      "se": 0.0125,
+      "mean signed error": -0.0156,
+      "se of it": 0.0078,
+      "mae": 0.0725
+     },
+     "J": 0.097,
+     "MSE against run15 beam 64:5": 1.4823,
+     "se of it": 0.515
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.2329,
+     "rmse of the baseline": 0.1835,
+     "MSE change": 0.6104
+    }
+   },
+   "mix, fitted on training states": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.1108,
+      "se": 0.0067,
+      "mean signed error": 0.0002,
+      "se of it": 0.0043,
+      "mae": 0.0678
+     },
+     "P5": {
+      "rmse": 0.1395,
+      "se": 0.0066,
+      "mean signed error": 0.003,
+      "se of it": 0.0053,
+      "mae": 0.0946
+     },
+     "J": 0.1252,
+     "MSE against run15 beam 64:5": 1.1903,
+     "se of it": 0.2196
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.1228,
+      "se": 0.008,
+      "mean signed error": 0.0062,
+      "se of it": 0.0059,
+      "mae": 0.0778
+     },
+     "P5": {
+      "rmse": 0.152,
+      "se": 0.0079,
+      "mean signed error": 0.0118,
+      "se of it": 0.007,
+      "mae": 0.1062
+     },
+     "J": 0.1374,
+     "MSE against run15 beam 64:5": 1.1256,
+     "se of it": 0.2361
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0827,
+      "se": 0.0122,
+      "mean signed error": -0.0117,
+      "se of it": 0.0054,
+      "mae": 0.0483
+     },
+     "P5": {
+      "rmse": 0.111,
+      "se": 0.0125,
+      "mean signed error": -0.0142,
+      "se of it": 0.0077,
+      "mae": 0.0718
+     },
+     "J": 0.0968,
+     "MSE against run15 beam 64:5": 1.4853,
+     "se of it": 0.5853
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.2316,
+     "rmse of the baseline": 0.1824,
+     "MSE change": 0.613
+    }
+   },
+   "no mix": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.113,
+      "se": 0.0059,
+      "mean signed error": -0.0149,
+      "se of it": 0.0044,
+      "mae": 0.0772
+     },
+     "P5": {
+      "rmse": 0.1449,
+      "se": 0.0059,
+      "mean signed error": -0.0124,
+      "se of it": 0.0056,
+      "mae": 0.1099
+     },
+     "J": 0.1289,
+     "MSE against run15 beam 64:5": 0.6701,
+     "se of it": 0.1572
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.1224,
+      "se": 0.0069,
+      "mean signed error": -0.0097,
+      "se of it": 0.0058,
+      "mae": 0.0864
+     },
+     "P5": {
+      "rmse": 0.1569,
+      "se": 0.0073,
+      "mean signed error": -0.0023,
+      "se of it": 0.0072,
+      "mae": 0.1208
+     },
+     "J": 0.1396,
+     "MSE against run15 beam 64:5": 0.7055,
+     "se of it": 0.1895
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0917,
+      "se": 0.0109,
+      "mean signed error": -0.0251,
+      "se of it": 0.0058,
+      "mae": 0.0592
+     },
+     "P5": {
+      "rmse": 0.118,
+      "se": 0.0109,
+      "mean signed error": -0.0321,
+      "se of it": 0.0083,
+      "mae": 0.0884
+     },
+     "J": 0.1048,
+     "MSE against run15 beam 64:5": 0.5576,
+     "se of it": 0.2386
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.1794,
+     "rmse of the baseline": 0.2058,
+     "MSE change": -0.2404
+    }
+   },
+   "P4 search minus net at the chosen move": 0.0235,
+   "P5 search minus net at the chosen move": 0.0277
+  },
+  "run15 closed D3 w48": {
+   "cost per state": {
+    "children": 2272.2,
+    "nodes": 127.3,
+    "small net": 2031.9,
+    "leaves": 47.8,
+    "large net": 806.3,
+    "net evaluations of both nets": 2839,
+    "ms per state on the shared GPU": 1.3
+   },
+   "coefficients a b c": {
+    "all validation states": [
+     0.046969511566753594,
+     0.9844771950002998,
+     0.33979446233078275
+    ],
+    "training states": [
+     0.0144497412792764,
+     1.20313827545717,
+     0.1382028378953533
+    ]
+   },
+   "mix, cross-validated": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0995,
+      "se": 0.0066,
+      "mean signed error": -0.0014,
+      "se of it": 0.004,
+      "mae": 0.063
+     },
+     "P5": {
+      "rmse": 0.1294,
+      "se": 0.0065,
+      "mean signed error": 0.0011,
+      "se of it": 0.005,
+      "mae": 0.0891
+     },
+     "J": 0.1145,
+     "MSE against run15 beam 64:5": 0.8448,
+     "se of it": 0.1526
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.111,
+      "se": 0.0078,
+      "mean signed error": 0.0033,
+      "se of it": 0.0055,
+      "mae": 0.0719
+     },
+     "P5": {
+      "rmse": 0.1412,
+      "se": 0.0079,
+      "mean signed error": 0.0086,
+      "se of it": 0.0065,
+      "mae": 0.0994
+     },
+     "J": 0.1261,
+     "MSE against run15 beam 64:5": 0.8046,
+     "se of it": 0.1709
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0719,
+      "se": 0.0105,
+      "mean signed error": -0.0106,
+      "se of it": 0.0049,
+      "mae": 0.0456
+     },
+     "P5": {
+      "rmse": 0.1025,
+      "se": 0.0127,
+      "mean signed error": -0.0135,
+      "se of it": 0.0072,
+      "mae": 0.0687
+     },
+     "J": 0.0872,
+     "MSE against run15 beam 64:5": 1.0269,
+     "se of it": 0.3603
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.2282,
+     "rmse of the baseline": 0.1835,
+     "MSE change": 0.546
+    }
+   },
+   "mix, fitted on training states": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0999,
+      "se": 0.0069,
+      "mean signed error": 0.001,
+      "se of it": 0.0039,
+      "mae": 0.0625
+     },
+     "P5": {
+      "rmse": 0.13,
+      "se": 0.0066,
+      "mean signed error": 0.0044,
+      "se of it": 0.005,
+      "mae": 0.0882
+     },
+     "J": 0.1149,
+     "MSE against run15 beam 64:5": 0.8534,
+     "se of it": 0.1661
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.1115,
+      "se": 0.008,
+      "mean signed error": 0.0062,
+      "se of it": 0.0055,
+      "mae": 0.0716
+     },
+     "P5": {
+      "rmse": 0.1417,
+      "se": 0.0081,
+      "mean signed error": 0.0124,
+      "se of it": 0.0065,
+      "mae": 0.0985
+     },
+     "J": 0.1266,
+     "MSE against run15 beam 64:5": 0.809,
+     "se of it": 0.1839
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0718,
+      "se": 0.0114,
+      "mean signed error": -0.0091,
+      "se of it": 0.0048,
+      "mae": 0.0447
+     },
+     "P5": {
+      "rmse": 0.1034,
+      "se": 0.0129,
+      "mean signed error": -0.0113,
+      "se of it": 0.0071,
+      "mae": 0.0682
+     },
+     "J": 0.0876,
+     "MSE against run15 beam 64:5": 1.056,
+     "se of it": 0.421
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.2284,
+     "rmse of the baseline": 0.1824,
+     "MSE change": 0.5682
+    }
+   },
+   "no mix": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.1017,
+      "se": 0.0059,
+      "mean signed error": -0.0121,
+      "se of it": 0.0041,
+      "mae": 0.0707
+     },
+     "P5": {
+      "rmse": 0.136,
+      "se": 0.0058,
+      "mean signed error": -0.0091,
+      "se of it": 0.0053,
+      "mae": 0.1035
+     },
+     "J": 0.1188,
+     "MSE against run15 beam 64:5": 0.4263,
+     "se of it": 0.1275
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.1116,
+      "se": 0.0069,
+      "mean signed error": -0.0073,
+      "se of it": 0.0056,
+      "mae": 0.0794
+     },
+     "P5": {
+      "rmse": 0.1476,
+      "se": 0.0074,
+      "mean signed error": 0.0003,
+      "se of it": 0.0067,
+      "mae": 0.1138
+     },
+     "J": 0.1296,
+     "MSE against run15 beam 64:5": 0.475,
+     "se of it": 0.1573
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0789,
+      "se": 0.0095,
+      "mean signed error": -0.0215,
+      "se of it": 0.0051,
+      "mae": 0.0539
+     },
+     "P5": {
+      "rmse": 0.1096,
+      "se": 0.0112,
+      "mean signed error": -0.0275,
+      "se of it": 0.0076,
+      "mae": 0.0833
+     },
+     "J": 0.0942,
+     "MSE against run15 beam 64:5": 0.2716,
+     "se of it": 0.1885
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.1876,
+     "rmse of the baseline": 0.2058,
+     "MSE change": -0.1692
+    }
+   },
+   "P4 search minus net at the chosen move": 0.0325,
+   "P5 search minus net at the chosen move": 0.0382
+  },
+  "run15 closed D4 w48": {
+   "cost per state": {
+    "children": 3461.0,
+    "nodes": 175.2,
+    "small net": 3181.4,
+    "leaves": 47.9,
+    "large net": 3190.5,
+    "net evaluations of both nets": 6373,
+    "ms per state on the shared GPU": 3.7
+   },
+   "coefficients a b c": {
+    "all validation states": [
+     0.01461875545293127,
+     1.1192931419617367,
+     0.21289097414971472
+    ],
+    "training states": [
+     0.05241120359138579,
+     1.1445744688101689,
+     0.16935037831876223
+    ]
+   },
+   "mix, cross-validated": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0844,
+      "se": 0.0061,
+      "mean signed error": 0.0002,
+      "se of it": 0.0035,
+      "mae": 0.0562
+     },
+     "P5": {
+      "rmse": 0.1156,
+      "se": 0.0064,
+      "mean signed error": -0.0002,
+      "se of it": 0.0047,
+      "mae": 0.0822
+     },
+     "J": 0.1,
+     "MSE against run15 beam 64:5": 0.4172,
+     "se of it": 0.1068
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0918,
+      "se": 0.0069,
+      "mean signed error": 0.0039,
+      "se of it": 0.0046,
+      "mae": 0.0633
+     },
+     "P5": {
+      "rmse": 0.1259,
+      "se": 0.0077,
+      "mean signed error": 0.0059,
+      "se of it": 0.006,
+      "mae": 0.0911
+     },
+     "J": 0.1089,
+     "MSE against run15 beam 64:5": 0.3588,
+     "se of it": 0.1133
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0674,
+      "se": 0.0116,
+      "mean signed error": -0.0069,
+      "se of it": 0.005,
+      "mae": 0.0423
+     },
+     "P5": {
+      "rmse": 0.092,
+      "se": 0.0113,
+      "mean signed error": -0.0122,
+      "se of it": 0.0072,
+      "mae": 0.0647
+     },
+     "J": 0.0797,
+     "MSE against run15 beam 64:5": 0.6812,
+     "se of it": 0.242
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.2045,
+     "rmse of the baseline": 0.1835,
+     "MSE change": 0.242
+    }
+   },
+   "mix, fitted on training states": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0842,
+      "se": 0.0061,
+      "mean signed error": 0.0031,
+      "se of it": 0.0035,
+      "mae": 0.056
+     },
+     "P5": {
+      "rmse": 0.115,
+      "se": 0.0064,
+      "mean signed error": 0.0035,
+      "se of it": 0.0046,
+      "mae": 0.0818
+     },
+     "J": 0.0996,
+     "MSE against run15 beam 64:5": 0.4011,
+     "se of it": 0.1145
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0917,
+      "se": 0.007,
+      "mean signed error": 0.0069,
+      "se of it": 0.0045,
+      "mae": 0.063
+     },
+     "P5": {
+      "rmse": 0.1257,
+      "se": 0.0078,
+      "mean signed error": 0.01,
+      "se of it": 0.0059,
+      "mae": 0.0907
+     },
+     "J": 0.1087,
+     "MSE against run15 beam 64:5": 0.3476,
+     "se of it": 0.1215
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0671,
+      "se": 0.0119,
+      "mean signed error": -0.0045,
+      "se of it": 0.0049,
+      "mae": 0.0422
+     },
+     "P5": {
+      "rmse": 0.0905,
+      "se": 0.0113,
+      "mean signed error": -0.0092,
+      "se of it": 0.007,
+      "mae": 0.0643
+     },
+     "J": 0.0788,
+     "MSE against run15 beam 64:5": 0.6452,
+     "se of it": 0.2501
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.2018,
+     "rmse of the baseline": 0.1824,
+     "MSE change": 0.2239
+    }
+   },
+   "no mix": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0869,
+      "se": 0.0052,
+      "mean signed error": -0.0103,
+      "se of it": 0.0037,
+      "mae": 0.0636
+     },
+     "P5": {
+      "rmse": 0.1218,
+      "se": 0.0057,
+      "mean signed error": -0.0109,
+      "se of it": 0.0048,
+      "mae": 0.0959
+     },
+     "J": 0.1044,
+     "MSE against run15 beam 64:5": 0.1077,
+     "se of it": 0.0935
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0929,
+      "se": 0.0062,
+      "mean signed error": -0.0068,
+      "se of it": 0.0047,
+      "mae": 0.07
+     },
+     "P5": {
+      "rmse": 0.1319,
+      "se": 0.0073,
+      "mean signed error": -0.0031,
+      "se of it": 0.0061,
+      "mae": 0.1049
+     },
+     "J": 0.1124,
+     "MSE against run15 beam 64:5": 0.1211,
+     "se of it": 0.1099
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0738,
+      "se": 0.0088,
+      "mean signed error": -0.0171,
+      "se of it": 0.0053,
+      "mae": 0.051
+     },
+     "P5": {
+      "rmse": 0.0991,
+      "se": 0.0099,
+      "mean signed error": -0.0262,
+      "se of it": 0.0075,
+      "mae": 0.0782
+     },
+     "J": 0.0864,
+     "MSE against run15 beam 64:5": 0.0652,
+     "se of it": 0.1483
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.1745,
+     "rmse of the baseline": 0.2058,
+     "MSE change": -0.2817
+    }
+   },
+   "P4 search minus net at the chosen move": 0.035,
+   "P5 search minus net at the chosen move": 0.0364
+  },
+  "run15 closed D3 w128": {
+   "cost per state": {
+    "children": 4297.8,
+    "nodes": 285.2,
+    "small net": 3838.7,
+    "leaves": 126.9,
+    "large net": 2141.0,
+    "net evaluations of both nets": 5981,
+    "ms per state on the shared GPU": 2.9
+   },
+   "coefficients a b c": {
+    "all validation states": [
+     0.015418369067328134,
+     1.0009264813588301,
+     0.32561770555568287
+    ],
+    "training states": [
+     -0.026916318796778787,
+     1.2004543020191474,
+     0.1522710021122873
+    ]
+   },
+   "mix, cross-validated": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0997,
+      "se": 0.0067,
+      "mean signed error": -0.0011,
+      "se of it": 0.0039,
+      "mae": 0.0628
+     },
+     "P5": {
+      "rmse": 0.1292,
+      "se": 0.0064,
+      "mean signed error": 0.001,
+      "se of it": 0.005,
+      "mae": 0.0894
+     },
+     "J": 0.1145,
+     "MSE against run15 beam 64:5": 0.8441,
+     "se of it": 0.1487
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.1116,
+      "se": 0.0078,
+      "mean signed error": 0.0035,
+      "se of it": 0.0055,
+      "mae": 0.0721
+     },
+     "P5": {
+      "rmse": 0.1407,
+      "se": 0.0079,
+      "mean signed error": 0.0085,
+      "se of it": 0.0064,
+      "mae": 0.0997
+     },
+     "J": 0.1261,
+     "MSE against run15 beam 64:5": 0.8038,
+     "se of it": 0.1654
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.071,
+      "se": 0.011,
+      "mean signed error": -0.0102,
+      "se of it": 0.0046,
+      "mae": 0.0446
+     },
+     "P5": {
+      "rmse": 0.1031,
+      "se": 0.0126,
+      "mean signed error": -0.0136,
+      "se of it": 0.0072,
+      "mae": 0.0692
+     },
+     "J": 0.0871,
+     "MSE against run15 beam 64:5": 1.0267,
+     "se of it": 0.3772
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.2268,
+     "rmse of the baseline": 0.1835,
+     "MSE change": 0.5271
+    }
+   },
+   "mix, fitted on training states": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.1004,
+      "se": 0.0069,
+      "mean signed error": 0.001,
+      "se of it": 0.0039,
+      "mae": 0.0625
+     },
+     "P5": {
+      "rmse": 0.1294,
+      "se": 0.0065,
+      "mean signed error": 0.0038,
+      "se of it": 0.005,
+      "mae": 0.0883
+     },
+     "J": 0.1149,
+     "MSE against run15 beam 64:5": 0.8503,
+     "se of it": 0.1609
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.1124,
+      "se": 0.008,
+      "mean signed error": 0.006,
+      "se of it": 0.0055,
+      "mae": 0.072
+     },
+     "P5": {
+      "rmse": 0.1409,
+      "se": 0.008,
+      "mean signed error": 0.0117,
+      "se of it": 0.0064,
+      "mae": 0.0984
+     },
+     "J": 0.1267,
+     "MSE against run15 beam 64:5": 0.8082,
+     "se of it": 0.1769
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0711,
+      "se": 0.0117,
+      "mean signed error": -0.0087,
+      "se of it": 0.0044,
+      "mae": 0.0438
+     },
+     "P5": {
+      "rmse": 0.1034,
+      "se": 0.0128,
+      "mean signed error": -0.0118,
+      "se of it": 0.0071,
+      "mae": 0.0683
+     },
+     "J": 0.0873,
+     "MSE against run15 beam 64:5": 1.0423,
+     "se of it": 0.4334
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.2275,
+     "rmse of the baseline": 0.1824,
+     "MSE change": 0.5559
+    }
+   },
+   "no mix": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.1019,
+      "se": 0.0059,
+      "mean signed error": -0.0092,
+      "se of it": 0.0041,
+      "mae": 0.0704
+     },
+     "P5": {
+      "rmse": 0.1362,
+      "se": 0.0057,
+      "mean signed error": -0.0056,
+      "se of it": 0.0054,
+      "mae": 0.1034
+     },
+     "J": 0.1191,
+     "MSE against run15 beam 64:5": 0.4317,
+     "se of it": 0.1279
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.1123,
+      "se": 0.007,
+      "mean signed error": -0.0043,
+      "se of it": 0.0055,
+      "mae": 0.0792
+     },
+     "P5": {
+      "rmse": 0.1484,
+      "se": 0.0072,
+      "mean signed error": 0.0041,
+      "se of it": 0.0067,
+      "mae": 0.114
+     },
+     "J": 0.1303,
+     "MSE against run15 beam 64:5": 0.491,
+     "se of it": 0.1585
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0777,
+      "se": 0.0096,
+      "mean signed error": -0.0188,
+      "se of it": 0.0049,
+      "mae": 0.0531
+     },
+     "P5": {
+      "rmse": 0.1086,
+      "se": 0.0112,
+      "mean signed error": -0.0246,
+      "se of it": 0.0078,
+      "mae": 0.0828
+     },
+     "J": 0.0931,
+     "MSE against run15 beam 64:5": 0.2436,
+     "se of it": 0.1914
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.1843,
+     "rmse of the baseline": 0.2058,
+     "MSE change": -0.1982
+    }
+   },
+   "P4 search minus net at the chosen move": 0.0373,
+   "P5 search minus net at the chosen move": 0.0443
+  },
+  "run15 closed D4 w128": {
+   "cost per state": {
+    "children": 7364.1,
+    "nodes": 412.7,
+    "small net": 6759.6,
+    "leaves": 127.5,
+    "large net": 8505.4,
+    "net evaluations of both nets": 15266,
+    "ms per state on the shared GPU": 10.0
+   },
+   "coefficients a b c": {
+    "all validation states": [
+     -0.044921887451066005,
+     1.1186214019328502,
+     0.21070013097928172
+    ],
+    "training states": [
+     -0.02523228029598257,
+     1.1848851439906831,
+     0.14285302279461956
+    ]
+   },
+   "mix, cross-validated": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0843,
+      "se": 0.0062,
+      "mean signed error": -0.0005,
+      "se of it": 0.0036,
+      "mae": 0.056
+     },
+     "P5": {
+      "rmse": 0.1179,
+      "se": 0.0067,
+      "mean signed error": 0.0007,
+      "se of it": 0.0047,
+      "mae": 0.0832
+     },
+     "J": 0.1011,
+     "MSE against run15 beam 64:5": 0.4543,
+     "se of it": 0.1096
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0927,
+      "se": 0.007,
+      "mean signed error": 0.0028,
+      "se of it": 0.0048,
+      "mae": 0.0636
+     },
+     "P5": {
+      "rmse": 0.127,
+      "se": 0.0079,
+      "mean signed error": 0.0062,
+      "se of it": 0.006,
+      "mae": 0.0916
+     },
+     "J": 0.1099,
+     "MSE against run15 beam 64:5": 0.3834,
+     "se of it": 0.1153
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0648,
+      "se": 0.0117,
+      "mean signed error": -0.0069,
+      "se of it": 0.0046,
+      "mae": 0.041
+     },
+     "P5": {
+      "rmse": 0.0976,
+      "se": 0.0128,
+      "mean signed error": -0.01,
+      "se of it": 0.0074,
+      "mae": 0.0668
+     },
+     "J": 0.0812,
+     "MSE against run15 beam 64:5": 0.7751,
+     "se of it": 0.2576
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.2062,
+     "rmse of the baseline": 0.1835,
+     "MSE change": 0.2631
+    }
+   },
+   "mix, fitted on training states": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0841,
+      "se": 0.0062,
+      "mean signed error": 0.0024,
+      "se of it": 0.0035,
+      "mae": 0.0556
+     },
+     "P5": {
+      "rmse": 0.1175,
+      "se": 0.0068,
+      "mean signed error": 0.0045,
+      "se of it": 0.0046,
+      "mae": 0.0824
+     },
+     "J": 0.1008,
+     "MSE against run15 beam 64:5": 0.4404,
+     "se of it": 0.1172
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0923,
+      "se": 0.0071,
+      "mean signed error": 0.006,
+      "se of it": 0.0047,
+      "mae": 0.0631
+     },
+     "P5": {
+      "rmse": 0.1267,
+      "se": 0.0081,
+      "mean signed error": 0.0103,
+      "se of it": 0.0059,
+      "mae": 0.0908
+     },
+     "J": 0.1095,
+     "MSE against run15 beam 64:5": 0.3678,
+     "se of it": 0.122
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0651,
+      "se": 0.0121,
+      "mean signed error": -0.0045,
+      "se of it": 0.0045,
+      "mae": 0.041
+     },
+     "P5": {
+      "rmse": 0.0971,
+      "se": 0.013,
+      "mean signed error": -0.007,
+      "se of it": 0.0073,
+      "mae": 0.0661
+     },
+     "J": 0.0811,
+     "MSE against run15 beam 64:5": 0.772,
+     "se of it": 0.2819
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.2046,
+     "rmse of the baseline": 0.1824,
+     "MSE change": 0.2583
+    }
+   },
+   "no mix": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0869,
+      "se": 0.0052,
+      "mean signed error": -0.0061,
+      "se of it": 0.0038,
+      "mae": 0.063
+     },
+     "P5": {
+      "rmse": 0.1239,
+      "se": 0.0061,
+      "mean signed error": -0.0037,
+      "se of it": 0.0048,
+      "mae": 0.0962
+     },
+     "J": 0.1054,
+     "MSE against run15 beam 64:5": 0.1333,
+     "se of it": 0.1007
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0937,
+      "se": 0.0063,
+      "mean signed error": -0.0024,
+      "se of it": 0.0048,
+      "mae": 0.07
+     },
+     "P5": {
+      "rmse": 0.1333,
+      "se": 0.0074,
+      "mean signed error": 0.0038,
+      "se of it": 0.006,
+      "mae": 0.1052
+     },
+     "J": 0.1135,
+     "MSE against run15 beam 64:5": 0.144,
+     "se of it": 0.1174
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0717,
+      "se": 0.0088,
+      "mean signed error": -0.0134,
+      "se of it": 0.0051,
+      "mae": 0.0495
+     },
+     "P5": {
+      "rmse": 0.1031,
+      "se": 0.0117,
+      "mean signed error": -0.0184,
+      "se of it": 0.0078,
+      "mae": 0.0787
+     },
+     "J": 0.0874,
+     "MSE against run15 beam 64:5": 0.0993,
+     "se of it": 0.1669
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.1728,
+     "rmse of the baseline": 0.2058,
+     "MSE change": -0.295
+    }
+   },
+   "P4 search minus net at the chosen move": 0.0413,
+   "P5 search minus net at the chosen move": 0.0463
+  },
+  "run10 beam 24:5": {
+   "cost per state": {
+    "children": 0.0,
+    "nodes": 0.0,
+    "small net": 0.0,
+    "leaves": 0.0,
+    "large net": 0.0,
+    "net evaluations of both nets": 3178,
+    "ms per state on the shared GPU": 0.8
+   },
+   "coefficients a b c": {
+    "all validation states": [
+     0.26546378959500105,
+     0.8411798455431744,
+     0.6177337027833185
+    ],
+    "training states": [
+     0.4235489863668607,
+     0.8720385818780783,
+     0.5659467817821774
+    ]
+   },
+   "mix, cross-validated": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0837,
+      "se": 0.0053,
+      "mean signed error": 0.007,
+      "se of it": 0.0031,
+      "mae": 0.0554
+     },
+     "P5": {
+      "rmse": 0.1119,
+      "se": 0.0065,
+      "mean signed error": -0.0081,
+      "se of it": 0.0046,
+      "mae": 0.0795
+     },
+     "J": 0.0978,
+     "MSE against run15 beam 64:5": 0.3519,
+     "se of it": 0.1173
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0906,
+      "se": 0.0065,
+      "mean signed error": 0.0076,
+      "se of it": 0.004,
+      "mae": 0.0616
+     },
+     "P5": {
+      "rmse": 0.1182,
+      "se": 0.0076,
+      "mean signed error": -0.0039,
+      "se of it": 0.0059,
+      "mae": 0.0862
+     },
+     "J": 0.1044,
+     "MSE against run15 beam 64:5": 0.2408,
+     "se of it": 0.1215
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0683,
+      "se": 0.0097,
+      "mean signed error": 0.0056,
+      "se of it": 0.0045,
+      "mae": 0.0435
+     },
+     "P5": {
+      "rmse": 0.0984,
+      "se": 0.0122,
+      "mean signed error": -0.0162,
+      "se of it": 0.0069,
+      "mae": 0.0665
+     },
+     "J": 0.0833,
+     "MSE against run15 beam 64:5": 0.8547,
+     "se of it": 0.3907
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.1925,
+     "rmse of the baseline": 0.1835,
+     "MSE change": 0.1009
+    }
+   },
+   "mix, fitted on training states": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0884,
+      "se": 0.0055,
+      "mean signed error": 0.018,
+      "se of it": 0.0033,
+      "mae": 0.0567
+     },
+     "P5": {
+      "rmse": 0.1135,
+      "se": 0.0066,
+      "mean signed error": 0.0073,
+      "se of it": 0.0046,
+      "mae": 0.0788
+     },
+     "J": 0.101,
+     "MSE against run15 beam 64:5": 0.4277,
+     "se of it": 0.1233
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0944,
+      "se": 0.0068,
+      "mean signed error": 0.0198,
+      "se of it": 0.0041,
+      "mae": 0.0626
+     },
+     "P5": {
+      "rmse": 0.1205,
+      "se": 0.0079,
+      "mean signed error": 0.0127,
+      "se of it": 0.0059,
+      "mae": 0.0854
+     },
+     "J": 0.1075,
+     "MSE against run15 beam 64:5": 0.3044,
+     "se of it": 0.1266
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0752,
+      "se": 0.0099,
+      "mean signed error": 0.0145,
+      "se of it": 0.0051,
+      "mae": 0.0452
+     },
+     "P5": {
+      "rmse": 0.0985,
+      "se": 0.0122,
+      "mean signed error": -0.0034,
+      "se of it": 0.007,
+      "mae": 0.0658
+     },
+     "J": 0.0868,
+     "MSE against run15 beam 64:5": 0.9904,
+     "se of it": 0.4224
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.198,
+     "rmse of the baseline": 0.1824,
+     "MSE change": 0.1783
+    }
+   },
+   "no mix": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0903,
+      "se": 0.0058,
+      "mean signed error": -0.0139,
+      "se of it": 0.0034,
+      "mae": 0.0654
+     },
+     "P5": {
+      "rmse": 0.1303,
+      "se": 0.0066,
+      "mean signed error": -0.0322,
+      "se of it": 0.0053,
+      "mae": 0.1026
+     },
+     "J": 0.1103,
+     "MSE against run15 beam 64:5": 0.2429,
+     "se of it": 0.1176
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0945,
+      "se": 0.0076,
+      "mean signed error": -0.0134,
+      "se of it": 0.0043,
+      "mae": 0.0706
+     },
+     "P5": {
+      "rmse": 0.1354,
+      "se": 0.0082,
+      "mean signed error": -0.0251,
+      "se of it": 0.0065,
+      "mae": 0.1081
+     },
+     "J": 0.115,
+     "MSE against run15 beam 64:5": 0.175,
+     "se of it": 0.1352
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0815,
+      "se": 0.0089,
+      "mean signed error": -0.0148,
+      "se of it": 0.0047,
+      "mae": 0.0552
+     },
+     "P5": {
+      "rmse": 0.1194,
+      "se": 0.0109,
+      "mean signed error": -0.0463,
+      "se of it": 0.0077,
+      "mae": 0.0919
+     },
+     "J": 0.1004,
+     "MSE against run15 beam 64:5": 0.4583,
+     "se of it": 0.2278
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.1808,
+     "rmse of the baseline": 0.2058,
+     "MSE change": -0.2282
+    }
+   },
+   "P4 search minus net at the chosen move": 0.0548,
+   "P5 search minus net at the chosen move": 0.0591
+  },
+  "run10 beam 64:5": {
+   "cost per state": {
+    "children": 0.0,
+    "nodes": 0.0,
+    "small net": 0.0,
+    "leaves": 0.0,
+    "large net": 0.0,
+    "net evaluations of both nets": 7473,
+    "ms per state on the shared GPU": 1.6
+   },
+   "coefficients a b c": {
+    "all validation states": [
+     0.031272163696516496,
+     1.0196493852635542,
+     0.4471549799841107
+    ],
+    "training states": [
+     0.12547912758919894,
+     1.1726594416094014,
+     0.30735847920096787
+    ]
+   },
+   "mix, cross-validated": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.077,
+      "se": 0.0058,
+      "mean signed error": 0.0086,
+      "se of it": 0.003,
+      "mae": 0.0523
+     },
+     "P5": {
+      "rmse": 0.1047,
+      "se": 0.0064,
+      "mean signed error": -0.0089,
+      "se of it": 0.0044,
+      "mae": 0.0764
+     },
+     "J": 0.0908,
+     "MSE against run15 beam 64:5": 0.1692,
+     "se of it": 0.0806
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0807,
+      "se": 0.0059,
+      "mean signed error": 0.0082,
+      "se of it": 0.0037,
+      "mae": 0.0579
+     },
+     "P5": {
+      "rmse": 0.111,
+      "se": 0.0074,
+      "mean signed error": -0.0063,
+      "se of it": 0.0056,
+      "mae": 0.0822
+     },
+     "J": 0.0959,
+     "MSE against run15 beam 64:5": 0.0539,
+     "se of it": 0.0782
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0692,
+      "se": 0.0126,
+      "mean signed error": 0.0095,
+      "se of it": 0.0045,
+      "mae": 0.0413
+     },
+     "P5": {
+      "rmse": 0.091,
+      "se": 0.0105,
+      "mean signed error": -0.0139,
+      "se of it": 0.0065,
+      "mae": 0.0651
+     },
+     "J": 0.0801,
+     "MSE against run15 beam 64:5": 0.6908,
+     "se of it": 0.2687
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.1904,
+     "rmse of the baseline": 0.1835,
+     "MSE change": 0.0769
+    }
+   },
+   "mix, fitted on training states": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0832,
+      "se": 0.0061,
+      "mean signed error": 0.0201,
+      "se of it": 0.0031,
+      "mae": 0.0532
+     },
+     "P5": {
+      "rmse": 0.1061,
+      "se": 0.0067,
+      "mean signed error": 0.0065,
+      "se of it": 0.0043,
+      "mae": 0.0736
+     },
+     "J": 0.0946,
+     "MSE against run15 beam 64:5": 0.2532,
+     "se of it": 0.0923
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0858,
+      "se": 0.0066,
+      "mean signed error": 0.0206,
+      "se of it": 0.0037,
+      "mae": 0.0583
+     },
+     "P5": {
+      "rmse": 0.113,
+      "se": 0.008,
+      "mean signed error": 0.0101,
+      "se of it": 0.0056,
+      "mae": 0.0793
+     },
+     "J": 0.0994,
+     "MSE against run15 beam 64:5": 0.12,
+     "se of it": 0.0902
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0777,
+      "se": 0.0123,
+      "mean signed error": 0.019,
+      "se of it": 0.0052,
+      "mae": 0.0432
+     },
+     "P5": {
+      "rmse": 0.0912,
+      "se": 0.0106,
+      "mean signed error": -0.0008,
+      "se of it": 0.0065,
+      "mae": 0.0623
+     },
+     "J": 0.0844,
+     "MSE against run15 beam 64:5": 0.861,
+     "se of it": 0.3034
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.1966,
+     "rmse of the baseline": 0.1824,
+     "MSE change": 0.1626
+    }
+   },
+   "no mix": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0817,
+      "se": 0.0057,
+      "mean signed error": 0.0024,
+      "se of it": 0.0035,
+      "mae": 0.0606
+     },
+     "P5": {
+      "rmse": 0.119,
+      "se": 0.0056,
+      "mean signed error": -0.0136,
+      "se of it": 0.0049,
+      "mae": 0.0959
+     },
+     "J": 0.1004,
+     "MSE against run15 beam 64:5": 0.031,
+     "se of it": 0.0816
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.083,
+      "se": 0.0065,
+      "mean signed error": 0.0032,
+      "se of it": 0.004,
+      "mae": 0.0649
+     },
+     "P5": {
+      "rmse": 0.1241,
+      "se": 0.007,
+      "mean signed error": -0.0075,
+      "se of it": 0.0059,
+      "mae": 0.101
+     },
+     "J": 0.1035,
+     "MSE against run15 beam 64:5": -0.0398,
+     "se of it": 0.089
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0793,
+      "se": 0.0098,
+      "mean signed error": 0.0009,
+      "se of it": 0.0057,
+      "mae": 0.0521
+     },
+     "P5": {
+      "rmse": 0.1082,
+      "se": 0.0089,
+      "mean signed error": -0.0257,
+      "se of it": 0.0079,
+      "mae": 0.086
+     },
+     "J": 0.0937,
+     "MSE against run15 beam 64:5": 0.2555,
+     "se of it": 0.1846
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.1659,
+     "rmse of the baseline": 0.2058,
+     "MSE change": -0.3502
+    }
+   },
+   "P4 search minus net at the chosen move": 0.0755,
+   "P5 search minus net at the chosen move": 0.081
+  },
+  "run10 closed D3 w48": {
+   "cost per state": {
+    "children": 2298.6,
+    "nodes": 127.3,
+    "small net": 2055.4,
+    "leaves": 47.8,
+    "large net": 806.3,
+    "net evaluations of both nets": 2863,
+    "ms per state on the shared GPU": 1.4
+   },
+   "coefficients a b c": {
+    "all validation states": [
+     0.2588058817843162,
+     1.0693321625726029,
+     0.5095178987370526
+    ],
+    "training states": [
+     0.31028994620780614,
+     1.3844597476016105,
+     0.18693842364027397
+    ]
+   },
+   "mix, cross-validated": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0989,
+      "se": 0.0057,
+      "mean signed error": 0.0073,
+      "se of it": 0.0036,
+      "mae": 0.0618
+     },
+     "P5": {
+      "rmse": 0.1209,
+      "se": 0.0064,
+      "mean signed error": -0.0082,
+      "se of it": 0.0048,
+      "mae": 0.0859
+     },
+     "J": 0.1099,
+     "MSE against run15 beam 64:5": 0.6879,
+     "se of it": 0.1608
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.1079,
+      "se": 0.0067,
+      "mean signed error": 0.0109,
+      "se of it": 0.0048,
+      "mae": 0.0701
+     },
+     "P5": {
+      "rmse": 0.1284,
+      "se": 0.0075,
+      "mean signed error": -0.0025,
+      "se of it": 0.0061,
+      "mae": 0.094
+     },
+     "J": 0.1182,
+     "MSE against run15 beam 64:5": 0.5738,
+     "se of it": 0.1594
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0781,
+      "se": 0.0113,
+      "mean signed error": 0.0003,
+      "se of it": 0.0051,
+      "mae": 0.0455
+     },
+     "P5": {
+      "rmse": 0.1046,
+      "se": 0.0134,
+      "mean signed error": -0.0193,
+      "se of it": 0.0075,
+      "mae": 0.0699
+     },
+     "J": 0.0914,
+     "MSE against run15 beam 64:5": 1.2042,
+     "se of it": 0.4934
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.2046,
+     "rmse of the baseline": 0.1835,
+     "MSE change": 0.2433
+    }
+   },
+   "mix, fitted on training states": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.1044,
+      "se": 0.006,
+      "mean signed error": 0.0172,
+      "se of it": 0.0036,
+      "mae": 0.0625
+     },
+     "P5": {
+      "rmse": 0.1226,
+      "se": 0.0067,
+      "mean signed error": 0.0048,
+      "se of it": 0.0048,
+      "mae": 0.0846
+     },
+     "J": 0.1135,
+     "MSE against run15 beam 64:5": 0.7879,
+     "se of it": 0.1825
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.1137,
+      "se": 0.0071,
+      "mean signed error": 0.0221,
+      "se of it": 0.0047,
+      "mae": 0.071
+     },
+     "P5": {
+      "rmse": 0.1304,
+      "se": 0.008,
+      "mean signed error": 0.0123,
+      "se of it": 0.0061,
+      "mae": 0.0924
+     },
+     "J": 0.1221,
+     "MSE against run15 beam 64:5": 0.6664,
+     "se of it": 0.1853
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0833,
+      "se": 0.0121,
+      "mean signed error": 0.0075,
+      "se of it": 0.0054,
+      "mae": 0.046
+     },
+     "P5": {
+      "rmse": 0.1054,
+      "se": 0.0134,
+      "mean signed error": -0.0099,
+      "se of it": 0.0074,
+      "mae": 0.0694
+     },
+     "J": 0.0944,
+     "MSE against run15 beam 64:5": 1.3423,
+     "se of it": 0.5306
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.213,
+     "rmse of the baseline": 0.1824,
+     "MSE change": 0.364
+    }
+   },
+   "no mix": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.109,
+      "se": 0.0049,
+      "mean signed error": -0.0271,
+      "se of it": 0.004,
+      "mae": 0.0821
+     },
+     "P5": {
+      "rmse": 0.1445,
+      "se": 0.0052,
+      "mean signed error": -0.0463,
+      "se of it": 0.0054,
+      "mae": 0.1221
+     },
+     "J": 0.1267,
+     "MSE against run15 beam 64:5": 0.6203,
+     "se of it": 0.138
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.1147,
+      "se": 0.0059,
+      "mean signed error": -0.0238,
+      "se of it": 0.005,
+      "mae": 0.0887
+     },
+     "P5": {
+      "rmse": 0.1506,
+      "se": 0.0065,
+      "mean signed error": -0.0375,
+      "se of it": 0.0067,
+      "mae": 0.1286
+     },
+     "J": 0.1326,
+     "MSE against run15 beam 64:5": 0.5437,
+     "se of it": 0.1582
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0969,
+      "se": 0.0092,
+      "mean signed error": -0.0335,
+      "se of it": 0.0061,
+      "mae": 0.0691
+     },
+     "P5": {
+      "rmse": 0.1316,
+      "se": 0.0102,
+      "mean signed error": -0.0636,
+      "se of it": 0.0085,
+      "mae": 0.1093
+     },
+     "J": 0.1142,
+     "MSE against run15 beam 64:5": 0.8632,
+     "se of it": 0.2355
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.184,
+     "rmse of the baseline": 0.2058,
+     "MSE change": -0.2007
+    }
+   },
+   "P4 search minus net at the chosen move": 0.0426,
+   "P5 search minus net at the chosen move": 0.0445
+  },
+  "run10 closed D4 w48": {
+   "cost per state": {
+    "children": 3538.2,
+    "nodes": 175.2,
+    "small net": 3252.4,
+    "leaves": 47.9,
+    "large net": 3190.5,
+    "net evaluations of both nets": 6444,
+    "ms per state on the shared GPU": 3.7
+   },
+   "coefficients a b c": {
+    "all validation states": [
+     0.1602911626035744,
+     1.1320858062487598,
+     0.4434079351012039
+    ],
+    "training states": [
+     0.2881715639419121,
+     1.239648999535929,
+     0.3118971542322331
+    ]
+   },
+   "mix, cross-validated": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0864,
+      "se": 0.0053,
+      "mean signed error": 0.0087,
+      "se of it": 0.0034,
+      "mae": 0.0575
+     },
+     "P5": {
+      "rmse": 0.1117,
+      "se": 0.0058,
+      "mean signed error": -0.0093,
+      "se of it": 0.0046,
+      "mae": 0.0814
+     },
+     "J": 0.099,
+     "MSE against run15 beam 64:5": 0.3798,
+     "se of it": 0.1061
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0927,
+      "se": 0.0061,
+      "mean signed error": 0.0107,
+      "se of it": 0.0042,
+      "mae": 0.0644
+     },
+     "P5": {
+      "rmse": 0.1215,
+      "se": 0.0072,
+      "mean signed error": -0.0059,
+      "se of it": 0.0058,
+      "mae": 0.0893
+     },
+     "J": 0.1071,
+     "MSE against run15 beam 64:5": 0.3059,
+     "se of it": 0.113
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0725,
+      "se": 0.0112,
+      "mean signed error": 0.0049,
+      "se of it": 0.0054,
+      "mae": 0.0441
+     },
+     "P5": {
+      "rmse": 0.0895,
+      "se": 0.0092,
+      "mean signed error": -0.016,
+      "se of it": 0.0071,
+      "mae": 0.0661
+     },
+     "J": 0.081,
+     "MSE against run15 beam 64:5": 0.7144,
+     "se of it": 0.2791
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.1882,
+     "rmse of the baseline": 0.1835,
+     "MSE change": 0.0517
+    }
+   },
+   "mix, fitted on training states": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0916,
+      "se": 0.0056,
+      "mean signed error": 0.0198,
+      "se of it": 0.0035,
+      "mae": 0.0584
+     },
+     "P5": {
+      "rmse": 0.112,
+      "se": 0.0059,
+      "mean signed error": 0.0056,
+      "se of it": 0.0045,
+      "mae": 0.0803
+     },
+     "J": 0.1018,
+     "MSE against run15 beam 64:5": 0.4432,
+     "se of it": 0.1221
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0974,
+      "se": 0.0064,
+      "mean signed error": 0.0231,
+      "se of it": 0.0042,
+      "mae": 0.0657
+     },
+     "P5": {
+      "rmse": 0.1223,
+      "se": 0.0074,
+      "mean signed error": 0.0105,
+      "se of it": 0.0057,
+      "mae": 0.0882
+     },
+     "J": 0.1098,
+     "MSE against run15 beam 64:5": 0.3598,
+     "se of it": 0.1282
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0791,
+      "se": 0.0123,
+      "mean signed error": 0.0132,
+      "se of it": 0.0058,
+      "mae": 0.0443
+     },
+     "P5": {
+      "rmse": 0.0884,
+      "se": 0.0091,
+      "mean signed error": -0.0039,
+      "se of it": 0.0071,
+      "mae": 0.0649
+     },
+     "J": 0.0837,
+     "MSE against run15 beam 64:5": 0.8235,
+     "se of it": 0.3253
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.1925,
+     "rmse of the baseline": 0.1824,
+     "MSE change": 0.1143
+    }
+   },
+   "no mix": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0946,
+      "se": 0.0046,
+      "mean signed error": -0.0167,
+      "se of it": 0.0039,
+      "mae": 0.0732
+     },
+     "P5": {
+      "rmse": 0.1327,
+      "se": 0.005,
+      "mean signed error": -0.0369,
+      "se of it": 0.0051,
+      "mae": 0.1132
+     },
+     "J": 0.1136,
+     "MSE against run15 beam 64:5": 0.3138,
+     "se of it": 0.1042
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0981,
+      "se": 0.0059,
+      "mean signed error": -0.0142,
+      "se of it": 0.0046,
+      "mae": 0.0783
+     },
+     "P5": {
+      "rmse": 0.1404,
+      "se": 0.0066,
+      "mean signed error": -0.0297,
+      "se of it": 0.0062,
+      "mae": 0.1205
+     },
+     "J": 0.1193,
+     "MSE against run15 beam 64:5": 0.2639,
+     "se of it": 0.1206
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0874,
+      "se": 0.0077,
+      "mean signed error": -0.0217,
+      "se of it": 0.0063,
+      "mae": 0.0633
+     },
+     "P5": {
+      "rmse": 0.116,
+      "se": 0.008,
+      "mean signed error": -0.0508,
+      "se of it": 0.0084,
+      "mae": 0.0989
+     },
+     "J": 0.1017,
+     "MSE against run15 beam 64:5": 0.4723,
+     "se of it": 0.1764
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.1709,
+     "rmse of the baseline": 0.2058,
+     "MSE change": -0.3105
+    }
+   },
+   "P4 search minus net at the chosen move": 0.0546,
+   "P5 search minus net at the chosen move": 0.055
+  },
+  "run15 closed D5 w48": {
+   "cost per state": {
+    "children": 4581.9,
+    "nodes": 223.2,
+    "small net": 4270.5,
+    "leaves": 48.0,
+    "large net": 11153.4,
+    "net evaluations of both nets": 15425,
+    "ms per state on the shared GPU": 17.6
+   },
+   "coefficients a b c": {
+    "all validation states": [
+     0.06088694855706881,
+     1.0174147053289646,
+     0.2704679107427439
+    ]
+   },
+   "mix, cross-validated": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0788,
+      "se": 0.0055,
+      "mean signed error": 0.0002,
+      "se of it": 0.0031,
+      "mae": 0.0533
+     },
+     "P5": {
+      "rmse": 0.113,
+      "se": 0.0067,
+      "mean signed error": -0.0005,
+      "se of it": 0.0045,
+      "mae": 0.0796
+     },
+     "J": 0.0959,
+     "MSE against run15 beam 64:5": 0.3131,
+     "se of it": 0.0816
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0859,
+      "se": 0.0061,
+      "mean signed error": 0.0018,
+      "se of it": 0.0041,
+      "mae": 0.06
+     },
+     "P5": {
+      "rmse": 0.1225,
+      "se": 0.0081,
+      "mean signed error": 0.0039,
+      "se of it": 0.0057,
+      "mae": 0.0881
+     },
+     "J": 0.1042,
+     "MSE against run15 beam 64:5": 0.2521,
+     "se of it": 0.087
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0625,
+      "se": 0.0122,
+      "mean signed error": -0.0028,
+      "se of it": 0.0043,
+      "mae": 0.04
+     },
+     "P5": {
+      "rmse": 0.0916,
+      "se": 0.0113,
+      "mean signed error": -0.0092,
+      "se of it": 0.0067,
+      "mae": 0.0631
+     },
+     "J": 0.077,
+     "MSE against run15 beam 64:5": 0.5894,
+     "se of it": 0.1771
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.2006,
+     "rmse of the baseline": 0.1835,
+     "MSE change": 0.1955
+    }
+   },
+   "no mix": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0798,
+      "se": 0.005,
+      "mean signed error": -0.0095,
+      "se of it": 0.0031,
+      "mae": 0.0587
+     },
+     "P5": {
+      "rmse": 0.1177,
+      "se": 0.0065,
+      "mean signed error": -0.0116,
+      "se of it": 0.0046,
+      "mae": 0.0903
+     },
+     "J": 0.0987,
+     "MSE against run15 beam 64:5": 0.0002,
+     "se of it": 0.0745
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0853,
+      "se": 0.0058,
+      "mean signed error": -0.0083,
+      "se of it": 0.004,
+      "mae": 0.0653
+     },
+     "P5": {
+      "rmse": 0.126,
+      "se": 0.0079,
+      "mean signed error": -0.0061,
+      "se of it": 0.0058,
+      "mae": 0.0982
+     },
+     "J": 0.1057,
+     "MSE against run15 beam 64:5": -0.0025,
+     "se of it": 0.0836
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0676,
+      "se": 0.0103,
+      "mean signed error": -0.0119,
+      "se of it": 0.0044,
+      "mae": 0.0457
+     },
+     "P5": {
+      "rmse": 0.0995,
+      "se": 0.0109,
+      "mean signed error": -0.0223,
+      "se of it": 0.007,
+      "mae": 0.0749
+     },
+     "J": 0.0835,
+     "MSE against run15 beam 64:5": 0.0089,
+     "se of it": 0.1423
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.1736,
+     "rmse of the baseline": 0.2058,
+     "MSE change": -0.2889
+    }
+   },
+   "P4 search minus net at the chosen move": 0.0367,
+   "P5 search minus net at the chosen move": 0.0386
+  },
+  "run15 closed D6 w48": {
+   "cost per state": {
+    "children": 5673.8,
+    "nodes": 271.1,
+    "small net": 5329.8,
+    "leaves": 48.0,
+    "large net": 33248.7,
+    "net evaluations of both nets": 38579,
+    "ms per state on the shared GPU": 61.7
+   },
+   "coefficients a b c": {
+    "all validation states": [
+     0.07356868979708031,
+     0.959821827192087,
+     0.270359771675185
+    ]
+   },
+   "mix, cross-validated": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0784,
+      "se": 0.0062,
+      "mean signed error": 0.0013,
+      "se of it": 0.0031,
+      "mae": 0.0525
+     },
+     "P5": {
+      "rmse": 0.1056,
+      "se": 0.0061,
+      "mean signed error": -0.0017,
+      "se of it": 0.0043,
+      "mae": 0.076
+     },
+     "J": 0.092,
+     "MSE against run15 beam 64:5": 0.197,
+     "se of it": 0.0549
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0861,
+      "se": 0.0071,
+      "mean signed error": 0.0029,
+      "se of it": 0.0042,
+      "mae": 0.0593
+     },
+     "P5": {
+      "rmse": 0.1139,
+      "se": 0.0079,
+      "mean signed error": 0.0012,
+      "se of it": 0.0054,
+      "mae": 0.0828
+     },
+     "J": 0.1,
+     "MSE against run15 beam 64:5": 0.1413,
+     "se of it": 0.0612
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0604,
+      "se": 0.0105,
+      "mean signed error": -0.0019,
+      "se of it": 0.0038,
+      "mae": 0.039
+     },
+     "P5": {
+      "rmse": 0.0869,
+      "se": 0.009,
+      "mean signed error": -0.0074,
+      "se of it": 0.0062,
+      "mae": 0.0627
+     },
+     "J": 0.0737,
+     "MSE against run15 beam 64:5": 0.449,
+     "se of it": 0.1394
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.2034,
+     "rmse of the baseline": 0.1835,
+     "MSE change": 0.2288
+    }
+   },
+   "no mix": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0781,
+      "se": 0.0059,
+      "mean signed error": -0.0059,
+      "se of it": 0.0032,
+      "mae": 0.0555
+     },
+     "P5": {
+      "rmse": 0.1093,
+      "se": 0.006,
+      "mean signed error": -0.0114,
+      "se of it": 0.0045,
+      "mae": 0.084
+     },
+     "J": 0.0937,
+     "MSE against run15 beam 64:5": -0.1073,
+     "se of it": 0.0597
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.084,
+      "se": 0.007,
+      "mean signed error": -0.0045,
+      "se of it": 0.0043,
+      "mae": 0.0617
+     },
+     "P5": {
+      "rmse": 0.1169,
+      "se": 0.008,
+      "mean signed error": -0.0076,
+      "se of it": 0.0055,
+      "mae": 0.0903
+     },
+     "J": 0.1004,
+     "MSE against run15 beam 64:5": -0.108,
+     "se of it": 0.0686
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0649,
+      "se": 0.0092,
+      "mean signed error": -0.0087,
+      "se of it": 0.004,
+      "mae": 0.0434
+     },
+     "P5": {
+      "rmse": 0.0928,
+      "se": 0.0077,
+      "mean signed error": -0.0188,
+      "se of it": 0.0065,
+      "mae": 0.0718
+     },
+     "J": 0.0789,
+     "MSE against run15 beam 64:5": -0.1051,
+     "se of it": 0.106
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.1765,
+     "rmse of the baseline": 0.2058,
+     "MSE change": -0.2643
+    }
+   },
+   "P4 search minus net at the chosen move": 0.0407,
+   "P5 search minus net at the chosen move": 0.0386
+  },
+  "run15 beam 64:5 + closed D4 w48": {
+   "cost per state": "sum of both",
+   "coefficients a b c": {
+    "last fold: a, beam, net at the beam's move, closed loop": [
+     0.28721116874004615,
+     0.8371039324114746,
+     0.1032847649492958,
+     0.34052495417915823
+    ]
+   },
+   "mix, cross-validated": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.066,
+      "se": 0.0053,
+      "mean signed error": -0.0019,
+      "se of it": 0.003,
+      "mae": 0.0489
+     },
+     "P5": {
+      "rmse": 0.0985,
+      "se": 0.0065,
+      "mean signed error": 0.0007,
+      "se of it": 0.0041,
+      "mae": 0.0719
+     },
+     "J": 0.0823,
+     "MSE against run15 beam 64:5": -0.0263,
+     "se of it": 0.0292
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0768,
+      "se": 0.0063,
+      "mean signed error": -0.0011,
+      "se of it": 0.0041,
+      "mae": 0.0567
+     },
+     "P5": {
+      "rmse": 0.1076,
+      "se": 0.0083,
+      "mean signed error": 0.0045,
+      "se of it": 0.0053,
+      "mae": 0.0789
+     },
+     "J": 0.0922,
+     "MSE against run15 beam 64:5": -0.0224,
+     "se of it": 0.0287
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0368,
+      "se": 0.0109,
+      "mean signed error": -0.0036,
+      "se of it": 0.0031,
+      "mae": 0.0336
+     },
+     "P5": {
+      "rmse": 0.0777,
+      "se": 0.009,
+      "mean signed error": -0.0066,
+      "se of it": 0.0057,
+      "mae": 0.0581
+     },
+     "J": 0.0573,
+     "MSE against run15 beam 64:5": -0.0439,
+     "se of it": 0.0702
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.1817,
+     "rmse of the baseline": 0.1835,
+     "MSE change": -0.0195
+    }
+   }
+  },
+  "run15 beam 64:5 + closed D5 w48": {
+   "cost per state": "sum of both",
+   "coefficients a b c": {
+    "last fold: a, beam, net at the beam's move, closed loop": [
+     0.34005165150815353,
+     0.895559328221309,
+     0.17398059592695195,
+     0.18962598243572873
+    ]
+   },
+   "mix, cross-validated": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0674,
+      "se": 0.0052,
+      "mean signed error": -0.0019,
+      "se of it": 0.0029,
+      "mae": 0.049
+     },
+     "P5": {
+      "rmse": 0.1007,
+      "se": 0.0066,
+      "mean signed error": 0.0008,
+      "se of it": 0.0041,
+      "mae": 0.073
+     },
+     "J": 0.084,
+     "MSE against run15 beam 64:5": 0.0157,
+     "se of it": 0.0197
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0779,
+      "se": 0.0062,
+      "mean signed error": -0.0015,
+      "se of it": 0.0041,
+      "mae": 0.0565
+     },
+     "P5": {
+      "rmse": 0.1092,
+      "se": 0.0084,
+      "mean signed error": 0.0041,
+      "se of it": 0.0053,
+      "mae": 0.08
+     },
+     "J": 0.0936,
+     "MSE against run15 beam 64:5": 0.0073,
+     "se of it": 0.0188
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0392,
+      "se": 0.0108,
+      "mean signed error": -0.0027,
+      "se of it": 0.0031,
+      "mae": 0.0341
+     },
+     "P5": {
+      "rmse": 0.0813,
+      "se": 0.0091,
+      "mean signed error": -0.0056,
+      "se of it": 0.0059,
+      "mae": 0.0593
+     },
+     "J": 0.0603,
+     "MSE against run15 beam 64:5": 0.0538,
+     "se of it": 0.0534
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.1857,
+     "rmse of the baseline": 0.1835,
+     "MSE change": 0.0243
+    }
+   }
+  },
+  "run15 beam 64:5 + closed D6 w48": {
+   "cost per state": "sum of both",
+   "coefficients a b c": {
+    "last fold: a, beam, net at the beam's move, closed loop": [
+     0.32999584982670704,
+     0.8442360134139841,
+     0.18476321193299555,
+     0.21921792418808944
+    ]
+   },
+   "mix, cross-validated": {
+    "all": {
+     "states": 1000,
+     "P4": {
+      "rmse": 0.0685,
+      "se": 0.0053,
+      "mean signed error": -0.0021,
+      "se of it": 0.003,
+      "mae": 0.0494
+     },
+     "P5": {
+      "rmse": 0.0997,
+      "se": 0.0063,
+      "mean signed error": 0.0006,
+      "se of it": 0.004,
+      "mae": 0.0726
+     },
+     "J": 0.0841,
+     "MSE against run15 beam 64:5": 0.0123,
+     "se of it": 0.0096
+    },
+    "lowest 10+": {
+     "states": 662,
+     "P4": {
+      "rmse": 0.0795,
+      "se": 0.0063,
+      "mean signed error": -0.0016,
+      "se of it": 0.0042,
+      "mae": 0.057
+     },
+     "P5": {
+      "rmse": 0.1079,
+      "se": 0.0082,
+      "mean signed error": 0.0035,
+      "se of it": 0.0052,
+      "mae": 0.0792
+     },
+     "J": 0.0937,
+     "MSE against run15 beam 64:5": 0.0045,
+     "se of it": 0.0108
+    },
+    "lowest 6-9": {
+     "states": 338,
+     "P4": {
+      "rmse": 0.0386,
+      "se": 0.0095,
+      "mean signed error": -0.0029,
+      "se of it": 0.0031,
+      "mae": 0.0345
+     },
+     "P5": {
+      "rmse": 0.0813,
+      "se": 0.0084,
+      "mean signed error": -0.0053,
+      "se of it": 0.0058,
+      "mae": 0.0598
+     },
+     "J": 0.06,
+     "MSE against run15 beam 64:5": 0.0474,
+     "se of it": 0.0227
+    },
+    "worst 10% of the baseline": {
+     "rmse": 0.186,
+     "rmse of the baseline": 0.1835,
+     "MSE change": 0.027
+    }
+   }
+  },
+  "depth 4 against depth 3 (run15, w48, MSE)": [
+   -0.2318,
+   0.0477
+  ]
+ },
+ "actor": {
+  "beam 64:5": {
+   "won": {
+    "P5": 0.7769,
+    "minus beam 64:5": 0.0,
+    "se": 0.0
+   },
+   "luck subtracted": {
+    "P5": 0.7788,
+    "minus beam 64:5": 0.0,
+    "se": 0.0
+   },
+   "states": 300,
+   "games per state": 16
+  },
+  "closed D3 w48": {
+   "won": {
+    "P5": 0.4727,
+    "minus beam 64:5": -0.3042,
+    "se": 0.0144
+   },
+   "luck subtracted": {
+    "P5": 0.4739,
+    "minus beam 64:5": -0.3049,
+    "se": 0.0138
+   },
+   "states": 300,
+   "games per state": 16
+  },
+  "closed D4 w48": {
+   "won": {
+    "P5": 0.6433,
+    "minus beam 64:5": -0.1335,
+    "se": 0.0114
+   },
+   "luck subtracted": {
+    "P5": 0.6466,
+    "minus beam 64:5": -0.1323,
+    "se": 0.0108
+   },
+   "states": 300,
+   "games per state": 16
+  },
+  "beam 24:5": {
+   "won": {
+    "P5": 0.7375,
+    "minus beam 64:5": -0.0394,
+    "se": 0.0074
+   },
+   "luck subtracted": {
+    "P5": 0.7385,
+    "minus beam 64:5": -0.0403,
+    "se": 0.0064
+   },
+   "states": 300,
+   "games per state": 16
+  },
+  "closed D6 w48 (exploratory, round 0 only)": {
+   "won": {
+    "P5": 0.77,
+    "beam 64:5, same games": 0.77,
+    "minus beam 64:5": 0.0,
+    "se": 0.0074
+   },
+   "luck subtracted": {
+    "P5": 0.7768,
+    "beam 64:5, same games": 0.7772,
+    "minus beam 64:5": -0.0004,
+    "se": 0.0057
+   },
+   "states": 300,
+   "games per state": 4
+  }
+ }
+}
