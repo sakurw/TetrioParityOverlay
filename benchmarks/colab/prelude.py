@@ -7,7 +7,10 @@ sys.path.insert(0, os.path.join(ROOT, "benchmarks"))
 os.chdir(os.path.join(ROOT, "benchmarks"))
 import torch  # noqa: E402
 
-torch.cuda.set_per_process_memory_fraction = lambda *a, **k: None   # the scripts limit themselves to a share of 16 GB next to other programs; here the GPU is ours
+_limit = torch.cuda.set_per_process_memory_fraction
+torch.cuda.set_per_process_memory_fraction = lambda *a, **k: None   # the scripts limit themselves to a share of 16 GB; here the limit is BUNDLE_GB (none: the whole GPU)
+if os.environ.get("BUNDLE_GB") and torch.cuda.is_available():
+    _limit(min(1.0, float(os.environ["BUNDLE_GB"]) * 2 ** 30 / torch.cuda.get_device_properties(0).total_memory))
 
 
 def nvrtc_library():
