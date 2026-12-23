@@ -1,0 +1,21 @@
+{
+ "time": "2026-12-23 16:05:00",
+ "rule": [
+  "Candidate = new net (the start net with the lower error on held-out training games) with the tie to the shown P_m. Compared with the old net as on screen (clamped by P_n), both against the same fresh games of run15 at 64:5 on positions of games never used for training (dates before 2026-12-15): 4 height bands x 300 positions x 32 games, and 1,000 undecided positions x 16 games.",
+  "All differences are paired by position, standard errors over games (bootstrap by replay game); squared errors have the noise of the finite number of games removed (it cancels in differences).",
+  "1 COUNT better: squared error of the count lower than the old one by more than 2 SE on the undecided positions and on the bands 6-9 and 10+ together; not higher by more than 2 SE in 0-2 or 3-5; |mean error| <= .15 in every band.",
+  "2 OTHERS not worse: F_7, F_14, Q_1, Q_2 and attack: squared error in the mix of real play not higher than the old one by more than 2 SE, in no band by more than 3 SE; |mean error| of the four probabilities <= .03 in every band. K and D_1 are reported only.",
+  "3 NO CONTRADICTION: in the mix of real play less than .1% of positions with count < m P_m - .005, count > P_1+..+P_5 + 5 P_5 + .005, F_7, F_14 or Q_1 > P_1 + .005, Q_2 > P_2 + .005.",
+  "4 SPEED: same net size and outputs; in the app the p95 of a decision may not rise by more than 1 ms (measured by whoever installs it).",
+  "Without the tie only if 1 or 2 fail with it and all of 1-3 hold without it. Otherwise the old net and the hidden count stay. No second attempt on the same test games.",
+  "GATE (before the training games, other positions than the test): the cheap first look 8:3 decides alone where its value is >= hi. hi = .95 or .99, the cheapest one for which on lowest columns 0-5 the 95% interval of the paired difference to the full search lies within +-.10 (count) and +-.01 (chance of 5 T-spins) in both bands; none: full search. On higher boards hi is .99 or none, by the same limits x 2."
+ ],
+ "sha256": {
+  "m6_metrics2.py": "eacf8d8c68baa0371c552439572611893644686c75fc11bde88b84a2a69bc7d3",
+  "m6_evals.py": "d156c5ea1b433ff1dde50d577ece615f84c762dd5f3c249fdbd2c92b45bf514d",
+  "m6_common.py": "e34edea6c1bb5990202b56b1e6d31319dea92d289db688de0336770ec14feed1",
+  "m6_fast.py": "47ab9575347ca60f42a48ec48b0436c70a1ef2583e27e0b1b976eb54d031ca6c",
+  "run15-best-30min.pt": "79e344e60ec44990673a0727fd848bec7682da9e466cb0516a7a38f78faec76e",
+  "evals1/final.pt": "a7fe10c85892287cce8cb42c1ae182d3d4801be2783250c082097bd44f7d5d5b"
+ }
+}
