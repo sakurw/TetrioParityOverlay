@@ -1499,6 +1499,1504 @@
    ]
   ]
  },
+ "with L raised by player B's supplement": {
+  "first W45": {
+   "6+": {
+    "some value wrong": [
+     14.63,
+     1.26
+    ],
+    "goal: all five right to 2 decimals": [
+     78.57,
+     1.46
+    ],
+    "1a": [
+     84.71,
+     1.31
+    ],
+    "1b": [
+     81.08,
+     1.37
+    ],
+    "some value not testable": [
+     9.86,
+     1.03
+    ]
+   },
+   "6-9": {
+    "some value wrong": [
+     4.38,
+     1.0
+    ],
+    "goal: all five right to 2 decimals": [
+     94.01,
+     1.16
+    ],
+    "1a": [
+     95.58,
+     1.01
+    ],
+    "1b": [
+     94.7,
+     1.07
+    ],
+    "some value not testable": [
+     1.61,
+     0.6
+    ]
+   },
+   "10+": {
+    "some value wrong": [
+     31.05,
+     2.54
+    ],
+    "goal: all five right to 2 decimals": [
+     53.85,
+     2.67
+    ],
+    "1a": [
+     65.62,
+     2.72
+    ],
+    "1b": [
+     59.26,
+     2.61
+    ],
+    "some value not testable": [
+     23.08,
+     2.23
+    ]
+   },
+   "6+, start of a piece": {
+    "some value wrong": [
+     15.19,
+     1.48
+    ],
+    "goal: all five right to 2 decimals": [
+     77.39,
+     1.76
+    ],
+    "1a": [
+     84.06,
+     1.55
+    ],
+    "1b": [
+     80.08,
+     1.68
+    ],
+    "some value not testable": [
+     10.38,
+     1.25
+    ]
+   },
+   "6+, after HOLD": {
+    "some value wrong": [
+     13.23,
+     2.14
+    ],
+    "goal: all five right to 2 decimals": [
+     81.55,
+     2.43
+    ],
+    "1a": [
+     86.33,
+     2.2
+    ],
+    "1b": [
+     83.59,
+     2.29
+    ],
+    "some value not testable": [
+     8.56,
+     1.73
+    ]
+   },
+   "all positions": {
+    "some value wrong": [
+     5.07,
+     0.47
+    ],
+    "goal: all five right to 2 decimals": [
+     90.65,
+     0.67
+    ],
+    "1a": [
+     94.35,
+     0.5
+    ],
+    "1b": [
+     92.72,
+     0.57
+    ],
+    "some value not testable": [
+     4.14,
+     0.44
+    ]
+   },
+   "wrong values at 6+ by P_n": [
+    2,
+    17,
+    59,
+    73,
+    94
+   ],
+   "not testable at 6+ by P_n": [
+    8,
+    40,
+    37,
+    58,
+    69
+   ],
+   "mid values at 6+ (first value .005 - .995): mean of value - player's rate, rmse (noise removed), by P_n": [
+    [
+     0.058,
+     0.1423
+    ],
+    [
+     -0.0114,
+     0.1106
+    ],
+    [
+     -0.0011,
+     0.1267
+    ],
+    [
+     0.0085,
+     0.11
+    ]
+   ],
+   "too high against a proven upper bound at 6+: values by P_n, largest excess": [
+    [
+     0,
+     2,
+     0,
+     0,
+     0
+    ],
+    0.02
+   ],
+   "more than .02 above the player's 95% upper limit, no proof, at 6+ by P_n": [
+    6,
+    28,
+    17,
+    31,
+    36
+   ]
+  },
+  "first W5": {
+   "6+": {
+    "some value wrong": [
+     13.83,
+     1.22
+    ],
+    "goal: all five right to 2 decimals": [
+     78.57,
+     1.46
+    ],
+    "1a": [
+     85.07,
+     1.29
+    ],
+    "1b": [
+     81.47,
+     1.37
+    ],
+    "some value not testable": [
+     11.65,
+     1.11
+    ]
+   },
+   "6-9": {
+    "some value wrong": [
+     4.15,
+     0.97
+    ],
+    "goal: all five right to 2 decimals": [
+     94.01,
+     1.16
+    ],
+    "1a": [
+     95.6,
+     0.99
+    ],
+    "1b": [
+     95.16,
+     1.02
+    ],
+    "some value not testable": [
+     1.84,
+     0.64
+    ]
+   },
+   "10+": {
+    "some value wrong": [
+     29.34,
+     2.47
+    ],
+    "goal: all five right to 2 decimals": [
+     53.85,
+     2.67
+    ],
+    "1a": [
+     66.35,
+     2.71
+    ],
+    "1b": [
+     59.54,
+     2.61
+    ],
+    "some value not testable": [
+     27.35,
+     2.38
+    ]
+   },
+   "6+, start of a piece": {
+    "some value wrong": [
+     14.27,
+     1.44
+    ],
+    "goal: all five right to 2 decimals": [
+     77.39,
+     1.76
+    ],
+    "1a": [
+     84.52,
+     1.54
+    ],
+    "1b": [
+     80.43,
+     1.68
+    ],
+    "some value not testable": [
+     12.42,
+     1.36
+    ]
+   },
+   "6+, after HOLD": {
+    "some value wrong": [
+     12.73,
+     2.08
+    ],
+    "goal: all five right to 2 decimals": [
+     81.55,
+     2.43
+    ],
+    "1a": [
+     86.4,
+     2.16
+    ],
+    "1b": [
+     84.08,
+     2.25
+    ],
+    "some value not testable": [
+     9.71,
+     1.82
+    ]
+   },
+   "all positions": {
+    "some value wrong": [
+     4.79,
+     0.45
+    ],
+    "goal: all five right to 2 decimals": [
+     90.65,
+     0.67
+    ],
+    "1a": [
+     94.47,
+     0.49
+    ],
+    "1b": [
+     92.86,
+     0.56
+    ],
+    "some value not testable": [
+     4.76,
+     0.46
+    ]
+   },
+   "wrong values at 6+ by P_n": [
+    2,
+    17,
+    59,
+    62,
+    68
+   ],
+   "not testable at 6+ by P_n": [
+    8,
+    40,
+    37,
+    69,
+    90
+   ],
+   "mid values at 6+ (first value .005 - .995): mean of value - player's rate, rmse (noise removed), by P_n": [
+    [
+     0.058,
+     0.1423
+    ],
+    [
+     -0.0114,
+     0.1106
+    ],
+    [
+     0.0315,
+     0.1331
+    ],
+    [
+     0.0494,
+     0.129
+    ]
+   ],
+   "too high against a proven upper bound at 6+: values by P_n, largest excess": [
+    [
+     0,
+     2,
+     0,
+     0,
+     0
+    ],
+    0.02
+   ],
+   "more than .02 above the player's 95% upper limit, no proof, at 6+ by P_n": [
+    6,
+    28,
+    17,
+    38,
+    58
+   ]
+  },
+  "refined (rule: P_2 m1, P_3 - P_5 m4, adopted shifts)": {
+   "6+": {
+    "some value wrong": [
+     12.92,
+     1.17
+    ],
+    "goal: all five right to 2 decimals": [
+     78.57,
+     1.46
+    ],
+    "1a": [
+     85.92,
+     1.26
+    ],
+    "1b": [
+     81.69,
+     1.36
+    ],
+    "some value not testable": [
+     12.08,
+     1.13
+    ]
+   },
+   "6-9": {
+    "some value wrong": [
+     3.92,
+     0.95
+    ],
+    "goal: all five right to 2 decimals": [
+     94.01,
+     1.16
+    ],
+    "1a": [
+     95.82,
+     0.97
+    ],
+    "1b": [
+     95.16,
+     1.02
+    ],
+    "some value not testable": [
+     1.84,
+     0.64
+    ]
+   },
+   "10+": {
+    "some value wrong": [
+     27.35,
+     2.34
+    ],
+    "goal: all five right to 2 decimals": [
+     53.85,
+     2.67
+    ],
+    "1a": [
+     68.06,
+     2.65
+    ],
+    "1b": [
+     60.11,
+     2.61
+    ],
+    "some value not testable": [
+     28.49,
+     2.38
+    ]
+   },
+   "6+, start of a piece": {
+    "some value wrong": [
+     13.61,
+     1.4
+    ],
+    "goal: all five right to 2 decimals": [
+     77.39,
+     1.76
+    ],
+    "1a": [
+     85.16,
+     1.52
+    ],
+    "1b": [
+     80.74,
+     1.67
+    ],
+    "some value not testable": [
+     13.03,
+     1.4
+    ]
+   },
+   "6+, after HOLD": {
+    "some value wrong": [
+     11.2,
+     1.97
+    ],
+    "goal: all five right to 2 decimals": [
+     81.55,
+     2.43
+    ],
+    "1a": [
+     87.79,
+     2.07
+    ],
+    "1b": [
+     84.08,
+     2.25
+    ],
+    "some value not testable": [
+     9.71,
+     1.85
+    ]
+   },
+   "all positions": {
+    "some value wrong": [
+     4.48,
+     0.43
+    ],
+    "goal: all five right to 2 decimals": [
+     90.65,
+     0.67
+    ],
+    "1a": [
+     94.78,
+     0.48
+    ],
+    "1b": [
+     92.94,
+     0.56
+    ],
+    "some value not testable": [
+     4.91,
+     0.47
+    ]
+   },
+   "wrong values at 6+ by P_n": [
+    2,
+    19,
+    42,
+    50,
+    69
+   ],
+   "not testable at 6+ by P_n": [
+    8,
+    38,
+    53,
+    80,
+    85
+   ],
+   "mid values at 6+ (first value .005 - .995): mean of value - player's rate, rmse (noise removed), by P_n": [
+    [
+     0.0453,
+     0.1491
+    ],
+    [
+     0.0235,
+     0.0966
+    ],
+    [
+     0.0604,
+     0.1208
+    ],
+    [
+     0.0352,
+     0.082
+    ]
+   ],
+   "too high against a proven upper bound at 6+: values by P_n, largest excess": [
+    [
+     0,
+     2,
+     0,
+     0,
+     0
+    ],
+    0.01
+   ],
+   "more than .02 above the player's 95% upper limit, no proof, at 6+ by P_n": [
+    6,
+    29,
+    27,
+    54,
+    49
+   ]
+  },
+  "refined m1 for all, adopted shifts": {
+   "6+": {
+    "some value wrong": [
+     13.53,
+     1.17
+    ],
+    "goal: all five right to 2 decimals": [
+     78.57,
+     1.46
+    ],
+    "1a": [
+     85.35,
+     1.25
+    ],
+    "1b": [
+     81.58,
+     1.36
+    ],
+    "some value not testable": [
+     11.97,
+     1.12
+    ]
+   },
+   "6-9": {
+    "some value wrong": [
+     4.38,
+     0.98
+    ],
+    "goal: all five right to 2 decimals": [
+     94.01,
+     1.16
+    ],
+    "1a": [
+     95.38,
+     1.0
+    ],
+    "1b": [
+     95.16,
+     1.02
+    ],
+    "some value not testable": [
+     1.84,
+     0.63
+    ]
+   },
+   "10+": {
+    "some value wrong": [
+     28.21,
+     2.37
+    ],
+    "goal: all five right to 2 decimals": [
+     53.85,
+     2.67
+    ],
+    "1a": [
+     67.31,
+     2.67
+    ],
+    "1b": [
+     59.83,
+     2.61
+    ],
+    "some value not testable": [
+     28.21,
+     2.41
+    ]
+   },
+   "6+, start of a piece": {
+    "some value wrong": [
+     14.16,
+     1.42
+    ],
+    "goal: all five right to 2 decimals": [
+     77.39,
+     1.76
+    ],
+    "1a": [
+     84.64,
+     1.53
+    ],
+    "1b": [
+     80.59,
+     1.67
+    ],
+    "some value not testable": [
+     13.03,
+     1.37
+    ]
+   },
+   "6+, after HOLD": {
+    "some value wrong": [
+     11.97,
+     2.0
+    ],
+    "goal: all five right to 2 decimals": [
+     81.55,
+     2.43
+    ],
+    "1a": [
+     87.09,
+     2.09
+    ],
+    "1b": [
+     84.08,
+     2.25
+    ],
+    "some value not testable": [
+     9.32,
+     1.8
+    ]
+   },
+   "all positions": {
+    "some value wrong": [
+     4.69,
+     0.43
+    ],
+    "goal: all five right to 2 decimals": [
+     90.65,
+     0.67
+    ],
+    "1a": [
+     94.57,
+     0.48
+    ],
+    "1b": [
+     92.9,
+     0.56
+    ],
+    "some value not testable": [
+     4.87,
+     0.47
+    ]
+   },
+   "wrong values at 6+ by P_n": [
+    2,
+    19,
+    59,
+    53,
+    66
+   ],
+   "not testable at 6+ by P_n": [
+    8,
+    38,
+    36,
+    78,
+    91
+   ],
+   "mid values at 6+ (first value .005 - .995): mean of value - player's rate, rmse (noise removed), by P_n": [
+    [
+     0.0453,
+     0.1491
+    ],
+    [
+     -0.0116,
+     0.0975
+    ],
+    [
+     0.0503,
+     0.1191
+    ],
+    [
+     0.0482,
+     0.1128
+    ]
+   ],
+   "too high against a proven upper bound at 6+: values by P_n, largest excess": [
+    [
+     0,
+     2,
+     0,
+     0,
+     0
+    ],
+    0.01
+   ],
+   "more than .02 above the player's 95% upper limit, no proof, at 6+ by P_n": [
+    6,
+    29,
+    17,
+    50,
+    59
+   ]
+  },
+  "refined m2 for P_3 - P_5, adopted shifts": {
+   "6+": {
+    "some value wrong": [
+     13.17,
+     1.17
+    ],
+    "goal: all five right to 2 decimals": [
+     78.57,
+     1.46
+    ],
+    "1a": [
+     85.67,
+     1.25
+    ],
+    "1b": [
+     81.58,
+     1.36
+    ],
+    "some value not testable": [
+     11.94,
+     1.12
+    ]
+   },
+   "6-9": {
+    "some value wrong": [
+     4.15,
+     0.97
+    ],
+    "goal: all five right to 2 decimals": [
+     94.01,
+     1.16
+    ],
+    "1a": [
+     95.6,
+     0.99
+    ],
+    "1b": [
+     95.16,
+     1.02
+    ],
+    "some value not testable": [
+     1.61,
+     0.6
+    ]
+   },
+   "10+": {
+    "some value wrong": [
+     27.64,
+     2.37
+    ],
+    "goal: all five right to 2 decimals": [
+     53.85,
+     2.67
+    ],
+    "1a": [
+     67.74,
+     2.68
+    ],
+    "1b": [
+     59.83,
+     2.61
+    ],
+    "some value not testable": [
+     28.49,
+     2.43
+    ]
+   },
+   "6+, start of a piece": {
+    "some value wrong": [
+     13.96,
+     1.4
+    ],
+    "goal: all five right to 2 decimals": [
+     77.39,
+     1.76
+    ],
+    "1a": [
+     84.82,
+     1.51
+    ],
+    "1b": [
+     80.59,
+     1.67
+    ],
+    "some value not testable": [
+     12.99,
+     1.37
+    ]
+   },
+   "6+, after HOLD": {
+    "some value wrong": [
+     11.2,
+     1.97
+    ],
+    "goal: all five right to 2 decimals": [
+     81.55,
+     2.43
+    ],
+    "1a": [
+     87.79,
+     2.08
+    ],
+    "1b": [
+     84.08,
+     2.25
+    ],
+    "some value not testable": [
+     9.32,
+     1.8
+    ]
+   },
+   "all positions": {
+    "some value wrong": [
+     4.56,
+     0.43
+    ],
+    "goal: all five right to 2 decimals": [
+     90.65,
+     0.67
+    ],
+    "1a": [
+     94.69,
+     0.48
+    ],
+    "1b": [
+     92.9,
+     0.56
+    ],
+    "some value not testable": [
+     4.86,
+     0.47
+    ]
+   },
+   "wrong values at 6+ by P_n": [
+    2,
+    19,
+    51,
+    49,
+    66
+   ],
+   "not testable at 6+ by P_n": [
+    8,
+    38,
+    44,
+    81,
+    90
+   ],
+   "mid values at 6+ (first value .005 - .995): mean of value - player's rate, rmse (noise removed), by P_n": [
+    [
+     0.0453,
+     0.1491
+    ],
+    [
+     0.0025,
+     0.093
+    ],
+    [
+     0.0544,
+     0.1208
+    ],
+    [
+     0.0434,
+     0.0991
+    ]
+   ],
+   "too high against a proven upper bound at 6+: values by P_n, largest excess": [
+    [
+     0,
+     2,
+     0,
+     0,
+     0
+    ],
+    0.01
+   ],
+   "more than .02 above the player's 95% upper limit, no proof, at 6+ by P_n": [
+    6,
+    29,
+    22,
+    50,
+    55
+   ]
+  },
+  "refined, no shift at all (on first W45)": {
+   "6+": {
+    "some value wrong": [
+     14.71,
+     1.27
+    ],
+    "goal: all five right to 2 decimals": [
+     78.57,
+     1.46
+    ],
+    "1a": [
+     84.65,
+     1.32
+    ],
+    "1b": [
+     81.08,
+     1.37
+    ],
+    "some value not testable": [
+     10.22,
+     1.04
+    ]
+   },
+   "6-9": {
+    "some value wrong": [
+     4.15,
+     0.98
+    ],
+    "goal: all five right to 2 decimals": [
+     94.01,
+     1.16
+    ],
+    "1a": [
+     95.8,
+     0.99
+    ],
+    "1b": [
+     94.7,
+     1.07
+    ],
+    "some value not testable": [
+     1.84,
+     0.63
+    ]
+   },
+   "10+": {
+    "some value wrong": [
+     31.62,
+     2.56
+    ],
+    "goal: all five right to 2 decimals": [
+     53.85,
+     2.67
+    ],
+    "1a": [
+     65.2,
+     2.74
+    ],
+    "1b": [
+     59.26,
+     2.61
+    ],
+    "some value not testable": [
+     23.65,
+     2.26
+    ]
+   },
+   "6+, start of a piece": {
+    "some value wrong": [
+     14.99,
+     1.47
+    ],
+    "goal: all five right to 2 decimals": [
+     77.39,
+     1.76
+    ],
+    "1a": [
+     84.23,
+     1.55
+    ],
+    "1b": [
+     80.08,
+     1.68
+    ],
+    "some value not testable": [
+     11.04,
+     1.28
+    ]
+   },
+   "6+, after HOLD": {
+    "some value wrong": [
+     14.0,
+     2.19
+    ],
+    "goal: all five right to 2 decimals": [
+     81.55,
+     2.43
+    ],
+    "1a": [
+     85.66,
+     2.24
+    ],
+    "1b": [
+     83.59,
+     2.29
+    ],
+    "some value not testable": [
+     8.17,
+     1.73
+    ]
+   },
+   "all positions": {
+    "some value wrong": [
+     5.09,
+     0.47
+    ],
+    "goal: all five right to 2 decimals": [
+     90.65,
+     0.67
+    ],
+    "1a": [
+     94.33,
+     0.5
+    ],
+    "1b": [
+     92.72,
+     0.57
+    ],
+    "some value not testable": [
+     4.26,
+     0.45
+    ]
+   },
+   "wrong values at 6+ by P_n": [
+    2,
+    19,
+    42,
+    72,
+    101
+   ],
+   "not testable at 6+ by P_n": [
+    8,
+    38,
+    53,
+    59,
+    61
+   ],
+   "mid values at 6+ (first value .005 - .995): mean of value - player's rate, rmse (noise removed), by P_n": [
+    [
+     0.0453,
+     0.1491
+    ],
+    [
+     0.0235,
+     0.0966
+    ],
+    [
+     0.0074,
+     0.087
+    ],
+    [
+     -0.0028,
+     0.0605
+    ]
+   ],
+   "too high against a proven upper bound at 6+: values by P_n, largest excess": [
+    [
+     0,
+     2,
+     0,
+     0,
+     0
+    ],
+    0.01
+   ],
+   "more than .02 above the player's 95% upper limit, no proof, at 6+ by P_n": [
+    6,
+    29,
+    27,
+    26,
+    20
+   ]
+  },
+  "refined P_3 - P_5 only (P_2 stays the first value)": {
+   "6+": {
+    "some value wrong": [
+     12.92,
+     1.17
+    ],
+    "goal: all five right to 2 decimals": [
+     78.57,
+     1.46
+    ],
+    "1a": [
+     85.92,
+     1.25
+    ],
+    "1b": [
+     81.69,
+     1.36
+    ],
+    "some value not testable": [
+     12.08,
+     1.13
+    ]
+   },
+   "6-9": {
+    "some value wrong": [
+     3.92,
+     0.95
+    ],
+    "goal: all five right to 2 decimals": [
+     94.01,
+     1.16
+    ],
+    "1a": [
+     95.82,
+     0.97
+    ],
+    "1b": [
+     95.16,
+     1.02
+    ],
+    "some value not testable": [
+     1.84,
+     0.64
+    ]
+   },
+   "10+": {
+    "some value wrong": [
+     27.35,
+     2.32
+    ],
+    "goal: all five right to 2 decimals": [
+     53.85,
+     2.67
+    ],
+    "1a": [
+     68.06,
+     2.63
+    ],
+    "1b": [
+     60.11,
+     2.61
+    ],
+    "some value not testable": [
+     28.49,
+     2.38
+    ]
+   },
+   "6+, start of a piece": {
+    "some value wrong": [
+     13.61,
+     1.4
+    ],
+    "goal: all five right to 2 decimals": [
+     77.39,
+     1.76
+    ],
+    "1a": [
+     85.16,
+     1.51
+    ],
+    "1b": [
+     80.74,
+     1.67
+    ],
+    "some value not testable": [
+     13.03,
+     1.4
+    ]
+   },
+   "6+, after HOLD": {
+    "some value wrong": [
+     11.2,
+     1.97
+    ],
+    "goal: all five right to 2 decimals": [
+     81.55,
+     2.43
+    ],
+    "1a": [
+     87.79,
+     2.07
+    ],
+    "1b": [
+     84.08,
+     2.25
+    ],
+    "some value not testable": [
+     9.71,
+     1.85
+    ]
+   },
+   "all positions": {
+    "some value wrong": [
+     4.48,
+     0.43
+    ],
+    "goal: all five right to 2 decimals": [
+     90.65,
+     0.67
+    ],
+    "1a": [
+     94.78,
+     0.48
+    ],
+    "1b": [
+     92.94,
+     0.56
+    ],
+    "some value not testable": [
+     4.91,
+     0.47
+    ]
+   },
+   "wrong values at 6+ by P_n": [
+    2,
+    17,
+    42,
+    50,
+    69
+   ],
+   "not testable at 6+ by P_n": [
+    8,
+    40,
+    53,
+    80,
+    85
+   ],
+   "mid values at 6+ (first value .005 - .995): mean of value - player's rate, rmse (noise removed), by P_n": [
+    [
+     0.058,
+     0.1423
+    ],
+    [
+     0.0235,
+     0.0966
+    ],
+    [
+     0.0604,
+     0.1208
+    ],
+    [
+     0.0352,
+     0.082
+    ]
+   ],
+   "too high against a proven upper bound at 6+: values by P_n, largest excess": [
+    [
+     0,
+     2,
+     0,
+     0,
+     0
+    ],
+    0.02
+   ],
+   "more than .02 above the player's 95% upper limit, no proof, at 6+ by P_n": [
+    6,
+    28,
+    27,
+    54,
+    49
+   ]
+  },
+  "refined P_2 only": {
+   "6+": {
+    "some value wrong": [
+     13.83,
+     1.22
+    ],
+    "goal: all five right to 2 decimals": [
+     78.57,
+     1.46
+    ],
+    "1a": [
+     85.07,
+     1.29
+    ],
+    "1b": [
+     81.47,
+     1.37
+    ],
+    "some value not testable": [
+     11.54,
+     1.1
+    ]
+   },
+   "6-9": {
+    "some value wrong": [
+     4.15,
+     0.97
+    ],
+    "goal: all five right to 2 decimals": [
+     94.01,
+     1.16
+    ],
+    "1a": [
+     95.6,
+     0.99
+    ],
+    "1b": [
+     95.16,
+     1.02
+    ],
+    "some value not testable": [
+     1.84,
+     0.64
+    ]
+   },
+   "10+": {
+    "some value wrong": [
+     29.34,
+     2.49
+    ],
+    "goal: all five right to 2 decimals": [
+     53.85,
+     2.67
+    ],
+    "1a": [
+     66.35,
+     2.73
+    ],
+    "1b": [
+     59.54,
+     2.61
+    ],
+    "some value not testable": [
+     27.07,
+     2.34
+    ]
+   },
+   "6+, start of a piece": {
+    "some value wrong": [
+     14.27,
+     1.44
+    ],
+    "goal: all five right to 2 decimals": [
+     77.39,
+     1.76
+    ],
+    "1a": [
+     84.52,
+     1.54
+    ],
+    "1b": [
+     80.43,
+     1.68
+    ],
+    "some value not testable": [
+     12.42,
+     1.36
+    ]
+   },
+   "6+, after HOLD": {
+    "some value wrong": [
+     12.73,
+     2.08
+    ],
+    "goal: all five right to 2 decimals": [
+     81.55,
+     2.43
+    ],
+    "1a": [
+     86.4,
+     2.16
+    ],
+    "1b": [
+     84.08,
+     2.25
+    ],
+    "some value not testable": [
+     9.32,
+     1.78
+    ]
+   },
+   "all positions": {
+    "some value wrong": [
+     4.79,
+     0.45
+    ],
+    "goal: all five right to 2 decimals": [
+     90.65,
+     0.67
+    ],
+    "1a": [
+     94.47,
+     0.49
+    ],
+    "1b": [
+     92.86,
+     0.56
+    ],
+    "some value not testable": [
+     4.72,
+     0.46
+    ]
+   },
+   "wrong values at 6+ by P_n": [
+    2,
+    19,
+    59,
+    62,
+    68
+   ],
+   "not testable at 6+ by P_n": [
+    8,
+    38,
+    37,
+    69,
+    90
+   ],
+   "mid values at 6+ (first value .005 - .995): mean of value - player's rate, rmse (noise removed), by P_n": [
+    [
+     0.0453,
+     0.1491
+    ],
+    [
+     -0.0114,
+     0.1106
+    ],
+    [
+     0.0315,
+     0.1331
+    ],
+    [
+     0.0494,
+     0.129
+    ]
+   ],
+   "too high against a proven upper bound at 6+: values by P_n, largest excess": [
+    [
+     0,
+     2,
+     0,
+     0,
+     0
+    ],
+    0.01
+   ],
+   "more than .02 above the player's 95% upper limit, no proof, at 6+ by P_n": [
+    6,
+    29,
+    17,
+    38,
+    58
+   ]
+  },
+  "refined minus first W5, some value wrong at 6+ (points, se)": [
+   -0.91,
+   0.52
+  ],
+  "refined minus first W45 (points, se)": [
+   -1.71,
+   0.57
+  ],
+  "lever dropped (less than 1.0 point below first W5)": true,
+  "values at 6+ by P_n: wrong before and fixed / newly wrong (refined against first W5)": [
+   [
+    0,
+    0
+   ],
+   [
+    2,
+    4
+   ],
+   [
+    19,
+    2
+   ],
+   [
+    15,
+    3
+   ],
+   [
+    15,
+    16
+   ]
+  ]
+ },
+ "supplement: positions with games of B": 116,
  "prover with more time (one thread per position, P_1 - P_3)": {
   "250 ms": {
    "positions proved": 785,
