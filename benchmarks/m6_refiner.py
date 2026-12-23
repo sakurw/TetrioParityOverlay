@@ -112,7 +112,7 @@ def whole(x, lo, hi, name):
 
 
 def pieces_of(x):
-    """Checked request -> rows, hold, pieces, list of g0 (set the current piece was drawn from), need, max_m, after."""
+    """Checked request -> rows, hold, pieces, bags (as sent: the set just before next[0] is drawn), need, max_m, after."""
     whole(x.get("id"), 0, 2 ** 53, "id")
     rows = x.get("rows")
     if not isinstance(rows, list) or len(rows) != 20:
@@ -132,15 +132,12 @@ def pieces_of(x):
     bags = x.get("bags")
     if not isinstance(bags, list) or not 1 <= len(bags) <= 16:
         raise Bad("bad_request", "bags")
-    g0 = []
     for b in bags:
         g = whole(b, 1, 127, "bags")
         for c in p[1:]:
             if not g >> c & 1:
                 raise Bad("bad_bag", "next does not fit the bag")
             g = g & ~(1 << c) or 127
-        # the engine wants the set BEFORE the current piece was drawn; 127 = the current piece was the last one of its bag (or nothing is known to be missing)
-        g0.append((0 if b == 127 else b) | 1 << p[0])
     after = x.get("after")
     if after is not None:
         if not isinstance(after, list) or len(after) != 5:
@@ -155,7 +152,7 @@ def pieces_of(x):
                 whole(r, 0, 1022, "after")
             if whole(a.get("hold"), 0, 7, "after") == 7 and a.get("stored"):
                 raise Bad("bad_request", "after")
-    return rows, hold + 8 if used else hold, p, g0, need, whole(x.get("max_m", MAX_M), 1, MAX_M, "max_m"), after
+    return rows, hold + 8 if used else hold, p, bags, need, whole(x.get("max_m", MAX_M), 1, MAX_M, "max_m"), after
 
 
 def main():
@@ -183,7 +180,7 @@ def main():
         list(E.lines([1007] * 8 + [0] * 12, 2, 127, [5, 0, 1, 2, 3, 4], max_m=3, skip=2, lines=A.lines))
         E.cache.clear()
         sha = lambda f: hashlib.sha256(open(f, "rb").read()).hexdigest()  # noqa: E731
-        send({"hello": 1, "protocol": 1, "net": sha(A.net), "model": os.path.splitext(os.path.basename(A.net))[0], "rules": RULES, "shown": sha(A.shown), "max_m": MAX_M,
+        send({"hello": 1, "protocol": 2, "net": sha(A.net), "model": os.path.splitext(os.path.basename(A.net))[0], "rules": RULES, "shown": sha(A.shown), "max_m": MAX_M,
               "gpu_mb": round(torch.cuda.max_memory_reserved() / 2 ** 20)})
     except Exception as e:                                          # noqa: BLE001
         print(type(e).__name__, file=sys.stderr)
@@ -198,12 +195,12 @@ def main():
         x, at = got
         i = x.get("id")
         try:
-            rows, hold, p, g0, need, max_m, after = pieces_of(x)
-            if len(g0) > 3:
+            rows, hold, p, bags, need, max_m, after = pieces_of(x)
+            if len(bags) > 3:
                 max_m = 1
             before = E.searches
             budget = float(x["budget_ms"]) if isinstance(x.get("budget_ms"), (int, float)) and x["budget_ms"] > 0 else A.budget_ms
-            runs = [E.lines(rows, hold, g, p, need=need, max_m=max_m, lines=A.lines, room=A.room, after=after) for g in g0]
+            runs = [E.lines(rows, hold, g, p, need=need, max_m=max_m, lines=A.lines, room=A.room, after=after) for g in bags]
             last = time.perf_counter()
             for m in range(max_m + 1):
                 R = [next(r) for r in runs]

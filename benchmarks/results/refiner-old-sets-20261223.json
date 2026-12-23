@@ -1,0 +1,465 @@
+{
+ "old positions, undecided P_4 / P_5": {
+  "first acceptance set": {
+   "positions": 107,
+   "values": 170,
+   "replay games": 97,
+   "W45 now": {
+    "rmse": 0.1248,
+    "signed": 0.0252
+   },
+   "m 1": {
+    "rmse": 0.1151,
+    "signed": 0.0202,
+    "squared distance, change %": -14.9,
+    "se": 7.9,
+    "nearer to the win rate %": 54.1
+   },
+   "m 2": {
+    "rmse": 0.1023,
+    "signed": 0.0121,
+    "squared distance, change %": -32.8,
+    "se": 11.0,
+    "nearer to the win rate %": 56.5
+   },
+   "m 4": {
+    "rmse": 0.0925,
+    "signed": 0.0064,
+    "squared distance, change %": -45.0,
+    "se": 16.4,
+    "nearer to the win rate %": 53.5
+   },
+   "m 6": {
+    "rmse": 0.0927,
+    "signed": 0.0014,
+    "squared distance, change %": -44.8,
+    "se": 16.5,
+    "nearer to the win rate %": 51.8
+   },
+   "m 4 - m 2, squared distance / W45's": [
+    -12.2,
+    10.9
+   ],
+   "m 6 - m 2, squared distance / W45's": [
+    -12.0,
+    11.2
+   ]
+  },
+  "last acceptance set": {
+   "positions": 60,
+   "values": 90,
+   "replay games": 56,
+   "W45 now": {
+    "rmse": 0.1429,
+    "signed": 0.0489
+   },
+   "m 1": {
+    "rmse": 0.1301,
+    "signed": 0.0599,
+    "squared distance, change %": -17.1,
+    "se": 15.0,
+    "nearer to the win rate %": 60.0
+   },
+   "m 2": {
+    "rmse": 0.114,
+    "signed": 0.048,
+    "squared distance, change %": -36.3,
+    "se": 15.8,
+    "nearer to the win rate %": 61.1
+   },
+   "m 4": {
+    "rmse": 0.1065,
+    "signed": 0.045,
+    "squared distance, change %": -44.5,
+    "se": 16.9,
+    "nearer to the win rate %": 64.4
+   },
+   "m 6": {
+    "rmse": 0.0961,
+    "signed": 0.0391,
+    "squared distance, change %": -54.8,
+    "se": 13.4,
+    "nearer to the win rate %": 66.7
+   },
+   "m 4 - m 2, squared distance / W45's": [
+    -8.1,
+    5.8
+   ],
+   "m 6 - m 2, squared distance / W45's": [
+    -18.5,
+    8.1
+   ]
+  },
+  "both sets": {
+   "positions": 167,
+   "values": 260,
+   "replay games": 153,
+   "W45 now": {
+    "rmse": 0.1313,
+    "signed": 0.0334
+   },
+   "m 1": {
+    "rmse": 0.1205,
+    "signed": 0.0339,
+    "squared distance, change %": -15.8,
+    "se": 7.7,
+    "nearer to the win rate %": 56.2
+   },
+   "m 2": {
+    "rmse": 0.1065,
+    "signed": 0.0245,
+    "squared distance, change %": -34.2,
+    "se": 9.0,
+    "nearer to the win rate %": 58.1
+   },
+   "m 4": {
+    "rmse": 0.0976,
+    "signed": 0.0197,
+    "squared distance, change %": -44.8,
+    "se": 11.7,
+    "nearer to the win rate %": 57.3
+   },
+   "m 6": {
+    "rmse": 0.0939,
+    "signed": 0.0144,
+    "squared distance, change %": -48.9,
+    "se": 10.6,
+    "nearer to the win rate %": 56.9
+   },
+   "m 4 - m 2, squared distance / W45's": [
+    -10.5,
+    7.0
+   ],
+   "m 6 - m 2, squared distance / W45's": [
+    -14.6,
+    7.6
+   ]
+  },
+  "both sets, HOLD used": {
+   "positions": 19,
+   "values": 28,
+   "replay games": 19,
+   "W45 now": {
+    "rmse": 0.1125,
+    "signed": 0.0473
+   },
+   "m 1": {
+    "rmse": 0.098,
+    "signed": 0.0574,
+    "squared distance, change %": -24.1,
+    "se": 13.2,
+    "nearer to the win rate %": 64.3
+   },
+   "m 2": {
+    "rmse": 0.0939,
+    "signed": 0.0319,
+    "squared distance, change %": -30.4,
+    "se": 20.6,
+    "nearer to the win rate %": 57.1
+   },
+   "m 4": {
+    "rmse": 0.0894,
+    "signed": 0.0291,
+    "squared distance, change %": -36.8,
+    "se": 23.5,
+    "nearer to the win rate %": 60.7
+   },
+   "m 6": {
+    "rmse": 0.09,
+    "signed": 0.0248,
+    "squared distance, change %": -36.0,
+    "se": 20.8,
+    "nearer to the win rate %": 67.9
+   },
+   "m 4 - m 2, squared distance / W45's": [
+    -6.5,
+    15.4
+   ],
+   "m 6 - m 2, squared distance / W45's": [
+    -5.6,
+    21.7
+   ]
+  },
+  "both sets, HOLD free": {
+   "positions": 148,
+   "values": 232,
+   "replay games": 135,
+   "W45 now": {
+    "rmse": 0.1334,
+    "signed": 0.0317
+   },
+   "m 1": {
+    "rmse": 0.123,
+    "signed": 0.0311,
+    "squared distance, change %": -15.1,
+    "se": 8.5,
+    "nearer to the win rate %": 55.2
+   },
+   "m 2": {
+    "rmse": 0.1079,
+    "signed": 0.0236,
+    "squared distance, change %": -34.6,
+    "se": 9.8,
+    "nearer to the win rate %": 58.2
+   },
+   "m 4": {
+    "rmse": 0.0985,
+    "signed": 0.0186,
+    "squared distance, change %": -45.5,
+    "se": 12.7,
+    "nearer to the win rate %": 56.9
+   },
+   "m 6": {
+    "rmse": 0.0944,
+    "signed": 0.0132,
+    "squared distance, change %": -50.0,
+    "se": 11.5,
+    "nearer to the win rate %": 55.6
+   },
+   "m 4 - m 2, squared distance / W45's": [
+    -10.9,
+    7.5
+   ],
+   "m 6 - m 2, squared distance / W45's": [
+    -15.4,
+    8.1
+   ]
+  }
+ },
+ "exact P_2 / P_3 inside the proof bounds of the app": {
+  "P_2": {
+   "values": 352,
+   "W45 now": {
+    "signed": 0.0045,
+    "abs": 0.0598,
+    "wrong by > .02 %": 62.8,
+    "by > .05 %": 44.0
+   },
+   "m 1": {
+    "signed": [
+     -0.0087,
+     0.0035
+    ],
+    "abs": 0.0356,
+    "abs - W45": [
+     -0.0242,
+     0.0034
+    ],
+    "squared, change %": [
+     -51.3,
+     6.4
+    ],
+    "wrong by > .02: became / repaired": [
+     25,
+     86
+    ],
+    "by > .05: became / repaired": [
+     28,
+     87
+    ]
+   },
+   "m 2": {
+    "signed": [
+     -0.018,
+     0.0034
+    ],
+    "abs": 0.0389,
+    "abs - W45": [
+     -0.0209,
+     0.0039
+    ],
+    "squared, change %": [
+     -48.9,
+     8.1
+    ],
+    "wrong by > .02: became / repaired": [
+     29,
+     67
+    ],
+    "by > .05: became / repaired": [
+     37,
+     99
+    ]
+   },
+   "m 4": {
+    "signed": [
+     -0.0191,
+     0.0034
+    ],
+    "abs": 0.0373,
+    "abs - W45": [
+     -0.0225,
+     0.004
+    ],
+    "squared, change %": [
+     -51.0,
+     8.3
+    ],
+    "wrong by > .02: became / repaired": [
+     32,
+     74
+    ],
+    "by > .05: became / repaired": [
+     42,
+     109
+    ]
+   },
+   "m 6": {
+    "signed": [
+     -0.0205,
+     0.0036
+    ],
+    "abs": 0.0406,
+    "abs - W45": [
+     -0.0192,
+     0.004
+    ],
+    "squared, change %": [
+     -43.5,
+     8.9
+    ],
+    "wrong by > .02: became / repaired": [
+     34,
+     70
+    ],
+    "by > .05: became / repaired": [
+     42,
+     99
+    ]
+   }
+  },
+  "P_3": {
+   "values": 57,
+   "W45 now": {
+    "signed": -0.0079,
+    "abs": 0.0546,
+    "wrong by > .02 %": 73.7,
+    "by > .05 %": 45.6
+   },
+   "m 1": {
+    "signed": [
+     0.0003,
+     0.0097
+    ],
+    "abs": 0.0447,
+    "abs - W45": [
+     -0.0099,
+     0.0044
+    ],
+    "squared, change %": [
+     -33.7,
+     9.2
+    ],
+    "wrong by > .02: became / repaired": [
+     4,
+     8
+    ],
+    "by > .05: became / repaired": [
+     6,
+     13
+    ]
+   },
+   "m 2": {
+    "signed": [
+     -0.0076,
+     0.0072
+    ],
+    "abs": 0.0355,
+    "abs - W45": [
+     -0.0191,
+     0.0062
+    ],
+    "squared, change %": [
+     -57.8,
+     10.5
+    ],
+    "wrong by > .02: became / repaired": [
+     4,
+     15
+    ],
+    "by > .05: became / repaired": [
+     5,
+     16
+    ]
+   },
+   "m 4": {
+    "signed": [
+     -0.0091,
+     0.0067
+    ],
+    "abs": 0.0288,
+    "abs - W45": [
+     -0.0258,
+     0.0077
+    ],
+    "squared, change %": [
+     -61.4,
+     19.2
+    ],
+    "wrong by > .02: became / repaired": [
+     3,
+     21
+    ],
+    "by > .05: became / repaired": [
+     3,
+     20
+    ]
+   },
+   "m 6": {
+    "signed": [
+     -0.002,
+     0.0072
+    ],
+    "abs": 0.0315,
+    "abs - W45": [
+     -0.0231,
+     0.0078
+    ],
+    "squared, change %": [
+     -59.2,
+     18.7
+    ],
+    "wrong by > .02: became / repaired": [
+     11,
+     21
+    ],
+    "by > .05: became / repaired": [
+     3,
+     23
+    ]
+   }
+  }
+ },
+ "after HOLD: engine - separate calculation": {
+  "swap": {
+   "positions": 40,
+   "values": 68,
+   "largest difference, root": 0.0026,
+   "m = 1: mean abs, largest": [
+    6e-05,
+    0.0015
+   ],
+   "bag was wrong before the repair": 0.0
+  },
+  "swap, current kind still in the bag": {
+   "positions": 40,
+   "values": 70,
+   "largest difference, root": 0.0022,
+   "m = 1: mean abs, largest": [
+    8e-05,
+    0.001
+   ],
+   "bag was wrong before the repair": 1.0
+  },
+  "first HOLD": {
+   "positions": 40,
+   "values": 76,
+   "largest difference, root": 0.0016,
+   "m = 1: mean abs, largest": [
+    0.00012,
+    0.0023
+   ],
+   "bag was wrong before the repair": 0.0
+  }
+ }
+}

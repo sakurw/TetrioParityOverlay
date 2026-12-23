@@ -58,7 +58,7 @@ def main():
     R = Refiner("--budget-ms", "250")
     hello = R.get(90)
     res["seconds until hello"] = round(time.time() - R.t0, 1)
-    assert hello.get("protocol") == 1 and hello["model"] == "run15-best-30min", hello
+    assert hello.get("protocol") == 2 and hello["model"] == "run15-best-30min", hello
     print("hello", {k: (v[:8] if isinstance(v, str) and len(v) == 64 else v) for k, v in hello.items()}, res)
     # 1 answers, order, monotone ids
     ms, vals, i = {}, {}, 0
@@ -145,6 +145,14 @@ def main():
     R.send({"id": 501, "rows": [1022] * 20, "current": 0, "hold": 7, "hold_used": False, "next": [1, 2, 3, 4, 5], "bags": [126]})
     z = R.until_end(501)
     res["full board"] = z[-1]["p"]
+    # after HOLD (both kinds of swap, first HOLD): the bag must be used as it is sent
+    import m6_refine_old
+    AH, after = m6_refine_old.after_hold(), {}
+    for kind, v in AH.items():
+        for x in v[:8]:
+            i = 700 + len(after)
+            R.send({"id": i, "rows": x[0], "current": x[2][0], "hold": x[1] - 8, "hold_used": True, "next": x[2][1:], "bags": [x[3]], "need": [4, 5], "max_m": 1})
+            after[i] = (kind, x, R.until_end(i)[-1]["p"][3:])
     # 9 end in the middle of a computation
     R.send({"id": 600, **req[36]})
     time.sleep(.02)
@@ -159,10 +167,14 @@ def main():
     for k in range(1, 9):
         x = req[k - 1]
         b = x["bags"][0]
-        g0 = (0 if b == 127 else b) | 1 << x["current"]
-        p = [q for m, q, _, _ in E.lines(x["rows"], x["hold"] + 8 * x["hold_used"], g0, [x["current"], *x["next"]], need=(4, 5), max_m=2, lines=16, room=48)][1:]
+        p = [q for m, q, _, _ in E.lines(x["rows"], x["hold"] + 8 * x["hold_used"], b, [x["current"], *x["next"]], need=(4, 5), max_m=2, lines=16, room=48)][1:]
         d = max(d, max(abs(u - v) for r, s in zip(p, vals[k]) for u, v in zip(r[3:], s[3:])))
     res["largest difference to the engine called directly"] = round(d, 6)
+    for i, (kind, x, p) in after.items():                           # (the engine itself is compared with a separate calculation in m6_refine_old.py hold)
+        q = [q for _, q, _, _ in E.lines(x[0], x[1], x[3], x[2], need=(4, 5), max_m=1)][1][3:]
+        k = "after HOLD, " + kind
+        res[k] = max(res.get(k, 0), round(max(abs(a - b) for a, b in zip(p, q)), 6))
+        assert res[k] < 1e-3, (kind, p, q)
     assert d < 1e-3
     print(json.dumps(res, indent=1))
     print("REFINER TEST OK")

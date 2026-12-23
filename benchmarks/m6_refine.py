@@ -4,6 +4,8 @@ root play by the 64:5 search, then m - 1 further plays, new pieces by enumeratio
 Same search as m6_common.pick_beam (width 64, 5 plies after the first move, small net ranks, 32 best leaves by the large net), but
   - one search serves all aims P_1..P_5 of a node: boards that several aims keep are expanded and valued once (a value net call gives all five layers),
   - sizes stay on the GPU; the host reads one line per ply (number of children) and one at the end,
+  - "bag" is always the set left AFTER the current piece came into play, just before the first NEXT piece is drawn (byte 48 of the state records). It is never rebuilt from the current
+    piece: after a HOLD swap that piece comes from an older bag and its kind may still be in the set,
   - nodes (board, hold, bag, six pieces) that several aims or reveals share are searched once, and results are kept for the next position.
 Levels: m = 0 the position itself, m = 1 after the root play and every possible next piece (at most 7), m = 2 after the next play and every piece (at most 42 with the bag), ...
 fan[k] limits the pieces per node of level k + 1 (drawn without repetition, equal weights): fan (7, 7) is exact.
@@ -126,18 +128,19 @@ class Engine:
     # ---------------------------------------------------------------- one batch of searches
     @torch.no_grad()
     def batch(self, nodes):
-        """nodes: (rows tuple 20, hold, g0, six pieces, aims bit mask). Returns shown values [S, 5], first moves (rows, hold, spin), exists, search value, net value."""
+        """nodes: (rows tuple 20, hold, bag, six pieces, aims bit mask). Returns shown values [S, 5], first moves (rows, hold, spin), exists, search value, net value."""
         return self.arrays(np.array([n[0] for n in nodes], np.int16), np.array([n[1] for n in nodes], np.uint8), np.array([n[2] for n in nodes], np.int64), np.array([n[3] for n in nodes], np.uint8),
                            np.array([n[4] for n in nodes], np.uint8))
 
     @torch.no_grad()
-    def arrays(self, rows, hold, g0, sq_, aims_np, second=False):
+    def arrays(self, rows, hold, bag, sq_, aims_np, second=False):
         """The same for arrays; at most `groups` (node, aim) pairs. second: also the best OTHER first move among the leaves that the large net valued:
         rows [S, 5, 20], hold, spin, its search value (-1: there is none)."""
         K, S, FC, CC, ctr = self.K, len(rows), self.FC, self.CC, self.ctr
         self.searches += S
-        af_, g = np.zeros((S, PLIES), np.uint8), g0.astype(np.int64)
-        for k in range(PLIES):
+        af_, g = np.zeros((S, PLIES), np.uint8), bag.astype(np.int64)        # set after every piece: the first one is out already
+        af_[:, 0] = g
+        for k in range(1, PLIES):
             g = g & ~(1 << sq_[:, k].astype(np.int64))
             g = np.where(g == 0, 127, g)
             af_[:, k] = g
@@ -267,7 +270,7 @@ class Engine:
                     d[a] = (float(p[s, a]), tuple(mr[s, a].tolist()), int(mh[s, a]), bool(ms[s, a]), bool(ok[s, a]))
 
     def search(self, want):
-        """want: {(rows, hold, g0, pieces): aims mask}. Returns {key: {aim: (p, rows, hold, spin, ok)}}, from the cache where possible."""
+        """want: {(rows, hold, bag, pieces): aims mask}. Returns {key: {aim: (p, rows, hold, spin, ok)}}, from the cache where possible."""
         todo = []
         for key, mask in want.items():
             have = self.cache.get(key)
@@ -289,9 +292,9 @@ class Engine:
             self.cache.popitem(last=False)
         return {k: self.cache[k] for k in want}
 
-    def refine(self, rows, hold, g0, pieces, need=(1, 2, 3, 4, 5), max_m=2, fan=(7, 7, 7), seed=0, after=None):
-        """Yields (m, P[5] or None per aim, first moves). hold: 0-6, 7 empty, 8 + p = piece p that may not be used now. g0: set the first piece was drawn from."""
-        root = (tuple(int(x) for x in rows), int(hold), int(g0), tuple(int(x) for x in pieces))
+    def refine(self, rows, hold, bag, pieces, need=(1, 2, 3, 4, 5), max_m=2, fan=(7, 7, 7), seed=0, after=None):
+        """Yields (m, P[5] or None per aim, first moves). hold: 0-6, 7 empty, 8 + p = piece p that may not be used now. bag: set just before pieces[1] is drawn."""
+        root = (tuple(int(x) for x in rows), int(hold), int(bag), tuple(int(x) for x in pieces))
         want, share = {root: sum(1 << (n - 1) for n in need)}, {(root, n - 1): {n - 1: 1.0} for n in need}        # (node, aim) -> {asked aim: weight}
         base = np.zeros(NN)
         for m in range(max_m + 1):
@@ -320,7 +323,7 @@ class Engine:
                     for n, x in w.items():
                         base[n] += x
                     continue
-                g1, q = bag_after(key[2], key[3][0]), key[3][1:]
+                g1, q = key[2], key[3][1:]
                 t = g1
                 for x in q:
                     t = bag_after(t, x)
@@ -331,7 +334,7 @@ class Engine:
                         nshare[k0] = sorted(np.random.default_rng(zlib.crc32(repr((seed, k0)).encode())).choice(new, fan[m], replace=False).tolist())        # depends on the node only: same position, same value
                     new = nshare[k0]
                 for c in new:
-                    k = (r, h, g1, (*q, c))
+                    k = (r, h, bag_after(g1, q[0]), (*q, c))
                     nxt[k] = nxt.get(k, 0) | 1 << left
                     d = nshare.setdefault((k, left), {})
                     for n, x in w.items():
@@ -339,13 +342,13 @@ class Engine:
             want, share = nxt, {k: v for k, v in nshare.items() if len(k) == 2}
 
     # ---------------------------------------------------------------- depth instead of reveals
-    def lines(self, rows, hold, g0, pieces, need=(1, 2, 3, 4, 5), max_m=6, lines=8, room=0, skip=.95, settled=.02, after=None, seed=0):
+    def lines(self, rows, hold, bag, pieces, need=(1, 2, 3, 4, 5), max_m=6, lines=8, room=0, skip=.95, settled=.02, after=None, seed=0):
         """Yields (m, P, P with control, info) for m = 0 (the search value), 1 (every possible next piece), 2 .. max_m (`lines` games carried on, the same pieces for all aims).
         The pieces of the lines are a Sobol net with a shift that depends on the position only, so every step is spread evenly; lines with the same first piece share its search.
         P with control = exact mean for m = 1 + mean change of the lines since then.
         room: at most this many (line, aim) pairs per step, by fewer lines (never under 3); 0 = no limit. skip: an aim whose value is at least this keeps the search value.
         settled: a line whose value is below this or above 1 - this stops there. after: first moves of the caller (the search is made all the same: its value decides about `skip`)."""
-        root = (tuple(int(x) for x in rows), int(hold), int(g0), tuple(int(x) for x in pieces))
+        root = (tuple(int(x) for x in rows), int(hold), int(bag), tuple(int(x) for x in pieces))
         R = self.search({root: sum(1 << (n - 1) for n in need)})[root]
         P0 = [R[n][0] if n + 1 in need else None for n in range(NN)]
         moves = {}
@@ -361,12 +364,12 @@ class Engine:
         for n in need:                                              # the chosen move completes the aim / there is none
             if n - 1 not in act and P0[n - 1] < skip:
                 P1[n - 1] = Pc[n - 1] = float(moves[n - 1][3])
-        g1, q = bag_after(g0, root[3][0]), root[3][1:]
+        g1, q = root[2], root[3][1:]
         t = g1
         for x in q:
             t = bag_after(t, x)
         new = [c for c in range(7) if t >> c & 1]
-        key = lambda n, c: ((moves[n][0], moves[n][1], g1, (*q, c)), n - moves[n][2])  # noqa: E731
+        key = lambda n, c: ((moves[n][0], moves[n][1], bag_after(g1, q[0]), (*q, c)), n - moves[n][2])  # noqa: E731
         want = {}
         for n in act:
             for c in new:
@@ -394,13 +397,13 @@ class Engine:
                 if a - spin < 0:
                     state[n, j] = (k, -1, res, 1.0)
                     continue
-                g, qq = bag_after(k[2], k[3][0]), k[3][1:]
+                g, qq = k[2], k[3][1:]
                 t = g
                 for x in qq:
                     t = bag_after(t, x)
                 b = [c for c in range(7) if t >> c & 1]
                 c = b[min(int(u[j, m - 1] * len(b)), len(b) - 1)]
-                k2 = (r, h, g, (*qq, c))
+                k2 = (r, h, bag_after(g, qq[0]), (*qq, c))
                 nxt[n, j] = (k2, a - spin)
                 want[k2] = want.get(k2, 0) | 1 << (a - spin)
             R = self.search(want) if want else {}
@@ -425,7 +428,8 @@ SHOWN, NET = os.path.join(C.M2, "app-model", "reliability.json"), os.path.join(C
 
 def validation():
     V = torch.load(os.path.join(C.M6, "exact", "fit-val-run15.pt"), map_location="cpu")
-    return [(tuple(r), int(h), int(g), tuple(w)) for r, h, g, w in zip(V["rows"].tolist(), V["hold"].tolist(), V["g0"].tolist(), V["win"].tolist())], V["wins"]
+    # (these positions are those right after a piece was drawn, so the set after it follows from the set before it)
+    return [(tuple(r), int(h), bag_after(int(g), int(w[0])), tuple(w)) for r, h, g, w in zip(V["rows"].tolist(), V["hold"].tolist(), V["g0"].tolist(), V["win"].tolist())], V["wins"]
 
 
 def compare():
@@ -439,16 +443,16 @@ def compare():
         for a in (3, 4):
             p, r, h, spin, ok = d[a]
             if ok and a >= spin:
-                g, q = bag_after(key[2], key[3][0]), key[3][1:]
+                g, q = key[2], key[3][1:]
                 t = g
                 for c in q:
                     t = bag_after(t, c)
-                nodes.append((r, h, g, (*q, next(c for c in range(7) if t >> c & 1)), 31))
+                nodes.append((r, h, bag_after(g, q[0]), (*q, next(c for c in range(7) if t >> c & 1)), 31))
     E.cache.clear()
     out = E.search({x[:4]: x[4] for x in nodes})
     keys = list(out)
     t = lambda f, d=torch.long: torch.tensor([f(k) for k in keys], dtype=d, device=dev)  # noqa: E731
-    r, h, g, w = t(lambda k: k[0], torch.int16), t(lambda k: k[1]), t(lambda k: k[2]), t(lambda k: k[3])
+    r, h, g, w = t(lambda k: k[0], torch.int16), t(lambda k: k[1]), t(lambda k: (0 if k[2] == 127 else k[2]) | 1 << k[3][0]), t(lambda k: k[3])        # the reference wants the set before (all pieces here were drawn)
     res = {}
     for a in range(5):
         full = [torch.cat(z) for z in zip(*[ref.search("64:5", r[i], h[i], g[i], w[i], torch.full((len(i),), a + 1, device=dev)) for i in torch.arange(len(keys), device=dev).split(100)])]
@@ -500,7 +504,7 @@ def accuracy():
     err = lambda p: ((p - y.mean(2)).square() - y.var(2) / y.shape[2])  # noqa: E731
     a = np.load(os.path.join(C.M2, "truth-audit", "audit.npz"))
     ex = {n: (a["lo"][:, n - 1].astype(float), (a["hi"][:, n - 1] - a["lo"][:, n - 1] <= 1e-4) & a["mid"][:, n - 1]) for n in (2, 3)}
-    AU = [(tuple(r), h, g, tuple(w)) for r, h, g, w in zip(*(z.tolist() for z in P["audit"][0]))]
+    AU = [(tuple(r), h, int(b), tuple(w)) for (r, h, _, w), b in zip(zip(*(z.tolist() for z in P["audit"][0])), a["before"])]
     old = {k: Q.shown_p(S.pl, dict(zip(("rows", "hold", "g0", "win"), P[k][0]))).cpu().double() for k in P}
     base = err(old["validation"][:, 3:].T)
     out = {"W45 now": {"P4, P5 rmse": [round(z.mean().item() ** .5, 4) for z in base], **{f"exact P{n}: signed, abs": [round(float((old["audit"][:, n - 1].numpy() - ex[n][0])[ex[n][1]].mean()), 4), round(float(np.abs(old["audit"][:, n - 1].numpy() - ex[n][0])[ex[n][1]].mean()), 4)] for n in (2, 3)}}}
@@ -553,7 +557,7 @@ def depth():
     err = lambda p: ((p - y.mean(2)).square() - y.var(2) / y.shape[2])  # noqa: E731
     a = np.load(os.path.join(C.M2, "truth-audit", "audit.npz"))
     ex = {n: (a["lo"][:, n - 1].astype(float), (a["hi"][:, n - 1] - a["lo"][:, n - 1] <= 1e-4) & a["mid"][:, n - 1]) for n in (2, 3)}
-    AU = [(tuple(r), h, g, tuple(w)) for r, h, g, w in zip(*(z.tolist() for z in P["audit"][0]))]
+    AU = [(tuple(r), h, int(b), tuple(w)) for (r, h, _, w), b in zip(zip(*(z.tolist() for z in P["audit"][0])), a["before"])]
     old = Q.shown_p(S.pl, dict(zip(("rows", "hold", "g0", "win"), P["validation"][0]))).cpu().double()[:, 3:].T
     base = err(old)
     r_, h_, g_, w_ = P["validation"][0]

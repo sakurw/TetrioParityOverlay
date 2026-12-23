@@ -47,31 +47,32 @@ class Player:
         self.E, self.rng = E_.Engine(E_.NET, E_.SHOWN, groups=GROUPS), np.random.default_rng(seed)
         self.moves = self.close = self.changed = 0
 
-    def search(self, rows, hold, g0, sq, need, second=False):
-        """One aim per position. Returns shown value, rows, hold, spin, exists, search value, (rows, hold, spin, search value) of the best other first move."""
+    def search(self, rows, hold, bag, sq, need, second=False):
+        """One aim per position; bag = set after the current piece sq[:, 0] came into play. Returns shown value, rows, hold, spin, exists, search value, (rows, hold, spin, search value) of the best other first move."""
         out = []
         for i in range(0, len(rows), GROUPS):
-            out += self.part(rows[i:i + GROUPS], hold[i:i + GROUPS], g0[i:i + GROUPS], sq[i:i + GROUPS], need[i:i + GROUPS], second)
+            out += self.part(rows[i:i + GROUPS], hold[i:i + GROUPS], bag[i:i + GROUPS], sq[i:i + GROUPS], need[i:i + GROUPS], second)
         return [np.concatenate(z) for z in zip(*out)]
 
-    def part(self, rows, hold, g0, sq, need, second):
+    def part(self, rows, hold, bag, sq, need, second):
         try:
-            r = self.E.arrays(rows, hold.astype(np.uint8), g0, sq.astype(np.uint8), (1 << (need - 1)).astype(np.uint8), second)
+            r = self.E.arrays(rows, hold.astype(np.uint8), bag, sq.astype(np.uint8), (1 << (need - 1)).astype(np.uint8), second)
         except E_.Full:
             h = len(rows) // 2
-            return self.part(rows[:h], hold[:h], g0[:h], sq[:h], need[:h], second) + self.part(rows[h:], hold[h:], g0[h:], sq[h:], need[h:], second)
+            return self.part(rows[:h], hold[:h], bag[:h], sq[:h], need[:h], second) + self.part(rows[h:], hold[h:], bag[h:], sq[h:], need[h:], second)
         s, a = np.arange(len(rows)), need - 1
         one = [r[k][s, a] for k in (0, 1, 2, 3, 4, 5)]
         return [one + [x[s, a] for x in r[7]] if second else one]
 
     def refined(self, rows, hold, left, g1, q5):
-        """Mean value [N, 2] of two moves per position after 2 moves. rows [N, 2, 20], hold [N, 2], left [N, 2] T-spins still needed (0: the move completes the aim), g1 [N], q5 [N, 5]."""
+        """Mean value [N, 2] of two moves per position after 2 moves. rows [N, 2, 20], hold [N, 2], left [N, 2] T-spins still needed (0: the move completes the aim), g1 [N] set before q5[0] is drawn, q5 [N, 5]."""
         N = len(rows)
         tail = bags(g1, q5)[:, -1]
         have = (tail[:, None] >> np.arange(7) & 1).astype(bool)
         v1, nxt = np.zeros((N, 2, 7)), {}
         i, m, c = np.nonzero(have[:, None, :] & (left > 0)[:, :, None])                # every possible first piece
-        x = self.search(rows[i, m], hold[i, m], g1[i], np.concatenate([q5[i], c[:, None]], 1), left[i, m])
+        after1 = bags(g1, q5[:, :1])[:, 0]
+        x = self.search(rows[i, m], hold[i, m], after1[i], np.concatenate([q5[i], c[:, None]], 1), left[i, m])
         v1[i, m, c] = x[0]
         at = np.full((N, 2, 7), -1)
         at[i, m, c] = np.arange(len(i))
@@ -96,7 +97,7 @@ class Player:
         if len(go):
             i, m, l, j, l2 = i[go], m[go], l[go], j[go], l2[go]
             q2 = np.concatenate([q5[i, 1:], p1[i, l][:, None]], 1)
-            g2 = bags(g1[i], q5[i, :1])[:, 0]
+            g2 = bags(after1[i], q5[i, 1:2])[:, 0]
             key, inv = np.unique(np.stack([j, p2[i, l]], 1), axis=0, return_inverse=True)      # lines with the same two pieces share the search
             f = np.zeros(len(key), int)
             f[inv.ravel()] = np.arange(len(j))
@@ -104,10 +105,10 @@ class Player:
             val[i, m, l] = y[0][inv.ravel()]
         return val.mean(2)
 
-    def play(self, rows, hold, g0, win, n, seq, refine):
+    def play(self, rows, hold, bag, n, seq, refine):
         """1 where a game reaches n T-spins. seq [N, T] pieces (the first six are those of the position)."""
         N = len(rows)
-        rows, hold, g, left = rows.copy(), hold.copy(), g0.copy(), np.full(N, n)
+        rows, hold, g, left = rows.copy(), hold.copy(), bag.copy(), np.full(N, n)
         won, act = np.zeros(N, bool), np.arange(N)
         for t in range(CAP):
             if not len(act):
@@ -125,11 +126,11 @@ class Player:
                     a = act[k]
                     two = lambda x, y: np.stack([x[k], y[k]], 1)     # noqa: E731,B023
                     s2 = two(spin, r[8])
-                    m = self.refined(two(nr, r[6]), two(nh, r[7]), left[a][:, None] - s2, bags(g[a], sq[k, :1])[:, 0], sq[k, 1:])
+                    m = self.refined(two(nr, r[6]), two(nh, r[7]), left[a][:, None] - s2, g[a], sq[k, 1:])
                     b = k[m[:, 1] > m[:, 0] + 1e-9]
                     self.changed += len(b)
                     nr[b], nh[b], spin[b] = r[6][b], r[7][b], r[8][b]
-            g[act] = bags(g[act], sq[:, :1])[:, 0]
+            g[act] = bags(g[act], sq[:, 1:2])[:, 0]
             rows[act], hold[act] = np.where(ok[:, None], nr, rows[act]), np.where(ok, nh, hold[act])
             left[act] -= spin & ok
             won[act[ok & (left[act] <= 0)]] = True
@@ -140,10 +141,10 @@ class Player:
 def sets():
     X, _ = E_.validation()
     a = np.load(os.path.join(C.M2, "truth-audit", "audit.npz"))
-    cur, b = a["win"][:, 0].astype(np.int64), a["before"].astype(np.int64)
-    V = {"rows": np.array([x[0] for x in X], np.int16), "hold": np.array([x[1] for x in X]), "g0": np.array([x[2] for x in X]), "win": np.array([x[3] for x in X])}
-    A = {"rows": a["rows"].astype(np.int16), "hold": a["hold"].astype(np.int64), "g0": np.where(b == 127, 0, b) | 1 << cur, "win": a["win"].astype(np.int64)}      # "before" is the set after the current piece
-    assert (bags(A["g0"], A["win"])[:, -1] == a["bag"]).all()
+    b = a["before"].astype(np.int64)
+    V = {"rows": np.array([x[0] for x in X], np.int16), "hold": np.array([x[1] for x in X]), "bag": np.array([x[2] for x in X]), "win": np.array([x[3] for x in X])}
+    A = {"rows": a["rows"].astype(np.int16), "hold": a["hold"].astype(np.int64), "bag": b, "win": a["win"].astype(np.int64)}      # "before" = the set before next[0]
+    assert (bags(A["bag"], A["win"][:, 1:])[:, -1] == a["bag"]).all()
     ok = {n: np.nonzero((a["hi"][:, n - 1] - a["lo"][:, n - 1] <= 1e-4) & a["mid"][:, n - 1])[0] for n in (2, 3)}
     return [("P5", 5, V, np.arange(len(X)), 16)] + [(f"exact P{n}", n, A, ok[n], 64) for n in (2, 3)]
 
@@ -151,9 +152,10 @@ def sets():
 def games(P, S, ix, G, n, refine, part):
     ep = np.repeat(ix, G)
     t = lambda k: torch.from_numpy(S[k][ep].astype(np.int64)).to(dev)  # noqa: E731
-    seq = C.make_sequences(t("g0"), t("win"), CAP + 8, 71_000 + 100 * n + part)[0].cpu().numpy()       # the same pieces for both players
+    seq = C.make_sequences(t("bag"), t("win")[:, 1:], CAP + 8, 71_000 + 100 * n + part)[0].cpu().numpy()       # the same pieces for both players
+    seq = np.concatenate([S["win"][ep][:, :1], seq], 1)             # the current piece is in play already
     P.rng = np.random.default_rng([5, n, part])
-    w = P.play(S["rows"][ep], S["hold"][ep], S["g0"][ep], S["win"][ep], n, seq, refine)
+    w = P.play(S["rows"][ep], S["hold"][ep], S["bag"][ep], n, seq, refine)
     return None if w is None else w.reshape(len(ix), G)
 
 
@@ -223,7 +225,7 @@ def tiny():
     name, n, S, ix, _ = sets()[0]
     i = ix[:60]
     sq, nd = S["win"][i], np.full(len(i), 5)
-    r = P.search(S["rows"][i], S["hold"][i], S["g0"][i], sq, nd, True)
+    r = P.search(S["rows"][i], S["hold"][i], S["bag"][i], sq, nd, True)
     have = r[9] >= 0
     diff = (r[1] != r[6]).any(1) | (r[2] != r[7])
     print("another first move:", have.sum(), "of", len(i), "| really another:", (diff & have).sum(), "| better than the best:", (r[9][have] > r[5][have] + 1e-6).sum(), "| within .10:", (r[5][have] - r[9][have] <= CLOSE).sum())
@@ -231,7 +233,7 @@ def tiny():
     k = np.nonzero(have & (r[0] > LOW) & (r[0] < HIGH))[0][:12]
     two = lambda x, y: np.stack([x[k], y[k]], 1)  # noqa: E731
     left = 5 - two(r[3], r[8]).astype(int)
-    g1 = bags(S["g0"][i][k], sq[k, :1])[:, 0]
+    g1 = S["bag"][i][k]
     m = np.mean([P.refined(two(r[1], r[6]), two(r[2], r[7]), left, g1, sq[k, 1:]) for _ in range(12)], 0)
     d = []
     for a, b in enumerate(k):                                       # exact m = 2 from the engine for the two moves
@@ -239,7 +241,7 @@ def tiny():
             h = int(two(r[2], r[7])[a, c])
             after = [None] * 4 + [{"rows": two(r[1], r[6])[a, c].tolist(), "hold": h - 8 if h > 7 else h, "stored": h > 7, "spin": bool(two(r[3], r[8])[a, c])}]
             P.E.cache.clear()
-            v = [p[4] for _, p, _ in P.E.refine(S["rows"][i][b], S["hold"][i][b], S["g0"][i][b], sq[b], need=(5,), max_m=2, after=after)][2]
+            v = [p[4] for _, p, _ in P.E.refine(S["rows"][i][b], S["hold"][i][b], S["bag"][i][b], sq[b], need=(5,), max_m=2, after=after)][2]
             d.append(m[a, c] - v)
     print("refined value (12 x 8 lines) - exact enumeration: mean", round(float(np.mean(d)), 4), "largest", round(float(np.abs(d).max()), 4))
     assert abs(np.mean(d)) < .02 and np.abs(d).max() < .12
