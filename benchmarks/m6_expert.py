@@ -25,8 +25,10 @@ Targets
   3 the difference losses above; their gradient is scaled to DIFF x the length of the gradient of all value losses, separately for each net. (With a fixed weight of .25 they changed nothing in the
     test without a GPU: the value losses took the whole step.)     4 certified bounds of P_1..P_3 (20% of a batch)     other layers: the start net's values, weight ANCHOR
 Everything that makes targets - B, its refined means, the luck terms, the leaves - uses run15-best-30min.pt, never the net in training."""
+import collections
 import copy
-import glob
+import functools
+import itertools
 import json
 import os
 import sys
@@ -357,41 +359,77 @@ def to_dev(x, idx=None):
 
 
 # ------------------------------------------------ positions ------------------------------------------------
+@functools.lru_cache(None)
 def game_rows():
     import m6_metrics2 as Q
     return Q.replay_games()
 
 
-def excluded_games(train_game):
-    """Replay games (training part) that never enter the pilot."""
-    bad = set()
+@functools.lru_cache(None)
+def twins():
+    """Some replays were recorded under two ids. {game: name of its group}, numbers as in replay_games(); one game = 5 or more equal tall positions (as refit_w5_overlap.replays)."""
+    ids, at, same, one = {}, collections.defaultdict(set), collections.Counter(), {}
+    for line in open(os.path.join(C.M2, "boards_full.jsonl"), encoding="utf-8"):
+        e = json.loads(line)
+        n, r = ids.setdefault(e["id"], len(ids)), list(e["rows"])
+        while r and r[-1] == 0:
+            r.pop()
+        if 6 <= len(r) <= 20 and all(0 <= v < 1023 for v in r) and len(e["next"]) >= 5:
+            at[tuple(r), e["hold"], e["cur"], e["next"][:5]].add(n)
+    for v in at.values():
+        same.update(itertools.combinations(sorted(v), 2))
+
+    def root(x):
+        while one.get(x, x) != x:
+            x = one[x]
+        return x
+    for (a, b), k in same.items():
+        if k >= 5:
+            one[root(a)] = root(b)
+    return {x: root(x) for x in one} | {root(x): root(x) for x in one}
+
+
+def with_twins(games):
+    """The games and every other recording of them."""
+    t = twins()
+    r = {t[x] for x in games if x in t}
+    return set(games) | {x for x, y in t.items() if y in r}
+
+
+@functools.lru_cache(None)
+def excluded_games():
+    """Replay games that never enter the pilot, also under a second id: all of the test part, and those of the validation, acceptance and audit positions."""
+    train_game, test_game = game_rows()
+    bad = set(test_game.tolist())
     for f, k in ((os.path.join(C.M6, "exact", "fit-split.npz"), "held_games_rows"), (os.path.join(C.M2, "acceptance-final", "final-games-real-npz-train-rows.npz"), "rows"),
                  (os.path.join(C.M6, "exact", "audit-games-rows.npz"), "rows")):
         bad |= set(train_game[np.load(f)[k]].tolist())
-    return bad
+    return with_twins(bad)
 
 
 def starts():
     """Undecided positions of the W5 fit sets (displays of old replays, also after HOLD), split by replay game: checkpoint positions, training starts, games of the checkpoint positions."""
     z = {s: dict(np.load(os.path.join(W5, s + ".npz"))) for s in ("cal", "play", "playhold")}
     ix = {s: np.load(os.path.join(W5, f"index-{s}-P5.npy")) for s in z}
-    g, held, n = z["cal"]["game"][ix["cal"]], [], 0          # (no game of cal is an excluded one; checked at the start)
+    g, held, n, bad = z["cal"]["game"][ix["cal"]], [], 0, excluded_games()
     for x in np.random.default_rng(77).permutation(np.unique(g)):
         if n >= CHECK_N:
             break
+        if int(x) in bad:
+            continue
         held.append(x)
         n += int((g == x).sum())
-    held, bad = np.array(held), excluded_games(game_rows()[0])      # (the displays of the W5 sets come from more games than this pilot may use)
+    held, chosen = np.array(sorted(with_twins({int(x) for x in held}))), held      # a second recording of a checkpoint game stays out of the training as well
     take = lambda s, k: {a: z[s][a][k].astype(np.int16 if a == "rows" else np.int64) for a in ("rows", "hold", "bag", "win", "game")}  # noqa: E731
     T = [take(s, ix[s][~np.isin(z[s]["game"][ix[s]], list(bad | set(held.tolist())))]) for s in z]
-    return take("cal", ix["cal"][np.isin(g, held)][:CHECK_N]), {k: np.concatenate([t[k] for t in T]) for k in T[0]}, held
+    return take("cal", ix["cal"][np.isin(g, chosen)][:CHECK_N]), {k: np.concatenate([t[k] for t in T]) for k in T[0]}, held
 
 
 def random_starts(held):
     """All positions of the allowed training games; tall: lowest column 6 or more."""
     from m6_refine_player import bags, lowest
     z, g = np.load(os.path.join(C.M2, "m6-netstudy", "real.npz")), game_rows()[0]
-    keep = ~np.isin(g, list(excluded_games(g) | set(held.tolist())))
+    keep = ~np.isin(g, list(excluded_games() | set(held.tolist())))
     r, w = z["train_rows"][keep].astype(np.int16), z["train_win"][keep].astype(np.int64)
     return {"rows": r, "hold": z["train_hold"][keep].astype(np.int64), "bag": bags(z["train_g0"][keep].astype(np.int64), w[:, :1])[:, 0], "win": w, "game": g[keep],
             "tall": np.concatenate([lowest(x) for x in np.array_split(r, 40)]) >= 6}
@@ -404,7 +442,7 @@ def bounds(held):
     q, g = np.load(os.path.join(d, f)), game_rows()[0]
     aud = {x.tobytes() for x in np.load(os.path.join(C.M2, "truth-audit", "audit.npz"))["rows"].astype(np.int32)}
     u = (q["row"] >= 0) & np.isfinite(q["lo"]).all(1) & np.isfinite(q["hi"]).all(1)
-    u &= ~np.isin(g[np.maximum(q["row"], 0)], list(excluded_games(g) | set(held.tolist()))) & np.array([x.tobytes() not in aud for x in q["rows"].astype(np.int32)])
+    u &= ~np.isin(g[np.maximum(q["row"], 0)], list(excluded_games() | set(held.tolist()))) & np.array([x.tobytes() not in aud for x in q["rows"].astype(np.int32)])
     b, p = q["bag"][u].astype(np.int64), q["q"][u].astype(np.int64)
     for k in range(4, -1, -1):                                      # set before q1 from the set after q5: these five are all drawn one after the other, none comes from HOLD
         b = np.where(b == 127, 0, b) | 1 << p[:, k]
@@ -611,7 +649,7 @@ def run():
     luck, TR = Luck(), Trainer(torch.load(RUN15, map_location=dev))
     c, T, held = starts()
     A, (name, B) = random_starts(held), bounds(held)
-    bad = excluded_games(game_rows()[0]) | set(game_rows()[1].tolist())
+    bad = excluded_games()
     assert not set(T["game"].tolist()) & (set(held.tolist()) | bad) and not set(c["game"].tolist()) & bad
     B = [to_dev(B[k]) for k in ("rows", "hold", "bag", "q5", "lo", "hi")]
     st, f, M, H = {"round": 0, "seconds": 0.0, "checks": [], "best": None, "worse": 0, "end": None}, os.path.join(D, "state.pt"), Memory(), None
@@ -765,7 +803,7 @@ def cputest():
     assert abs(float(z.grad.sum())) < .05 and z.grad[0, 0] > 0 > z.grad[0, 1]
     k, U, held = starts()
     g = game_rows()
-    bad = excluded_games(g[0])
+    bad = excluded_games()
     print("checkpoint positions", len(k["rows"]), "from", len(held), "games | undecided training starts", len(U["rows"]), "from", len(set(U["game"].tolist())), "games, after HOLD", round(float((U["hold"] > 7).mean()), 3), "| excluded games", len(bad))
     assert not set(U["game"].tolist()) & (bad | set(held.tolist()) | set(g[1].tolist())) and not set(k["game"].tolist()) & (bad | set(g[1].tolist()))
     A, (f, B) = random_starts(held), bounds(held)
