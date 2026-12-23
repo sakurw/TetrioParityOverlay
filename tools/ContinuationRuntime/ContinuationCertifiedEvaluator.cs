@@ -23,6 +23,7 @@ public sealed record ContinuationCertifiedOptions
 /// instance = one caller at a time. Does not dispose the inner evaluator or the prover. ContinuationSearchOptions.BudgetMilliseconds
 /// limits the whole call, plus ProofGraceMilliseconds: a proof that is not ready by then (its own budget is shorter, but its threads may get no processor time) is
 /// given up, and the inner result is returned as it is.
+/// A shift of the shown value (ContinuationShownValue.Shift) comes last, after the bounds, and never above them; it is there without a proof too.
 /// </summary>
 public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator inner, ContinuationProver prover, ContinuationCertifiedOptions? options = null)
     : IContinuationRootEvaluator, IDisposable
@@ -33,6 +34,7 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
     private readonly Alarm _alarm = new();
 
     public IContinuationRootEvaluator Inner => inner;
+    private readonly ContinuationShownValue? _shown = (inner as ContinuationQueueRootSearch)?.ShownValue;
     public string ModelId => inner.ModelId;
     public string RulesId => inner.RulesId;
 
@@ -45,7 +47,7 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
     public ContinuationRootResult Evaluate(ContinuationRootRequest request, ContinuationSearchOptions options, CancellationToken cancellationToken) =>
         Evaluate(request, options, null, cancellationToken);
 
-    /// <summary>unproven: called with the inner result as it is, when that is ready before the proof (LastProof is null then).</summary>
+    /// <summary>unproven: called with the inner result as it is shown, when that is ready before the proof (LastProof is null then).</summary>
     public ContinuationRootResult Evaluate(ContinuationRootRequest request, ContinuationSearchOptions options, Action<ContinuationRootResult>? unproven,
         CancellationToken cancellationToken)
     {
@@ -68,7 +70,7 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
             result = inner.Evaluate(request, options, cancellationToken);
             if (!ready.WaitOne(0))
             {
-                unproven?.Invoke(result);
+                unproven?.Invoke(Show(result, null));
                 _alarm.Wait(end, ready, cancellationToken.WaitHandle);
                 cancellationToken.ThrowIfCancellationRequested();
             }
@@ -83,7 +85,7 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
         if (found is not { } proof)
         {
             LastError = failed is null or OperationCanceledException ? new TimeoutException("the proof was not ready in time") : failed;
-            return result;
+            return Show(result, null);
         }
         LastProof = proof;
         if (_options.PonderThreads > 0)
@@ -91,13 +93,15 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
             var token = (_ponder = new CancellationTokenSource(_options.PonderLimit)).Token;
             _pondering = Task.Run(() => prover.Ponder(request, _options.PonderThreads, token), CancellationToken.None);
         }
-        return result with
+        return Show(result with
         {
             Mean = proof.Clamp(result.Mean),
             Min = ContinuationProof.Clamp(result.Min, proof.Min),
             Max = ContinuationProof.Clamp(result.Max, proof.Max),
             Elapsed = result.Elapsed > proof.Elapsed ? result.Elapsed : proof.Elapsed,
-        };
+        }, proof);
+
+        ContinuationRootResult Show(ContinuationRootResult r, ContinuationProof? p) => _shown is null ? r : _shown.Show(request, r, options, p);
     }
 
     /// <summary>Ends the work after the last Evaluate (for example when the game ends).</summary>

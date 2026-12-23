@@ -39,10 +39,12 @@ public sealed class ContinuationReliabilityModel
     private const double HalfStep = 0.005;
 
     private sealed record Step(double[] Weights, double[] Q05, double[] Q95);
+    private sealed record BetterStep(int Moves, double A, double B, double Q05, double Q95);
 
     private readonly double _top, _half, _largest, _leastLow;
     private readonly bool[][] _topAllowed; // [n - 1][band of the lowest column: 0-5, 6-9, 10 and more]
     private readonly Step[] _steps;        // 0: children of the root, 1: small beam, 2: full search
+    private readonly BetterStep[][] _better = [[], [], [], [], []]; // [n - 1]: values of a refiner, by moves; empty = not fitted
 
     private ContinuationReliabilityModel(JsonNode j, JsonNode? shownValue)
     {
@@ -59,6 +61,18 @@ public sealed class ContinuationReliabilityModel
         if (_topAllowed.Length != MaxN || _topAllowed.Any(r => r.Length != 3)) throw new InvalidDataException("reliability: top_allowed");
         _steps = j["steps"]?.AsArray().Select((s, i) => new Step(Numbers(s?["weights"], Features, $"weights of step {i}"), Numbers(s?["q05"], 2, "q05"), Numbers(s?["q95"], 2, "q95"))).ToArray() ?? [];
         if (_steps.Length != 3 || _steps.Any(s => s.Q05.Any(q => q > 0) || s.Q95.Any(q => q < 0))) throw new InvalidDataException("reliability: steps");
+        if (j["refined"] is { } refined)
+        {
+            if (refined is not JsonArray { Count: MaxN } rows) throw new InvalidDataException("reliability: refined needs 5 entries");
+            _better = rows.Select(r => r is null ? [] : r.AsObject().Select(m =>
+            {
+                if (!int.TryParse(m.Key, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var moves) || moves < 1) throw new InvalidDataException("reliability: refined moves");
+                var s = Numbers(m.Value?["spread"], 2, "refined spread");
+                return (double?)m.Value!["q05"] is { } low and <= 0 && (double?)m.Value["q95"] is { } high and >= 0 && double.IsFinite(low) && double.IsFinite(high) ? new BetterStep(moves, s[0], s[1], low, high)
+                    : throw new InvalidDataException("reliability: refined q05, q95");
+            }).OrderBy(s => s.Moves).ToArray()).ToArray();
+            if (_better.Any(b => b.Length > 0 && b[0].Moves != 1)) throw new InvalidDataException("reliability: refined needs an entry for one move");
+        }
     }
 
     /// <summary>
@@ -118,6 +132,18 @@ public sealed class ContinuationReliabilityModel
             if (list[n].Class == ContinuationReliabilityClass.Settled && !list[n - 1].TwoDecimals && result.Mean[n] >= 1 - HalfStep)
                 list[n - 1] = list[n - 1] with { Class = ContinuationReliabilityClass.Settled, Low = Math.Min(Math.Max(list[n - 1].Low, list[n].Low), result.Mean[n]) };
         return list;
+    }
+
+    /// <summary>
+    /// 90% range of a shown P_n that comes from a refiner (average after `moves` moves, with its shift), before the proven bounds: benchmarks/refined_ranges.py. The
+    /// largest entry that is not above the moves counts. Null: not fitted for this P_n.
+    /// </summary>
+    public (double Low, double High)? Better(int n, double v, int moves)
+    {
+        if (_better[n - 1] is not { Length: > 0 } list) return null;
+        var f = list.Last(b => b.Moves == 1 || b.Moves <= moves);
+        var s = Math.Min(_largest, Math.Exp(f.A + f.B * Math.Log(v * (1 - v) + 1e-3)));
+        return (Math.Max(0, v + f.Q05 * s), Math.Min(1, v + f.Q95 * s));
     }
 
     /// <summary>Standard deviation of the error, FEATURES of reliability_fit.py.</summary>

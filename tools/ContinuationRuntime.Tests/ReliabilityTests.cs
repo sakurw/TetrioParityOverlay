@@ -49,6 +49,40 @@ internal static class ReliabilityTests
         Assert.True(cases == 300 && max < 1e-5 && classes.All(k => k > 50), $"ranges differ by {max:E2}");
     }
 
+    /// <summary>"refined" in reliability.json: spread by the value and the number of moves (benchmarks/refined_ranges.py spread, ends); refused when it is damaged.</summary>
+    public static void RefinedRanges(string directory)
+    {
+        var folder = Directory.CreateTempSubdirectory("reliability-refined-").FullName;
+        try
+        {
+            var plain = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(directory, "reliability.json")))!;
+            ContinuationReliabilityModel With(string? refined)
+            {
+                var j = plain.DeepClone();
+                if (refined is not null) j["refined"] = System.Text.Json.Nodes.JsonNode.Parse(refined);
+                var bytes = System.Text.Encoding.UTF8.GetBytes(j.ToJsonString());
+                File.WriteAllBytes(Path.Combine(folder, "reliability.json"), bytes);
+                var m = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(directory, "model.json")))!;
+                m["reliability"]!["sha256"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+                File.WriteAllText(Path.Combine(folder, "model.json"), m.ToJsonString());
+                return ContinuationReliabilityModel.Load(folder)!;
+            }
+            const string Table = """[null, null, null, { "1": { "spread": [-1, 0.5], "q05": -1.7, "q95": 1.9 }, "4": { "spread": [-1.5, 0.4], "q05": -1.645, "q95": 2 } }, null]""";
+            var model = With(Table);
+            foreach (var v in new[] { .06, .5, .9 })
+                foreach (var (moves, a, b, low, high) in new[] { (1, -1, .5, -1.7, 1.9), (2, -1, .5, -1.7, 1.9), (3, -1, .5, -1.7, 1.9), (4, -1.5, .4, -1.645, 2.0) })
+                {
+                    var s = Math.Min(.3, Math.Exp(a + b * Math.Log(v * (1 - v) + 1e-3)));
+                    var r = model.Better(4, v, moves)!.Value;
+                    Assert.True(Math.Abs(r.Low - Math.Max(0, v + low * s)) < 1e-12 && Math.Abs(r.High - Math.Min(1, v + high * s)) < 1e-12, $"{v} after {moves}: {r}");
+                }
+            Assert.True(model.Better(5, .5, 1) is null && With(null).Better(4, .5, 1) is null, "not fitted");
+            foreach (var bad in new[] { "[null]", Table.Replace("\"1\"", "\"2\""), Table.Replace("-1.7", "0.1"), Table.Replace("1.9", "-1"), Table.Replace("[-1, 0.5]", "[-1]"), Table.Replace("\"4\"", "\"a\"") })
+                Assert.Throws<InvalidDataException>(() => With(bad), bad);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
     /// <summary>Every doubt lowers the class; nothing but a proof makes a value below 1.00 a reliable one.</summary>
     public static void Cautious(string directory)
     {

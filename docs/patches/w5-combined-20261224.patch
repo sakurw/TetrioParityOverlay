@@ -1,0 +1,2808 @@
+diff --git a/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs b/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
+index be0d99c..9a00315 100644
+--- a/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
++++ b/src/TetrioParity.Desktop/ContinuationProbabilityPresentation.cs
+@@ -18,6 +18,13 @@ internal sealed record ContinuationProbabilityPresentation(
+     public const string DeadEndMark = "行き止まり";
+     public const string SearchDeadEndMark = "読みの中で行き止まり";
+     public const string CutMark = "時間切れ";
++    /// <summary>
++    /// Values from a few more moves may follow, a few times at most; the numbers look as always. The words say what was done, not how good it is: the
++    /// distance of P_4 and P_5 to the best play is not known.
++    /// </summary>
++    public const string RefiningMark = "先読み中";
++    /// <summary>They have come, also when they left the numbers as they were.</summary>
++    public const string RefinedMark = "先読み済";
+ 
+     /// <summary>Largest max − min over the bag hypotheses (any P_n) for which the average is still shown.</summary>
+     public const double MaxShownBagSpread = 0.02;
+@@ -50,7 +57,7 @@ internal sealed record ContinuationProbabilityPresentation(
+             tip.Add($"（{settled} の 1.00 は証明ではなく、同じような局面を実際に打った結果が根拠です）");
+         if (sure.Length == 14) return;
+         for (var n = 1; n <= 5; n++)
+-            if (reliability[n - 1] is { TwoDecimals: false } r)
++            if (float.IsFinite(p[n]) && reliability[n - 1] is { TwoDecimals: false } r)
+                 tip.Add($"P{n}: {FormatValue(p[n])} は{(r.Class == ContinuationReliabilityClass.Rough ? "大まかな値" : "目安")}（{FormatValue((float)r.Low)}〜{FormatValue((float)r.High)}）");
+         tip.Add("範囲には、10局面のうち8〜9局面が入ります。強い打ち手の成功率と比べた範囲なので、最適に打つともっと高いことがあります");
+     }
+@@ -114,6 +121,17 @@ internal sealed record ContinuationProbabilityPresentation(
+         }
+ 
+         if (telemetry.HoldUsed) marks.Add("HOLD済");
++        if (telemetry.Refinement == ContinuationRefinement.Running)
++        {
++            marks.Add(RefiningMark);
++            tip.Add("はっきりしない値を、少し先まで打って計算し直しています（値が変わることがあります）");
++        }
++        else if (telemetry.Refinement != ContinuationRefinement.None)
++        {
++            marks.Add(RefinedMark);
++            tip.Add(telemetry.Refinement == ContinuationRefinement.Refined ? "はっきりしない値は、少し先まで打った結果の平均に替えました。最適に打ったときの値にどれだけ近いかは、分かっていません"
++                : "少し先まで打った結果の平均も、ほぼ同じ値でした");
++        }
+         if (!hidden)
+         {
+             if (telemetry is { MetricsNote.Length: > 0, ExtraMetrics.Count: > 0 }) tip.Add(telemetry.MetricsNote!);
+diff --git a/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs b/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
+index 3e393e2..058b4f1 100644
+--- a/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
++++ b/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
+@@ -16,10 +16,14 @@ namespace TetrioParity.Desktop.Live;
+ /// Optional: TETRIO_D1_THREADS (1..8, default 4; a queue-aware net without look-ahead inputs takes 6 while
+ /// the bag position is ambiguous), TETRIO_D1_PRECISION (auto | fp32 | int8, default auto), TETRIO_D1_PROOF (0 = no proven bounds;
+ /// by default a queue-aware net with the TETR.IO rules is searched next to ContinuationProver, which takes half as many threads again).
++/// TETRIO_D1_REFINER=gpu or cpu: better values for undecided positions a little later, see ContinuationRefinerSettings.
+ /// </summary>
+ internal sealed record ContinuationProbabilitySettings(bool Enabled, string? ModelDirectory, int? Threads = null,
+     ContinuationNetPrecision Precision = ContinuationNetPrecision.Auto, bool Prove = true)
+ {
++    /// <summary>Null = no refiner.</summary>
++    public ContinuationRefinerSettings? Refiner { get; init; }
++
+     public const string EnableVariable = "TETRIO_D1_CONTINUATION";
+     public const string ModelDirectoryVariable = "TETRIO_D1_MODEL_DIR";
+     public const string ThreadsVariable = "TETRIO_D1_THREADS";
+@@ -67,7 +71,91 @@ internal sealed record ContinuationProbabilitySettings(bool Enabled, string? Mod
+             "int8" => ContinuationNetPrecision.Int8,
+             _ => ContinuationNetPrecision.Auto,
+         };
+-        return new(true, directory, threads, precision, environment(ProofVariable)?.Trim() != "0");
++        return new(true, directory, threads, precision, environment(ProofVariable)?.Trim() != "0") { Refiner = ContinuationRefinerSettings.Create(environment, baseDirectory) };
++    }
++}
++
++internal enum ContinuationRefinerBackend { Gpu, Cpu }
++
++/// <summary>
++/// Off unless TETRIO_D1_REFINER is gpu or cpu. TETRIO_D1_REFINER_MOVES: the answers that may change the numbers (default 1,2,4).
++/// cpu: ContinuationSearchRefiner, one move, nothing else needed.
++/// gpu: the process of docs/REFINER_PROTOCOL_20261223.md. TETRIO_D1_REFINER_PYTHON: python.exe with torch (needed);
++/// TETRIO_D1_REFINER_SCRIPT, TETRIO_D1_REFINER_NET: default benchmarks/m6_refiner.py and the net named in the model folder, in the repository above
++/// the exe. Whatever is missing or wrong only leaves the values as they are without it.
++/// </summary>
++internal sealed record ContinuationRefinerSettings(ContinuationRefinerBackend Backend, string? Python, string? Script, string? Net, string BaseDirectory)
++{
++    public const string MovesVariable = "TETRIO_D1_REFINER_MOVES";
++
++    public IReadOnlyList<int> Moves { get; init; } = ContinuationProbabilityCoordinator.DefaultRefineMoves;
++
++    /// <summary>"1,2,4"; anything else than one to six rising numbers from 1 to 6: the default.</summary>
++    private static IReadOnlyList<int> ParseMoves(string? text)
++    {
++        var parts = text?.Split(',').Select(p => int.TryParse(p.Trim(), out var m) ? m : 0).ToArray() ?? [];
++        return parts.Length > 0 && parts.All(m => m is >= 1 and <= 6) && parts.Zip(parts.Skip(1)).All(p => p.First < p.Second) ? parts : ContinuationProbabilityCoordinator.DefaultRefineMoves;
++    }
++
++    /// <summary>Null, with the reason in the log, when it cannot work.</summary>
++    public IContinuationRefiner? Create(string modelDirectory, IContinuationProbabilityEvaluator evaluator, Action<string> log)
++    {
++        if (Backend == ContinuationRefinerBackend.Gpu)
++            return Find(modelDirectory, evaluator.RulesId, log) is { } start ? new ContinuationRefinerProcess(start, log, Moves[^1]) : null;
++        if (evaluator is QueueNetContinuationEvaluator { QueueSearch: { HasSmallNet: true } search }) return new ContinuationSearchRefiner(search);
++        log("CONTINUATION refiner off: this kind of net has no search for it");
++        return null;
++    }
++
++    public const string EnableVariable = "TETRIO_D1_REFINER";
++    public const string PythonVariable = "TETRIO_D1_REFINER_PYTHON";
++    public const string ScriptVariable = "TETRIO_D1_REFINER_SCRIPT";
++    public const string NetVariable = "TETRIO_D1_REFINER_NET";
++
++    public static ContinuationRefinerSettings? Create(Func<string, string?> environment, string baseDirectory)
++    {
++        string? File(string name) => environment(name)?.Trim().Trim('"') is { Length: > 0 } text ? text : null;
++        ContinuationRefinerBackend? backend = environment(EnableVariable)?.Trim().ToLowerInvariant() switch
++        {
++            "gpu" => ContinuationRefinerBackend.Gpu,
++            "cpu" => ContinuationRefinerBackend.Cpu,
++            _ => null, // also "off"
++        };
++        return backend is { } b ? new(b, File(PythonVariable), File(ScriptVariable), File(NetVariable), baseDirectory) { Moves = ParseMoves(environment(MovesVariable)) } : null;
++    }
++
++    /// <summary>What to start for this model folder; null with the reason in the log.</summary>
++    public ContinuationRefinerStart? Find(string modelDirectory, string rulesId, Action<string> log)
++    {
++        ContinuationRefinerStart? No(string reason)
++        {
++            log($"CONTINUATION refiner off: {reason}");
++            return null;
++        }
++        try
++        {
++            var manifest = Path.Combine(modelDirectory, "model.json");
++            var bytes = File.ReadAllBytes(manifest);
++            if ((string?)System.Text.Json.Nodes.JsonNode.Parse(bytes)?["source"] is not { Length: > 0 } source || Path.GetFileName(source) != source) return No("model.json has no source");
++            if (Python is null || !File.Exists(Python)) return No($"{PythonVariable} is not set to a file");
++            var script = Script ?? Above(Path.Combine("benchmarks", "m6_refiner.py"));
++            var net = Net ?? Above(Path.Combine("benchmarks", "results", "m2", "m6", "exact", source));
++            if (!File.Exists(script)) return No("the script is missing");
++            if (!File.Exists(net)) return No("the net is missing");
++            return new(Python, ["-u", script, "--net", net, "--shown", manifest], Path.GetFileNameWithoutExtension(source), rulesId,
++                Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)));
++        }
++        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
++        {
++            return No(error.GetType().Name);
++        }
++
++        string? Above(string file)
++        {
++            for (var folder = new DirectoryInfo(BaseDirectory); folder is not null; folder = folder.Parent)
++                if (Path.Combine(folder.FullName, file) is var path && File.Exists(path)) return path;
++            return null;
++        }
+     }
+ }
+ 
+@@ -125,7 +213,7 @@ internal sealed class ContinuationProbabilityFeature : IAsyncDisposable
+             try
+             {
+                 var evaluator = _loadEvaluator(Settings);
+-                created = new ContinuationProbabilityCoordinator(evaluator);
++                created = new ContinuationProbabilityCoordinator(evaluator, Settings.Refiner?.Create(Settings.ModelDirectory!, evaluator, DiagnosticLog.Info), Settings.Refiner?.Moves);
+                 Volatile.Write(ref _owned, created);
+                 DiagnosticLog.Info($"CONTINUATION model loaded dir={Settings.ModelDirectory} model={evaluator.ModelId} " +
+                     $"rules={evaluator.RulesId} threads={Settings.Threads?.ToString() ?? "auto"} metrics={Directory.Exists(Path.Combine(Settings.ModelDirectory!, "metrics"))} precision={Settings.Precision} proof={Settings.Prove}");
+diff --git a/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs b/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
+index 0457978..cac6694 100644
+--- a/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
++++ b/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
+@@ -287,7 +287,7 @@ public sealed class LiveDecisionSearchBridge
+         if (telemetry is { State: ContinuationProbabilityState.Completed, P: { } p })
+             DiagnosticLog.Info($"CONTINUATION published context={telemetry.ContextId} " +
+                 $"P={p.P1:F3}/{p.P2:F3}/{p.P3:F3}/{p.P4:F3}/{p.P5:F3} bags={telemetry.BagHypotheses} " +
+-                $"deadEnd={telemetry.IsDeadEnd} searchDeadEnds={telemetry.SearchDeadEnds} detail={telemetry.Detail} " +
++                $"deadEnd={telemetry.IsDeadEnd} searchDeadEnds={telemetry.SearchDeadEnds} refinement={telemetry.Refinement} detail={telemetry.Detail} " +
+                 $"elapsed={telemetry.Elapsed.TotalMilliseconds:F1}ms");
+         else if (telemetry.Diagnostic is { } diagnostic)
+             DiagnosticLog.Info($"CONTINUATION failed context={telemetry.ContextId} error={diagnostic}");
+diff --git a/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs b/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
+index f24f1fa..de30339 100644
+--- a/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
++++ b/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
+@@ -13,6 +13,18 @@ public enum ContinuationProbabilityState
+     Completed,
+ }
+ 
++/// <summary>Whether a better value follows or has come (IContinuationRefiner).</summary>
++public enum ContinuationRefinement
++{
++    /// <summary>No refiner, nothing undecided, or it gave no answer.</summary>
++    None,
++    Running,
++    /// <summary>The values are the better ones.</summary>
++    Refined,
++    /// <summary>The better values were so close to the first ones that these stay on the screen.</summary>
++    Confirmed,
++}
++
+ /// <summary>Application facts of one decision point. Built by LiveDecisionSearchBridge from committed facts only.</summary>
+ public sealed record ContinuationProbabilityRequest(
+     BoardSnapshot Board,
+@@ -94,6 +106,7 @@ public sealed record ContinuationProbabilityTelemetry(
+     /// <summary>ContinuationEvaluation.Proven and IsProvisional.</summary>
+     public IReadOnlyList<int>? Proven { get; init; }
+     public bool IsProvisional { get; init; }
++    public ContinuationRefinement Refinement { get; init; }
+     /// <summary>ContinuationEvaluation.IsCut.</summary>
+     public bool IsCut { get; init; }
+     /// <summary>ContinuationEvaluation.Reliability.</summary>
+diff --git a/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs b/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
+index 9bc68be..46457a9 100644
+--- a/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
++++ b/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
+@@ -23,6 +23,12 @@ public interface IContinuationProbabilityEvaluator
+     /// <summary>Roots with fewer visible NEXT pieces than this are not submitted.</summary>
+     int MinNext => 0;
+ 
++    /// <summary>Whether IContinuationRefiner was tested for this kind of position. Known before the evaluation.</summary>
++    bool CanRefine(ContinuationRootRequest root) => false;
++
++    /// <summary>A first value from the refiner alone ([n - 1]; P_1 may be missing and is NaN then), while Evaluate is still at work. Null: not possible.</summary>
++    ContinuationEvaluation? FromRefiner(ContinuationRootRequest root, IReadOnlyList<ContinuationBetterValue?> values) => null;
++
+     ContinuationEvaluation Evaluate(ContinuationRootRequest root, CancellationToken cancellationToken);
+ 
+     /// <summary>
+@@ -57,6 +63,15 @@ public sealed record ContinuationEvaluation(
+     /// <summary>The search ran out of time: the values are those of its last finished step.</summary>
+     public bool IsCut { get; init; }
+ 
++    /// <summary>The n whose value is open and may be replaced by the one of an IContinuationRefiner; empty = nothing to refine.</summary>
++    public IReadOnlyList<int> Undecided { get; init; } = [];
++
++    /// <summary>
++    /// This evaluation with better values for some n ([n - 1], null = none), moved into the proven bounds and into the order P_1 >= P_2 >= ...;
++    /// everything that depends on P_n is made again. Null: not possible for this source.
++    /// </summary>
++    public Func<IReadOnlyList<ContinuationBetterValue?>, ContinuationEvaluation>? Refine { get; init; }
++
+     /// <summary>Free text for the tooltip and the log, e.g. "b8d1 · Fp32 · 評価 210".</summary>
+     public string Detail { get; init; } = "";
+ 
+diff --git a/src/TetrioParity.Engine/Ports/IContinuationRefiner.cs b/src/TetrioParity.Engine/Ports/IContinuationRefiner.cs
+new file mode 100644
+index 0000000..62e9fd9
+--- /dev/null
++++ b/src/TetrioParity.Engine/Ports/IContinuationRefiner.cs
+@@ -0,0 +1,29 @@
++using TetrioParity.ContinuationRuntime;
++
++namespace TetrioParity.Engine.Ports;
++
++/// <summary>A value of one P_n after Moves more moves. More moves = better on average.</summary>
++public readonly record struct ContinuationBetterValue(double P, int Moves);
++
++/// <summary>[n - 1]: without proven bounds; null for an n without a value. IsLast: nothing more comes for this position.</summary>
++public sealed record ContinuationBetterValues(int Moves, IReadOnlyList<double?> P, bool IsLast);
++
++/// <summary>
++/// A slower and better source for P_1..P_5: a process on the GPU (docs/REFINER_PROTOCOL_20261223.md) or more search on the CPU. It never holds
++/// anybody up: a position it cannot take now is simply not refined.
++/// </summary>
++public interface IContinuationRefiner : IAsyncDisposable
++{
++    /// <summary>True: it does not take processor time from the search, so it gets the position together with it and without a list of the wanted n.</summary>
++    bool StartsWithSearch { get; }
++
++    /// <summary>
++    /// Takes the position in place of the one before it. False: not possible now (still starting, given up). id: rising. need: the wanted n, null =
++    /// all. answer: on any thread, possibly before this returns, one call at a time, with rising Moves; null = no more will come. Not called for a
++    /// position that was replaced or cancelled, except when that happens at the same moment.
++    /// </summary>
++    bool TryRefine(long id, ContinuationRootRequest root, IReadOnlyList<int>? need, Action<ContinuationBetterValues?> answer);
++
++    /// <summary>The position is no longer on the screen, or needs nothing more. No effect for another id.</summary>
++    void Cancel(long id);
++}
+diff --git a/src/TetrioParity.Engine/Realtime/ContinuationMetricList.cs b/src/TetrioParity.Engine/Realtime/ContinuationMetricList.cs
+index 042b36b..d6b8880 100644
+--- a/src/TetrioParity.Engine/Realtime/ContinuationMetricList.cs
++++ b/src/TetrioParity.Engine/Realtime/ContinuationMetricList.cs
+@@ -21,6 +21,11 @@ public static class ContinuationMetricList
+     /// </summary>
+     private const double LikelyKind = 0.75, LikelyUse = 0.6, UnlikelyUse = 0.3;
+ 
++    /// <summary>
++    /// The count comes from another net than P_1..P_5. It is left out when it is this much below the least that Note allows: a play that aims at m
++    /// T-spins reaches every n up to m at least as often as m, so its count is at least m P_m (benchmarks/results/metrics-repair-frozen.json).
++    /// </summary>
++    private const double CountGap = 0.05, Hopeless = 0.02;
+ 
+     /// <summary>best / most: mean and largest P_1..P_5 over the bag hypotheses, as shown. proof: of the same position; null while it is not ready.</summary>
+     public static IReadOnlyList<ContinuationMetric> Create(ContinuationMetrics values, ContinuationProbabilities best, ContinuationProbabilities most, ContinuationProof? proof)
+@@ -30,6 +35,8 @@ public static class ContinuationMetricList
+         // The bounds are for the best play. An upper bound of 0 settles every value; a T-spin as the chosen move settles the next one.
+         var none = proof is not null && proof.Bounds[0].IsZero;
+         var now = m.SpinsNow;
++        var aim = best.P5 >= Hopeless ? 5 : best.P3 >= Hopeless ? 3 : 1;
++        var misfit = aim * (double)best[aim] - m.ExpectedSpins > CountGap;
+         ContinuationMetric Make(string name, Func<ContinuationMetrics, double> get, string description, bool row = false, string format = "0.00", double range = 1, bool settled = false)
+         {
+             var differs = bags.Length > 1 && bags.Max(get) - bags.Min(get) > MaxShownBagSpread * range + 1e-6;
+@@ -40,7 +47,8 @@ public static class ContinuationMetricList
+         {
+             Make("7手", x => x.Within[6], "7手以内に T-spin する確率。1手 = ミノを1個引くこと", row: true, settled: now),
+             Make("TSD", x => x.Big[0], "2列か3列を消す T-spin（mini 以外）を1回以上する確率", row: true, settled: now && m.Kinds[2] + m.Kinds[3] >= 1 - 1e-9),
+-            Make("回数", x => x.ExpectedSpins, "行き止まりまでの T-spin の回数の平均。10回まで数える", row: true, format: "0.0", range: 10),
++            misfit ? new("回数", double.NaN) { Format = "0.0", ShowInRow = true, Description = "行き止まりまでの T-spin の回数の平均。P1〜P5 と食い違うので出していません" }
++                : Make("回数", x => x.ExpectedSpins, "行き止まりまでの T-spin の回数の平均。10回まで数える", row: true, format: "0.0", range: 10),
+             Make("14手", x => x.Within[13], "14手以内に T-spin する確率", settled: now),
+             Make("TSD 2回", x => x.Big[1], "2列か3列を消す T-spin を2回以上する確率"),
+         };
+diff --git a/src/TetrioParity.Engine/Realtime/ContinuationProbabilityCoordinator.cs b/src/TetrioParity.Engine/Realtime/ContinuationProbabilityCoordinator.cs
+index b9f3495..3d1c6cc 100644
+--- a/src/TetrioParity.Engine/Realtime/ContinuationProbabilityCoordinator.cs
++++ b/src/TetrioParity.Engine/Realtime/ContinuationProbabilityCoordinator.cs
+@@ -15,6 +15,9 @@ namespace TetrioParity.Engine.Realtime;
+ public sealed class ContinuationProbabilityCoordinator : IAsyncDisposable
+ {
+     private readonly IContinuationProbabilityEvaluator _evaluator;
++    private readonly IContinuationRefiner? _refiner;
++    private readonly IReadOnlyList<int> _refineMoves;
++    private readonly object _refineGate = new(); // the values of the search and of the refiner are put together one at a time
+     private readonly Channel<WorkItem> _work;
+     private readonly CancellationTokenSource _lifetimeCancellation = new();
+     private readonly object _submissionGate = new();
+@@ -32,8 +35,14 @@ public sealed class ContinuationProbabilityCoordinator : IAsyncDisposable
+     private int _disposeSignaled;
+     private long _evaluations;
+ 
+-    public ContinuationProbabilityCoordinator(IContinuationProbabilityEvaluator evaluator)
++    /// <summary>The answers of the refiner that may change the numbers, by their moves.</summary>
++    public static IReadOnlyList<int> DefaultRefineMoves { get; } = [1, 2, 4];
++
++    /// <summary>refiner: optional, disposed with the coordinator. refineMoves: rising; null = DefaultRefineMoves.</summary>
++    public ContinuationProbabilityCoordinator(IContinuationProbabilityEvaluator evaluator, IContinuationRefiner? refiner = null, IReadOnlyList<int>? refineMoves = null)
+     {
++        _refiner = refiner;
++        _refineMoves = refineMoves ?? DefaultRefineMoves;
+         _evaluator = evaluator ?? throw new ArgumentNullException(nameof(evaluator));
+         _work = Channel.CreateBounded<WorkItem>(new BoundedChannelOptions(1)
+         {
+@@ -124,6 +133,7 @@ public sealed class ContinuationProbabilityCoordinator : IAsyncDisposable
+ 
+             var contextId = Interlocked.Increment(ref _latestContextId);
+             CancelActive();
++            _refiner?.Cancel(contextId - 1);
+             _submittedNext = request.Next.ToArray();
+             var computing = ContinuationProbabilityTelemetry.Computing(contextId, request);
+             lock (_stateGate)
+@@ -146,6 +156,7 @@ public sealed class ContinuationProbabilityCoordinator : IAsyncDisposable
+     {
+         var contextId = Interlocked.Increment(ref _latestContextId);
+         CancelActive();
++        _refiner?.Cancel(contextId - 1);
+         _submittedNext = null;
+         var unavailable = ContinuationProbabilityTelemetry.Unavailable(contextId, sourceBoardRevision, sourceTimestampTicks, reason);
+         lock (_stateGate)
+@@ -181,10 +192,11 @@ public sealed class ContinuationProbabilityCoordinator : IAsyncDisposable
+             ContinuationProbabilityTelemetry publication;
+             try
+             {
+-                var result = _evaluator.Evaluate(item.Root, first => PublishLatest(
+-                    ContinuationProbabilityTelemetry.Completed(item.ContextId, item.Request, item.BoardHeight, first, _evaluator)), active.Token);
++                var refining = _refiner is { StartsWithSearch: true } && _evaluator.CanRefine(item.Root) ? Refine(item, null) : null;
++                var result = _evaluator.Evaluate(item.Root, first => Searched(item, refining, first, final: false), active.Token);
+                 Interlocked.Increment(ref _evaluations);
+-                publication = ContinuationProbabilityTelemetry.Completed(item.ContextId, item.Request, item.BoardHeight, result, _evaluator);
++                Searched(item, refining, result, final: true);
++                continue;
+             }
+             catch (OperationCanceledException)
+             {
+@@ -205,6 +217,53 @@ public sealed class ContinuationProbabilityCoordinator : IAsyncDisposable
+         }
+     }
+ 
++    private ContinuationProbabilityTelemetry Telemetry(WorkItem item, ContinuationEvaluation value, ContinuationRefinement refinement) =>
++        ContinuationProbabilityTelemetry.Completed(item.ContextId, item.Request, item.BoardHeight, value, _evaluator) with { Refinement = refinement };
++
++    /// <summary>Gives the position to the refiner. need: null = all. Null: it does not take it now.</summary>
++    private ContinuationRefinementState? Refine(WorkItem item, IReadOnlyList<int>? need)
++    {
++        var state = new ContinuationRefinementState(_refineMoves, values => _evaluator.FromRefiner(item.Root, values));
++        try
++        {
++            if (item.ContextId != LatestContextId || !_refiner!.TryRefine(item.ContextId, item.Root, need, values => Answered(item, state, values))) return null;
++        }
++        catch (Exception) { return null; } // a broken refiner must not take the value away
++        if (item.ContextId != LatestContextId) _refiner.Cancel(item.ContextId); // the new position has cancelled too early
++        return state;
++    }
++
++    /// <summary>A value of the search, first without its proof and then with it: it is shown at once.</summary>
++    private void Searched(WorkItem item, ContinuationRefinementState? refining, ContinuationEvaluation value, bool final)
++    {
++        lock (_refineGate)
++        {
++            if (final && refining is null && _refiner is { StartsWithSearch: false } && value.Undecided.Count > 0) refining = Refine(item, value.Undecided);
++            if (refining is null)
++            {
++                PublishLatest(Telemetry(item, value, ContinuationRefinement.None));
++                return;
++            }
++            var (shown, state) = refining.Search(value, final);
++            PublishLatest(Telemetry(item, shown, state));
++            if (final && !refining.Wanted) _refiner!.Cancel(item.ContextId);
++        }
++    }
++
++    /// <summary>An answer of the refiner, on any thread.</summary>
++    private void Answered(WorkItem item, ContinuationRefinementState refining, ContinuationBetterValues? values)
++    {
++        lock (_refineGate)
++        {
++            if (item.ContextId != LatestContextId || Volatile.Read(ref _disposeSignaled) != 0) return;
++            try
++            {
++                if (refining.Better(values) is { } next) PublishLatest(Telemetry(item, next.Value, next.State));
++            }
++            catch (Exception) { /* broken values: what is on the screen stays */ }
++        }
++    }
++
+     private void PublishLatest(ContinuationProbabilityTelemetry publication)
+     {
+         lock (_stateGate)
+@@ -256,6 +315,7 @@ public sealed class ContinuationProbabilityCoordinator : IAsyncDisposable
+         try { await _worker.ConfigureAwait(false); }
+         catch (OperationCanceledException) { }
+         _lifetimeCancellation.Dispose();
++        if (_refiner is not null) await _refiner.DisposeAsync().ConfigureAwait(false);
+         (_evaluator as IDisposable)?.Dispose(); // the worker has ended
+     }
+ 
+diff --git a/src/TetrioParity.Engine/Realtime/ContinuationRefinement.cs b/src/TetrioParity.Engine/Realtime/ContinuationRefinement.cs
+new file mode 100644
+index 0000000..0e26585
+--- /dev/null
++++ b/src/TetrioParity.Engine/Realtime/ContinuationRefinement.cs
+@@ -0,0 +1,84 @@
++using TetrioParity.ContinuationRuntime;
++using TetrioParity.Engine.Models;
++using TetrioParity.Engine.Ports;
++
++namespace TetrioParity.Engine.Realtime;
++
++/// <summary>
++/// What is on the screen for one position: the value of the search and the better ones that come before or after it. The numbers change only for the
++/// first value, for the value of the search when a better one was there first, and when a deeper answer moves some P_n by at least LeastChange. A value from fewer
++/// moves never replaces one from more. Not thread-safe: one call at a time.
++/// </summary>
++internal sealed class ContinuationRefinementState(IReadOnlyList<int> moves, Func<IReadOnlyList<ContinuationBetterValue?>, ContinuationEvaluation?> withoutSearch)
++{
++    /// <summary>Less is far below the error of the better values themselves, and a number that changes without need only distracts.</summary>
++    public const double LeastChange = 0.02;
++
++    /// <summary>
++    /// Up to how many moves an answer is used for P_n, from exact values inside the proven bounds (docs/AUDIT_REFINER_20261223.md): P_1 was not checked, P_2 is
++    /// best after one move and falls below the best play later, P_3 gains up to four. P_4 and P_5 have no exact values; they are treated like P_3.
++    /// </summary>
++    public static int MostMoves(int n) => n switch { 1 => 0, 2 => 1, _ => int.MaxValue };
++
++    private readonly ContinuationBetterValue?[] _best = new ContinuationBetterValue?[ContinuationValueConstants.MaxN];
++    private ContinuationEvaluation? _search, _shown;
++    private bool _final, _changed;
++
++    /// <summary>Nothing better will come.</summary>
++    public bool Ended { get; private set; }
++
++    /// <summary>An answer of the refiner (null: there will be no more). Returns what to show now, null = nothing new.</summary>
++    public (ContinuationEvaluation Value, ContinuationRefinement State)? Better(ContinuationBetterValues? values)
++    {
++        if (Ended) return null;
++        var before = State;
++        var most = moves[^1];
++        if (values is not null && values.Moves <= most && (moves.Contains(values.Moves) || values.IsLast))
++            for (var n = 1; n <= _best.Length; n++)
++                if (values.P[n - 1] is { } p && values.Moves <= MostMoves(n) && !(_best[n - 1]?.Moves >= values.Moves))
++                    _best[n - 1] = new(p, values.Moves);
++        Ended = values is null || values.IsLast || values.Moves >= most;
++        if (_search is null)
++        {
++            // the search is still at work: the first better values are the first ones on the screen (P_1 stays empty), later ones only when they differ
++            if (_best.Skip(1).Any(b => b is null) || withoutSearch(_best) is not { } early || _shown is not null && !Moved(early)) return null;
++            _shown = early;
++            return (early, State);
++        }
++        if (Merge() is { } merged && Moved(merged))
++        {
++            (_shown, _changed) = (merged, true);
++            return (merged, State);
++        }
++        return State == before ? null : (_shown!, State); // the mark only
++    }
++
++    /// <summary>The value of the search, first without its proof and then with it. It is always shown, with the better values that are there already.</summary>
++    public (ContinuationEvaluation Value, ContinuationRefinement State) Search(ContinuationEvaluation value, bool final)
++    {
++        (_search, _final) = (value, final);
++        if (final && value.Undecided.Count == 0) Ended = true;
++        _shown = Merge() ?? value;
++        _changed |= !ReferenceEquals(_shown, value);
++        return (_shown, State);
++    }
++
++    /// <summary>After the final value of the search: whether an answer can still change something.</summary>
++    public bool Wanted => !_final || !Ended && _search!.Undecided.Count > 0;
++
++    private ContinuationRefinement State => _search is null ? ContinuationRefinement.Running
++        : _search.Undecided.Count == 0 ? ContinuationRefinement.None
++        : !Ended ? ContinuationRefinement.Running
++        : _changed ? ContinuationRefinement.Refined
++        : _search.Undecided.Any(n => _best[n - 1] is not null) ? ContinuationRefinement.Confirmed : ContinuationRefinement.None;
++
++    /// <summary>The value of the search with the better ones for what it left open; null when there are none.</summary>
++    private ContinuationEvaluation? Merge()
++    {
++        if (_search is not { Refine: { } refine } search) return null;
++        var better = _best.Select((b, i) => search.Undecided.Contains(i + 1) ? b : null).ToArray();
++        return better.Any(b => b is not null) ? refine(better) : null;
++    }
++
++    private bool Moved(ContinuationEvaluation value) => Enumerable.Range(1, ContinuationValueConstants.MaxN).Any(n => Math.Abs((double)value.Mean[n] - _shown!.Mean[n]) >= LeastChange);
++}
+diff --git a/src/TetrioParity.Engine/Realtime/ContinuationRefinerProcess.cs b/src/TetrioParity.Engine/Realtime/ContinuationRefinerProcess.cs
+new file mode 100644
+index 0000000..78d0569
+--- /dev/null
++++ b/src/TetrioParity.Engine/Realtime/ContinuationRefinerProcess.cs
+@@ -0,0 +1,399 @@
++using System.Diagnostics;
++using System.Text;
++using System.Text.Json;
++using System.Threading.Channels;
++using TetrioParity.ContinuationRuntime;
++using TetrioParity.Engine.Ports;
++
++namespace TetrioParity.Engine.Realtime;
++
++/// <summary>What to start, and what the process has to say about itself (its "hello") to be used.</summary>
++public sealed record ContinuationRefinerStart(string FileName, IReadOnlyList<string> Arguments, string Model, string Rules, string ShownSha256);
++
++public sealed record ContinuationRefinerLimits
++{
++    public TimeSpan Hello { get; init; } = TimeSpan.FromSeconds(60);
++    /// <summary>After this time nothing more is expected for a position that has an answer, although a better one was announced.</summary>
++    public TimeSpan Settle { get; init; } = TimeSpan.FromSeconds(1);
++    public TimeSpan GiveUp { get; init; } = TimeSpan.FromSeconds(2);
++    /// <summary>
++    /// Without any line for this long, in spite of SilentRequests positions, the process hangs. In fast play no position lives long enough for GiveUp.
++    /// </summary>
++    public TimeSpan Silence { get; init; } = TimeSpan.FromSeconds(5);
++    public int SilentRequests { get; init; } = 5;
++    public int MaxMisses { get; init; } = 3;
++    public int MaxBadLines { get; init; } = 5;
++    /// <summary>Waits before a new start after the process has ended by itself; then never again.</summary>
++    public IReadOnlyList<TimeSpan> Restarts { get; init; } = [TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(60)];
++    public TimeSpan Exit { get; init; } = TimeSpan.FromSeconds(5);
++}
++
++/// <summary>
++/// The engine for better values as a separate hidden process, one JSON object per line over its standard input and output
++/// (docs/REFINER_PROTOCOL_20261223.md). Started by the first position that needs it, below normal priority. No call waits for the process. It is NEVER
++/// killed, because that can take other programs on the GPU with it: closing its input ends it, also when the application crashes. One that does
++/// not end then stays, and no other one is started.
++/// </summary>
++public sealed class ContinuationRefinerProcess(ContinuationRefinerStart start, Action<string> log, int moves = 4, ContinuationRefinerLimits? limits = null) : IContinuationRefiner
++{
++    private const int MaxLine = 8192;
++
++    /// <summary>
++    /// Versions that can be used. The request is the same: "bags" is the set just before next[0] is drawn. An engine of version 1 rebuilds from it the
++    /// set before the current piece, which does not exist after a HOLD (that piece came from an older bag), so it gets no such position.
++    /// </summary>
++    private const int FirstProtocol = 1, LastProtocol = 2, AfterHoldProtocol = 2;
++
++    private enum State { Idle, Starting, Ready, Off }
++
++    private sealed class Position(long id, IReadOnlyList<int>? need, Action<ContinuationBetterValues?> answer)
++    {
++        public readonly long Id = id;
++        public readonly IReadOnlyList<int> Need = need ?? [1, 2, 3, 4, 5];
++        public readonly Action<ContinuationBetterValues?> Answer = answer;
++        public readonly long Sent = Stopwatch.GetTimestamp();
++        public int Moves; // of the last answer, 0 = none yet
++    }
++
++    private readonly ContinuationRefinerLimits _limits = limits ?? new ContinuationRefinerLimits();
++    private readonly object _gate = new();
++    private readonly List<string> _errors = [];
++    private State _state;
++    private Channel<Func<string>>? _lines;
++    private Position? _position;
++    private Timer? _timer;
++    private long _notBefore = long.MinValue, _heard;
++    private int _starts, _misses, _badLines, _unheard, _protocol;
++    private bool _disposed;
++
++    /// <summary>Processes started so far.</summary>
++    public int Starts { get { lock (_gate) return _starts; } }
++
++    /// <summary>Not used any more in this session.</summary>
++    public bool IsOff { get { lock (_gate) return _state == State.Off; } }
++
++    public bool IsReady { get { lock (_gate) return _state == State.Ready; } }
++
++    /// <summary>Ends when the last process has ended or was left behind (tests).</summary>
++    public Task Ended { get; private set; } = Task.CompletedTask;
++
++    public bool StartsWithSearch => true;
++
++    public bool TryRefine(long id, ContinuationRootRequest root, IReadOnlyList<int>? need, Action<ContinuationBetterValues?> answer)
++    {
++        lock (_gate)
++        {
++            if (_disposed || _state is State.Off or State.Starting) return false;
++            if (_state == State.Idle)
++            {
++                if (Stopwatch.GetTimestamp() < _notBefore) return false;
++                _state = State.Starting;
++                _starts++;
++                Ended = Background(Run);
++                return false; // loading the net takes many seconds: this position will be over by then
++            }
++            if (root.HoldUsed && _protocol < AfterHoldProtocol) return false;
++            if (++_unheard > _limits.SilentRequests && Stopwatch.GetElapsedTime(_heard) > _limits.Silence)
++            {
++                TurnOff("no answers");
++                return false;
++            }
++            _position = new Position(id, need, answer);
++            _lines!.Writer.TryWrite(() => Request(id, root, need)); // written out by the other thread: the caller has a value to show
++            _timer ??= new Timer(_ => Tick());
++            _timer.Change(_limits.Settle, Timeout.InfiniteTimeSpan);
++            return true;
++        }
++    }
++
++    private static readonly JsonSerializerOptions NoNulls = new() { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
++
++    private string Request(long id, ContinuationRootRequest root, IReadOnlyList<int>? need) => JsonSerializer.Serialize(new
++    {
++        id,
++        rows = root.Rows.Take(ContinuationValueConstants.Ceiling).Select(r => (int)r),
++        current = root.Current,
++        hold = root.Hold,
++        hold_used = root.HoldUsed,
++        next = root.Next,
++        bags = root.RemainingBagHypotheses,
++        need,
++        max_m = moves,
++    }, NoNulls);
++
++    public void Cancel(long id)
++    {
++        lock (_gate)
++        {
++            if (_disposed || _position?.Id != id) return;
++            _position = null;
++            _timer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
++            SendCancel(id);
++        }
++    }
++
++    private void SendCancel(long id) => _lines?.Writer.TryWrite(() => $$"""{"cancel":{{id}}}""");
++
++    /// <summary>Settle or GiveUp has passed for the position in work.</summary>
++    private void Tick()
++    {
++        Position? position;
++        lock (_gate)
++        {
++            position = _position;
++            if (position is null || _disposed) return;
++            var left = (position.Moves == 0 ? _limits.GiveUp : _limits.Settle) - Stopwatch.GetElapsedTime(position.Sent);
++            if (left > TimeSpan.Zero)
++            {
++                _timer!.Change(left + TimeSpan.FromMilliseconds(1), Timeout.InfiniteTimeSpan);
++                return;
++            }
++            _position = null;
++            SendCancel(position.Id);
++            if (position.Moves == 0) Miss("no answer in time");
++        }
++        position.Answer(null);
++    }
++
++    private void Miss(string why)
++    {
++        if (++_misses >= _limits.MaxMisses) TurnOff(why);
++    }
++
++    /// <summary>For the rest of the session. Under _gate.</summary>
++    private void TurnOff(string why)
++    {
++        if (_state == State.Off) return;
++        _state = State.Off;
++        log($"CONTINUATION refiner off: {why}");
++        CloseInput();
++    }
++
++    private void CloseInput() => _lines?.Writer.TryComplete(); // the writing thread closes the pipe then
++
++    // ------------------------------------------------------------------ the process, on its own threads
++
++    private void Run()
++    {
++        Process process;
++        try
++        {
++            var info = new ProcessStartInfo(start.FileName)
++            {
++                UseShellExecute = false,
++                CreateNoWindow = true,
++                RedirectStandardInput = true,
++                RedirectStandardOutput = true,
++                RedirectStandardError = true,
++                StandardInputEncoding = new UTF8Encoding(false),
++                StandardOutputEncoding = Encoding.UTF8,
++                StandardErrorEncoding = Encoding.UTF8,
++            };
++            foreach (var argument in start.Arguments) info.ArgumentList.Add(argument);
++            info.Environment["PYTHONUTF8"] = "1";
++            process = Process.Start(info) ?? throw new InvalidOperationException("no process");
++        }
++        catch (Exception error) // no such program, no memory, blocked: the values stay as they are without it
++        {
++            lock (_gate) TurnOff($"cannot be started ({error.GetType().Name})");
++            return;
++        }
++        try { process.PriorityClass = ProcessPriorityClass.BelowNormal; }
++        catch (Exception) { /* it has ended already or does not allow it; it lowers itself, too */ }
++        var lines = Channel.CreateBounded<Func<string>>(new BoundedChannelOptions(16) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
++        lock (_gate)
++        {
++            _lines = lines;
++            _unheard = _badLines = 0;
++            if (_disposed) CloseInput();
++        }
++        log($"CONTINUATION refiner started pid={process.Id}");
++        var writing = Background(() => Write(process, lines.Reader));
++        var draining = Background(() => Drain(process));
++        using (new Timer(_ => { lock (_gate) if (_state == State.Starting) TurnOff("no hello in time"); }, null, _limits.Hello, Timeout.InfiniteTimeSpan))
++            Read(process);
++
++        // the output has ended
++        Position? lost;
++        lock (_gate)
++        {
++            (lost, _position) = (_position, null);
++            CloseInput();
++        }
++        lost?.Answer(null);
++        var ended = process.WaitForExit((int)_limits.Exit.TotalMilliseconds);
++        if (ended) draining.Wait(1000);
++        lock (_gate)
++        {
++            _lines = null;
++            if (!ended)
++            {
++                TurnOff("did not end");
++                log("CONTINUATION refiner is still there after its input was closed; it is left alone");
++            }
++            else if (!_disposed && _state != State.Off)
++            {
++                log($"CONTINUATION refiner ended code={process.ExitCode} {string.Join(" | ", _errors)}");
++                if (_starts > _limits.Restarts.Count) TurnOff("ended too often");
++                else
++                {
++                    _notBefore = Stopwatch.GetTimestamp() + (long)(_limits.Restarts[_starts - 1].TotalSeconds * Stopwatch.Frequency);
++                    _state = State.Idle; // the next position that needs it after that time starts it
++                }
++            }
++            _errors.Clear();
++        }
++        if (ended && writing.Wait(1000)) process.Dispose();
++    }
++
++    private static Task Background(Action work) => Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
++
++    /// <summary>The only thread that touches the input: a process that does not read holds up nobody else.</summary>
++    private static void Write(Process process, ChannelReader<Func<string>> lines)
++    {
++        try
++        {
++            using var input = process.StandardInput;
++            while (lines.WaitToReadAsync().AsTask().GetAwaiter().GetResult())
++                while (lines.TryRead(out var line))
++                {
++                    input.Write(line() + "\n");
++                    input.Flush();
++                }
++        }
++        catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException) { } // it has ended
++    }
++
++    private void Drain(Process process)
++    {
++        try
++        {
++            while (process.StandardError.ReadLine() is { } line)
++                lock (_gate) if (_errors.Count < 5 && line.Length > 0) _errors.Add(line.Length > 200 ? line[..200] : line);
++        }
++        catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException) { }
++    }
++
++    private void Read(Process process)
++    {
++        try
++        {
++            var output = process.StandardOutput;
++            var line = new StringBuilder();
++            var buffer = new char[4096];
++            var tooLong = false;
++            for (int count; (count = output.Read(buffer, 0, buffer.Length)) > 0;)
++                for (var i = 0; i < count; i++)
++                {
++                    if (buffer[i] != '\n')
++                    {
++                        if (line.Length < MaxLine) line.Append(buffer[i]); else tooLong = true;
++                        continue;
++                    }
++                    Line(tooLong ? "" : line.ToString());
++                    line.Clear();
++                    tooLong = false;
++                }
++        }
++        catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException) { }
++    }
++
++    private void Line(string text)
++    {
++        (Position Position, ContinuationBetterValues? Values)? answer = null;
++        lock (_gate)
++        {
++            if (_state == State.Off || _disposed) return;
++            var understood = false;
++            try
++            {
++                using var json = JsonDocument.Parse(text);
++                understood = json.RootElement.ValueKind == JsonValueKind.Object && Message(json.RootElement, ref answer);
++            }
++            catch (Exception error) when (error is JsonException or InvalidOperationException or FormatException) { }
++            if (understood)
++            {
++                _badLines = _unheard = 0;
++                _heard = Stopwatch.GetTimestamp();
++            }
++            else if (++_badLines >= _limits.MaxBadLines) TurnOff("unreadable answers");
++        }
++        answer?.Position.Answer(answer.Value.Values);
++    }
++
++    /// <summary>False: not a message of the protocol. Under _gate.</summary>
++    private bool Message(JsonElement m, ref (Position, ContinuationBetterValues?)? answer)
++    {
++        string Text(string name) => m.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
++        if (m.TryGetProperty("fatal", out _))
++        {
++            TurnOff($"it cannot work: {Text("fatal")}");
++            return true;
++        }
++        if (m.TryGetProperty("hello", out _))
++        {
++            if (_state != State.Starting) return false;
++            var protocol = m.TryGetProperty("protocol", out var number) && number.ValueKind == JsonValueKind.Number ? number.GetDouble() : 0;
++            var other = protocol is not (>= FirstProtocol and <= LastProtocol) || protocol != Math.Floor(protocol) ? "protocol" : Text("model") != start.Model ? "model" : Text("rules") != start.Rules ? "rules"
++                : !string.Equals(Text("shown"), start.ShownSha256, StringComparison.OrdinalIgnoreCase) ? "shown" : null;
++            if (other is not null)
++            {
++                TurnOff($"another {other}");
++                return true;
++            }
++            _protocol = (int)protocol;
++            _state = State.Ready;
++            log($"CONTINUATION refiner ready protocol={_protocol}{(_protocol < AfterHoldProtocol ? " (no positions after HOLD)" : "")}");
++            return true;
++        }
++        if (_state != State.Ready || !m.TryGetProperty("id", out var name)) return false;
++        if (name.ValueKind == JsonValueKind.Null) return m.TryGetProperty("end", out _);
++        if (name.ValueKind != JsonValueKind.Number || !name.TryGetInt64(out var id)) return false;
++        var position = _position?.Id == id ? _position : null; // null: an answer for a position that is gone
++        if (m.TryGetProperty("end", out _))
++        {
++            if (position is null) return true;
++            _position = null;
++            if (Text("end") != "cancelled") Miss($"errors ({Text("code")})");
++            answer = (position, null);
++            return true;
++        }
++        if (!m.TryGetProperty("m", out var made) || made.ValueKind != JsonValueKind.Number || !made.TryGetInt32(out var depth) || depth < 1 ||
++            !m.TryGetProperty("p", out var p) || p.ValueKind != JsonValueKind.Array || p.GetArrayLength() != ContinuationValueConstants.MaxN)
++            return false;
++        var values = new double?[ContinuationValueConstants.MaxN];
++        for (var n = 0; n < values.Length; n++)
++        {
++            if (p[n].ValueKind == JsonValueKind.Null) continue;
++            if (p[n].ValueKind != JsonValueKind.Number) return false;
++            var v = p[n].GetDouble();
++            if (!(v >= -1e-6 && v <= 1 + 1e-6)) return false;
++            values[n] = Math.Clamp(v, 0, 1);
++        }
++        if (position is null || depth <= position.Moves) return true; // late, or twice
++        if (position.Need.Any(n => values[n - 1] is null)) return false;
++        position.Moves = depth;
++        var last = m.TryGetProperty("done", out var done) && done.ValueKind == JsonValueKind.True;
++        if (last)
++        {
++            _misses = 0;
++            _position = null;
++        }
++        answer = (position, new(depth, values, last));
++        return true;
++    }
++
++    /// <summary>Closes the input and does not wait: the process ends by itself, or stays behind.</summary>
++    public ValueTask DisposeAsync()
++    {
++        lock (_gate)
++        {
++            if (_disposed) return ValueTask.CompletedTask;
++            _disposed = true;
++            _position = null;
++            _timer?.Dispose();
++            CloseInput();
++        }
++        return ValueTask.CompletedTask;
++    }
++}
+diff --git a/src/TetrioParity.Engine/Realtime/ContinuationSearchRefiner.cs b/src/TetrioParity.Engine/Realtime/ContinuationSearchRefiner.cs
+new file mode 100644
+index 0000000..c0fb7f1
+--- /dev/null
++++ b/src/TetrioParity.Engine/Realtime/ContinuationSearchRefiner.cs
+@@ -0,0 +1,94 @@
++using TetrioParity.ContinuationRuntime;
++using TetrioParity.Engine.Ports;
++
++namespace TetrioParity.Engine.Realtime;
++
++/// <summary>
++/// Better values without a GPU: the move of the search is played, and for every piece that can come next the position is searched again
++/// (ContinuationQueueRootSearch.AfterOneMove). About 75 ms on 6 threads after the first value, all below normal priority; so it starts after the search and only for the n that
++/// are still open. One answer, of one move.
++/// </summary>
++public sealed class ContinuationSearchRefiner : IContinuationRefiner
++{
++    public const int DefaultThreads = 6;
++
++    private sealed record Position(long Id, ContinuationRootRequest Root, IReadOnlyList<int> Need, Action<ContinuationBetterValues?> Answer, CancellationTokenSource Cancel);
++
++    private readonly ContinuationQueueRootSearch _search;
++    private readonly int _threads;
++    private readonly object _gate = new();
++    private readonly SemaphoreSlim _work = new(0);
++    private readonly Thread _thread;
++    private Position? _next, _current;
++    private bool _disposed;
++
++    public ContinuationSearchRefiner(ContinuationQueueRootSearch search, int threads = DefaultThreads)
++    {
++        (_search, _threads) = (search, threads);
++        _thread = new Thread(Run) { IsBackground = true, Name = "continuation-refiner", Priority = ThreadPriority.BelowNormal };
++        _thread.Start();
++    }
++
++    public bool StartsWithSearch => false;
++
++    public bool TryRefine(long id, ContinuationRootRequest root, IReadOnlyList<int>? need, Action<ContinuationBetterValues?> answer)
++    {
++        if (need is not { Count: > 0 }) return false;
++        lock (_gate)
++        {
++            if (_disposed) return false;
++            Stop();
++            _next = new Position(id, root, need, answer, new CancellationTokenSource());
++            _work.Release();
++            return true;
++        }
++    }
++
++    public void Cancel(long id)
++    {
++        lock (_gate) if (_next?.Id == id || _current?.Id == id) Stop();
++    }
++
++    private void Stop()
++    {
++        _next = null;
++        _current?.Cancel.Cancel();
++        _current = null;
++    }
++
++    private void Run()
++    {
++        while (true)
++        {
++            _work.Wait();
++            Position? position;
++            lock (_gate)
++            {
++                if (_disposed) return;
++                (position, _next) = (_next, null);
++                _current = position;
++            }
++            if (position is null) continue;
++            ContinuationBetterValues? values = null;
++            try { values = new(1, _search.AfterOneMove(position.Root, position.Need, _threads, position.Cancel.Token), IsLast: true); }
++            catch (OperationCanceledException) { }
++            catch (Exception) { /* the first values stay */ }
++            var wanted = false;
++            lock (_gate)
++                if (ReferenceEquals(_current, position)) (wanted, _current) = (true, null);
++            if (wanted) position.Answer(values);
++        }
++    }
++
++    public ValueTask DisposeAsync()
++    {
++        lock (_gate)
++        {
++            if (_disposed) return ValueTask.CompletedTask;
++            _disposed = true;
++            Stop();
++            _work.Release();
++        }
++        return ValueTask.CompletedTask;
++    }
++}
+diff --git a/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs b/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
+index e7bd50b..89831e0 100644
+--- a/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
++++ b/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
+@@ -25,13 +25,114 @@ public sealed class QueueNetContinuationEvaluator(IContinuationRootEvaluator sea
+     public ContinuationEvaluation Evaluate(ContinuationRootRequest root, Action<ContinuationEvaluation> first, CancellationToken cancellationToken)
+     {
+         var used = options(root.RemainingBagHypotheses.Count);
+-        if (search is not ContinuationCertifiedEvaluator certified) return Convert(root, search.Evaluate(root, used, cancellationToken), used);
+-        var result = certified.Evaluate(root, used, unproven => first(Convert(root, unproven, used) with { IsProvisional = true }), cancellationToken);
++        if (search is not ContinuationCertifiedEvaluator certified)
++        {
++            var plain = search.Evaluate(root, used, cancellationToken);
++            return Convert(root, QueueSearch?.ShownValue is { } shown ? shown.Show(root, plain, used, null) : plain, used);
++        }
++        var result = certified.Evaluate(root, used, unproven => first(Open(root, unproven, used, null, Convert(root, unproven, used) with { IsProvisional = true })), cancellationToken);
+         var value = Convert(root, result, used, certified.LastProof);
+-        if (certified.LastProof is not { } proof) return value with { Detail = $"{value.Detail} · {(certified.LastError is TimeoutException ? "証明は時間切れ" : $"証明に失敗（{certified.LastError?.GetType().Name}）")}" };
++        if (certified.LastProof is not { } proof) return Open(root, result, used, null, value) with { Detail = $"{value.Detail} · {(certified.LastError is TimeoutException ? "証明は時間切れ" : $"証明に失敗（{certified.LastError?.GetType().Name}）")}" };
+         // Several bag remainders: proven only when P_n is the same for all of them.
+         var proven = Enumerable.Range(1, proof.Bounds.Count).Where(proof.IsCertified).ToArray();
+-        return value with { Proven = proven, SearchDeadEnds = Lost(result, proven) }; // a proven 0 is no guess
++        return Open(root, result, used, proof, value with { Proven = proven, SearchDeadEnds = Lost(result, proven) }); // a proven 0 is no guess
++    }
++
++    // ------------------------------------------------------------------ better values from IContinuationRefiner
++
++    /// <summary>
++    /// Half of the range for a better value after 1 move and after 2 or more: 1.645 times the error on 262 undecided P_4 and P_5 of older positions
++    /// against other players (0.126 and 0.110, docs/AUDIT_REFINER_20261223.md). More than 2 moves were not tested there, so they get no smaller
++    /// range. Against the play of the same net the errors are smaller, which says little about the best play. Used where the model has no fitted ranges
++    /// (ContinuationReliabilityModel.Better). Better values are at best Rough: that one is within 0.05 was never tested.
++    /// </summary>
++    private static readonly double[] BetterRange = [0.21, 0.18];
++
++    private const double Least = 0.05, Most = 0.95; // as the wider last step of the search
++    private const int LeastHeight = 6;              // lowest column; better values were tested from here on
++
++    /// <summary>The search itself (for ContinuationSearchRefiner); null when it is another kind.</summary>
++    public ContinuationQueueRootSearch? QueueSearch => (search is ContinuationCertifiedEvaluator certified ? certified.Inner : search) as ContinuationQueueRootSearch;
++
++    public bool CanRefine(ContinuationRootRequest root)
++    {
++        if (root.RemainingBagHypotheses.Count != 1 || root.Next.Count < ContinuationValueConstants.MaxN || root.Rows.AsSpan(ContinuationValueConstants.Ceiling).IndexOfAnyExcept((ushort)0) >= 0) return false;
++        for (var x = 0; x < 10; x++)
++        {
++            var height = ContinuationValueConstants.Ceiling;
++            while (height > 0 && (root.Rows[height - 1] >> x & 1) == 0) height--;
++            if (height < LeastHeight) return false;
++        }
++        return true;
++    }
++
++    public ContinuationEvaluation? FromRefiner(ContinuationRootRequest root, IReadOnlyList<ContinuationBetterValue?> values)
++    {
++        if (values.Skip(1).Any(v => v is null)) return null;
++        var p = Ordered(values.Select(v => v is { } x ? (float)x.P : float.NaN).Select((p, n) => (float)Shifted(root, n + 1, p, values[n]?.Moves ?? 1)).ToArray());
++        var mean = ContinuationProbabilities.FromSpan(p);
++        return new ContinuationEvaluation(mean, mean, mean, TimeSpan.Zero)
++        {
++            IsProvisional = true,
++            Reliability = reliability is null ? null : p.Select((v, n) => Better(n + 1, v, values[n]?.Moves ?? 1, ContinuationBounds.Unknown)).ToArray(),
++            Detail = $"GPU・{values.Max(v => v?.Moves ?? 0)}手先",
++        };
++    }
++
++    /// <summary>value with what the refiner needs to know. proof: null = none (yet).</summary>
++    private ContinuationEvaluation Open(ContinuationRootRequest root, ContinuationRootResult result, ContinuationSearchOptions used, ContinuationProof? proof, ContinuationEvaluation value)
++    {
++        if (value.IsDeadEnd || !CanRefine(root)) return value;
++        // a value that is known to 0.05 already has nothing to win; P_1 is never replaced (ContinuationRefinementState.MostMoves)
++        var open = Enumerable.Range(2, ContinuationValueConstants.MaxN - 1).Where(n => value.Mean[n] > Least && value.Mean[n] < Most &&
++            (value.Reliability is null || value.Reliability[n - 1].Class == ContinuationReliabilityClass.Rough)).ToArray();
++        return open.Length == 0 ? value : value with { Undecided = open, Refine = better => Refined(root, result, used, proof, value, better) };
++    }
++
++    private ContinuationEvaluation Refined(ContinuationRootRequest root, ContinuationRootResult result, ContinuationSearchOptions used, ContinuationProof? proof,
++        ContinuationEvaluation value, IReadOnlyList<ContinuationBetterValue?> better)
++    {
++        ContinuationBounds Bounds(int n) => proof?.Bounds[n] ?? ContinuationBounds.Unknown;
++        var p = value.Mean.ToArray();
++        for (var n = 0; n < p.Length; n++)
++            if (better[n] is { } v) p[n] = (float)Math.Clamp(Shifted(root, n + 1, v.P, v.Moves), Bounds(n).Lo, Math.Max(Bounds(n).Lo, Bounds(n).Hi));
++        p = Ordered(p);
++        var values = ContinuationProbabilities.FromSpan(p);
++        var moves = better.Max(b => b?.Moves ?? 0);
++        var made = Convert(root, result with { Mean = values, Min = values, Max = values }, used, proof);
++        return value with
++        {
++            Mean = values,
++            Min = values,
++            Max = values,
++            ExtraMetrics = made.ExtraMetrics,
++            Detail = $"{value.Detail} ・ {moves}手先の平均",
++            Reliability = value.Reliability?.Select((r, n) => better[n] is null && p[n] == value.Mean[n + 1] ? r : Better(n + 1, p[n], better[n]?.Moves ?? 1, Bounds(n))).ToArray(),
++        };
++    }
++
++    /// <summary>
++    /// The refiners average values without the shift of the model (ContinuationShownValue.Shift); it is added here, once: the one of
++    /// the first value, or that for this number of moves when the model has a table for it. Without it every better value would fall back.
++    /// </summary>
++    private double Shifted(ContinuationRootRequest root, int n, double v, int moves) => QueueSearch?.ShownValue?.Shift is { } shift ? shift.Refined(n, v, moves, root) : v;
++
++    /// <summary>
++    /// P_n is at least P_(n + 1). Only the later one gives way: P_1 and P_2 were checked with exact values, the later ones less or not at all. The values are inside
++    /// their proven bounds, which have the same order, so this leaves them inside.
++    /// </summary>
++    private static float[] Ordered(float[] p)
++    {
++        for (var n = 1; n < p.Length; n++) if (p[n] > p[n - 1]) p[n] = p[n - 1]; // a missing P_1 (NaN) limits nothing
++        return p;
++    }
++
++    private ContinuationReliability Better(int n, float p, int moves, ContinuationBounds bounds)
++    {
++        var range = BetterRange[Math.Clamp(moves, 1, BetterRange.Length) - 1];
++        var (low, high) = float.IsNaN(p) ? (p, p) : reliability?.Better(n, p, moves) ?? (p - range, p + range);
++        var sure = p - bounds.Lo <= 0.005 + 1e-9 && bounds.Hi - p <= 0.005 + 1e-9;
++        return new(sure ? ContinuationReliabilityClass.Proven : ContinuationReliabilityClass.Rough, Math.Max(bounds.Lo, low), Math.Min(Math.Max(bounds.Hi, p), high));
+     }
+ 
+     private ContinuationEvaluation Convert(ContinuationRootRequest root, ContinuationRootResult result, ContinuationSearchOptions used, ContinuationProof? proof = null)
+diff --git a/tests/TetrioParity.Continuation.Tests/Program.cs b/tests/TetrioParity.Continuation.Tests/Program.cs
+index a942f6d..f81d972 100644
+--- a/tests/TetrioParity.Continuation.Tests/Program.cs
++++ b/tests/TetrioParity.Continuation.Tests/Program.cs
+@@ -21,11 +21,12 @@ namespace TetrioParity.Continuation.Tests;
+ /// </summary>
+ internal static class Program
+ {
+-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
++    internal static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
+     private static readonly ContinuationProbabilitySettings On = new(true, "unused");
+ 
+     private static int Main(string[] args)
+     {
++        if (args is ["--fake-refiner", var mode]) return RefinerTests.Fake(mode);
+         var logs = Path.Combine(Path.GetTempPath(), $"tetrio-continuation-tests-{Environment.ProcessId}");
+         DiagnosticLog.Initialize(logs);
+         try
+@@ -69,6 +70,20 @@ internal static class Program
+             ("several bags: proven only when all agree; a failed proof keeps the net value", ProvenForAllBags),
+             ("two-stage publications under fast play and dispose", TwoStagesUnderFastPlay),
+             ("a net with queue inputs waits for three NEXT pieces", MinNext),
++            ("refiner: settings, off by default", RefinerTests.Settings),
++            ("refiner: better values keep bounds, order and metrics", RefinerTests.BetterValuesFit),
++            ("refiner: shift of the model, once for every value", RefinerTests.ShiftedOnce),
++            ("refiner: which value is shown, never back", RefinerTests.WhichValueIsShown),
++            ("refiner: answers of old positions, failures", RefinerTests.OldAnswersAndFailures),
++            ("refiner on the CPU", RefinerTests.OnTheCpu),
++            ("refiner process: good answers, priority, end", RefinerTests.GoodAnswers),
++            ("refiner process: not usable", RefinerTests.NotUsable),
++            ("refiner process: positions after HOLD", RefinerTests.AfterHold),
++            ("refiner process: slow, silent, does not read", RefinerTests.SlowAndSilent),
++            ("refiner process: garbage, errors, cancelled", RefinerTests.GarbageAndErrors),
++            ("refiner process: out of order", RefinerTests.OutOfOrder),
++            ("refiner process: crash, restart limit, stuck", RefinerTests.CrashAndRestart),
++            ("refiner process under fast play", RefinerTests.FastPlayWithProcess),
+             ("recorded game through the live wiring vs Python", RecordedFlowTests.ThroughTheLiveWiring),
+             ("recorded game, all bags vs Python", RecordedFlowTests.AllBags),
+         };
+@@ -245,7 +260,7 @@ internal static class Program
+ 
+     // ------------------------------------------------------------------ bridge conditions
+ 
+-    private static readonly CellKind[] Queue = [CellKind.T, CellKind.I, CellKind.O, CellKind.J, CellKind.L];
++    internal static readonly CellKind[] Queue = [CellKind.T, CellKind.I, CellKind.O, CellKind.J, CellKind.L];
+     private static readonly int[] QueueIndices = Queue.Select(ContinuationProbabilityRequest.PieceIndex).ToArray();
+ 
+     private static CausalPieceFlowSnapshot Flow() =>
+@@ -406,6 +421,11 @@ internal static class Program
+         var low = new ContinuationProbabilities(0.5f, 0, 0, 0, 0);
+         var list = ContinuationMetricList.Create(values, low, low, null).ToDictionary(m => m.Name, m => m.Value);
+         Check(list["7手"] == 0.5 && list["TSD 2回"] == 0 && list["回数"] == 0.5 && list["火力"] <= 3 && !list.ContainsKey("次の T-spin"), "P_n binds");
++        // the play aims at 5 T-spins (3, 1 when hopeless): a count below 5 P_5 cannot be, and is not shown
++        double Count(double spins, ContinuationProbabilities p) => ContinuationMetricList.Create(values with { Spins = Enumerable.Repeat(spins, 10).ToArray() }, p, p, null).Single(m => m.Name == "回数").Value;
++        var sixty = new ContinuationProbabilities(0.9f, 0.8f, 0.7f, 0.65f, 0.6f);
++        Check(double.IsNaN(Count(0.25, sixty)) && Math.Abs(Count(0.296, sixty) - 2.96) < 1e-6 && Math.Abs(Count(0.5, sixty) - 5) < 1e-6, "count and P_5");
++        Check(double.IsNaN(Count(0.1, sixty with { P4 = 0.01f, P5 = 0.01f })) && !double.IsNaN(Count(0.9, new(0.9f, 0.01f, 0.01f, 0, 0))), "count and the lower aims");
+ 
+         // bag hypotheses that agree on P_n and not on another value: that value is not shown; a 0 is called proven only with a proof
+         var one = new ContinuationProbabilities(1, 1, 1, 1, 1);
+diff --git a/tests/TetrioParity.Continuation.Tests/RefinerTests.cs b/tests/TetrioParity.Continuation.Tests/RefinerTests.cs
+new file mode 100644
+index 0000000..ffa07e4
+--- /dev/null
++++ b/tests/TetrioParity.Continuation.Tests/RefinerTests.cs
+@@ -0,0 +1,759 @@
++using System.Collections.Concurrent;
++using System.Diagnostics;
++using System.Text.Json.Nodes;
++using TetrioParity.ContinuationRuntime;
++using TetrioParity.Core.Domain;
++using TetrioParity.Desktop;
++using TetrioParity.Desktop.Live;
++using TetrioParity.Engine.Models;
++using TetrioParity.Engine.Ports;
++using TetrioParity.Engine.Realtime;
++using static TetrioParity.Continuation.Tests.Program;
++
++namespace TetrioParity.Continuation.Tests;
++
++/// <summary>
++/// Better values from a separate process (docs/REFINER_PROTOCOL_20261223.md). The process is this program again with "--fake-refiner mode": no python, no GPU, no window.
++/// </summary>
++internal static class RefinerTests
++{
++    private const string Shown = "ABCD", Model = "net", Rules = "rules";
++    private static readonly ContinuationRootRequest Root = new(new ushort[40], 4, 7, false, [5, 0, 3, 1, 2], [127 & ~(1 << 4)]);
++
++    // ------------------------------------------------------------------ the fake process
++
++    public static int Fake(string mode)
++    {
++        var output = Console.Out;
++        void Say(string line) { output.Write(line + "\n"); output.Flush(); }
++        string Hello(string model = Model, string protocol = "1") => $$"""{"hello":1,"protocol":{{protocol}},"net":"x","model":"{{model}}","rules":"{{Rules}}","shown":"{{Shown.ToLowerInvariant()}}","max_m":3,"new":[1]}""";
++        static string Value(long id, int m, double p4, double p5, bool done) => FormattableString.Invariant($$"""{"id":{{id}},"m":{{m}},"p":[null,null,null,{{p4}},{{p5}}],"done":{{(done ? "true" : "false")}},"ms":1.5}""").Replace("null", "0.95");
++        switch (mode)
++        {
++            case "dead": Console.Error.WriteLine("Traceback: no torch"); return 3;
++            case "fatal": Say("""{"fatal":"no_gpu","text":"x"}"""); return 1;
++            case "other": Say(Hello("another")); break;
++            case "nohello": break;
++            case "version2": Say(Hello(protocol: "2")); break;
++            case "version3": Say(Hello(protocol: "3")); break;
++            case "version1.5": Say(Hello(protocol: "1.5")); break;
++            case "noread": Say(Hello()); Thread.Sleep(2500); return 0;
++            default: Say(Hello()); break;
++        }
++        var ids = new List<long>();
++        while (Console.In.ReadLine() is { } line)
++        {
++            var j = JsonNode.Parse(line)!;
++            if (j["cancel"] is not null) { if (mode == "cancels") Say($$"""{"id":{{(long)j["cancel"]!}},"end":"cancelled"}"""); continue; }
++            var id = (long)j["id"]!;
++            ids.Add(id);
++            switch (mode)
++            {
++                case "good":
++                    // everything the app sends is there and right
++                    var right = j["rows"]!.AsArray().Count == 20 && (int)j["current"]! == 4 && (int)j["hold"]! == 7 && !(bool)j["hold_used"]! && j["next"]!.AsArray().Count == 5 &&
++                        (int)j["bags"]![0]! == (127 & ~(1 << 4)) && j["need"] is null && (int)j["max_m"]! == 4;
++                    Say(Value(id, 1, .6, .5, false));
++                    Say(Value(id, 2, .5, .4, false));
++                    Say(Value(id, 3, .9, .9, false));
++                    Say(right ? Value(id, 4, .4, .3, true) : $$"""{"id":{{id}},"end":"error","code":"bad_request"}""");
++                    break;
++                case "unfinished": Say(Value(id, 2, .4, .3, false)); break;
++                case "version1" or "version2": // hold used, and the piece in play is still in the bag: the set is sent as it is
++                    Say(Value(id, 4, (bool)j["hold_used"]! ? .2 : .4, (int)j["bags"]![0]! / 1000.0, true));
++                    break;
++                case "need": Say($$"""{"id":{{id}},"m":1,"p":[null,null,null,0.4,0.3],"done":true}"""); break;
++                case "errors": Say($$"""{"id":{{id}},"end":"error","code":"internal","text":"x"}"""); break;
++                case "crash": if (ids.Count == 2) return 5; Say(Value(id, 2, .4, .3, true)); break;
++                case "garbage":
++                    Say("not json"); Say("[1,2]"); Say(new string('x', 50_000)); Say($$"""{"id":{{id}},"m":2,"p":[1,2],"done":true}""");
++                    if (ids.Count > 1) Say(Value(id, 2, 7, .3, true)); // the 5th in a row; before that one good line starts the count again
++                    else Say(Value(id, 2, .4, .3, true));
++                    break;
++                case "order": // the answers of older positions come after the newer request, the newer one twice
++                    if (ids.Count % 3 != 0) break;
++                    Say(Value(ids[^3], 2, .11, .1, true)); Say(Value(ids[^1], 2, .4, .3, false)); Say(Value(ids[^1], 1, .9, .9, false)); Say(Value(ids[^1], 4, .4, .3, true)); Say(Value(ids[^1], 4, .9, .9, true)); Say(Value(ids[^2], 2, .12, .1, true));
++                    break;
++            }
++        }
++        if (mode == "stuck") Thread.Sleep(2500);
++        return 0;
++    }
++
++    private static readonly ContinuationRefinerLimits Fast = new()
++    {
++        Hello = TimeSpan.FromSeconds(5), Settle = TimeSpan.FromMilliseconds(150), GiveUp = TimeSpan.FromMilliseconds(300), Silence = TimeSpan.FromMilliseconds(400),
++        Restarts = [TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(200)], Exit = TimeSpan.FromMilliseconds(1500),
++    };
++
++    private sealed class Engine : IDisposable
++    {
++        public readonly ConcurrentQueue<string> Log = new();
++        public readonly ContinuationRefinerProcess Process;
++        private long _id;
++
++        public Engine(string mode, ContinuationRefinerLimits? limits = null, string? exe = null) =>
++            Process = new(new(exe ?? Environment.ProcessPath!, ["--fake-refiner", mode], Model, Rules, Shown), Log.Enqueue, 4, limits ?? Fast);
++
++        /// <summary>Starts it and waits until it is ready or given up.</summary>
++        public bool Start()
++        {
++            Send(out _);
++            SpinWait.SpinUntil(() => Process.IsReady || Process.IsOff, 8000);
++            return Process.IsReady;
++        }
++
++        /// <summary>answer: ends with the last one; its values are those of the last answer, null = there was none.</summary>
++        public bool Send(out Task<ContinuationBetterValues?> answer, int[]? need = null, ContinuationRootRequest? root = null)
++        {
++            var source = new TaskCompletionSource<ContinuationBetterValues?>(TaskCreationOptions.RunContinuationsAsynchronously);
++            answer = source.Task;
++            ContinuationBetterValues? last = null;
++            return Process.TryRefine(++_id, root ?? Root, need, v =>
++            {
++                Check(!source.Task.IsCompleted, "an answer after the last one");
++                Check(v is null || last is null || v.Moves > last.Moves, "answers with rising moves");
++                last = v ?? last;
++                Moves.Add(v?.Moves ?? 0);
++                if (v is null || v.IsLast) source.SetResult(last);
++            });
++        }
++
++        /// <summary>Of all answers so far; 0 = "no more".</summary>
++        public readonly List<int> Moves = [];
++
++        public void Cancel() => Process.Cancel(_id);
++        public bool Off(string why) => SpinWait.SpinUntil(() => Process.IsOff, 5000) && Log.Any(l => l.Contains(why, StringComparison.Ordinal));
++        public bool Gone(int milliseconds = 5000) => Process.Ended.Wait(milliseconds);
++        public void Dispose() => Process.DisposeAsync().AsTask().GetAwaiter().GetResult();
++    }
++
++    private static ContinuationBetterValues? Get(Task<ContinuationBetterValues?> answer) => answer.Wait(5000) ? answer.Result : throw new TimeoutException("no answer at all");
++
++    private static void Better(ContinuationBetterValues? v) => Check(v is { P.Count: 5 } && v.P[0] == .95 && v.P[3] == .4 && v.P[4] == .3, "values");
++
++    // ------------------------------------------------------------------ the client of the process
++
++    /// <summary>Started by the first position and not before; that one is not kept waiting; every answer arrives in order; below normal priority; ends with its input.</summary>
++    public static void GoodAnswers()
++    {
++        using var e = new Engine("good");
++        Check(e.Process.Starts == 0, "not started before it is needed");
++        var clock = Stopwatch.StartNew();
++        Check(!e.Send(out _) && clock.ElapsedMilliseconds < 200, $"the first position is not taken and not delayed: {clock.ElapsedMilliseconds} ms");
++        Check(e.Start() && e.Process.Starts == 1, "ready");
++        for (var i = 0; i < 20; i++)
++        {
++            Check(e.Send(out var answer), "taken");
++            Better(Get(answer));
++            Check(e.Moves.SequenceEqual([1, 2, 3, 4]), "all answers");
++            e.Moves.Clear();
++        }
++        var pid = int.Parse(e.Log.First(l => l.Contains("pid=", StringComparison.Ordinal)).Split("pid=")[1], System.Globalization.CultureInfo.InvariantCulture);
++        using (var process = Process.GetProcessById(pid))
++            Check(process.PriorityClass is ProcessPriorityClass.BelowNormal or ProcessPriorityClass.Idle && process.MainWindowHandle == 0, "priority, no window");
++        clock.Restart();
++        e.Dispose();
++        Check(clock.ElapsedMilliseconds < 200, "closing does not wait");
++        Check(e.Gone() && !e.Send(out _), "ended with its input");
++    }
++
++    /// <summary>No program, no GPU, another net, no hello: off for good after one try, one line in the log.</summary>
++    public static void NotUsable()
++    {
++        using (var e = new Engine("", exe: Path.Combine(Path.GetTempPath(), "no-such-python.exe")))
++            Check(!e.Start() && e.Off("cannot be started") && !e.Send(out _) && e.Process.Starts == 1, "no program");
++        using (var e = new Engine("fatal")) Check(!e.Start() && e.Off("no_gpu") && e.Gone() && e.Process.Starts == 1, "no GPU");
++        using (var e = new Engine("other")) Check(!e.Start() && e.Off("another model") && e.Gone(), "another net");
++        using (var e = new Engine("nohello", Fast with { Hello = TimeSpan.FromMilliseconds(300) })) Check(!e.Start() && e.Off("no hello") && e.Gone(), "no hello");
++    }
++
++    /// <summary>
++    /// After a HOLD the piece in play did not come from the bag that is sent: only an engine that says so (protocol 2) gets such positions, with the set as it is.
++    /// </summary>
++    public static void AfterHold()
++    {
++        // a swap: S out of HOLD, another S still to come; the first HOLD: S put away, the former first NEXT in play
++        var swap = Root with { Current = 4, Hold = 1, HoldUsed = true, Next = [5, 0, 4, 1, 2], RemainingBagHypotheses = [0b0110111] };
++        var first = Root with { Current = 5, Hold = 4, HoldUsed = true, Next = [0, 3, 1, 2, 6], RemainingBagHypotheses = [0b1001111] };
++        using (var e = new Engine("version1"))
++        {
++            Check(e.Start() && e.Log.Any(l => l.Contains("no positions after HOLD", StringComparison.Ordinal)), "ready");
++            Check(!e.Send(out _, root: swap) && !e.Send(out _, root: first), "protocol 1: not sent");
++            Check(e.Send(out var plain) && Get(plain)!.P[3] == .4, "other positions as before");
++        }
++        using (var e = new Engine("version2"))
++        {
++            Check(e.Start(), "ready");
++            foreach (var root in new[] { swap, first })
++                Check(e.Send(out var answer, root: root) && Get(answer) is { } v && v.P[3] == .2 && Math.Abs(v.P[4]!.Value - root.RemainingBagHypotheses[0] / 1000.0) < 1e-9, "protocol 2: sent, the bag as it is");
++        }
++        foreach (var mode in new[] { "version3", "version1.5" })
++            using (var e = new Engine(mode)) Check(!e.Start() && e.Off("another protocol"), "an unknown version");
++    }
++
++    public static void SlowAndSilent()
++    {
++        using (var e = new Engine("unfinished"))
++        {
++            Check(e.Start(), "ready");
++            var clock = Stopwatch.StartNew();
++            e.Send(out var answer);
++            Better(Get(answer));
++            Check(clock.ElapsedMilliseconds is >= 140 and < 1000, $"the last value after the settling time: {clock.ElapsedMilliseconds} ms");
++        }
++        using (var e = new Engine("silent"))
++        {
++            Check(e.Start(), "ready");
++            for (var i = 0; i < 3; i++) { Check(e.Send(out var answer), "taken"); Check(Get(answer) is null, "given up"); }
++            Check(e.Off("no answer in time") && e.Gone(), "off after three");
++        }
++        using (var e = new Engine("silent")) // positions that change faster than the time to give up
++        {
++            Check(e.Start(), "ready");
++            for (var i = 0; i < 40 && !e.Process.IsOff; i++) { e.Send(out _); Thread.Sleep(50); }
++            Check(e.Off("no answers"), "silence in fast play");
++        }
++        using (var e = new Engine("noread"))
++        {
++            Check(e.Start(), "ready");
++            var clock = Stopwatch.StartNew();
++            for (var i = 0; i < 3000; i++) { e.Send(out _); if (i % 2 == 0) e.Cancel(); }
++            Check(clock.ElapsedMilliseconds < 2000, $"a full pipe holds nobody up: {clock.ElapsedMilliseconds} ms");
++        }
++    }
++
++    public static void GarbageAndErrors()
++    {
++        using (var e = new Engine("garbage"))
++        {
++            Check(e.Start(), "ready");
++            e.Send(out var first);
++            Better(Get(first)); // four bad lines and a good one
++            e.Send(out var second);
++            Check(Get(second) is null && e.Off("unreadable") && e.Gone(), "five in a row");
++        }
++        using (var e = new Engine("errors"))
++        {
++            Check(e.Start(), "ready");
++            for (var i = 0; i < 3; i++) { e.Send(out var answer); Check(Get(answer) is null, "error"); }
++            Check(e.Off("errors (internal)"), "off after three errors");
++        }
++        using (var e = new Engine("need"))
++        {
++            Check(e.Start(), "ready");
++            e.Send(out var some, [4, 5]);
++            Check(Get(some) is { Moves: 1, IsLast: true } v && v.P[0] is null && v.P[4] == .3, "only the wanted ones");
++            e.Send(out var all);
++            Check(Get(all) is null, "a missing value is no answer");
++        }
++        using (var e = new Engine("cancels"))
++        {
++            Check(e.Start(), "ready");
++            for (var i = 0; i < 10; i++) { Check(e.Send(out var answer), "taken"); e.Cancel(); Check(!answer.Wait(10), "nothing after a cancel"); }
++            Check(!e.Process.IsOff, "cancelled positions are no failure");
++        }
++    }
++
++    public static void OutOfOrder()
++    {
++        using var e = new Engine("order");
++        Check(e.Start(), "ready");
++        for (var i = 0; i < 10; i++)
++        {
++            e.Send(out var a);
++            e.Send(out var b);
++            e.Send(out var c);
++            Better(Get(c));
++            Check(!a.Wait(20) && !b.IsCompleted, "answers of positions that are gone");
++        }
++    }
++
++    /// <summary>Two new starts after waiting, then no more; a process that does not end is left alone and has no successor.</summary>
++    public static void CrashAndRestart()
++    {
++        using (var e = new Engine("crash"))
++        {
++            for (var run = 1; run <= 3; run++)
++            {
++                Check(SpinWait.SpinUntil(() => { if (!e.Process.IsReady) e.Send(out _); return e.Process.IsReady; }, 8000) && e.Process.Starts == run, $"start {run}");
++                e.Send(out var good);
++                Better(Get(good));
++                e.Send(out var lost);
++                Check(Get(lost) is null, "the position at the crash gets an end");
++                Check(e.Gone(), "ended");
++                Check(!e.Send(out _), "not at once");
++            }
++            Check(e.Off("too often") && e.Process.Starts == 3, "no third new start");
++        }
++        using (var e = new Engine("dead"))
++        {
++            SpinWait.SpinUntil(() => { e.Send(out _); return e.Process.IsOff; }, 8000);
++            Check(e.Off("too often") && e.Process.Starts == 3 && e.Log.Any(l => l.Contains("no torch", StringComparison.Ordinal)), "a program that ends at once");
++        }
++        using (var e = new Engine("stuck", Fast with { Exit = TimeSpan.FromMilliseconds(200), MaxMisses = 1 }))
++        {
++            Check(e.Start(), "ready");
++            e.Send(out var answer);
++            Check(Get(answer) is null && e.Off("no answer in time") && !e.Send(out _) && e.Process.Starts == 1, "no second one next to it");
++            Check(!e.Gone(100), "it is not killed");
++            Check(e.Gone(), "it ended by itself");
++        }
++    }
++
++    // ------------------------------------------------------------------ the coordinator
++
++    private sealed class FakeRefiner(bool withSearch = true) : IContinuationRefiner
++    {
++        public readonly ConcurrentQueue<(long Id, Action<ContinuationBetterValues?> Answer)> Open = new();
++        public readonly ConcurrentQueue<long> Cancelled = new();
++        public Func<Action<ContinuationBetterValues?>, bool>? AtOnce;
++        public bool Refuse, Disposed;
++        public bool StartsWithSearch => withSearch;
++        public bool TryRefine(long id, ContinuationRootRequest root, IReadOnlyList<int>? need, Action<ContinuationBetterValues?> answer)
++        {
++            Check(withSearch ? need is null : need!.SequenceEqual([2, 4, 5]), "need");
++            if (Refuse) return false;
++            if (AtOnce is { } now) return now(answer);
++            Open.Enqueue((id, answer));
++            return true;
++        }
++        public void Cancel(long id) => Cancelled.Enqueue(id);
++        public ValueTask DisposeAsync() { Disposed = true; return ValueTask.CompletedTask; }
++    }
++
++    /// <summary>1.00 .90 .85 .70 .60 with P_2, P_4 and P_5 open, after Search is let go.</summary>
++    private sealed class Evaluator(bool undecided) : IContinuationProbabilityEvaluator
++    {
++        public readonly ManualResetEventSlim Search = new(true);
++        public string ModelId => "fake";
++        public string RulesId => "fake-rules";
++        public string Definition => "定義";
++        public int MaxBagHypotheses => 8;
++        public bool CanRefine(ContinuationRootRequest root) => true;
++        public ContinuationEvaluation? FromRefiner(ContinuationRootRequest root, IReadOnlyList<ContinuationBetterValue?> v) =>
++            v.Skip(1).Any(x => x is null) ? null : Make(v.Select(x => (float?)x?.P ?? float.NaN).ToArray()) with { IsProvisional = true };
++        public ContinuationEvaluation Evaluate(ContinuationRootRequest root, CancellationToken cancellationToken)
++        {
++            Search.Wait(cancellationToken);
++            float[] p = [1, .9f, .85f, .7f, .6f];
++            return Make(p) with { Undecided = undecided ? [2, 4, 5] : [], Refine = v => Make(p.Select((x, i) => (float?)v[i]?.P ?? x).ToArray()) };
++        }
++        private static ContinuationEvaluation Make(float[] v) { var p = ContinuationProbabilities.FromSpan(v); return new(p, p, p, TimeSpan.FromMilliseconds(1)); }
++    }
++
++    private sealed class Row : IDisposable
++    {
++        public readonly ConcurrentQueue<ContinuationProbabilityTelemetry> Seen = new();
++        public readonly FakeRefiner Refiner;
++        public readonly Evaluator Evaluator;
++        public readonly ContinuationProbabilityCoordinator Coordinator;
++        private int _step;
++
++        public Row(bool withSearch = true, bool undecided = true)
++        {
++            (Refiner, Evaluator) = (new(withSearch), new(undecided));
++            Coordinator = new(Evaluator, Refiner);
++            Coordinator.Updated += (_, t) => Seen.Enqueue(t);
++        }
++
++        public ContinuationProbabilityTelemetry Last => Coordinator.LatestTelemetry!;
++        public long Submit(bool same = false)
++        {
++            if (!same) _step++;
++            return Coordinator.Submit(new(new BoardSnapshot().WithCell(_step % 10, _step / 10, CellKind.Garbage), CellKind.S, null, false, Queue, [111], _step, _step, _step, 1)).ContextId;
++        }
++
++        /// <summary>A new position; waits until the refiner has it and, unless search is false, until the value of the search is shown.</summary>
++        public Action<ContinuationBetterValues?> Next(bool search = true)
++        {
++            Seen.Clear();
++            if (!search) Evaluator.Search.Reset();
++            Submit();
++            Check(Until(() => !Refiner.Open.IsEmpty && (!search || Seen.Count >= 1)), "position");
++            Refiner.Open.TryDequeue(out var one);
++            return one.Answer;
++        }
++
++        public void Shows(double p2, double p4, double p5, ContinuationRefinement state, int count, string what) =>
++            Check(Last is { P: { } p } && Math.Abs(p.P2 - p2) < 1e-6 && Math.Abs(p.P4 - p4) < 1e-6 && Math.Abs(p.P5 - p5) < 1e-6 && Last.Refinement == state && Seen.Count == count, $"{what}: {Last.P} {Last.Refinement} {Seen.Count}");
++
++        public static bool Until(Func<bool> done) => SpinWait.SpinUntil(done, Program.Wait);
++        public void Dispose() { Evaluator.Search.Set(); Coordinator.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
++    }
++
++    private static ContinuationBetterValues V(int moves, double p2, double p4, double p5, bool last = false) => new(moves, [1, p2, .85, p4, p5], last);
++
++    /// <summary>What replaces what, and when the numbers stay.</summary>
++    public static void WhichValueIsShown()
++    {
++        using var row = new Row();
++        var (running, refined, confirmed, none) = (ContinuationRefinement.Running, ContinuationRefinement.Refined, ContinuationRefinement.Confirmed, ContinuationRefinement.None);
++
++        // the search first, then 1, 2 and 4 moves; 3 is not used; P_2 stays at 1 move; P_1 and P_3 are not open
++        var answer = row.Next();
++        row.Shows(.9, .7, .6, running, 1, "search");
++        Equal("先読み中", ContinuationProbabilityPresentation.Create(row.Last).StatusText);
++        answer(new(1, [.96, .88, .8, .65, .5], false));
++        row.Shows(.88, .65, .5, running, 2, "1 move");
++        Check(row.Last.P is { P1: 1, P3: .85f }, "what the search is sure of stays");
++        answer(V(2, .86, .6, .45));
++        row.Shows(.88, .6, .45, running, 3, "2 moves, not for P_2");
++        answer(V(3, .7, .1, .1));
++        row.Shows(.88, .6, .45, running, 3, "3 moves are not used");
++        answer(V(4, .7, .5, .4, true));
++        row.Shows(.88, .5, .4, refined, 4, "4 moves");
++        Equal("先読み済", ContinuationProbabilityPresentation.Create(row.Last).StatusText);
++        answer(V(6, .1, .1, .1, true));
++        answer(null);
++        row.Shows(.88, .5, .4, refined, 4, "nothing after the last one");
++        Check(row.Coordinator.Submit(new(new BoardSnapshot().WithCell(1, 0, CellKind.Garbage), CellKind.S, null, false, Queue, [111], 9, 9, 9, 1)).Refinement == refined && row.Refiner.Open.IsEmpty, "the same facts again start nothing");
++
++        // small changes: the numbers stay until they add up; the mark changes at the end
++        answer = row.Next();
++        answer(V(1, .89, .69, .59));
++        row.Shows(.9, .7, .6, running, 1, "small change");
++        answer(V(2, .885, .685, .585));
++        row.Shows(.9, .7, .6, running, 1, "still small");
++        answer(V(4, .9, .71, .6, true));
++        row.Shows(.9, .7, .6, confirmed, 2, "confirmed");
++
++        // a last answer that is not in the list is used, one of fewer moves is not
++        answer = row.Next();
++        answer(V(2, .8, .5, .4));
++        answer(V(1, .9, .9, .9));
++        row.Shows(.9, .5, .4, running, 2, "never back");
++        answer(V(3, .7, .45, .35, true));
++        row.Shows(.9, .45, .35, refined, 3, "ended at 3 moves");
++
++        // no answer at all; broken answers
++        answer = row.Next();
++        answer(null);
++        row.Shows(.9, .7, .6, none, 2, "no answer");
++        Equal("完了", ContinuationProbabilityPresentation.Create(row.Last).StatusText);
++        answer = row.Next();
++        answer(new(1, [1], false));
++        row.Shows(.9, .7, .6, running, 1, "broken");
++
++        // the refiner is faster than the search
++        answer = row.Next(search: false);
++        answer(V(1, .8, .5, .4));
++        row.Shows(.8, .5, .4, running, 1, "first value from the refiner");
++        Check(row.Last.IsProvisional && float.IsNaN(row.Last.P!.Value.P1), "without a proof yet, and without P_1");
++        Check(ContinuationProbabilityPresentation.Create(row.Last).Values is ["—", "0.80", ..], "P_1 is empty until the search has it");
++        answer(V(2, .81, .51, .41));
++        row.Shows(.8, .5, .4, running, 1, "small change before the search");
++        row.Evaluator.Search.Set();
++        Check(Row.Until(() => row.Seen.Count == 2), "search");
++        row.Shows(.8, .51, .41, running, 2, "the search comes later and does not go back");
++        Check(row.Last.P!.Value.P1 == 1, "P_1 of the search");
++        answer(V(4, .5, .3, .2, true));
++        row.Shows(.8, .3, .2, refined, 3, "4 moves after it");
++
++        // everything there before the search
++        answer = row.Next(search: false);
++        answer(V(1, .8, .5, .4));
++        answer(V(2, .7, .4, .3));
++        answer(V(4, .6, .2, .1, true));
++        row.Shows(.8, .2, .1, running, 3, "three values before the search");
++        row.Evaluator.Search.Set();
++        Check(Row.Until(() => row.Seen.Count == 4), "search");
++        row.Shows(.8, .2, .1, refined, 4, "the numbers stay");
++
++        // a provisional 1 that the search knows better
++        using var sure = new Row(undecided: false);
++        answer = sure.Next(search: false);
++        answer(V(1, .8, .5, .4));
++        sure.Evaluator.Search.Set();
++        Check(Row.Until(() => sure.Seen.Count == 2), "search");
++        sure.Shows(.9, .7, .6, none, 2, "nothing open: the value of the search");
++        Check(sure.Refiner.Cancelled.Contains(sure.Last.ContextId), "no more work for it");
++        answer(V(4, .1, .1, .1, true));
++        sure.Shows(.9, .7, .6, none, 2, "and nothing after it");
++    }
++
++    public static void OldAnswersAndFailures()
++    {
++        using var row = new Row();
++        // a new position: the old one is cancelled, its late answer is dropped, also when the new one has no value yet
++        var late = row.Next();
++        var old = row.Last.ContextId;
++        row.Evaluator.Search.Reset();
++        row.Seen.Clear();
++        var next = row.Submit();
++        Check(row.Refiner.Cancelled.Contains(old), "cancelled");
++        late(V(4, .1, .1, .1, true));
++        Check(row.Last.State == ContinuationProbabilityState.Computing && row.Seen.IsEmpty, "a late answer is no first value");
++        row.Evaluator.Search.Set();
++        Check(Row.Until(() => row.Seen.Count == 1) && row.Last.ContextId == next && row.Last.P!.Value.P5 == .6f, "the value of the new one");
++        Check(Row.Until(() => !row.Refiner.Open.IsEmpty), "refining");
++        row.Coordinator.Invalidate(99, 99, "NEXT");
++        Check(row.Refiner.Cancelled.Contains(next), "cancelled when the facts are gone");
++        row.Refiner.Open.TryDequeue(out var gone);
++        gone.Answer(V(1, .1, .1, .1));
++        Check(row.Last.State == ContinuationProbabilityState.Unavailable, "no value after that");
++
++        // refused; broken; answers from another thread at once
++        row.Refiner.Refuse = true;
++        row.Seen.Clear();
++        row.Submit();
++        Check(Row.Until(() => row.Seen.Count == 1) && row.Last.Refinement == ContinuationRefinement.None, "not possible now");
++        row.Refiner.Refuse = false;
++        row.Refiner.AtOnce = _ => throw new InvalidOperationException();
++        row.Seen.Clear();
++        row.Submit();
++        Check(Row.Until(() => row.Seen.Count == 1) && row.Last.Refinement == ContinuationRefinement.None, "a broken refiner");
++        row.Refiner.AtOnce = answer => { answer(V(1, .8, .5, .4)); Task.Run(() => answer(V(4, .8, .3, .2, true))); return true; };
++        for (var i = 0; i < 50; i++)
++        {
++            row.Submit();
++            Check(Row.Until(() => row.Last is { Refinement: ContinuationRefinement.Refined }) && row.Last.P is { P4: .3f, P5: .2f }, $"answers before TryRefine returns: {row.Last}");
++        }
++        row.Dispose();
++        Check(row.Refiner.Disposed, "disposed with the coordinator");
++
++        // the kind that waits for the search and gets the open n
++        using var later = new Row(withSearch: false);
++        var after = later.Next();
++        later.Shows(.9, .7, .6, ContinuationRefinement.Running, 1, "first value");
++        after(new(1, [null, .8, null, .5, .4], true));
++        later.Shows(.8, .5, .4, ContinuationRefinement.Refined, 2, "one better value");
++        using var idle = new Row(withSearch: false, undecided: false);
++        idle.Submit();
++        Check(Row.Until(() => idle.Seen.Count == 1) && idle.Refiner.Open.IsEmpty && idle.Last.Refinement == ContinuationRefinement.None, "nothing open: never asked");
++    }
++
++    /// <summary>With the fake process and positions faster than it: per position at most a first value, three better ones and the end mark, never for an older position.</summary>
++    public static void FastPlayWithProcess()
++    {
++        foreach (var mode in new[] { "good", "order", "garbage", "crash", "silent" })
++        {
++            var engine = new Engine(mode, Fast with { Restarts = [TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1)] });
++            var coordinator = new ContinuationProbabilityCoordinator(new Evaluator(true), engine.Process);
++            var (last, better) = (0L, 0);
++            var problems = new ConcurrentQueue<string>();
++            var stage = new Dictionary<long, int>();
++            var gate = new object();
++            coordinator.Updated += (_, t) =>
++            {
++                if (t.State != ContinuationProbabilityState.Completed) return;
++                lock (gate)
++                {
++                    if (t.ContextId < last) problems.Enqueue($"{t.ContextId} after {last}");
++                    last = t.ContextId;
++                    var now = stage[t.ContextId] = stage.GetValueOrDefault(t.ContextId) + 1;
++                    if (now > 5) problems.Enqueue($"{t.ContextId}: value {now} {t.Refinement}");
++                    if (t.P is not ({ P4: .7f, P5: .6f } or { P4: .6f, P5: .5f } or { P4: .5f, P5: .4f } or { P4: .4f, P5: .3f })) problems.Enqueue($"a value of another position: {t.P}");
++                    if (t.Refinement == ContinuationRefinement.Refined) { better++; if (t.P is not { P4: .4f, P5: .3f }) problems.Enqueue($"not the last value: {t.P}"); }
++                }
++            };
++            var random = new Random(3);
++            var clock = Stopwatch.StartNew();
++            for (var step = 1; step <= 250; step++)
++            {
++                coordinator.Submit(new(new BoardSnapshot().WithCell(step % 10, step / 10 % 20, CellKind.Garbage), CellKind.S, null, false, Queue, [111], step, step, step, 1));
++                if (random.Next(3) != 0) Thread.Sleep(random.Next(0, 25));
++            }
++            Thread.Sleep(100);
++            Check(coordinator.LatestTelemetry is { State: ContinuationProbabilityState.Completed }, $"{mode}: the last position has its value");
++            coordinator.DisposeAsync().AsTask().GetAwaiter().GetResult();
++            Check(engine.Gone(), $"{mode}: ended");
++            Check(problems.IsEmpty, $"{mode}: {string.Join(" | ", problems.Take(5))}");
++            Console.WriteLine($"     {mode}: {stage.Count} positions, {better} better values, {engine.Process.Starts} starts, {clock.ElapsedMilliseconds} ms");
++            if (mode is "good") Check(better > 20, "too few better values");
++        }
++    }
++
++    // ------------------------------------------------------------------ bounds, order, metrics, reliability; settings
++
++    /// <summary>The evaluation of a real (tiny) net with better values: proven bounds and the order hold, the other metrics follow.</summary>
++    public static void BetterValuesFit()
++    {
++        var folder = Path.Combine(RecordedFlowTests.Fixtures, "queue", "tiny-row");
++        var evaluator = ContinuationProbabilityFeature.LoadEvaluator(new(true, folder));
++        try
++        {
++            var random = new Random(5);
++            var (cut, open) = (0, 0);
++            for (var k = 0; k < 40; k++)
++            {
++                var rows = new ushort[40];
++                for (var y = 0; y < 3 + random.Next(12); y++) rows[y] = (ushort)(0x3FF & ~(1 << random.Next(10)) & ~(1 << random.Next(10)));
++                if (k % 4 == 3) for (var y = 0; y < 16 + k % 5; y++) rows[y] = (ushort)(0x3FF & ~(1 << (y % 2 == 0 ? 0 : 9))); // hardly any room: low upper bounds
++                var root = Root with { Rows = rows };
++                ContinuationEvaluation? early = null;
++                var first = evaluator.Evaluate(root, e => early = e, CancellationToken.None);
++                Check(evaluator.CanRefine(root) || first.Undecided.Count == 0, "only positions it was tested for");
++                Check(evaluator.CanRefine(root) == (Enumerable.Range(0, 10).Min(x => Enumerable.Range(0, 20).Where(y => (rows[y] >> x & 1) != 0).Select(y => y + 1).DefaultIfEmpty(0).Max()) >= 6), "lowest column");
++                Check(early is null || early.Undecided.Count == 0 || early.Refine is not null, "before the proof too");
++                if (first.Refine is not { } refine) continue;
++                open++;
++                Check(!first.Undecided.Contains(1), "P_1 is never replaced");
++                foreach (var (p4, p5) in new[] { (.9, .8), (.2, .1), (0.0, 0.0), (1.0, 1.0), (.3, .7) })
++                {
++                    var r = refine([null, null, null, new(p4, 2), new(p5, 4)]);
++                    for (var n = 1; n < 5; n++) Check(r.Mean[n] >= r.Mean[n + 1], "order");
++                    foreach (var n in first.Proven ?? []) Check(r.Mean[n] == first.Mean[n], $"a proven value moved: P{n}");
++                    Check(r.Min == r.Mean && r.Max == r.Mean && ReferenceEquals(r.Proven, first.Proven) && r.ExtraMetrics.Count == first.ExtraMetrics.Count && r.Detail.Contains("4手先の平均", StringComparison.Ordinal), "the rest");
++                    for (var n = 1; n <= 3; n++) Check(r.Mean[n] == first.Mean[n], $"P{n} does not give way to later ones");
++                    if (r.Mean.P5 < p5 - 1e-6) cut++;
++                }
++                Check(refine(new ContinuationBetterValue?[5]).Mean == first.Mean, "nothing better, nothing changed");
++            }
++            Check(open > 5 && cut > 0, $"open {open}, cut {cut}");
++            var alone = evaluator.FromRefiner(Root, [new(1, 1), new(.5, 1), new(.6, 1), new(.4, 1), new(.45, 1)])!;
++            Check(alone is { IsProvisional: true, Mean: { P1: 1, P2: .5f, P3: .5f, P4: .4f, P5: .4f } } && evaluator.FromRefiner(Root, new ContinuationBetterValue?[5]) is null, "a value of the refiner alone");
++            var rest = evaluator.FromRefiner(Root, [null, new(.5, 1), new(.4, 1), new(.3, 1), new(.2, 1)])!;
++            Check(float.IsNaN(rest.Mean.P1) && rest.Mean is { P2: .5f, P5: .2f }, "without P_1");
++        }
++        finally { (evaluator as IDisposable)?.Dispose(); }
++    }
++
++    /// <summary>A model with "logit-mix-2": first value, better values and those that come before the search get the same shift, once.</summary>
++    public static void ShiftedOnce()
++    {
++        var source = Path.Combine(RecordedFlowTests.Fixtures, "queue", "tiny-look");
++        var folder = Directory.CreateTempSubdirectory("tetrio-continuation-shift-").FullName;
++        try
++        {
++            foreach (var f in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
++            {
++                var to = Path.Combine(folder, Path.GetRelativePath(source, f));
++                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
++                File.Copy(f, to);
++            }
++            var file = Path.Combine(folder, "model.json");
++            var manifest = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!;
++            IContinuationProbabilityEvaluator With(string formula, string shift)
++            {
++                manifest["shownValue"] = System.Text.Json.Nodes.JsonNode.Parse("{ \"formula\": \"" + formula + "\", \"clip\": 0.001, \"beam\": 24, \"depth\": 5, \"coefficients\": [[2,0.3,0],[1.5,0.3,0],[1,0.3,0],[0,0.3,0],[-1,0.3,0]]" + shift + " }");
++                File.WriteAllText(file, manifest.ToJsonString());
++                return ContinuationProbabilityFeature.LoadEvaluator(new(true, folder));
++            }
++            var old = With("logit-mix-1", "");
++            var made = With("logit-mix-2", ", \"shift\": { \"least_height\": 6, \"split_height\": 10, \"ranges\": [null, null, null, [[0.3,0.3,0.3,0.3]], [[0.4,0.4,0.4,0.4]]] }");
++            try
++            {
++                static double Up(double v, double a) => 1 / (1 + Math.Exp(-(Math.Log(v / (1 - v)) + a)));
++                bool Near(double a, double b) => Math.Abs(a - b) < 1e-5;
++                var (moved, compared) = (0, 0);
++                var random = new Random(8);
++                for (var k = 0; k < 40; k++)
++                {
++                    var rows = new ushort[40];
++                    var height = k % 8 == 0 ? 4 : 8 + random.Next(8);
++                    for (var y = 0; y < height; y++) rows[y] = (ushort)(0x3FF & ~(1 << random.Next(5)));
++                    var lowest = Enumerable.Range(0, 10).Min(x => Enumerable.Range(0, 20).Where(y => (rows[y] >> x & 1) != 0).Select(y => y + 1).DefaultIfEmpty(0).Max());
++                    var root = Root with { Rows = rows };
++                    var (a, b) = (old.Evaluate(root, CancellationToken.None), made.Evaluate(root, CancellationToken.None));
++                    Check(a.Mean.P1 == b.Mean.P1 && a.Mean.P2 == b.Mean.P2 && a.Mean.P3 == b.Mean.P3 && b.Mean.P4 >= a.Mean.P4 && b.Mean.P5 >= a.Mean.P5, "P_1 to P_3 stay");
++                    if (lowest < 6) Check(a.Mean == b.Mean, "low board");
++                    if (b.Mean.P4 > a.Mean.P4) moved++;
++                    if (a.Refine is not { } before || b.Refine is not { } after) continue;
++                    compared++;
++                    ContinuationBetterValue?[] better = [null, null, null, new(.05, 2), new(.05, 2)];
++                    var (p, q) = (before(better), after(better));
++                    Check(q.Mean.P4 >= p.Mean.P4 && q.Mean.P4 <= Math.Max(p.Mean.P4, Up(.05, .3)) + 1e-5 && q.Mean.P5 <= Math.Max(p.Mean.P5, Up(.05, .4)) + 1e-5, $"better values, once: {p.Mean} {q.Mean}");
++                }
++                Check(moved > 5 && compared > 5, $"moved {moved}, compared {compared}");
++                var tall = new ushort[40];
++                for (var y = 0; y < 8; y++) tall[y] = (ushort)(0x3FF & ~(1 << (y % 2)));
++                foreach (var (rows, a4, a5) in new[] { (tall, .3, .4), (new ushort[40], 0.0, 0.0) })
++                {
++                    var r = Root with { Rows = rows };
++                    var early = ((QueueNetContinuationEvaluator)made).FromRefiner(r, [null, new(.9, 1), new(.8, 1), new(.5, 1), new(.3, 1)])!.Mean;
++                    Check(Near(early.P2, .9) && Near(early.P3, .8) && Near(early.P4, Up(.5, a4)) && Near(early.P5, Up(.3, a5)), $"before the search: {early}");
++                }
++            }
++            finally { (old as IDisposable)?.Dispose(); (made as IDisposable)?.Dispose(); }
++
++            // P_4 has its own numbers by moves; P_5 keeps the one of the first value
++            var table = With("logit-mix-2", ", \"shift\": { \"least_height\": 6, \"split_height\": 10, \"ranges\": [null, null, null, [[0.3,0.3,0.3,0.3]], [[0.4,0.4,0.4,0.4]]], \"refined\": [null, null, null, { \"1\": 0.5, \"2\": 0.6, \"4\": 0.7 }, null] }");
++            try
++            {
++                static double Up(double v, double a) => 1 / (1 + Math.Exp(-(Math.Log(v / (1 - v)) + a)));
++                var tall = new ushort[40];
++                for (var y = 0; y < 8; y++) tall[y] = (ushort)(0x3FF & ~(1 << (y % 2)));
++                foreach (var (moves, a) in new[] { (1, .5), (2, .6), (3, .6), (4, .7) })
++                {
++                    var p = ((QueueNetContinuationEvaluator)table).FromRefiner(Root with { Rows = tall }, [null, new(.9, moves), new(.8, moves), new(.5, moves), new(.3, moves)])!.Mean;
++                    Check(Math.Abs(p.P4 - Up(.5, a)) < 1e-5 && Math.Abs(p.P5 - Up(.3, .4)) < 1e-5 && Math.Abs(p.P3 - .8) < 1e-6, $"after {moves} moves: {p}");
++                }
++            }
++            finally { (table as IDisposable)?.Dispose(); }
++        }
++        finally { Directory.Delete(folder, true); }
++    }
++
++    /// <summary>
++    /// The refiner on the CPU with a tiny net: the mean over the next piece of what the search says after its own move; it can be cancelled, and it does not
++    /// disturb a search that runs at the same time.
++    /// </summary>
++    public static void OnTheCpu()
++    {
++        var search = ContinuationQueueRootSearch.Load(Path.Combine(RecordedFlowTests.Fixtures, "queue", "tiny-look"));
++        var random = new Random(8);
++        var positions = Enumerable.Range(0, 12).Select(_ =>
++        {
++            var rows = new ushort[40];
++            for (var y = 0; y < 6 + random.Next(8); y++) rows[y] = (ushort)(0x3FF & ~(1 << random.Next(10)) & ~(1 << random.Next(10)));
++            return Root with { Rows = rows };
++        }).ToArray();
++        var alone = positions.Select(p => search.AfterOneMove(p, [2, 4, 5], 3, CancellationToken.None)).ToArray();
++        foreach (var v in alone) Check(v[0] is null && v[2] is null && v[1] is >= 0 and <= 1 && v[4] is >= 0 and <= 1, "the wanted n");
++        var o = search.DisplayFor(1) with { BudgetMilliseconds = 0 };
++        var plain = positions.Select(p => search.Evaluate(p, o, CancellationToken.None).Mean).ToArray();
++        var other = Task.Run(() => positions.Select(p => search.AfterOneMove(p, [2, 4, 5], 2, CancellationToken.None)).ToArray());
++        for (var i = 0; i < positions.Length; i++) Check(search.Evaluate(positions[i], o, CancellationToken.None).Mean == plain[i], "the search next to it");
++        for (var i = 0; i < positions.Length; i++) Check(Enumerable.Range(0, 5).All(n => alone[i][n] is not { } v || Math.Abs(v - other.Result[i][n]!.Value) < 1e-6), "the same value next to a search");
++        using (var stop = new CancellationTokenSource())
++        {
++            stop.Cancel();
++            try { search.AfterOneMove(positions[0], [5], 2, stop.Token); Check(false, "cancelled"); } catch (OperationCanceledException) { }
++        }
++
++        var refiner = new ContinuationSearchRefiner(search, 2);
++        var answers = new ConcurrentQueue<(long Id, ContinuationBetterValues? Values)>();
++        void Send(long id, int at) => Check(refiner.TryRefine(id, positions[at], [2, 4, 5], v => answers.Enqueue((id, v))), "taken");
++        Send(1, 0);
++        Check(SpinWait.SpinUntil(() => answers.Count == 1, 5000) && answers.TryDequeue(out var a) && a.Id == 1 && a.Values is { Moves: 1, IsLast: true } && Math.Abs(a.Values.P[4]!.Value - alone[0][4]!.Value) < 1e-6, "value");
++        for (var id = 2; id < 60; id++) { Send(id, id % 12); if (id % 3 == 0) refiner.Cancel(id); else if (id % 3 == 1) Thread.Sleep(2); }
++        Send(100, 1);
++        Check(SpinWait.SpinUntil(() => answers.Any(x => x.Id == 100), 5000), "the last one is answered");
++        Check(answers.Select(x => x.Id).SequenceEqual(answers.Select(x => x.Id).Order()) && answers.All(x => x.Id % 3 != 0 || x.Id == 100), "in order, nothing for a cancelled one");
++        Check(!refiner.TryRefine(101, positions[0], null, _ => { }) && !refiner.TryRefine(102, positions[0], [], _ => { }), "nothing wanted");
++        refiner.DisposeAsync().AsTask().GetAwaiter().GetResult();
++        Check(!refiner.TryRefine(103, positions[0], [5], _ => { }), "disposed");
++    }
++
++    public static void Settings()
++    {
++        static ContinuationProbabilitySettings From(params (string Name, string Value)[] set) =>
++            ContinuationProbabilitySettings.Create(name => set.FirstOrDefault(s => s.Name == name).Value, AppContext.BaseDirectory);
++        var on = (ContinuationProbabilitySettings.EnableVariable, "1");
++        var gpu = (ContinuationRefinerSettings.EnableVariable, "gpu");
++        foreach (var off in new[] { "0", "1", "off", "" }) Check(From(on).Refiner is null && From(on, (ContinuationRefinerSettings.EnableVariable, off)).Refiner is null, "off by default");
++        Check(!From(gpu).Enabled, "it does not turn the display on");
++        Check(From(on, (ContinuationRefinerSettings.EnableVariable, " CPU ")).Refiner is { Backend: ContinuationRefinerBackend.Cpu } cpu && cpu.Moves.SequenceEqual([1, 2, 4]), "cpu");
++        foreach (var (text, moves) in new[] { ("2", "2"), (" 1, 3 ,6", "1,3,6"), ("4,2", "1,2,4"), ("1,x", "1,2,4"), ("7", "1,2,4"), ("", "1,2,4") })
++            Equal(moves, string.Join(',', From(on, gpu, (ContinuationRefinerSettings.MovesVariable, text)).Refiner!.Moves));
++        var folder = Directory.CreateTempSubdirectory("tetrio-refiner-").FullName;
++        try
++        {
++            string File_(string name, string text) { var path = Path.Combine(folder, name); File.WriteAllText(path, text); return path; }
++            var (python, script, net) = (File_("python.exe", ""), File_("r.py", ""), File_("net-7.pt", ""));
++            var log = new List<string>();
++            var settings = From(on, gpu, (ContinuationRefinerSettings.PythonVariable, $"\"{python}\""), (ContinuationRefinerSettings.ScriptVariable, script),
++                (ContinuationRefinerSettings.NetVariable, net)).Refiner!;
++            Check(settings.Find(folder, "r", log.Add) is null && log.Count == 1, "no model.json");
++            File_("model.json", """{ "source": "net-7.pt" }""");
++            var start = settings.Find(folder, "r", log.Add)!;
++            Check(start.FileName == python && start.Model == "net-7" && start.Rules == "r" && start.ShownSha256.Length == 64 && start.Arguments.SequenceEqual(["-u", script, "--net", net, "--shown", Path.Combine(folder, "model.json")]), "start");
++            Check((settings with { Python = null }).Find(folder, "r", log.Add) is null && log[^1].Contains(ContinuationRefinerSettings.PythonVariable, StringComparison.Ordinal), "no python");
++            Check((settings with { Script = script + "x" }).Find(folder, "r", log.Add) is null && (settings with { Net = net + "x" }).Find(folder, "r", log.Add) is null, "missing files");
++            File_("model.json", """{ "source": "..\\net-7.pt" }""");
++            Check(settings.Find(folder, "r", log.Add) is null && !log.Any(l => l.Contains(folder, StringComparison.OrdinalIgnoreCase)), "a path in source; no paths in the log");
++        }
++        finally { Directory.Delete(folder, true); }
++    }
++}
+diff --git a/tools/ContinuationRuntime.Tests/AfterMoveTests.cs b/tools/ContinuationRuntime.Tests/AfterMoveTests.cs
+new file mode 100644
+index 0000000..b640c2c
+--- /dev/null
++++ b/tools/ContinuationRuntime.Tests/AfterMoveTests.cs
+@@ -0,0 +1,81 @@
++using TetrioParity.ContinuationRuntime;
++
++namespace TetrioParity.ContinuationRuntime.Tests;
++
++/// <summary>ContinuationQueueRootSearch.AfterOneMove.</summary>
++internal static class AfterMoveTests
++{
++    /// <summary>
++    /// The mean over all pieces that can come, each position after the move put together here by hand and searched by the ordinary Evaluate. The bag is counted
++    /// here from the pieces themselves. Positions before HOLD, after a swap (also with the piece in play still in the bag) and after the first HOLD.
++    /// </summary>
++    public static void LikeSearchesOfTheNextPositions(string model, string starts)
++    {
++        var search = ContinuationQueueRootSearch.Load(model);
++        var none = CancellationToken.None;
++        var o = search.DisplayFor(1) with { Threads = 2, BudgetMilliseconds = 0, RootMonotone = ContinuationMonotone.None };
++        o = o with { Beam = Math.Max(o.Beam, o.WidestBeam), WidestBeam = 0 };
++        var (kinds, spins, stillInBag, worst) = (new int[3], 0, 0, 0.0);
++        foreach (var start in GoldenTests.ReadStarts(starts).Where((_, i) => i % 41 == 0))
++        {
++            var plain = GoldenTests.ToRequest(start);
++            if (plain.HoldUsed || plain.RemainingBagHypotheses.Count != 1 || plain.Next.Count < 5) continue;
++            foreach (var kind in new[] { 0, 1, 2 })
++            {
++                var (request, bag) = (plain, new Bag(plain.RemainingBagHypotheses[0]));
++                if (kind == 1)
++                {
++                    // the piece in HOLD comes into play, the one in play goes away; nothing is drawn
++                    if (plain.Hold > 6 || plain.Hold == plain.Current) continue;
++                    request = plain with { Current = plain.Hold, Hold = plain.Current, HoldUsed = true };
++                    if (bag.Has(request.Current)) stillInBag++;
++                }
++                if (kind == 2)
++                {
++                    // HOLD was empty: the first NEXT piece is drawn and comes into play, another one comes into sight
++                    var seen = new Bag(plain.RemainingBagHypotheses[0]);
++                    foreach (var p in plain.Next) seen.Draw(p);
++                    bag.Draw(plain.Next[0]);
++                    request = plain with { Current = plain.Next[0], Hold = plain.Current, HoldUsed = true, Next = [.. plain.Next.Skip(1), seen.Any()], RemainingBagHypotheses = [bag.Mask] };
++                }
++                kinds[kind]++;
++                var moves = new Dictionary<int, (ushort[] Rows, int Hold, bool Spin)>();
++                var value = search.AfterOneMove(request, [1, 2, 3, 4, 5], 2, none, (n, rows, hold, spin) => { lock (moves) moves[n] = (rows, hold, spin); });
++                // the pieces that can follow the five visible ones
++                foreach (var p in request.Next) bag.Draw(p);
++                var coming = Enumerable.Range(0, 7).Where(bag.Has).ToArray();
++                for (var n = 1; n <= 5; n++)
++                {
++                    if (!moves.TryGetValue(n, out var m)) { Assert.True(value[n - 1] == 0, "no move"); continue; }
++                    Assert.True(!request.HoldUsed || m.Hold == request.Hold, "HOLD is not free on this move");
++                    var left = n - (m.Spin ? 1 : 0);
++                    if (m.Spin) spins++;
++                    var expected = 1.0;
++                    if (left > 0)
++                    {
++                        var after = new Bag(request.RemainingBagHypotheses[0]);
++                        after.Draw(request.Next[0]);
++                        expected = coming.Average(p => (double)search.Evaluate(new ContinuationRootRequest(m.Rows, request.Next[0], m.Hold & 7, m.Hold >= 8, [.. request.Next.Skip(1), p], [after.Mask]), o, none).Mean[left]);
++                    }
++                    worst = Math.Max(worst, Math.Abs(expected - value[n - 1]!.Value));
++                }
++            }
++        }
++        Program.Info($"positions before HOLD {kinds[0]}, after a swap {kinds[1]} ({stillInBag} with the same piece still in the bag), after the first HOLD {kinds[2]}; {spins} moves are T-spins; max|diff|={worst:E1}");
++        Assert.True(kinds.All(k => k >= 3) && stillInBag >= 1 && spins > 0 && worst < 1e-6, $"mean over the next pieces: {worst:E2}");
++    }
++
++    /// <summary>What is left of a bag of seven, piece by piece.</summary>
++    private sealed class Bag(int mask)
++    {
++        private readonly List<int> _left = Enumerable.Range(0, 7).Where(p => (mask >> p & 1) != 0).ToList();
++        public int Mask => _left.Sum(p => 1 << p);
++        public bool Has(int piece) => _left.Contains(piece);
++        public int Any() => _left[_left.Count / 2];
++        public void Draw(int piece)
++        {
++            if (!_left.Remove(piece)) throw new InvalidOperationException($"piece {piece} is not in the bag");
++            if (_left.Count == 0) _left.AddRange(Enumerable.Range(0, 7));
++        }
++    }
++}
+diff --git a/tools/ContinuationRuntime.Tests/Fixtures/queue/value-shift.json b/tools/ContinuationRuntime.Tests/Fixtures/queue/value-shift.json
+new file mode 100644
+index 0000000..100c681
+--- /dev/null
++++ b/tools/ContinuationRuntime.Tests/Fixtures/queue/value-shift.json
+@@ -0,0 +1 @@
++{"source": "benchmarks/refit_w5.py move", "value": [0.0, 0.02, 0.0200001, 0.03, 0.05, 0.15, 0.25, 0.375, 0.5, 0.625, 0.75, 0.85, 0.95, 0.9799999, 0.98, 1.0, 0.625095466604667, 0.8972138009695755, 0.7756856902451935, 0.22520718999059186, 0.30016628491122543, 0.8735534453962619, 0.005265304565574724, 0.8212284183827663, 0.7970694287520462, 0.4679349528437208, 0.3030324268193135, 0.2784256121007733, 0.2548695876541246, 0.4450763058826466, 0.5045482589579533, 0.5534973520744925, 0.9955002834343927, 0.7926619192137531, 0.6221792294411627, 0.9889601476818849, 0.21530869823559895, 0.16021203385784455, 0.6125396042730308, 0.04394200796138337, 0.03568027877359614, 0.5148888202713703, 0.4662060253252891, 0.9171677731928523, 0.6292262544910104, 0.5141176465995139, 0.49687343539350426, 0.24751492202733083, 0.01179402554250586, 0.19240214398531064, 0.6920321208818392, 0.2006067239869952, 0.3695363106022067, 0.0037342420520759534, 0.8300477298017456, 0.15446108106143985, 0.26759930456378545, 0.8803321539808286, 0.5097908098684232, 0.8471502463658693, 0.6397171669425262, 0.7417709473618571, 0.09149560506304566, 0.5411438213764888, 0.50777223630035, 0.8713393766928806, 0.3612640590141576, 0.5981840672072131, 0.05925164234550362, 0.3876318011107287, 0.32303634625820665, 0.15019972907045187, 0.8163381038190757, 0.37944617155031246, 0.9787478844112216, 0.5899916930106103, 0.6050562538298513, 0.6379965807883322, 0.6764502438127883, 0.1507880191683687, 0.44031346718818754, 0.23956396182952333, 0.40249829810398163, 0.09670409393174562, 0.9678280510488214, 0.21500403735588003, 0.6717651626112849, 0.3004200814790703, 0.8740770261495044, 0.6622147383384538, 0.13161581580830573, 0.8450743208745529, 0.9449481711449795, 0.9039167881959268, 0.5697191478592772, 0.1454599537609269, 0.19246349496833237, 0.9279056847445244, 0.5523264876672638, 0.18055249844891164, 0.8840568941964699, 0.6415717052224807, 0.5696942744738079, 0.3762878361299201, 0.41095528215712984, 0.23948921268184487, 0.03805728669123909, 0.876218808109271, 0.4677302168140961, 0.5476351992137353, 0.3221633097802251, 0.7513249198549279, 0.025196870801760363, 0.37218527256520395, 0.03035029438411163, 0.12289210220500935, 0.9671482353973677, 0.6577607300385144, 0.4282202463894813, 0.5237401079104803, 0.8728092085647744, 0.3442106669960262, 0.5902909822897147, 0.6836843733395437, 0.35541377702351207, 0.5190984864959901, 0.7652473832785226, 0.9091793139905502, 0.1510622780768155, 0.9334193923074285, 0.005178865815432143, 0.752977503597754, 0.8105268303172452, 0.13676405154258153, 0.41890365091318515, 0.8152562779950456, 0.014271189684610608, 0.6284619478662907, 0.7930236580980341, 0.5130035828222085, 0.7258494205510871, 0.22642348269714407, 0.19852114799267284, 0.3631269505503516, 0.17940602756714652, 0.34606143911247844, 0.9481240614108147, 0.5733327176111209, 0.34006806742083984, 0.2715246198087853, 0.9520394907075223, 0.44447820964711326, 0.9803947508805895, 0.515522669106271, 0.521166129026224, 0.8965405237160008, 0.7427674182150396, 0.5806528638528226, 0.4266495038362583, 0.8781878594182805, 0.4116461499068884, 0.9227595761684675, 0.06871535212186153, 0.42999686190116304, 0.519514819877859, 0.9509381955818498, 0.25099924666475815, 0.8060391472621088, 0.6764711999985934, 0.717085904281123, 0.6296221828402035, 0.97156070846158, 0.33268145921132486, 0.39827555967937056, 0.2029117522135162, 0.05070405527227051, 0.2129081949753392, 0.9154643971239083, 0.8401688171583896, 0.11240574149257898, 0.6037790253168653, 0.4791964948896248, 0.5946848704882786, 0.6592750066090632, 0.3066594908888719, 0.9613508447364569, 0.4658400350611249, 0.6281008548649069, 0.6352261838997132, 0.18388939650969116, 0.06186541815637414, 0.4115168234979749, 0.7640300884384686, 0.8152217882917717, 0.729989249002065, 0.113204952525223, 0.9133548615310455, 0.8020365779972838, 0.8776913666495335, 0.5233041529751773], "lowest": [17, 19, 6, 0, 3, 0, 9, 0, 5, 5, 14, 5, 19, 3, 20, 11, 5, 0, 6, 12, 2, 3, 2, 14, 1, 0, 9, 6, 11, 19, 18, 11, 13, 17, 9, 13, 4, 12, 4, 4, 15, 12, 7, 0, 4, 16, 9, 20, 18, 17, 0, 1, 12, 7, 17, 6, 3, 2, 6, 13, 2, 16, 6, 6, 13, 18, 9, 16, 6, 2, 17, 16, 15, 18, 10, 4, 12, 12, 8, 13, 5, 12, 16, 2, 9, 13, 1, 13, 19, 17, 14, 16, 7, 6, 1, 15, 6, 18, 9, 18, 2, 3, 7, 0, 10, 13, 13, 4, 3, 11, 13, 19, 18, 7, 3, 5, 18, 9, 20, 13, 12, 2, 12, 7, 17, 2, 4, 13, 14, 17, 11, 7, 6, 7, 13, 11, 6, 4, 14, 5, 4, 6, 17, 9, 12, 1, 7, 15, 16, 12, 18, 6, 3, 1, 4, 16, 18, 2, 10, 2, 17, 2, 13, 1, 15, 19, 15, 5, 17, 6, 15, 17, 10, 13, 17, 3, 0, 9, 3, 18, 18, 7, 6, 14, 9, 2, 13, 15, 1, 16, 11, 17, 17, 14, 7, 7, 15, 1, 4, 10], "cases": [{"ranges": [[0.3, 0.39, 0.28, 0.16]], "result": [0.0, 0.02, 0.02000013166633766, 0.03, 0.05, 0.15, 0.3103224420123704, 0.375, 0.5, 0.625, 0.7787871285056837, 0.85, 0.9570754776902315, 0.9799999, 0.98, 1.0, 0.625095466604667, 0.8972138009695755, 0.8022948117129174, 0.28179507257421493, 0.30016628491122543, 0.8735534453962619, 0.005265304565574724, 0.8435248802467429, 0.7970694287520462, 0.4679349528437208, 0.3793721646997715, 0.34753790178229255, 0.31672661172327926, 0.5267034074364746, 0.5740008528043029, 0.6212392743038462, 0.9955002834343927, 0.817730446147702, 0.6854232120742064, 0.9889601476818849, 0.21530869823559895, 0.2047850945921378, 0.6125396042730308, 0.04394200796138337, 0.04276159472616766, 0.584086769850464, 0.5433336646731372, 0.9171677731928523, 0.6292262544910104, 0.5833365814450799, 0.5671387346058273, 0.3074835728124992, 0.01179402554250586, 0.24333591587840178, 0.6920321208818392, 0.2006067239869952, 0.46312045606692875, 0.0037342420520759534, 0.8514432196641288, 0.19781102788227387, 0.26759930456378545, 0.8803321539808286, 0.5791215340124928, 0.866738347032577, 0.6397171669425262, 0.7727768406806639, 0.11967527769204608, 0.6094374689525853, 0.5771516492126079, 0.8882365422780756, 0.4529088600986495, 0.6632708221981931, 0.0783570328002336, 0.3876318011107287, 0.404940650251937, 0.19262617258962275, 0.8391250066389883, 0.4735309951430546, 0.9789646063070852, 0.5899916930106103, 0.6696446035395873, 0.6974694453140218, 0.7253641763267175, 0.19334282830912516, 0.44031346718818754, 0.2983700658345003, 0.49250215843764256, 0.09670409393174562, 0.9702969567771635, 0.26992132625538856, 0.6717651626112849, 0.37601163255125797, 0.8906597695427635, 0.7150490409073045, 0.1698420589835433, 0.8648860262900834, 0.952702939493498, 0.9169433434761195, 0.5697191478592772, 0.18684193056110104, 0.24340861297435187, 0.9379033520858878, 0.6201241320636944, 0.22923978840076195, 0.8840568941964699, 0.6415717052224807, 0.6365922620497212, 0.3762878361299201, 0.4993769192755963, 0.2982841652919926, 0.04651959906208912, 0.876218808109271, 0.4677302168140961, 0.6156489139525254, 0.4038310738940396, 0.7800042366283811, 0.027101598301133376, 0.4663770760920618, 0.03035029438411163, 0.12289210220500935, 0.969774852009518, 0.7118195949210785, 0.5132822240126926, 0.5926742978637116, 0.8895378108239332, 0.3442106669960262, 0.6559208506210112, 0.7306040839746666, 0.44564951499296035, 0.5190984864959901, 0.7652473832785226, 0.9215543162908411, 0.1936768350868713, 0.9426996637584232, 0.005178865815432143, 0.7815216522140013, 0.8338880239916363, 0.17618217576239617, 0.5057995247906695, 0.8381507915987458, 0.014271189684610608, 0.6284619478662907, 0.8180584874007962, 0.5130035828222085, 0.7258494205510871, 0.2832052727671908, 0.25057218624293837, 0.4552139535439898, 0.22787013224079852, 0.34606143911247844, 0.9554525542190653, 0.640022475433689, 0.4264646832244426, 0.33854248918217045, 0.9585459967507365, 0.5262296396561298, 0.9803947508805895, 0.515522669106271, 0.521166129026224, 0.9104680686254065, 0.7735039180191475, 0.5806528638528226, 0.5120240088099739, 0.8781878594182805, 0.4999366312383332, 0.9227595761684675, 0.09057845639345162, 0.42999686190116304, 0.5885801661768989, 0.9577508107729819, 0.31163745873635407, 0.8060391472621088, 0.7253793564948917, 0.7548159544785101, 0.6913759808979331, 0.9731963416609598, 0.41715877133818796, 0.4890529484229441, 0.2557466431090757, 0.05070405527227051, 0.2129081949753392, 0.9270517222271077, 0.8401688171583896, 0.14599063232268597, 0.6684617980261005, 0.5534616991638089, 0.6600162814436503, 0.7129176874164124, 0.3840300485866033, 0.9613508447364569, 0.5430473064014623, 0.690267993508102, 0.6352261838997132, 0.2332204105891777, 0.08174037765376271, 0.4998318779057891, 0.7916504701735193, 0.8381197273658778, 0.7641934608701024, 0.14698908915343434, 0.9252077178465511, 0.8020365779972838, 0.8776913666495335, 0.5922523177432704]}, {"ranges": [[0, 0.2, 0, 0.5]], "result": [0.0, 0.02, 0.020000100000000003, 0.03, 0.05, 0.15, 0.25, 0.375, 0.5, 0.625, 0.75, 0.85, 0.9690648656695329, 0.9799999, 0.98, 1.0, 0.625095466604667, 0.8972138009695755, 0.7945224815509462, 0.22520718999059186, 0.30016628491122543, 0.8735534453962619, 0.005265304565574724, 0.8652581203095283, 0.7970694287520462, 0.4679349528437208, 0.3224604098969152, 0.28853801331800044, 0.2565406701263324, 0.4664950811566897, 0.5045482589579533, 0.5534973520744925, 0.9955002834343927, 0.8222464433116004, 0.6221792294411627, 0.9889601476818849, 0.21530869823559895, 0.16021203385784455, 0.6125396042730308, 0.04394200796138337, 0.03568027877359614, 0.5148888202713703, 0.4794173856801932, 0.9171677731928523, 0.6292262544910104, 0.5141176465995139, 0.4980975418502742, 0.24751492202733083, 0.01179402554250586, 0.19240214398531066, 0.6920321208818392, 0.2006067239869952, 0.4152843622932367, 0.0037342420520759534, 0.8775156701704737, 0.15446108106143985, 0.26759930456378545, 0.8803321539808286, 0.5097908098684232, 0.8997983882258673, 0.6397171669425262, 0.7417709473618571, 0.09149560506304566, 0.5411438213764888, 0.50777223630035, 0.917802205235193, 0.40372296761200904, 0.5981840672072131, 0.05925164234550362, 0.3876318011107287, 0.3502862068194466, 0.15019972907045187, 0.8582455549511755, 0.4257262714580535, 0.9794179840445153, 0.5899916930106103, 0.6050562538298513, 0.6379965807883322, 0.6764502438127883, 0.1507880191683687, 0.44031346718818754, 0.23956396182952333, 0.4401905590336585, 0.09670409393174562, 0.9749481860750518, 0.21500403735588006, 0.6717651626112849, 0.3188404447986093, 0.919642390841667, 0.6622147383384539, 0.13161581580830573, 0.8972013804661966, 0.9658700827307839, 0.9394327946277881, 0.5697191478592772, 0.1454599537609269, 0.19246349496833237, 0.9549959622482634, 0.5523264876672638, 0.18055249844891164, 0.8840568941964699, 0.6415717052224807, 0.5696942744738079, 0.3762878361299201, 0.4454523449187813, 0.23948921268184487, 0.0380572866912391, 0.876218808109271, 0.4677302168140961, 0.5476351992137353, 0.3490685970229089, 0.7523632381998185, 0.02519687080176037, 0.4189839253420232, 0.03035029438411163, 0.12289210220500935, 0.9746976909015885, 0.6577607300385144, 0.4561329361698133, 0.5237401079104803, 0.9187907115592281, 0.3442106669960262, 0.5902909822897147, 0.6836843733395437, 0.39554134688820175, 0.5190984864959901, 0.7652473832785226, 0.9428730281832407, 0.1510622780768155, 0.9585304238661262, 0.005178865815432143, 0.7553015578075901, 0.8497181528212645, 0.13676405154258153, 0.4503789545405059, 0.8566739187845734, 0.014271189684610608, 0.6284619478662907, 0.8228206949867904, 0.5130035828222085, 0.7258494205510871, 0.22642348269714407, 0.19852114799267284, 0.4063274774939652, 0.17940602756714652, 0.34606143911247844, 0.9678800331064128, 0.5733327176111209, 0.37407679354572143, 0.2791080683381606, 0.969678798978639, 0.4661283317506414, 0.9803947508805895, 0.515522669106271, 0.521166129026224, 0.934585764260639, 0.7427674182150396, 0.5806528638528226, 0.45516429272130005, 0.8781878594182805, 0.4458812560444135, 0.9227595761684675, 0.06871535212186154, 0.42999686190116304, 0.519514819877859, 0.9693457536937631, 0.25133985472553766, 0.8060391472621088, 0.6764711999985934, 0.717085904281123, 0.6296221828402035, 0.9763738799790472, 0.3637517214034935, 0.4375548991986833, 0.2029117522135162, 0.05070405527227051, 0.2129081949753392, 0.9469624201320768, 0.8401688171583896, 0.11240574149257901, 0.6037790253168654, 0.4873369427333644, 0.5946848704882786, 0.6592750066090632, 0.3274925277941687, 0.9613508447364569, 0.47919403915642245, 0.6281008548649069, 0.6352261838997132, 0.18388939650969116, 0.06186541815637415, 0.4458009767369424, 0.774671686108545, 0.8566236934331776, 0.729989249002065, 0.11320495252522302, 0.9455921845809575, 0.8020365779972838, 0.8776913666495335, 0.5233041529751773]}, {"ranges": [[0.1, 0, 0.3, 0.2], [0.4, 0.25, 0.5, 0]], "result": [0.0, 0.02, 0.020000110555440428, 0.03, 0.05, 0.15, 0.25, 0.375, 0.5, 0.625, 0.75, 0.85, 0.95, 0.9799999, 0.98, 1.0, 0.625095466604667, 0.8972138009695755, 0.808562897470735, 0.2782273183741559, 0.30016628491122543, 0.8735534453962619, 0.005265304565574724, 0.8212284183827663, 0.7970694287520462, 0.4679349528437208, 0.3030324268193135, 0.2784256121007733, 0.3051680816942386, 0.507353251093511, 0.5688345001316542, 0.6387496230595685, 0.9955002834343927, 0.7926619192137532, 0.6882071084521328, 0.9889601476818849, 0.21530869823559895, 0.21839639209837627, 0.6125396042730308, 0.04394200796138337, 0.045407473480079986, 0.5838815285446087, 0.46620602532528915, 0.9171677731928523, 0.6292262544910104, 0.5827638966301035, 0.4968734353935043, 0.29759557304853773, 0.01179402554250586, 0.24875527510346235, 0.6920321208818392, 0.2006067239869952, 0.42942278534905554, 0.0037342420520759534, 0.8300477298017456, 0.16721884118912442, 0.26759930456378545, 0.8803321539808286, 0.5155377836142164, 0.8471502463658693, 0.6397171669425262, 0.7487821583231201, 0.10015452720364128, 0.5650835935059896, 0.5735396618903613, 0.8713393766928806, 0.36126405901415765, 0.6990210091787873, 0.06507765731754943, 0.3876318011107287, 0.3799282589092952, 0.2085967499931134, 0.8163381038190757, 0.4398182762579906, 0.9787478844112216, 0.5899916930106103, 0.7079290314483077, 0.7348103940594152, 0.7308502985933487, 0.20917782689080958, 0.44031346718818754, 0.29074769553845065, 0.4637969006714161, 0.09670409393174562, 0.9708848989220009, 0.2691974950484778, 0.6717651626112849, 0.3554201102947791, 0.8740770261495046, 0.7378982928954315, 0.18441048211057293, 0.845074320874553, 0.9544730520219511, 0.9199393080584691, 0.5697191478592772, 0.20251282264605958, 0.20079482963390136, 0.9279056847445245, 0.5825983385174466, 0.23776604506479487, 0.8840568941964699, 0.6415717052224807, 0.6095445722144889, 0.3762878361299201, 0.47252328492222734, 0.29068303582001914, 0.049718896308461574, 0.876218808109271, 0.4677302168140961, 0.6305682775988777, 0.37898754441378973, 0.7513249198549279, 0.027767086085176407, 0.37218527256520395, 0.03035029438411163, 0.12289210220500935, 0.9671482353973677, 0.7168899591487273, 0.49022219332634986, 0.5966535732769965, 0.8728092085647744, 0.3442106669960262, 0.6886645239527834, 0.7362433825242514, 0.4145163311963679, 0.5190984864959901, 0.7652473832785226, 0.9091793139905502, 0.2094484912275264, 0.9334193923074285, 0.005178865815432143, 0.7882745309642465, 0.8393550318362377, 0.14900443212493272, 0.4806906996452964, 0.8152562779950456, 0.014271189684610608, 0.6284619478662907, 0.7930236580980341, 0.5130035828222085, 0.7258494205510871, 0.23002392999822419, 0.25435357848676854, 0.3631269505503516, 0.23669191944925216, 0.34606143911247844, 0.9571243924281583, 0.6659806680455433, 0.3981951764069542, 0.32368217806151167, 0.9520394907075224, 0.4444782096471133, 0.9803947508805895, 0.515522669106271, 0.521166129026224, 0.8965405237160009, 0.7489284662849416, 0.5806528638528226, 0.48861837301578215, 0.8781878594182805, 0.4732345021851138, 0.9227595761684675, 0.09916005536543533, 0.42999686190116304, 0.5905696740518783, 0.9509381955818498, 0.30084231390271465, 0.8060391472621088, 0.739754877076409, 0.7611017641719534, 0.733758937122105, 0.97156070846158, 0.3902926962887433, 0.45942554807002883, 0.2583403657494927, 0.05070405527227051, 0.2129081949753392, 0.9297110145119662, 0.8401688171583896, 0.15890478208317477, 0.7062812402206473, 0.4791964948896248, 0.6476013308781211, 0.7375193035808624, 0.3066594908888719, 0.9613508447364569, 0.5282565980235363, 0.7335687117783661, 0.6352261838997132, 0.240881174888713, 0.08956710573163537, 0.473101385478104, 0.7640300884384686, 0.8152217882917717, 0.7707001857384431, 0.12363879405392449, 0.9133548615310455, 0.8020365779972838, 0.8776913666495335, 0.5960269799053514]}]}
+\ No newline at end of file
+diff --git a/tools/ContinuationRuntime.Tests/Program.cs b/tools/ContinuationRuntime.Tests/Program.cs
+index 8bdb1d6..14d0c53 100644
+--- a/tools/ContinuationRuntime.Tests/Program.cs
++++ b/tools/ContinuationRuntime.Tests/Program.cs
+@@ -89,11 +89,18 @@ internal static class Program
+         if (ContinuationProver.IsSupported) Run("queue D4 proof with a time limit", () => DeadlineTests.ProofInTime(look, Path.Combine(fixtures, "e1-states.bin")));
+         Run("queue V1 mixed shown value: formula, limits, refused entries", () => ShownValueTests.Formula());
+         Run("queue V2 mixed shown value in the search", () => ShownValueTests.InTheSearch(look, Path.Combine(fixtures, "e1-states.bin")));
++        Run("queue A1 value after one move, also after HOLD", () => AfterMoveTests.LikeSearchesOfTheNextPositions(look, Path.Combine(fixtures, "e1-states.bin")));
++        Run("queue V5 shift of the shown value vs Python", () => ValueShiftTests.Function(Path.Combine(fixtures, "queue", "value-shift.json")));
++        Run("queue V6 shift: entries that are refused, same numbers", () => ValueShiftTests.Entries());
++        Run("queue V6b shift of refined values by the number of moves", ValueShiftTests.Refined);
++        Run("queue V7a shift: bounds and order", () => ValueShiftTests.Bounds(look, Path.Combine(fixtures, "e1-states.bin")));
++        Run("queue V7 shift with search and proof", () => ValueShiftTests.InTheSearch(look, Path.Combine(fixtures, "e1-states.bin")));
+         Run("queue V4 wider last step for undecided positions", () => ShownValueTests.WideStep(look, Path.Combine(fixtures, "e1-states.bin")));
+         var app = opts.GetValueOrDefault("app-model") ?? FindUp(Path.Combine("benchmarks", "results", "m2", "app-model"));
+         Run("queue V3 mixed shown value vs Python (200 positions)", () => ShownValueTests.MatchesPython(Path.Combine(fixtures, "queue", "shown-value.json"), app));
+         var trust = Path.Combine(fixtures, "reliability");
+         Run("queue R1 reliability vs the Python fit (300 searches)", () => ReliabilityTests.MatchesPython(trust));
++        Run("reliability R1b ranges of refined values", () => ReliabilityTests.RefinedRanges(trust));
+         Run("queue R2 reliability: cut, bags, HOLD, short NEXT, proof, dead end", () => ReliabilityTests.Cautious(trust));
+         Run("queue R3 reliability file: hash and contents", () => ReliabilityTests.LoadErrors(trust));
+         Run("queue R4 steps of a real search, time of the estimate", () => ReliabilityTests.OnARealSearch(trust, look, Path.Combine(fixtures, "e1-states.bin")));
+diff --git a/tools/ContinuationRuntime.Tests/ReliabilityTests.cs b/tools/ContinuationRuntime.Tests/ReliabilityTests.cs
+index 64ee1ab..52fef7a 100644
+--- a/tools/ContinuationRuntime.Tests/ReliabilityTests.cs
++++ b/tools/ContinuationRuntime.Tests/ReliabilityTests.cs
+@@ -49,6 +49,40 @@ internal static class ReliabilityTests
+         Assert.True(cases == 300 && max < 1e-5 && classes.All(k => k > 50), $"ranges differ by {max:E2}");
+     }
+ 
++    /// <summary>"refined" in reliability.json: spread by the value and the number of moves (benchmarks/refined_ranges.py spread, ends); refused when it is damaged.</summary>
++    public static void RefinedRanges(string directory)
++    {
++        var folder = Directory.CreateTempSubdirectory("reliability-refined-").FullName;
++        try
++        {
++            var plain = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(directory, "reliability.json")))!;
++            ContinuationReliabilityModel With(string? refined)
++            {
++                var j = plain.DeepClone();
++                if (refined is not null) j["refined"] = System.Text.Json.Nodes.JsonNode.Parse(refined);
++                var bytes = System.Text.Encoding.UTF8.GetBytes(j.ToJsonString());
++                File.WriteAllBytes(Path.Combine(folder, "reliability.json"), bytes);
++                var m = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(directory, "model.json")))!;
++                m["reliability"]!["sha256"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
++                File.WriteAllText(Path.Combine(folder, "model.json"), m.ToJsonString());
++                return ContinuationReliabilityModel.Load(folder)!;
++            }
++            const string Table = """[null, null, null, { "1": { "spread": [-1, 0.5], "q05": -1.7, "q95": 1.9 }, "4": { "spread": [-1.5, 0.4], "q05": -1.645, "q95": 2 } }, null]""";
++            var model = With(Table);
++            foreach (var v in new[] { .06, .5, .9 })
++                foreach (var (moves, a, b, low, high) in new[] { (1, -1, .5, -1.7, 1.9), (2, -1, .5, -1.7, 1.9), (3, -1, .5, -1.7, 1.9), (4, -1.5, .4, -1.645, 2.0) })
++                {
++                    var s = Math.Min(.3, Math.Exp(a + b * Math.Log(v * (1 - v) + 1e-3)));
++                    var r = model.Better(4, v, moves)!.Value;
++                    Assert.True(Math.Abs(r.Low - Math.Max(0, v + low * s)) < 1e-12 && Math.Abs(r.High - Math.Min(1, v + high * s)) < 1e-12, $"{v} after {moves}: {r}");
++                }
++            Assert.True(model.Better(5, .5, 1) is null && With(null).Better(4, .5, 1) is null, "not fitted");
++            foreach (var bad in new[] { "[null]", Table.Replace("\"1\"", "\"2\""), Table.Replace("-1.7", "0.1"), Table.Replace("1.9", "-1"), Table.Replace("[-1, 0.5]", "[-1]"), Table.Replace("\"4\"", "\"a\"") })
++                Assert.Throws<InvalidDataException>(() => With(bad), bad);
++        }
++        finally { Directory.Delete(folder, true); }
++    }
++
+     /// <summary>Every doubt lowers the class; nothing but a proof makes a value below 1.00 a reliable one.</summary>
+     public static void Cautious(string directory)
+     {
+diff --git a/tools/ContinuationRuntime.Tests/ValueShiftTests.cs b/tools/ContinuationRuntime.Tests/ValueShiftTests.cs
+new file mode 100644
+index 0000000..8a45646
+--- /dev/null
++++ b/tools/ContinuationRuntime.Tests/ValueShiftTests.cs
+@@ -0,0 +1,165 @@
++using System.Text.Json.Nodes;
++using TetrioParity.ContinuationRuntime;
++
++namespace TetrioParity.ContinuationRuntime.Tests;
++
++/// <summary>ContinuationValueShift: the shown value moved toward a stronger player. The function against Python; in the search with the proof.</summary>
++internal static class ValueShiftTests
++{
++    private const string One = "[null, null, null, [[0.3, 0.39, 0.28, 0.16]], [[0.31, 0.4, 0.32, 0.24]]]";
++    private static string Shift(string ranges, int least = 6) => $$"""{ "least_height": {{least}}, "split_height": 10, "ranges": {{ranges}} }""";
++    private static string Entry(string? shift, string formula) => $$"""
++        { "formula": "{{formula}}", "clip": 0.001, "beam": 24, "depth": 5, "coefficients": [[2, 0.3, 0], [1.5, 0.3, 0], [1, 0.3, 0], [0, 0.3, 0], [-1, 0.3, 0]]{{(shift is null ? "" : $", \"shift\": {shift}")}} }
++        """;
++
++    private static ContinuationShownValue Parse(string? shift, string? formula = null) =>
++        ContinuationShownValue.Parse(JsonNode.Parse(Entry(shift, formula ?? (shift is null ? ContinuationShownValue.Formula : ContinuationShownValue.ShiftedFormula))))!;
++
++    public static void Function(string fixture)
++    {
++        var j = JsonNode.Parse(File.ReadAllText(fixture))!;
++        double[] D(JsonNode? n) => n!.AsArray().Select(v => (double)v!).ToArray();
++        var (value, lowest, worst, moved) = (D(j["value"]), D(j["lowest"]), 0.0, 0);
++        foreach (var c in j["cases"]!.AsArray())
++        {
++            var shift = Parse(Shift($"[null, null, null, null, {c!["ranges"]!.ToJsonString()}]")).Shift!;
++            var expected = D(c["result"]);
++            for (var i = 0; i < value.Length; i++)
++            {
++                var v = shift.At(5, value[i], (int)lowest[i]);
++                worst = Math.Max(worst, Math.Abs(v - expected[i]));
++                if (v > value[i]) moved++;
++                Assert.True(shift.At(4, value[i], (int)lowest[i]) == value[i], "null: stays");
++            }
++            foreach (var h in new[] { 6, 9, 10, 20 })
++                for (var k = 1; k < 5000; k++) Assert.True(shift.At(5, k / 5000.0, h) > shift.At(5, (k - 1) / 5000.0, h), $"order of two values at {k / 5000.0}");
++        }
++        Program.Info($"{3 * value.Length} values, {moved} moved, against Python max|diff|={worst:E1}");
++        Assert.True(worst < 1e-12 && moved > 200, "function");
++    }
++
++    /// <summary>"refined": one number per number of moves, else the shift of the first value; and the fitted ranges of the reliability file.</summary>
++    public static void Refined()
++    {
++        static double Up(double v, double a) => 1 / (1 + Math.Exp(-(Math.Log(v / (1 - v)) + a)));
++        string With(string refined) => Shift(One).Replace("\"ranges\"", $"\"refined\": {refined}, \"ranges\"");
++        const string Table = "[null, null, null, { \"1\": 0.5, \"2\": 0.4, \"4\": 0.6 }, null]";
++        var (shift, first) = (Parse(With(Table)).Shift!, Parse(Shift(One)).Shift!);
++        var rows = new ushort[40];
++        for (var y = 0; y < 9; y++) rows[y] = (ushort)(0x3FF & ~(1 << (y % 2)));
++        var tall = new ContinuationRootRequest(rows, 4, 7, false, [5, 0, 3, 1, 2], [127 & ~(1 << 4)]);
++        var low = tall with { Rows = new ushort[40] };
++        foreach (var v in new[] { .06, .3, .5, .77, .94 })
++        {
++            foreach (var (moves, a) in new[] { (1, .5), (2, .4), (3, .4), (4, .6), (9, .6) })
++                Assert.True(Math.Abs(shift.Refined(4, v, moves, tall) - Up(v, a)) < 1e-12 && shift.Refined(4, v, moves, low) == v, $"P4 after {moves} moves");
++            Assert.True(shift.Refined(5, v, 2, tall) == first.At(5, v, ContinuationReliabilityModel.Shape(rows).Lowest) && shift.Refined(3, v, 2, tall) == v && first.Refined(4, v, 4, tall) == first.At(4, v, 8), "without a table: as the first value");
++            Assert.True(shift.At(4, v, 8) == first.At(4, v, 8), "the first value does not use the table");
++        }
++        Assert.True(shift.Refined(4, .02, 1, tall) == .02 && shift.Refined(4, .98, 1, tall) == .98 && shift.Refined(4, .03, 1, tall) < Up(.03, .5) && double.IsNaN(shift.Refined(4, double.NaN, 1, tall)), "ends");
++        foreach (var bad in new[] { "[null]", "[null, null, null, {}, null]", Table.Replace("\"1\"", "\"3\""), Table.Replace("0.5", "-0.5"), Table.Replace("0.5", "1.5"), Table.Replace("\"2\"", "\"x\""), Table.Replace("\"2\"", "\"0\""), "[1, 2, 3, 4, 5]" })
++            Assert.Throws<InvalidDataException>(() => Parse(With(bad)), bad);
++        Assert.True(ContinuationShownValue.Same(Parse(With(Table)), Parse(With(Table))) && !ContinuationShownValue.Same(Parse(With(Table)), Parse(Shift(One))) && !ContinuationShownValue.Same(Parse(With(Table)), Parse(With(Table.Replace("0.6", "0.61")))), "same numbers");
++    }
++
++    public static void Entries()
++    {
++        Assert.True(Parse(null).Shift is null && Parse(Shift(One)).Shift is { LeastHeight: 6, SplitHeight: 10 }, "old and new entry");
++        foreach (var bad in new[]
++        {
++            Entry(Shift(One), ContinuationShownValue.Formula), Entry(null, ContinuationShownValue.ShiftedFormula), // an old runtime would show the values without it
++            Entry(Shift("[null, null, null, null]"), "logit-mix-2"), Entry(Shift("[null, null, null, null, [[0.1, 0.1, 0.1]]]"), "logit-mix-2"), Entry(Shift("[null, null, null, null, []]"), "logit-mix-2"),
++            Entry(Shift("[null, null, null, null, [[0.1, 0.1, 0.1, -0.1]]]"), "logit-mix-2"), Entry(Shift("[null, null, null, null, [[0, 0, 0, 1]]]"), "logit-mix-2"),
++            Entry(Shift("[null, null, null, null, [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]]"), "logit-mix-2"), Entry(Shift("[null, null, null, null, \"a\"]"), "logit-mix-2"),
++            Entry(Shift(One).Replace("\"split_height\": 10, ", ""), "logit-mix-2"), Entry(Shift(One, 12), "logit-mix-2"),
++        }) Assert.Throws<InvalidDataException>(() => ContinuationShownValue.Parse(JsonNode.Parse(bad)), bad);
++        // the reliability classes are tied to the numbers
++        Assert.True(ContinuationShownValue.Same(Parse(Shift(One)), Parse(Shift(One))) && !ContinuationShownValue.Same(Parse(Shift(One)), Parse(null))
++            && !ContinuationShownValue.Same(Parse(Shift(One)), Parse(Shift(One.Replace("0.16", "0.17")))) && !ContinuationShownValue.Same(Parse(Shift(One)), Parse(Shift(One, 7))), "same numbers");
++    }
++
++    /// <summary>Made-up results and bounds: never above a bound, in order, never lower than before, one value for Mean, Min and Max.</summary>
++    public static void Bounds(string model, string starts)
++    {
++        var search = ContinuationQueueRootSearch.Load(model);
++        var o = search.DisplayFor(1) with { Threads = 1, BudgetMilliseconds = 0 };
++        var rows = new ushort[40];
++        for (var y = 0; y < 8; y++) rows[y] = (ushort)(0x3FF & ~(1 << (y % 2)));
++        var r = GoldenTests.ToRequest(GoldenTests.ReadStarts(starts)[0]) with { Rows = rows };
++        using var prover = new ContinuationProver(null);
++        var (result, proof, shown) = (search.Evaluate(r, o, CancellationToken.None), prover.Prove(r, new ContinuationProofOptions(1, 1), CancellationToken.None), Parse(Shift(One)));
++        var lowest = ContinuationReliabilityModel.Shape(rows).Lowest;
++        var (random, capped, ordered) = (new Random(4), 0, 0);
++        for (var k = 0; k < 2000; k++)
++        {
++            var hi = Enumerable.Range(0, 5).Select(_ => random.Next(2) == 0 ? 1 : random.NextDouble()).OrderDescending().ToArray();
++            var v = Enumerable.Range(0, 5).Select(i => random.NextDouble()).OrderDescending().Select((x, i) => (float)Math.Min(x, hi[i])).ToArray();
++            for (var i = 1; i < 5; i++) v[i] = Math.Min(v[i], v[i - 1]);
++            var mean = ContinuationProbabilities.FromSpan(v);
++            var p = shown.Show(r, result with { Mean = mean, Min = mean, Max = mean }, o, proof with { Bounds = hi.Select(h => new ContinuationBounds(0, h)).ToArray() });
++            Assert.True(p.Min == p.Mean && p.Max == p.Mean && p.Mean.P1 == mean.P1 && p.Mean.P2 == mean.P2 && p.Mean.P3 == mean.P3, "P_1 to P_3 stay");
++            for (var n = 4; n <= 5; n++)
++            {
++                var free = shown.Shift!.At(n, mean[n], lowest);
++                var expected = Math.Min(Math.Min(free, hi[n - 1]), p.Mean[n - 1]);
++                if (free > hi[n - 1] + 1e-6) capped++; else if (free > p.Mean[n - 1] + 1e-6) ordered++;
++                Assert.True(Math.Abs(p.Mean[n] - expected) < 1e-6 && p.Mean[n] <= hi[n - 1] + 1e-6 && p.Mean[n] >= mean[n], $"P{n}: {mean[n]} -> {p.Mean[n]}, bound {hi[n - 1]}, expected {expected}");
++            }
++        }
++        Program.Info($"{capped} values stopped by a bound, {ordered} by the one before");
++        Assert.True(capped > 100 && ordered > 100, "both cases");
++    }
++
++    public static void InTheSearch(string model, string starts)
++    {
++        ContinuationQueueRootSearch Load(ContinuationShownValue shown) => new(ContinuationQueueModel.Load(model), null, Directory.Exists(Path.Combine(model, "small")) ? ContinuationQueueModel.Load(Path.Combine(model, "small")) : null) { ShownValue = shown };
++        var (plain, moved) = (Load(Parse(null)), Load(Parse(Shift(One, 3))));
++        var shift = moved.ShownValue!.Shift!;
++        using var prover = new ContinuationProver(null);
++        var proofs = new ContinuationCertifiedOptions { Proof = new ContinuationProofOptions(200, 1) };
++        using var b = new ContinuationCertifiedEvaluator(moved, prover, proofs);
++        var none = CancellationToken.None;
++        var o = plain.DisplayFor(1) with { Threads = 1, BudgetMilliseconds = 60_000 };
++        var (changed, capped, low, early) = (0, 0, 0, 0);
++        var random = new Random(3);
++        foreach (var (s, k) in GoldenTests.ReadStarts(starts).Where((_, i) => i % 12 == 0).Select((s, k) => (s, k)))
++        {
++            var r = GoldenTests.ToRequest(s);
++            if (k % 3 == 0)
++            {
++                var rows = new ushort[40]; // tall with little room: useful upper bounds
++                for (var y = 0; y < 13 + k % 6; y++) rows[y] = (ushort)(0x3FF & ~(1 << (y % 3 == 0 ? 2 + random.Next(6) : 4)));
++                r = r with { Rows = rows };
++            }
++            var lowest = ContinuationReliabilityModel.Shape(r.Rows).Lowest;
++            Assert.True(plain.Evaluate(r, o, none).Mean == moved.Evaluate(r, o, none).Mean, "the search itself does not use it (the refiners average its values)");
++            var y1 = b.Evaluate(r, o, u =>
++            {
++                early++;
++                var inner = plain.Evaluate(r, o, none);
++                if (!u.IsDeadEnd) Assert.True(Math.Abs(u.Mean[4] - Math.Min(u.Mean[3], shift.At(4, inner.Mean[4], lowest))) < 1e-6, "before the proof");
++            }, none);
++            var proof = b.LastProof!;
++            var x = plain.Evaluate(r, o, none); // the values before the shift, in the same bounds (the prover knows more the second time)
++            x = x with { Mean = proof.Clamp(x.Mean) };
++            Assert.True(y1.Steps.Select(q => q.Mean).SequenceEqual(x.Steps.Select(q => q.Mean)), "the steps keep the values before");
++            if (x.IsDeadEnd) { Assert.True(y1.Mean == x.Mean, "no placement"); continue; }
++            if (lowest < 3) low++;
++            for (var n = 1; n <= 5; n++)
++            {
++                var free = shift.At(n, x.Mean[n], lowest);
++                var expected = Math.Min(Math.Min(free, proof.Bounds[n - 1].Hi), n > 1 ? y1.Mean[n - 1] : 1);
++                if (free > proof.Bounds[n - 1].Hi + 1e-6) capped++;
++                Assert.True(Math.Abs(y1.Mean[n] - Math.Max(expected, x.Mean[n])) < 1e-6, $"P{n}: {x.Mean[n]} -> {y1.Mean[n]}, expected {expected}");
++                Assert.True(y1.Mean[n] <= proof.Bounds[n - 1].Hi + 1e-6 && y1.Mean[n] >= x.Mean[n] && (n == 1 || y1.Mean[n] <= y1.Mean[n - 1]) && (n > 3 && lowest >= 3 || y1.Mean[n] == x.Mean[n]), $"P{n}: bounds, order, only P_4 and P_5");
++                if (y1.Mean[n] > x.Mean[n] + 1e-4) changed++;
++            }
++            // results of another search than the fitted one stay
++            Assert.True(moved.ShownValue.Show(r, x with { IsCut = true }, o, null).Mean == x.Mean && moved.ShownValue.Show(r, x with { BagHypotheses = 2 }, o, null).Mean == x.Mean
++                && moved.ShownValue.Show(r, x with { DepthUsed = 3 }, o, null).Mean == x.Mean && moved.ShownValue.Show(r, x with { Beam = 8 }, o, null).Mean == x.Mean
++                && moved.ShownValue.Show(r, x, o with { Mix = false }, null).Mean == x.Mean, "other searches");
++        }
++        Program.Info($"{changed} values moved, {capped} stopped by a proven bound, {low} low boards without it, {early} shown before the proof");
++        Assert.True(changed > 10 && low > 0, "all cases seen");
++    }
++}
+diff --git a/tools/ContinuationRuntime/ContinuationCertifiedEvaluator.cs b/tools/ContinuationRuntime/ContinuationCertifiedEvaluator.cs
+index 56aaf3a..bf39889 100644
+--- a/tools/ContinuationRuntime/ContinuationCertifiedEvaluator.cs
++++ b/tools/ContinuationRuntime/ContinuationCertifiedEvaluator.cs
+@@ -23,6 +23,7 @@ public sealed record ContinuationCertifiedOptions
+ /// instance = one caller at a time. Does not dispose the inner evaluator or the prover. ContinuationSearchOptions.BudgetMilliseconds
+ /// limits the whole call, plus ProofGraceMilliseconds: a proof that is not ready by then (its own budget is shorter, but its threads may get no processor time) is
+ /// given up, and the inner result is returned as it is.
++/// A shift of the shown value (ContinuationShownValue.Shift) comes last, after the bounds, and never above them; it is there without a proof too.
+ /// </summary>
+ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator inner, ContinuationProver prover, ContinuationCertifiedOptions? options = null)
+     : IContinuationRootEvaluator, IDisposable
+@@ -33,6 +34,7 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
+     private readonly Alarm _alarm = new();
+ 
+     public IContinuationRootEvaluator Inner => inner;
++    private readonly ContinuationShownValue? _shown = (inner as ContinuationQueueRootSearch)?.ShownValue;
+     public string ModelId => inner.ModelId;
+     public string RulesId => inner.RulesId;
+ 
+@@ -45,7 +47,7 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
+     public ContinuationRootResult Evaluate(ContinuationRootRequest request, ContinuationSearchOptions options, CancellationToken cancellationToken) =>
+         Evaluate(request, options, null, cancellationToken);
+ 
+-    /// <summary>unproven: called with the inner result as it is, when that is ready before the proof (LastProof is null then).</summary>
++    /// <summary>unproven: called with the inner result as it is shown, when that is ready before the proof (LastProof is null then).</summary>
+     public ContinuationRootResult Evaluate(ContinuationRootRequest request, ContinuationSearchOptions options, Action<ContinuationRootResult>? unproven,
+         CancellationToken cancellationToken)
+     {
+@@ -68,7 +70,7 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
+             result = inner.Evaluate(request, options, cancellationToken);
+             if (!ready.WaitOne(0))
+             {
+-                unproven?.Invoke(result);
++                unproven?.Invoke(Show(result, null));
+                 _alarm.Wait(end, ready, cancellationToken.WaitHandle);
+                 cancellationToken.ThrowIfCancellationRequested();
+             }
+@@ -83,7 +85,7 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
+         if (found is not { } proof)
+         {
+             LastError = failed is null or OperationCanceledException ? new TimeoutException("the proof was not ready in time") : failed;
+-            return result;
++            return Show(result, null);
+         }
+         LastProof = proof;
+         if (_options.PonderThreads > 0)
+@@ -91,13 +93,15 @@ public sealed class ContinuationCertifiedEvaluator(IContinuationRootEvaluator in
+             var token = (_ponder = new CancellationTokenSource(_options.PonderLimit)).Token;
+             _pondering = Task.Run(() => prover.Ponder(request, _options.PonderThreads, token), CancellationToken.None);
+         }
+-        return result with
++        return Show(result with
+         {
+             Mean = proof.Clamp(result.Mean),
+             Min = ContinuationProof.Clamp(result.Min, proof.Min),
+             Max = ContinuationProof.Clamp(result.Max, proof.Max),
+             Elapsed = result.Elapsed > proof.Elapsed ? result.Elapsed : proof.Elapsed,
+-        };
++        }, proof);
++
++        ContinuationRootResult Show(ContinuationRootResult r, ContinuationProof? p) => _shown is null ? r : _shown.Show(request, r, options, p);
+     }
+ 
+     /// <summary>Ends the work after the last Evaluate (for example when the game ends).</summary>
+diff --git a/tools/ContinuationRuntime/ContinuationQueueAfterMove.cs b/tools/ContinuationRuntime/ContinuationQueueAfterMove.cs
+new file mode 100644
+index 0000000..d7d4a48
+--- /dev/null
++++ b/tools/ContinuationRuntime/ContinuationQueueAfterMove.cs
+@@ -0,0 +1,181 @@
++// The value after one more move: the move of the search is played, every piece that can come next is looked at, and the position is searched again. What a
++// search reads wrong at a depth goes away once that move is really made (docs/LOOKAHEAD_ANALYSIS_20261223.md, docs/CPU_REFINE_20261223.md).
++using System.Runtime.InteropServices;
++
++namespace TetrioParity.ContinuationRuntime;
++
++public sealed partial class ContinuationQueueRootSearch
++{
++    /// <summary>One beam for one number of T-spins: Current and the five Next pieces are played, the large net gives the value. Bag: the set before Next[0].</summary>
++    private sealed class Line(int board, int hold, bool holdAllowed, int bag, int current, int[] next, int spins)
++    {
++        public readonly int Board = board, Hold = hold, Bag = bag, Current = current, Spins = spins;
++        public readonly bool HoldAllowed = holdAllowed;
++        public readonly int[] Next = next;
++        /// <summary>The value as the display would show it (ShownValue), and the first move of the best line.</summary>
++        public double Value;
++        public Child? First;
++    }
++
++    /// <summary>
++    /// [n - 1] for every n of need: mean of the shown values after the best move for P_n, over all pieces that can come into sight. Needs one bag
++    /// hypothesis and five NEXT pieces. Can run next to Evaluate of the same object. Throws OperationCanceledException.
++    /// </summary>
++    public double?[] AfterOneMove(ContinuationRootRequest request, IReadOnlyList<int> need, int threads, CancellationToken token) => AfterOneMove(request, need, threads, token, null);
++
++    /// <summary>moved: called for every n with a move: n, the board after it, hold (8 + piece: just stored, the next piece must be placed), T-spin or not.</summary>
++    internal double?[] AfterOneMove(ContinuationRootRequest request, IReadOnlyList<int> need, int threads, CancellationToken token, Action<int, ushort[], int, bool>? moved)
++    {
++        if (request.RemainingBagHypotheses.Count != 1 || request.Next.Count < MaxN) throw new ArgumentException("one bag hypothesis and five NEXT pieces");
++        return Alone(token, (engine, stop) =>
++        {
++            var options = DisplayFor(1) with { Threads = threads };
++            var s = Start(engine, stop, options, _model.HasInt8);
++            var width = Math.Max(options.Beam, options.WidestBeam);
++            var (bag, q) = (request.RemainingBagHypotheses[0], request.Next.Take(MaxN).ToArray());
++            var root = s.Board(ContinuationStateKey.Make(request.Rows, 0, 0), -1);
++            var first = need.Select(n => new Line(root, request.Hold, !request.HoldUsed, bag, request.Current, q, n)).ToArray();
++            SearchLines(s, first, width, options.Leaves);
++            var left = q.Aggregate(bag, ContinuationQueueModel.BagAfter);
++            var after = new List<(Line Root, Line Line)>();
++            var result = new double?[MaxN];
++            foreach (var l in first)
++            {
++                result[l.Spins - 1] = 0;
++                if (l.First is not { } move) continue; // no move at all
++                if (moved is not null)
++                {
++                    var rows = new ushort[ContinuationValueConstants.RowCount];
++                    s.Boards[move.Board].Rows(rows);
++                    moved(l.Spins, rows, move.Hold, move.Kind != 0);
++                }
++                var spins = l.Spins - (move.Kind != 0 ? 1 : 0);
++                if (spins == 0) { result[l.Spins - 1] = 1; continue; }
++                for (var p = 0; p < 7; p++)
++                    if ((left >> p & 1) != 0) after.Add((l, new Line(move.Board, move.Hold, true, ContinuationQueueModel.BagAfter(bag, q[0]), q[0], [.. q[1..], p], spins)));
++            }
++            SearchLines(s, after.Select(a => a.Line).ToArray(), width, options.Leaves);
++            foreach (var g in after.GroupBy(a => a.Root)) result[g.Key.Spins - 1] = g.Average(a => a.Line.Value);
++            return result;
++        });
++    }
++
++    /// <summary>The beams of all lines side by side: one batch of net values per level, every board and its moves once. Same rules as SearchBeam.</summary>
++    private void SearchLines(Session s, Line[] lines, int width, int leaves)
++    {
++        if (lines.Length == 0) return;
++        var beams = lines.Select(l => (Kept[]?)[new Kept(l.Board, l.Hold, l.Spins, -1)]).ToArray(); // null = finished
++        var context = lines.Select(l => new Context(l.Bag, l.Next[0], l.Next[1], l.Next[2], l.Next[3], l.Next[4])).ToArray();
++        var value = new float[lines.Length];
++        List<Child> firstLevel = [];
++        var candidates = new Candidates();
++        for (var k = 0; k <= MaxN && beams.Any(b => b is not null); k++)
++        {
++            int Piece(int i) => k == 0 ? lines[i].Current : lines[i].Next[k - 1];
++            bool HoldFree(int i) => k > 0 || lines[i].HoldAllowed;
++            var jobs = new HashSet<(int Board, int Piece)>();
++            for (var i = 0; i < lines.Length; i++)
++                foreach (var x in beams[i] ?? [])
++                {
++                    jobs.Add((x.Board, Piece(i)));
++                    if (HoldFree(i) && x.Hold < Empty && x.Hold != Piece(i)) jobs.Add((x.Board, x.Hold));
++                }
++            GenerateMoves(s, jobs.Where(j => !s.Moves.ContainsKey(j)).OrderBy(j => j.Board).ToArray());
++
++            var children = new List<Child>();
++            var from = new Dictionary<(int Board, int Hold, int Piece, bool HoldFree), (int First, int Count)>();
++            var states = new List<State>();
++            var rows = new Dictionary<int, int>[lines.Length]; // child -> row in the values
++            for (var i = 0; i < lines.Length; i++)
++            {
++                rows[i] = [];
++                var places = new Dictionary<(int, int), int>();
++                var id = s.ContextId(context[i]);
++                foreach (var x in beams[i] ?? [])
++                {
++                    var key = (x.Board, x.Hold, Piece(i), HoldFree(i));
++                    if (!from.TryGetValue(key, out var at))
++                    {
++                        var start = children.Count;
++                        AddChildren(s, x.Board, x.Hold, Piece(i), HoldFree(i), children);
++                        from[key] = at = (start, children.Count - start);
++                    }
++                    for (var c = at.First; c < at.First + at.Count; c++)
++                    {
++                        if (rows[i].ContainsKey(c) || x.Rem == 1 && children[c].Kind != 0) continue;
++                        ref var place = ref CollectionsMarshal.GetValueRefOrAddDefault(places, (children[c].Board, children[c].Hold), out var exists);
++                        if (!exists) { place = states.Count; states.Add(new State(children[c].Board, children[c].Hold, id)); }
++                        rows[i][c] = place;
++                    }
++                }
++            }
++            if (k == 0) firstLevel = children;
++            var small = Net(s, states, s.Small);
++            // the last level: the large net values the best leaves of the small one
++            var chosen = new Dictionary<(int Row, int Rem), int>?[lines.Length];
++            float[] large = [];
++            if (k == MaxN && s.Small is not null)
++            {
++                var index = new Dictionary<int, int>();
++                var best = new List<State>();
++                for (var i = 0; i < lines.Length; i++)
++                {
++                    if (beams[i] is null) continue;
++                    candidates.Clear(states.Count * (MaxN + 1));
++                    var hit = false;
++                    foreach (var (c, rem, _) in Moves(i))
++                        if (rem == 0) hit = true;
++                        else candidates.Add(rows[i][c] * (MaxN + 1) + rem, small[rows[i][c] * _outputs + rem - 1], new Kept(rows[i][c], 0, rem, 0));
++                    if (hit) continue;
++                    var mine = chosen[i] = [];
++                    foreach (var x in candidates.Best(leaves))
++                    {
++                        if (index.TryAdd(x.Board, best.Count)) best.Add(states[x.Board]);
++                        mine[(x.Board, x.Rem)] = index[x.Board];
++                    }
++                }
++                large = Net(s, best);
++            }
++            for (var i = 0; i < lines.Length; i++)
++            {
++                if (beams[i] is null) continue;
++                var (found, top, move) = (false, 0f, -1);
++                candidates.Clear(states.Count * (MaxN + 1));
++                foreach (var (c, rem, before) in Moves(i))
++                {
++                    var m = k == 0 ? c : before;
++                    if (rem == 0) { (found, top, move) = (true, 1f, m); break; }
++                    var score = chosen[i] is not { } mine ? small[rows[i][c] * _outputs + rem - 1] : mine.TryGetValue((rows[i][c], rem), out var r) ? large[r * _outputs + rem - 1] : -1f;
++                    if (!found || score > top) (found, top, move) = (true, score, m);
++                    if (k < MaxN) candidates.Add(rows[i][c] * (MaxN + 1) + rem, score, new Kept(children[c].Board, children[c].Hold, rem, m));
++                }
++                value[i] = found ? top : 0; // a beam that died
++                if (move >= 0) lines[i].First = firstLevel[move];
++                beams[i] = !found || top >= 1f || k == MaxN ? null : candidates.Best(width);
++                context[i] = context[i].Next(ContinuationQueueModel.Hidden);
++            }
++
++            // (child, T-spins still needed after it, first move of its line)
++            IEnumerable<(int Child, int Rem, int Move)> Moves(int i)
++            {
++                foreach (var x in beams[i]!)
++                {
++                    var (start, count) = from[(x.Board, x.Hold, Piece(i), HoldFree(i))];
++                    for (var c = start; c < start + count; c++) yield return (c, x.Rem - (children[c].Kind != 0 ? 1 : 0), x.Move);
++                }
++            }
++        }
++
++        // as shown: mixed with the large net's own value of the chosen move
++        var moved = Enumerable.Range(0, lines.Length).Where(i => lines[i].First is not null).ToArray();
++        var own = ShownValue is null ? [] : Net(s, moved.Select(i => new State(lines[i].First!.Value.Board, lines[i].First!.Value.Hold,
++            s.ContextId(new Context(lines[i].Bag, lines[i].Next[0], lines[i].Next[1], lines[i].Next[2], lines[i].Next[3], lines[i].Next[4])))).ToList());
++        for (var j = 0; j < moved.Length; j++)
++        {
++            var (l, v) = (lines[moved[j]], value[moved[j]]);
++            var left = l.Spins - (l.First!.Value.Kind != 0 ? 1 : 0);
++            var wide = ShownValue?.Wide?.Beam == width;
++            l.Value = ShownValue is { } mix && (wide || mix.Beam == width) ? mix.Mix(l.Spins, v, left == 0 ? 1 : own[j * _outputs + left - 1], wide) : v;
++        }
++    }
++}
+diff --git a/tools/ContinuationRuntime/ContinuationReliability.cs b/tools/ContinuationRuntime/ContinuationReliability.cs
+index 6deb765..3c49586 100644
+--- a/tools/ContinuationRuntime/ContinuationReliability.cs
++++ b/tools/ContinuationRuntime/ContinuationReliability.cs
+@@ -39,10 +39,12 @@ public sealed class ContinuationReliabilityModel
+     private const double HalfStep = 0.005;
+ 
+     private sealed record Step(double[] Weights, double[] Q05, double[] Q95);
++    private sealed record BetterStep(int Moves, double A, double B, double Q05, double Q95);
+ 
+     private readonly double _top, _half, _largest, _leastLow;
+     private readonly bool[][] _topAllowed; // [n - 1][band of the lowest column: 0-5, 6-9, 10 and more]
+     private readonly Step[] _steps;        // 0: children of the root, 1: small beam, 2: full search
++    private readonly BetterStep[][] _better = [[], [], [], [], []]; // [n - 1]: values of a refiner, by moves; empty = not fitted
+ 
+     private ContinuationReliabilityModel(JsonNode j, JsonNode? shownValue)
+     {
+@@ -59,6 +61,18 @@ public sealed class ContinuationReliabilityModel
+         if (_topAllowed.Length != MaxN || _topAllowed.Any(r => r.Length != 3)) throw new InvalidDataException("reliability: top_allowed");
+         _steps = j["steps"]?.AsArray().Select((s, i) => new Step(Numbers(s?["weights"], Features, $"weights of step {i}"), Numbers(s?["q05"], 2, "q05"), Numbers(s?["q95"], 2, "q95"))).ToArray() ?? [];
+         if (_steps.Length != 3 || _steps.Any(s => s.Q05.Any(q => q > 0) || s.Q95.Any(q => q < 0))) throw new InvalidDataException("reliability: steps");
++        if (j["refined"] is { } refined)
++        {
++            if (refined is not JsonArray { Count: MaxN } rows) throw new InvalidDataException("reliability: refined needs 5 entries");
++            _better = rows.Select(r => r is null ? [] : r.AsObject().Select(m =>
++            {
++                if (!int.TryParse(m.Key, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var moves) || moves < 1) throw new InvalidDataException("reliability: refined moves");
++                var s = Numbers(m.Value?["spread"], 2, "refined spread");
++                return (double?)m.Value!["q05"] is { } low and <= 0 && (double?)m.Value["q95"] is { } high and >= 0 && double.IsFinite(low) && double.IsFinite(high) ? new BetterStep(moves, s[0], s[1], low, high)
++                    : throw new InvalidDataException("reliability: refined q05, q95");
++            }).OrderBy(s => s.Moves).ToArray()).ToArray();
++            if (_better.Any(b => b.Length > 0 && b[0].Moves != 1)) throw new InvalidDataException("reliability: refined needs an entry for one move");
++        }
+     }
+ 
+     /// <summary>
+@@ -120,6 +134,18 @@ public sealed class ContinuationReliabilityModel
+         return list;
+     }
+ 
++    /// <summary>
++    /// 90% range of a shown P_n that comes from a refiner (average after `moves` moves, with its shift), before the proven bounds: benchmarks/refined_ranges.py. The
++    /// largest entry that is not above the moves counts. Null: not fitted for this P_n.
++    /// </summary>
++    public (double Low, double High)? Better(int n, double v, int moves)
++    {
++        if (_better[n - 1] is not { Length: > 0 } list) return null;
++        var f = list.Last(b => b.Moves == 1 || b.Moves <= moves);
++        var s = Math.Min(_largest, Math.Exp(f.A + f.B * Math.Log(v * (1 - v) + 1e-3)));
++        return (Math.Max(0, v + f.Q05 * s), Math.Min(1, v + f.Q95 * s));
++    }
++
+     /// <summary>Standard deviation of the error, FEATURES of reliability_fit.py.</summary>
+     private double Spread(double[] w, int n, double v, double? before, double? root, int free)
+     {
+diff --git a/tools/ContinuationRuntime/ContinuationShownValue.cs b/tools/ContinuationRuntime/ContinuationShownValue.cs
+index b0e2656..1259726 100644
+--- a/tools/ContinuationRuntime/ContinuationShownValue.cs
++++ b/tools/ContinuationRuntime/ContinuationShownValue.cs
+@@ -12,10 +12,12 @@ namespace TetrioParity.ContinuationRuntime;
+ /// Optional "wide": { "beam", "least_height", "low", "high", "coefficients" }: a wider last step with its own numbers for the display, only for
+ /// positions that need it: lowest column at least least_height, and some P_n of the step before strictly between low and high. It uses time that is
+ /// left; without it the result is complete too (ContinuationRootResult.Beam tells which one it is).
++/// "formula": "logit-mix-2" is the same with "shift" (ContinuationValueShift), which is added when the value is shown: a runtime that does not know it refuses
++/// the folder instead of showing other values than those that were tested.
+ /// </summary>
+ public sealed class ContinuationShownValue
+ {
+-    public const string Formula = "logit-mix-1";
++    public const string Formula = "logit-mix-1", ShiftedFormula = "logit-mix-2";
+ 
+     private readonly double[][] _coefficients;
+ 
+@@ -27,6 +29,9 @@ public sealed class ContinuationShownValue
+ 
+     public WideStep? Wide { get; }
+ 
++    /// <summary>Null: none. The search itself does not use it: ContinuationCertifiedEvaluator and Show do.</summary>
++    public ContinuationValueShift? Shift { get; private init; }
++
+     public double Clip { get; }
+     public int Beam { get; }
+     public int Depth { get; }
+@@ -40,7 +45,8 @@ public sealed class ContinuationShownValue
+         if (entry is null) return null;
+         try
+         {
+-            if ((string?)entry["formula"] != Formula) throw new InvalidDataException($"model.json: unknown shownValue formula {entry["formula"]}");
++            var shifted = (string?)entry["formula"] == ShiftedFormula;
++            if (!shifted && (string?)entry["formula"] != Formula) throw new InvalidDataException($"model.json: unknown shownValue formula {entry["formula"]}");
+             static double[][] Numbers(JsonNode? n)
+             {
+                 var c = n?.AsArray().Select(r => r!.AsArray().Select(v => (double)v!).ToArray()).ToArray() ?? [];
+@@ -56,7 +62,8 @@ public sealed class ContinuationShownValue
+                 wide = new((int?)w["beam"] ?? 0, (int?)w["least_height"] ?? -1, (double?)w["low"] ?? -1, (double?)w["high"] ?? -1, Numbers(w["coefficients"]));
+                 if (wide.Beam <= beam || wide.LeastHeight < 0 || !(wide.Low >= 0 && wide.High > wide.Low && wide.High <= 1)) throw new InvalidDataException("model.json: shownValue wide");
+             }
+-            return new(clip, beam, depth, c, wide);
++            if (shifted != entry["shift"] is not null) throw new InvalidDataException($"model.json: shownValue shift belongs to {ShiftedFormula}, and only to it");
++            return new(clip, beam, depth, c, wide) { Shift = shifted ? ContinuationValueShift.Parse(entry["shift"]!) : null };
+         }
+         catch (Exception e) when (e is InvalidOperationException or FormatException) { throw new InvalidDataException($"model.json: shownValue: {e.Message}", e); }
+     }
+@@ -73,6 +80,14 @@ public sealed class ContinuationShownValue
+         return 1 / (1 + Math.Exp(-(c[0] + c[1] * Logit(v) + c[2] * Logit(w))));
+     }
+ 
++    /// <summary>
++    /// The result of the search as it is shown: with Shift, when there is one and the result is of the search the formula was fitted for (not cut, one bag
++    /// hypothesis, 5 NEXT pieces). proof: null = none (yet); the result has to be inside its bounds already.
++    /// </summary>
++    public ContinuationRootResult Show(ContinuationRootRequest request, ContinuationRootResult result, ContinuationSearchOptions options, ContinuationProof? proof) =>
++        Shift is null || !options.Mix || result.IsCut || result.IsDeadEnd || result.BagHypotheses != 1 || result.DepthUsed != Depth || result.Beam != Beam && result.Beam != Wide?.Beam
++            ? result : Shift.Apply(request, result, proof);
++
+     private double Logit(double x)
+     {
+         x = Math.Clamp(x, Clip, 1 - Clip);
+@@ -81,7 +96,7 @@ public sealed class ContinuationShownValue
+ 
+     /// <summary>The same numbers (null = no mix).</summary>
+     internal static bool Same(ContinuationShownValue? a, ContinuationShownValue? b) => a is null || b is null ? ReferenceEquals(a, b)
+-        : a.Clip == b.Clip && a.Beam == b.Beam && a.Depth == b.Depth && Same(a._coefficients, b._coefficients) && (a.Wide is null) == (b.Wide is null)
++        : a.Clip == b.Clip && a.Beam == b.Beam && a.Depth == b.Depth && Same(a._coefficients, b._coefficients) && ContinuationValueShift.Same(a.Shift, b.Shift) && (a.Wide is null) == (b.Wide is null)
+           && (a.Wide is null || a.Wide with { Coefficients = b.Wide!.Coefficients } == b.Wide && Same(a.Wide.Coefficients, b.Wide.Coefficients));
+ 
+     private static bool Same(IReadOnlyList<IReadOnlyList<double>> a, IReadOnlyList<IReadOnlyList<double>> b) => a.Zip(b).All(x => x.First.SequenceEqual(x.Second));
+diff --git a/tools/ContinuationRuntime/ContinuationValueShift.cs b/tools/ContinuationRuntime/ContinuationValueShift.cs
+new file mode 100644
+index 0000000..c3c3d55
+--- /dev/null
++++ b/tools/ContinuationRuntime/ContinuationValueShift.cs
+@@ -0,0 +1,110 @@
++// A second step of the shown value: the fitted mix (ContinuationShownValue) is moved toward the results of a stronger player, by the smallest amount its
++// games prove in each range of the value. Fit and rule: benchmarks/refit_w5.py (curve, move, w5). Off unless "shownValue" has "shift".
++using System.Text.Json.Nodes;
++
++namespace TetrioParity.ContinuationRuntime;
++
++/// <summary>
++/// "shift": { "least_height": 6, "split_height": 10, "ranges": [null or [[s1, s2, s3, s4]] or two such rows, for P_1 .. P_5] }.
++/// s1 .. s4 are added to the logit of a value of .05-.25, .25-.5, .5-.75, .75-.95; between the middles of two ranges the shift runs through the smaller one
++/// at the border, and it fades to nothing at .02 and .98. Two rows: lowest column below split_height, and from there on. Only for positions whose lowest
++/// column is at least least_height. The function takes the value as it was shown before (inside the proven bounds, in order), or the average of a refiner.
++/// Optional "refined": [null or { "1": a, "2": a, "4": a }, for P_1 .. P_5]: values of a refiner get this one number instead, by the number of moves; the largest
++/// entry that is not above the moves of the answer counts. null = the shift of the first value (benchmarks/refine_b2_score.py).
++/// </summary>
++public sealed class ContinuationValueShift
++{
++    private const int Ranges = 4;
++    private const double Least = 0.02, Most = 0.98;
++    private static readonly double[] Knots = [.. new[] { Least, .05, .15, .25, .375, .5, .625, .75, .85, .95, Most }.Select(Logit)];
++
++    private readonly double[]?[][] _shifts; // [n - 1][row]: shift at every knot; null = stays
++    private readonly (int Moves, double[] Knots)[][] _refined; // [n - 1]: by moves, rising; empty = as the first value
++
++    public int LeastHeight { get; }
++    public int SplitHeight { get; }
++
++    private ContinuationValueShift(int leastHeight, int splitHeight, double[]?[][] shifts, (int, double[])[][] refined) => (LeastHeight, SplitHeight, _shifts, _refined) = (leastHeight, splitHeight, shifts, refined);
++
++    internal static ContinuationValueShift Parse(JsonNode entry)
++    {
++        static InvalidDataException Bad(string what) => new($"model.json: shownValue shift: {what}");
++        var (least, split) = ((int?)entry["least_height"] ?? -1, (int?)entry["split_height"] ?? -1);
++        if (least < 0 || split <= least) throw Bad("least_height and a larger split_height are needed");
++        if (entry["ranges"] is not JsonArray { Count: ContinuationValueConstants.MaxN } ranges) throw Bad("ranges needs 5 entries");
++        var shifts = ranges.Select(r => r is null ? [] : r.AsArray().Select(row => AtKnots(row!.AsArray().Select(v => (double)v!).ToArray())).ToArray()).ToArray();
++        if (shifts.Any(r => r.Length > 2) || ranges.Any(r => r is JsonArray { Count: 0 })) throw Bad("null, one or two rows per P_n");
++        var refined = new (int, double[])[ContinuationValueConstants.MaxN][];
++        Array.Fill(refined, []);
++        if (entry["refined"] is { } table)
++        {
++            if (table is not JsonArray { Count: ContinuationValueConstants.MaxN } rows) throw Bad("refined needs 5 entries");
++            refined = rows.Select(r => r is null ? [] : r.AsObject().Select(m => int.TryParse(m.Key, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var moves) && moves > 0 && m.Value is { } a
++                ? (moves, AtKnots([(double)a, (double)a, (double)a, (double)a])) : throw Bad("refined: numbers of moves and one shift each")).OrderBy(m => m.Item1).ToArray()).ToArray();
++            if (rows.Any(r => r is JsonObject { Count: 0 }) || refined.Any(r => r.Length > 0 && r[0].Item1 != 1)) throw Bad("refined: an entry for one move is needed");
++        }
++        return new(least, split, shifts, refined);
++
++        static double[] AtKnots(double[] s)
++        {
++            if (s.Length != Ranges || !s.All(v => double.IsFinite(v) && v >= 0)) throw Bad("4 finite numbers, not negative, per row");
++            double[] y = [0, s[0], s[0], Math.Min(s[0], s[1]), s[1], Math.Min(s[1], s[2]), s[2], Math.Min(s[2], s[3]), s[3], s[3], 0];
++            for (var i = 1; i < y.Length; i++)
++                if (y[i] - y[i - 1] <= Knots[i - 1] - Knots[i]) throw Bad("these numbers would turn the order of two values around");
++            return y;
++        }
++    }
++
++    private static double Logit(double x) => Math.Log(x / (1 - x));
++
++    /// <summary>n = 1..5, v = value shown before, lowest = height of the lowest column. Never lower than v.</summary>
++    public double At(int n, double v, int lowest)
++    {
++        var rows = _shifts[n - 1];
++        if (rows.Length == 0 || lowest < LeastHeight || !(v > Least && v < Most)) return v;
++        return Moved(rows[rows.Length == 2 && lowest >= SplitHeight ? 1 : 0]!, v);
++    }
++
++    /// <summary>The value of a refiner after `moves` moves, on the board of the request.</summary>
++    public double Refined(int n, double v, int moves, ContinuationRootRequest request)
++    {
++        var lowest = ContinuationReliabilityModel.Shape(request.Rows).Lowest;
++        var table = _refined[n - 1];
++        return table.Length == 0 ? At(n, v, lowest) : lowest < LeastHeight || !(v > Least && v < Most) ? v : Moved(table.Last(t => t.Moves == 1 || t.Moves <= moves).Knots, v);
++    }
++
++    private static double Moved(double[] y, double v)
++    {
++        var x = Logit(v);
++        var i = 1;
++        while (i < Knots.Length - 1 && x > Knots[i]) i++;
++        var shift = y[i - 1] + (y[i] - y[i - 1]) * (x - Knots[i - 1]) / (Knots[i] - Knots[i - 1]);
++        return Math.Max(v, 1 / (1 + Math.Exp(-(x + shift))));
++    }
++
++    /// <summary>
++    /// The result of a complete search with one bag hypothesis as it is shown; ContinuationRootResult.Steps keep the values before. proof: null = none (yet).
++    /// The proven bounds hold, and P_n is at least P_(n + 1); only the later one gives way.
++    /// </summary>
++    internal ContinuationRootResult Apply(ContinuationRootRequest request, ContinuationRootResult result, ContinuationProof? proof)
++    {
++        var lowest = ContinuationReliabilityModel.Shape(request.Rows).Lowest;
++        var v = result.Mean.ToArray();
++        var changed = false;
++        for (var n = 1; n <= v.Length; n++)
++        {
++            var before = v[n - 1];
++            var moved = Math.Min(At(n, before, lowest), proof?.Bounds[n - 1].Hi ?? 1);
++            if (moved > before) v[n - 1] = (float)moved;
++            if (n > 1 && v[n - 1] > v[n - 2]) v[n - 1] = v[n - 2];
++            changed |= v[n - 1] != before;
++        }
++        if (!changed) return result;
++        var mean = ContinuationProbabilities.FromSpan(v);
++        return result with { Mean = mean, Min = mean, Max = mean };
++    }
++
++    internal static bool Same(ContinuationValueShift? a, ContinuationValueShift? b) => a is null || b is null ? ReferenceEquals(a, b)
++        : a.LeastHeight == b.LeastHeight && a.SplitHeight == b.SplitHeight && a._shifts.Zip(b._shifts).All(p => p.First.Length == p.Second.Length && p.First.Zip(p.Second).All(r => r.First!.SequenceEqual(r.Second!)))
++          && a._refined.Zip(b._refined).All(p => p.First.Length == p.Second.Length && p.First.Zip(p.Second).All(r => r.First.Moves == r.Second.Moves && r.First.Knots.SequenceEqual(r.Second.Knots)));
++}

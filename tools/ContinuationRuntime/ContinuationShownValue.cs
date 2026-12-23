@@ -12,10 +12,12 @@ namespace TetrioParity.ContinuationRuntime;
 /// Optional "wide": { "beam", "least_height", "low", "high", "coefficients" }: a wider last step with its own numbers for the display, only for
 /// positions that need it: lowest column at least least_height, and some P_n of the step before strictly between low and high. It uses time that is
 /// left; without it the result is complete too (ContinuationRootResult.Beam tells which one it is).
+/// "formula": "logit-mix-2" is the same with "shift" (ContinuationValueShift), which is added when the value is shown: a runtime that does not know it refuses
+/// the folder instead of showing other values than those that were tested.
 /// </summary>
 public sealed class ContinuationShownValue
 {
-    public const string Formula = "logit-mix-1";
+    public const string Formula = "logit-mix-1", ShiftedFormula = "logit-mix-2";
 
     private readonly double[][] _coefficients;
 
@@ -26,6 +28,9 @@ public sealed class ContinuationShownValue
     }
 
     public WideStep? Wide { get; }
+
+    /// <summary>Null: none. The search itself does not use it: ContinuationCertifiedEvaluator and Show do.</summary>
+    public ContinuationValueShift? Shift { get; private init; }
 
     public double Clip { get; }
     public int Beam { get; }
@@ -40,7 +45,8 @@ public sealed class ContinuationShownValue
         if (entry is null) return null;
         try
         {
-            if ((string?)entry["formula"] != Formula) throw new InvalidDataException($"model.json: unknown shownValue formula {entry["formula"]}");
+            var shifted = (string?)entry["formula"] == ShiftedFormula;
+            if (!shifted && (string?)entry["formula"] != Formula) throw new InvalidDataException($"model.json: unknown shownValue formula {entry["formula"]}");
             static double[][] Numbers(JsonNode? n)
             {
                 var c = n?.AsArray().Select(r => r!.AsArray().Select(v => (double)v!).ToArray()).ToArray() ?? [];
@@ -56,7 +62,8 @@ public sealed class ContinuationShownValue
                 wide = new((int?)w["beam"] ?? 0, (int?)w["least_height"] ?? -1, (double?)w["low"] ?? -1, (double?)w["high"] ?? -1, Numbers(w["coefficients"]));
                 if (wide.Beam <= beam || wide.LeastHeight < 0 || !(wide.Low >= 0 && wide.High > wide.Low && wide.High <= 1)) throw new InvalidDataException("model.json: shownValue wide");
             }
-            return new(clip, beam, depth, c, wide);
+            if (shifted != entry["shift"] is not null) throw new InvalidDataException($"model.json: shownValue shift belongs to {ShiftedFormula}, and only to it");
+            return new(clip, beam, depth, c, wide) { Shift = shifted ? ContinuationValueShift.Parse(entry["shift"]!) : null };
         }
         catch (Exception e) when (e is InvalidOperationException or FormatException) { throw new InvalidDataException($"model.json: shownValue: {e.Message}", e); }
     }
@@ -73,6 +80,14 @@ public sealed class ContinuationShownValue
         return 1 / (1 + Math.Exp(-(c[0] + c[1] * Logit(v) + c[2] * Logit(w))));
     }
 
+    /// <summary>
+    /// The result of the search as it is shown: with Shift, when there is one and the result is of the search the formula was fitted for (not cut, one bag
+    /// hypothesis, 5 NEXT pieces). proof: null = none (yet); the result has to be inside its bounds already.
+    /// </summary>
+    public ContinuationRootResult Show(ContinuationRootRequest request, ContinuationRootResult result, ContinuationSearchOptions options, ContinuationProof? proof) =>
+        Shift is null || !options.Mix || result.IsCut || result.IsDeadEnd || result.BagHypotheses != 1 || result.DepthUsed != Depth || result.Beam != Beam && result.Beam != Wide?.Beam
+            ? result : Shift.Apply(request, result, proof);
+
     private double Logit(double x)
     {
         x = Math.Clamp(x, Clip, 1 - Clip);
@@ -81,7 +96,7 @@ public sealed class ContinuationShownValue
 
     /// <summary>The same numbers (null = no mix).</summary>
     internal static bool Same(ContinuationShownValue? a, ContinuationShownValue? b) => a is null || b is null ? ReferenceEquals(a, b)
-        : a.Clip == b.Clip && a.Beam == b.Beam && a.Depth == b.Depth && Same(a._coefficients, b._coefficients) && (a.Wide is null) == (b.Wide is null)
+        : a.Clip == b.Clip && a.Beam == b.Beam && a.Depth == b.Depth && Same(a._coefficients, b._coefficients) && ContinuationValueShift.Same(a.Shift, b.Shift) && (a.Wide is null) == (b.Wide is null)
           && (a.Wide is null || a.Wide with { Coefficients = b.Wide!.Coefficients } == b.Wide && Same(a.Wide.Coefficients, b.Wide.Coefficients));
 
     private static bool Same(IReadOnlyList<IReadOnlyList<double>> a, IReadOnlyList<IReadOnlyList<double>> b) => a.Zip(b).All(x => x.First.SequenceEqual(x.Second));

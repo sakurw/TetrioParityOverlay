@@ -89,11 +89,18 @@ internal static class Program
         if (ContinuationProver.IsSupported) Run("queue D4 proof with a time limit", () => DeadlineTests.ProofInTime(look, Path.Combine(fixtures, "e1-states.bin")));
         Run("queue V1 mixed shown value: formula, limits, refused entries", () => ShownValueTests.Formula());
         Run("queue V2 mixed shown value in the search", () => ShownValueTests.InTheSearch(look, Path.Combine(fixtures, "e1-states.bin")));
+        Run("queue A1 value after one move, also after HOLD", () => AfterMoveTests.LikeSearchesOfTheNextPositions(look, Path.Combine(fixtures, "e1-states.bin")));
+        Run("queue V5 shift of the shown value vs Python", () => ValueShiftTests.Function(Path.Combine(fixtures, "queue", "value-shift.json")));
+        Run("queue V6 shift: entries that are refused, same numbers", () => ValueShiftTests.Entries());
+        Run("queue V6b shift of refined values by the number of moves", ValueShiftTests.Refined);
+        Run("queue V7a shift: bounds and order", () => ValueShiftTests.Bounds(look, Path.Combine(fixtures, "e1-states.bin")));
+        Run("queue V7 shift with search and proof", () => ValueShiftTests.InTheSearch(look, Path.Combine(fixtures, "e1-states.bin")));
         Run("queue V4 wider last step for undecided positions", () => ShownValueTests.WideStep(look, Path.Combine(fixtures, "e1-states.bin")));
         var app = opts.GetValueOrDefault("app-model") ?? FindUp(Path.Combine("benchmarks", "results", "m2", "app-model"));
         Run("queue V3 mixed shown value vs Python (200 positions)", () => ShownValueTests.MatchesPython(Path.Combine(fixtures, "queue", "shown-value.json"), app));
         var trust = Path.Combine(fixtures, "reliability");
         Run("queue R1 reliability vs the Python fit (300 searches)", () => ReliabilityTests.MatchesPython(trust));
+        Run("reliability R1b ranges of refined values", () => ReliabilityTests.RefinedRanges(trust));
         Run("queue R2 reliability: cut, bags, HOLD, short NEXT, proof, dead end", () => ReliabilityTests.Cautious(trust));
         Run("queue R3 reliability file: hash and contents", () => ReliabilityTests.LoadErrors(trust));
         Run("queue R4 steps of a real search, time of the estimate", () => ReliabilityTests.OnARealSearch(trust, look, Path.Combine(fixtures, "e1-states.bin")));
