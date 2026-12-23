@@ -103,7 +103,8 @@ def level_shift(m, y):
 
 def difference_loss(value, target, valid):
     """value, target [D, K] probabilities, valid [D, K]. Huber loss of the DIFFERENCE of the logits of every pair; a common shift of all siblings changes nothing."""
-    z, t = scale(value), scale(target)
+    half = torch.full_like(value, .5)                               # candidates that do not count must not reach the logit: 0 x nan is nan
+    z, t = scale(torch.where(valid, value, half)), scale(torch.where(valid, target.to(value.dtype), half))
     loss, n = z.new_zeros(()), z.new_zeros(())
     for i in range(value.shape[1]):
         for j in range(i):
@@ -771,6 +772,7 @@ def smoke():
     t = time.time()
     x = np.array([TR.step(*M.batch(B)) for _ in range(60)])[:, 0]
     print("losses of the first / last 10 of 60 updates (labels, bounds, siblings, difference after moves, of search values):", x[:10].mean(0).round(4), x[-10:].mean(0).round(4), "| s per update", round((time.time() - t) / 60, 3))
+    assert np.isfinite(x).all() and x[-10:, 4].mean() < x[:10, 4].mean() and all(torch.isfinite(p).all() for n in TR.nets for p in n.parameters())
     print("order on the same decisions afterwards", measured_order({"now": TR.nets[0]}, out["B"][1]))
     f = os.path.join(D, "smoke.pt")
     torch.save(TR.state(), f)
@@ -815,7 +817,7 @@ def cputest():
     q = lambda m: np.array([rng.permutation(7)[:5] for _ in range(m)])  # noqa: E731
     Q = {"rows": r[:n * K].reshape(n, K, 20), "hold": h[:n * K].reshape(n, K), "left": np.full((n, K), 5), "valid": np.ones((n, K), bool), "mean": np.zeros((n, K)), "bag": np.full(n, 127), "q5": q(n), "bag6": np.full(n, 3),
          "lrows": r[n * K:].reshape(n, K, TOPL, 20), "lhold": h[n * K:].reshape(n, K, TOPL), "lleft": np.full((n, K, TOPL), 5)}
-    Q["valid"][:2, 2], Q["lleft"][:, :, 3] = False, -9
+    Q["valid"][:2, 2], Q["lleft"][:, :, 3], Q["lleft"][:2, 2] = False, -9, -9
     ck, off = torch.load(RUN15, map_location=dev), torch.zeros(n, dtype=torch.bool)
     TR = Trainer(ck)
     with torch.no_grad():
