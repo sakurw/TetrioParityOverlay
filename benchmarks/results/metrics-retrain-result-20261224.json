@@ -1,0 +1,3246 @@
+{
+ "rule": [
+  "Candidate = new net (the start net with the lower error on held-out training games) with the tie to the shown P_m. Compared with the old net as on screen (clamped by P_n), both against the same fresh games of run15 at 64:5 on positions of games never used for training (dates before 2026-12-15): 4 height bands x 300 positions x 32 games, and 1,000 undecided positions x 16 games.",
+  "All differences are paired by position, standard errors over games (bootstrap by replay game); squared errors have the noise of the finite number of games removed (it cancels in differences).",
+  "1 COUNT better: squared error of the count lower than the old one by more than 2 SE on the undecided positions and on the bands 6-9 and 10+ together; not higher by more than 2 SE in 0-2 or 3-5; |mean error| <= .15 in every band.",
+  "2 OTHERS not worse: F_7, F_14, Q_1, Q_2 and attack: squared error in the mix of real play not higher than the old one by more than 2 SE, in no band by more than 3 SE; |mean error| of the four probabilities <= .03 in every band. K and D_1 are reported only.",
+  "3 NO CONTRADICTION: in the mix of real play less than .1% of positions with count < m P_m - .005, count > P_1+..+P_5 + 5 P_5 + .005, F_7, F_14 or Q_1 > P_1 + .005, Q_2 > P_2 + .005.",
+  "4 SPEED: same net size and outputs; in the app the p95 of a decision may not rise by more than 1 ms (measured by whoever installs it).",
+  "Without the tie only if 1 or 2 fail with it and all of 1-3 hold without it. Otherwise the old net and the hidden count stay. No second attempt on the same test games.",
+  "GATE (before the training games, other positions than the test): the cheap first look 8:3 decides alone where its value is >= hi. hi = .95 or .99, the cheapest one for which on lowest columns 0-5 the 95% interval of the paired difference to the full search lies within +-.10 (count) and +-.01 (chance of 5 T-spins) in both bands; none: full search. On higher boards hi is .99 or none, by the same limits x 2."
+ ],
+ "band share in real play": [
+  0.48019230365753174,
+  0.2055656462907791,
+  0.1932910829782486,
+  0.12095094472169876
+ ],
+ "variants": {
+  "new, tied": {
+   "count": {
+    "lowest column 0-2": {
+     "shown": 9.8655,
+     "played": 9.8666,
+     "mean error": -0.0011,
+     "se": 0.0001,
+     "rmse without game noise": 0.0014,
+     "squared error minus old": -0.00675,
+     "paired se": 0.00273
+    },
+    "3-5": {
+     "shown": 9.9403,
+     "played": 9.9347,
+     "mean error": 0.0056,
+     "se": 0.0072,
+     "rmse without game noise": 0.1253,
+     "squared error minus old": -0.16935,
+     "paired se": 0.05101
+    },
+    "6-9": {
+     "shown": 9.5736,
+     "played": 9.5792,
+     "mean error": -0.0055,
+     "se": 0.0134,
+     "rmse without game noise": 0.2139,
+     "squared error minus old": -1.34914,
+     "paired se": 0.15967
+    },
+    "10+": {
+     "shown": 6.7165,
+     "played": 6.6483,
+     "mean error": 0.0682,
+     "se": 0.0295,
+     "rmse without game noise": 0.4759,
+     "squared error minus old": -3.02155,
+     "paired se": 0.2579
+    },
+    "6 and higher": {
+     "shown": 8.1451,
+     "played": 8.1137,
+     "mean error": 0.0313,
+     "se": 0.0166,
+     "rmse without game noise": 0.3689,
+     "squared error minus old": -2.18534,
+     "paired se": 0.15306
+    },
+    "real play": {
+     "shown": 9.4436,
+     "played": 9.4358,
+     "mean error": 0.0078,
+     "se": 0.0048,
+     "rmse without game noise": 0.1987,
+     "squared error minus old": -0.66429,
+     "paired se": 0.05069
+    },
+    "undecided": {
+     "shown": 6.843,
+     "played": 6.7869,
+     "mean error": 0.0561,
+     "se": 0.0269,
+     "rmse without game noise": 0.6749,
+     "squared error minus old": -5.21417,
+     "paired se": 0.19745
+    }
+   },
+   "attack": {
+    "lowest column 0-2": {
+     "shown": 31.9943,
+     "played": 31.9089,
+     "mean error": 0.0854,
+     "se": 0.056,
+     "rmse without game noise": 0.9456,
+     "squared error minus old": -10.23364,
+     "paired se": 0.74725
+    },
+    "3-5": {
+     "shown": 39.9459,
+     "played": 39.8288,
+     "mean error": 0.1171,
+     "se": 0.0706,
+     "rmse without game noise": 1.1139,
+     "squared error minus old": -31.84346,
+     "paired se": 2.93955
+    },
+    "6-9": {
+     "shown": 42.7958,
+     "played": 42.875,
+     "mean error": -0.0792,
+     "se": 0.1178,
+     "rmse without game noise": 1.8581,
+     "squared error minus old": -98.19517,
+     "paired se": 6.80678
+    },
+    "10+": {
+     "shown": 29.9898,
+     "played": 29.2999,
+     "mean error": 0.6899,
+     "se": 0.2231,
+     "rmse without game noise": 3.5515,
+     "squared error minus old": -140.74644,
+     "paired se": 10.181
+    },
+    "6 and higher": {
+     "shown": 36.3928,
+     "played": 36.0874,
+     "mean error": 0.3053,
+     "se": 0.1281,
+     "rmse without game noise": 2.8342,
+     "squared error minus old": -119.4708,
+     "paired se": 6.23165
+    },
+    "real play": {
+     "shown": 35.4742,
+     "played": 35.341,
+     "mean error": 0.1332,
+     "se": 0.0473,
+     "rmse without game noise": 1.6963,
+     "squared error minus old": -47.4637,
+     "paired se": 2.43261
+    },
+    "undecided": {
+     "shown": 30.3,
+     "played": 29.7334,
+     "mean error": 0.5666,
+     "se": 0.1889,
+     "rmse without game noise": 4.7999,
+     "squared error minus old": -201.35328,
+     "paired se": 8.21111
+    }
+   },
+   "F_7": {
+    "lowest column 0-2": {
+     "shown": 0.7854,
+     "played": 0.7925,
+     "mean error": -0.0071,
+     "se": 0.008,
+     "rmse without game noise": 0.133,
+     "squared error minus old": -0.03639,
+     "paired se": 0.00864
+    },
+    "3-5": {
+     "shown": 0.7767,
+     "played": 0.7701,
+     "mean error": 0.0066,
+     "se": 0.0096,
+     "rmse without game noise": 0.1537,
+     "squared error minus old": -0.05471,
+     "paired se": 0.0107
+    },
+    "6-9": {
+     "shown": 0.7866,
+     "played": 0.8074,
+     "mean error": -0.0208,
+     "se": 0.0109,
+     "rmse without game noise": 0.1857,
+     "squared error minus old": -0.0047,
+     "paired se": 0.0054
+    },
+    "10+": {
+     "shown": 0.7549,
+     "played": 0.7379,
+     "mean error": 0.0169,
+     "se": 0.0116,
+     "rmse without game noise": 0.2016,
+     "squared error minus old": -0.00175,
+     "paired se": 0.00379
+    },
+    "6 and higher": {
+     "shown": 0.7707,
+     "played": 0.7727,
+     "mean error": -0.0019,
+     "se": 0.0081,
+     "rmse without game noise": 0.1938,
+     "squared error minus old": -0.00322,
+     "paired se": 0.00312
+    },
+    "real play": {
+     "shown": 0.7802,
+     "played": 0.7842,
+     "mean error": -0.004,
+     "se": 0.005,
+     "rmse without game noise": 0.1579,
+     "squared error minus old": -0.02984,
+     "paired se": 0.00481
+    },
+    "undecided": {
+     "shown": 0.7104,
+     "played": 0.7038,
+     "mean error": 0.0066,
+     "se": 0.0076,
+     "rmse without game noise": 0.2248,
+     "squared error minus old": -0.00517,
+     "paired se": 0.0019
+    }
+   },
+   "F_14": {
+    "lowest column 0-2": {
+     "shown": 0.984,
+     "played": 0.984,
+     "mean error": 0.0001,
+     "se": 0.0006,
+     "rmse without game noise": 0.0068,
+     "squared error minus old": -0.00011,
+     "paired se": 0.00012
+    },
+    "3-5": {
+     "shown": 0.9982,
+     "played": 0.9989,
+     "mean error": -0.0006,
+     "se": 0.0005,
+     "rmse without game noise": 0.0073,
+     "squared error minus old": 2e-05,
+     "paired se": 5e-05
+    },
+    "6-9": {
+     "shown": 0.9863,
+     "played": 0.9866,
+     "mean error": -0.0003,
+     "se": 0.0001,
+     "rmse without game noise": 0.0,
+     "squared error minus old": -0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 0.9083,
+     "played": 0.9071,
+     "mean error": 0.0012,
+     "se": 0.0012,
+     "rmse without game noise": 0.0192,
+     "squared error minus old": -1e-05,
+     "paired se": 0.00022
+    },
+    "6 and higher": {
+     "shown": 0.9473,
+     "played": 0.9468,
+     "mean error": 0.0005,
+     "se": 0.0006,
+     "rmse without game noise": 0.0136,
+     "squared error minus old": -0.0,
+     "paired se": 0.00011
+    },
+    "real play": {
+     "shown": 0.9782,
+     "played": 0.9782,
+     "mean error": 0.0,
+     "se": 0.0004,
+     "rmse without game noise": 0.0088,
+     "squared error minus old": -5e-05,
+     "paired se": 6e-05
+    },
+    "undecided": {
+     "shown": 0.9969,
+     "played": 0.9968,
+     "mean error": 0.0002,
+     "se": 0.0005,
+     "rmse without game noise": 0.0099,
+     "squared error minus old": 6e-05,
+     "paired se": 6e-05
+    }
+   },
+   "Q_1": {
+    "lowest column 0-2": {
+     "shown": 0.9866,
+     "played": 0.9867,
+     "mean error": -0.0001,
+     "se": 0.0,
+     "rmse without game noise": 0.0001,
+     "squared error minus old": -0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.9965,
+     "played": 0.9967,
+     "mean error": -0.0002,
+     "se": 0.0001,
+     "rmse without game noise": 0.0011,
+     "squared error minus old": -1e-05,
+     "paired se": 1e-05
+    },
+    "6-9": {
+     "shown": 0.9858,
+     "played": 0.9867,
+     "mean error": -0.0008,
+     "se": 0.0004,
+     "rmse without game noise": 0.007,
+     "squared error minus old": -0.00016,
+     "paired se": 9e-05
+    },
+    "10+": {
+     "shown": 0.8492,
+     "played": 0.8435,
+     "mean error": 0.0056,
+     "se": 0.0067,
+     "rmse without game noise": 0.1006,
+     "squared error minus old": -0.00147,
+     "paired se": 0.00235
+    },
+    "6 and higher": {
+     "shown": 0.9175,
+     "played": 0.9151,
+     "mean error": 0.0024,
+     "se": 0.0034,
+     "rmse without game noise": 0.0713,
+     "squared error minus old": -0.00082,
+     "paired se": 0.00117
+    },
+    "real play": {
+     "shown": 0.9718,
+     "played": 0.9714,
+     "mean error": 0.0004,
+     "se": 0.0008,
+     "rmse without game noise": 0.0351,
+     "squared error minus old": -0.00021,
+     "paired se": 0.00028
+    },
+    "undecided": {
+     "shown": 0.985,
+     "played": 0.9834,
+     "mean error": 0.0016,
+     "se": 0.0025,
+     "rmse without game noise": 0.0653,
+     "squared error minus old": 0.00017,
+     "paired se": 0.00098
+    }
+   },
+   "Q_2": {
+    "lowest column 0-2": {
+     "shown": 0.9866,
+     "played": 0.9867,
+     "mean error": -0.0001,
+     "se": 0.0,
+     "rmse without game noise": 0.0001,
+     "squared error minus old": -0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.9962,
+     "played": 0.9964,
+     "mean error": -0.0001,
+     "se": 0.0,
+     "rmse without game noise": 0.0,
+     "squared error minus old": -0.00026,
+     "paired se": 0.00026
+    },
+    "6-9": {
+     "shown": 0.9818,
+     "played": 0.9832,
+     "mean error": -0.0015,
+     "se": 0.0011,
+     "rmse without game noise": 0.0166,
+     "squared error minus old": -0.00117,
+     "paired se": 0.00072
+    },
+    "10+": {
+     "shown": 0.7925,
+     "played": 0.7834,
+     "mean error": 0.009,
+     "se": 0.0059,
+     "rmse without game noise": 0.0988,
+     "squared error minus old": -0.00243,
+     "paired se": 0.00284
+    },
+    "6 and higher": {
+     "shown": 0.8871,
+     "played": 0.8833,
+     "mean error": 0.0038,
+     "se": 0.003,
+     "rmse without game noise": 0.0708,
+     "squared error minus old": -0.0018,
+     "paired se": 0.00148
+    },
+    "real play": {
+     "shown": 0.9641,
+     "played": 0.9634,
+     "mean error": 0.0007,
+     "se": 0.0008,
+     "rmse without game noise": 0.0351,
+     "squared error minus old": -0.00057,
+     "paired se": 0.00038
+    },
+    "undecided": {
+     "shown": 0.9335,
+     "played": 0.9291,
+     "mean error": 0.0044,
+     "se": 0.0044,
+     "rmse without game noise": 0.1211,
+     "squared error minus old": -0.01028,
+     "paired se": 0.00223
+    }
+   },
+   "D_1": {
+    "lowest column 0-2": {
+     "shown": 0.3045,
+     "played": 0.3046,
+     "mean error": -0.0001,
+     "se": 0.0117,
+     "rmse without game noise": 0.1893,
+     "squared error minus old": -0.18675,
+     "paired se": 0.01741
+    },
+    "3-5": {
+     "shown": 0.3924,
+     "played": 0.4053,
+     "mean error": -0.0129,
+     "se": 0.0136,
+     "rmse without game noise": 0.2367,
+     "squared error minus old": -0.14288,
+     "paired se": 0.0181
+    },
+    "6-9": {
+     "shown": 0.4065,
+     "played": 0.4358,
+     "mean error": -0.0293,
+     "se": 0.0134,
+     "rmse without game noise": 0.2533,
+     "squared error minus old": -0.02124,
+     "paired se": 0.00701
+    },
+    "10+": {
+     "shown": 0.379,
+     "played": 0.3456,
+     "mean error": 0.0334,
+     "se": 0.0156,
+     "rmse without game noise": 0.2586,
+     "squared error minus old": -0.0056,
+     "paired se": 0.00577
+    },
+    "6 and higher": {
+     "shown": 0.3928,
+     "played": 0.3907,
+     "mean error": 0.002,
+     "se": 0.0104,
+     "rmse without game noise": 0.256,
+     "squared error minus old": -0.01342,
+     "paired se": 0.00463
+    },
+    "real play": {
+     "shown": 0.3513,
+     "played": 0.3556,
+     "mean error": -0.0043,
+     "se": 0.0076,
+     "rmse without game noise": 0.2218,
+     "squared error minus old": -0.12383,
+     "paired se": 0.0099
+    },
+    "undecided": {
+     "shown": 0.4303,
+     "played": 0.4078,
+     "mean error": 0.0226,
+     "se": 0.0091,
+     "rmse without game noise": 0.2754,
+     "squared error minus old": -0.00527,
+     "paired se": 0.00257
+    }
+   },
+   "K mini": {
+    "lowest column 0-2": {
+     "shown": 0.7067,
+     "played": 0.703,
+     "mean error": 0.0037,
+     "se": 0.0135,
+     "rmse without game noise": 0.2233,
+     "squared error minus old": -0.01479,
+     "paired se": 0.00458
+    },
+    "3-5": {
+     "shown": 0.5036,
+     "played": 0.5035,
+     "mean error": 0.0001,
+     "se": 0.0135,
+     "rmse without game noise": 0.2497,
+     "squared error minus old": -0.02757,
+     "paired se": 0.0063
+    },
+    "6-9": {
+     "shown": 0.2708,
+     "played": 0.27,
+     "mean error": 0.0008,
+     "se": 0.0126,
+     "rmse without game noise": 0.2201,
+     "squared error minus old": -0.00724,
+     "paired se": 0.00509
+    },
+    "10+": {
+     "shown": 0.1874,
+     "played": 0.1963,
+     "mean error": -0.0089,
+     "se": 0.0126,
+     "rmse without game noise": 0.221,
+     "squared error minus old": -0.00427,
+     "paired se": 0.00456
+    },
+    "6 and higher": {
+     "shown": 0.2291,
+     "played": 0.2331,
+     "mean error": -0.004,
+     "se": 0.0086,
+     "rmse without game noise": 0.2205,
+     "squared error minus old": -0.00575,
+     "paired se": 0.00346
+    },
+    "real play": {
+     "shown": 0.5179,
+     "played": 0.517,
+     "mean error": 0.0009,
+     "se": 0.0077,
+     "rmse without game noise": 0.2281,
+     "squared error minus old": -0.01468,
+     "paired se": 0.0029
+    },
+    "undecided": {
+     "shown": 0.1008,
+     "played": 0.1037,
+     "mean error": -0.003,
+     "se": 0.007,
+     "rmse without game noise": 0.184,
+     "squared error minus old": -0.00055,
+     "paired se": 0.00195
+    }
+   },
+   "K single": {
+    "lowest column 0-2": {
+     "shown": 0.1596,
+     "played": 0.1608,
+     "mean error": -0.0012,
+     "se": 0.0105,
+     "rmse without game noise": 0.1813,
+     "squared error minus old": -0.00644,
+     "paired se": 0.0026
+    },
+    "3-5": {
+     "shown": 0.1259,
+     "played": 0.1215,
+     "mean error": 0.0044,
+     "se": 0.0095,
+     "rmse without game noise": 0.1607,
+     "squared error minus old": -0.01618,
+     "paired se": 0.00374
+    },
+    "6-9": {
+     "shown": 0.0544,
+     "played": 0.0532,
+     "mean error": 0.0011,
+     "se": 0.0091,
+     "rmse without game noise": 0.1589,
+     "squared error minus old": -0.00529,
+     "paired se": 0.00277
+    },
+    "10+": {
+     "shown": 0.0261,
+     "played": 0.0294,
+     "mean error": -0.0033,
+     "se": 0.0082,
+     "rmse without game noise": 0.1407,
+     "squared error minus old": -0.00072,
+     "paired se": 0.00237
+    },
+    "6 and higher": {
+     "shown": 0.0402,
+     "played": 0.0413,
+     "mean error": -0.0011,
+     "se": 0.0063,
+     "rmse without game noise": 0.15,
+     "squared error minus old": -0.00301,
+     "paired se": 0.00187
+    },
+    "real play": {
+     "shown": 0.1162,
+     "played": 0.116,
+     "mean error": 0.0001,
+     "se": 0.0056,
+     "rmse without game noise": 0.1684,
+     "squared error minus old": -0.00753,
+     "paired se": 0.00158
+    },
+    "undecided": {
+     "shown": 0.008,
+     "played": 0.009,
+     "mean error": -0.001,
+     "se": 0.0024,
+     "rmse without game noise": 0.071,
+     "squared error minus old": -0.00015,
+     "paired se": 0.00017
+    }
+   },
+   "K double": {
+    "lowest column 0-2": {
+     "shown": 0.115,
+     "played": 0.1116,
+     "mean error": 0.0035,
+     "se": 0.0091,
+     "rmse without game noise": 0.1567,
+     "squared error minus old": -0.01883,
+     "paired se": 0.00477
+    },
+    "3-5": {
+     "shown": 0.334,
+     "played": 0.3316,
+     "mean error": 0.0025,
+     "se": 0.0149,
+     "rmse without game noise": 0.2407,
+     "squared error minus old": -0.0422,
+     "paired se": 0.00805
+    },
+    "6-9": {
+     "shown": 0.5592,
+     "played": 0.5606,
+     "mean error": -0.0014,
+     "se": 0.0155,
+     "rmse without game noise": 0.2813,
+     "squared error minus old": -0.03035,
+     "paired se": 0.00866
+    },
+    "10+": {
+     "shown": 0.4573,
+     "played": 0.4529,
+     "mean error": 0.0043,
+     "se": 0.0177,
+     "rmse without game noise": 0.3142,
+     "squared error minus old": -0.04243,
+     "paired se": 0.01121
+    },
+    "6 and higher": {
+     "shown": 0.5082,
+     "played": 0.5068,
+     "mean error": 0.0015,
+     "se": 0.0121,
+     "rmse without game noise": 0.2982,
+     "squared error minus old": -0.03639,
+     "paired se": 0.00725
+    },
+    "real play": {
+     "shown": 0.2873,
+     "played": 0.2849,
+     "mean error": 0.0024,
+     "se": 0.0071,
+     "rmse without game noise": 0.2257,
+     "squared error minus old": -0.02872,
+     "paired se": 0.00357
+    },
+    "undecided": {
+     "shown": 0.5127,
+     "played": 0.5041,
+     "mean error": 0.0086,
+     "se": 0.0115,
+     "rmse without game noise": 0.3168,
+     "squared error minus old": -0.06746,
+     "paired se": 0.00655
+    }
+   },
+   "K triple": {
+    "lowest column 0-2": {
+     "shown": 0.0052,
+     "played": 0.0112,
+     "mean error": -0.006,
+     "se": 0.0039,
+     "rmse without game noise": 0.0681,
+     "squared error minus old": -0.00029,
+     "paired se": 0.00028
+    },
+    "3-5": {
+     "shown": 0.0363,
+     "played": 0.0434,
+     "mean error": -0.0071,
+     "se": 0.006,
+     "rmse without game noise": 0.1101,
+     "squared error minus old": -0.00659,
+     "paired se": 0.00405
+    },
+    "6-9": {
+     "shown": 0.1022,
+     "played": 0.1028,
+     "mean error": -0.0006,
+     "se": 0.0111,
+     "rmse without game noise": 0.1851,
+     "squared error minus old": -0.01927,
+     "paired se": 0.00598
+    },
+    "10+": {
+     "shown": 0.2376,
+     "played": 0.2285,
+     "mean error": 0.0091,
+     "se": 0.0142,
+     "rmse without game noise": 0.2416,
+     "squared error minus old": -0.04647,
+     "paired se": 0.01055
+    },
+    "6 and higher": {
+     "shown": 0.1699,
+     "played": 0.1657,
+     "mean error": 0.0042,
+     "se": 0.009,
+     "rmse without game noise": 0.2152,
+     "squared error minus old": -0.03287,
+     "paired se": 0.00607
+    },
+    "real play": {
+     "shown": 0.0585,
+     "played": 0.0618,
+     "mean error": -0.0034,
+     "se": 0.0037,
+     "rmse without game noise": 0.1356,
+     "squared error minus old": -0.01084,
+     "paired se": 0.00189
+    },
+    "undecided": {
+     "shown": 0.3754,
+     "played": 0.3799,
+     "mean error": -0.0044,
+     "se": 0.0105,
+     "rmse without game noise": 0.2887,
+     "squared error minus old": -0.07268,
+     "paired se": 0.00671
+    }
+   },
+   "S_5": {
+    "lowest column 0-2": {
+     "shown": 0.9866,
+     "played": 0.9867,
+     "mean error": -0.0001,
+     "se": 0.0,
+     "rmse without game noise": 0.0001,
+     "squared error minus old": -0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.9955,
+     "played": 0.9947,
+     "mean error": 0.0008,
+     "se": 0.0009,
+     "rmse without game noise": 0.0141,
+     "squared error minus old": -0.00041,
+     "paired se": 0.00028
+    },
+    "6-9": {
+     "shown": 0.9753,
+     "played": 0.975,
+     "mean error": 0.0003,
+     "se": 0.0014,
+     "rmse without game noise": 0.0213,
+     "squared error minus old": -0.0104,
+     "paired se": 0.0036
+    },
+    "10+": {
+     "shown": 0.689,
+     "played": 0.6793,
+     "mean error": 0.0098,
+     "se": 0.0038,
+     "rmse without game noise": 0.0632,
+     "squared error minus old": -0.04084,
+     "paired se": 0.00656
+    },
+    "6 and higher": {
+     "shown": 0.8322,
+     "played": 0.8271,
+     "mean error": 0.005,
+     "se": 0.002,
+     "rmse without game noise": 0.0472,
+     "squared error minus old": -0.02562,
+     "paired se": 0.00384
+    },
+    "real play": {
+     "shown": 0.9502,
+     "played": 0.9489,
+     "mean error": 0.0014,
+     "se": 0.0006,
+     "rmse without game noise": 0.0247,
+     "squared error minus old": -0.00703,
+     "paired se": 0.00106
+    },
+    "undecided": {
+     "shown": 0.7656,
+     "played": 0.7466,
+     "mean error": 0.019,
+     "se": 0.0034,
+     "rmse without game noise": 0.0973,
+     "squared error minus old": -0.08852,
+     "paired se": 0.00493
+    }
+   },
+   "contradictions %, real play": {
+    "count < m P_m": 0.0,
+    "count > sum P + 5 P_5": 0.0,
+    "F_7 > P_1": 0.0,
+    "F_14 > P_1": 0.0,
+    "Q_1 > P_1": 0.0,
+    "Q_2 > P_2": 0.0
+   },
+   "contradictions %, undecided": {
+    "count < m P_m": 0.0,
+    "count > sum P + 5 P_5": 0.0,
+    "F_7 > P_1": 0.0,
+    "F_14 > P_1": 0.0,
+    "Q_1 > P_1": 0.0,
+    "Q_2 > P_2": 0.0
+   }
+  },
+  "new, not tied": {
+   "count": {
+    "lowest column 0-2": {
+     "shown": 9.8656,
+     "played": 9.8666,
+     "mean error": -0.001,
+     "se": 0.0001,
+     "rmse without game noise": 0.0014,
+     "squared error minus old": -0.00675,
+     "paired se": 0.00273
+    },
+    "3-5": {
+     "shown": 9.9369,
+     "played": 9.9347,
+     "mean error": 0.0022,
+     "se": 0.0075,
+     "rmse without game noise": 0.1295,
+     "squared error minus old": -0.16827,
+     "paired se": 0.05108
+    },
+    "6-9": {
+     "shown": 9.5633,
+     "played": 9.5792,
+     "mean error": -0.0159,
+     "se": 0.0153,
+     "rmse without game noise": 0.242,
+     "squared error minus old": -1.33636,
+     "paired se": 0.15738
+    },
+    "10+": {
+     "shown": 6.6943,
+     "played": 6.6483,
+     "mean error": 0.046,
+     "se": 0.035,
+     "rmse without game noise": 0.5496,
+     "squared error minus old": -2.94594,
+     "paired se": 0.25415
+    },
+    "6 and higher": {
+     "shown": 8.1288,
+     "played": 8.1137,
+     "mean error": 0.015,
+     "se": 0.0195,
+     "rmse without game noise": 0.4246,
+     "squared error minus old": -2.14115,
+     "paired se": 0.15026
+    },
+    "real play": {
+     "shown": 9.4382,
+     "played": 9.4358,
+     "mean error": 0.0025,
+     "se": 0.0055,
+     "rmse without game noise": 0.2265,
+     "squared error minus old": -0.65245,
+     "paired se": 0.04986
+    },
+    "undecided": {
+     "shown": 6.7658,
+     "played": 6.7869,
+     "mean error": -0.0212,
+     "se": 0.0312,
+     "rmse without game noise": 0.7949,
+     "squared error minus old": -5.03787,
+     "paired se": 0.19504
+    }
+   },
+   "attack": {
+    "lowest column 0-2": {
+     "shown": 31.9958,
+     "played": 31.9089,
+     "mean error": 0.0869,
+     "se": 0.0559,
+     "rmse without game noise": 0.9445,
+     "squared error minus old": -10.23581,
+     "paired se": 0.74721
+    },
+    "3-5": {
+     "shown": 39.9347,
+     "played": 39.8288,
+     "mean error": 0.106,
+     "se": 0.0705,
+     "rmse without game noise": 1.1196,
+     "squared error minus old": -31.83086,
+     "paired se": 2.94505
+    },
+    "6-9": {
+     "shown": 42.7615,
+     "played": 42.875,
+     "mean error": -0.1135,
+     "se": 0.1223,
+     "rmse without game noise": 1.9395,
+     "squared error minus old": -97.88608,
+     "paired se": 6.7707
+    },
+    "10+": {
+     "shown": 30.0976,
+     "played": 29.2999,
+     "mean error": 0.7977,
+     "se": 0.2579,
+     "rmse without game noise": 4.1267,
+     "squared error minus old": -136.33015,
+     "paired se": 10.41501
+    },
+    "6 and higher": {
+     "shown": 36.4295,
+     "played": 36.0874,
+     "mean error": 0.3421,
+     "se": 0.1449,
+     "rmse without game noise": 3.2242,
+     "squared error minus old": -117.10811,
+     "paired se": 6.30041
+    },
+    "real play": {
+     "shown": 35.4791,
+     "played": 35.341,
+     "mean error": 0.1381,
+     "se": 0.0504,
+     "rmse without game noise": 1.8635,
+     "squared error minus old": -46.86826,
+     "paired se": 2.42276
+    },
+    "undecided": {
+     "shown": 30.2919,
+     "played": 29.7334,
+     "mean error": 0.5585,
+     "se": 0.2148,
+     "rmse without game noise": 5.584,
+     "squared error minus old": -193.2104,
+     "paired se": 8.3705
+    }
+   },
+   "F_7": {
+    "lowest column 0-2": {
+     "shown": 0.7855,
+     "played": 0.7925,
+     "mean error": -0.007,
+     "se": 0.008,
+     "rmse without game noise": 0.133,
+     "squared error minus old": -0.03639,
+     "paired se": 0.00864
+    },
+    "3-5": {
+     "shown": 0.7768,
+     "played": 0.7701,
+     "mean error": 0.0067,
+     "se": 0.0096,
+     "rmse without game noise": 0.1537,
+     "squared error minus old": -0.05471,
+     "paired se": 0.0107
+    },
+    "6-9": {
+     "shown": 0.7866,
+     "played": 0.8074,
+     "mean error": -0.0208,
+     "se": 0.0109,
+     "rmse without game noise": 0.1857,
+     "squared error minus old": -0.0047,
+     "paired se": 0.0054
+    },
+    "10+": {
+     "shown": 0.754,
+     "played": 0.7379,
+     "mean error": 0.0161,
+     "se": 0.0117,
+     "rmse without game noise": 0.2016,
+     "squared error minus old": -0.00174,
+     "paired se": 0.00379
+    },
+    "6 and higher": {
+     "shown": 0.7703,
+     "played": 0.7727,
+     "mean error": -0.0023,
+     "se": 0.0081,
+     "rmse without game noise": 0.1938,
+     "squared error minus old": -0.00322,
+     "paired se": 0.00312
+    },
+    "real play": {
+     "shown": 0.7801,
+     "played": 0.7842,
+     "mean error": -0.0041,
+     "se": 0.005,
+     "rmse without game noise": 0.1579,
+     "squared error minus old": -0.02984,
+     "paired se": 0.00481
+    },
+    "undecided": {
+     "shown": 0.7105,
+     "played": 0.7038,
+     "mean error": 0.0067,
+     "se": 0.0076,
+     "rmse without game noise": 0.2249,
+     "squared error minus old": -0.00517,
+     "paired se": 0.0019
+    }
+   },
+   "F_14": {
+    "lowest column 0-2": {
+     "shown": 0.9841,
+     "played": 0.984,
+     "mean error": 0.0001,
+     "se": 0.0006,
+     "rmse without game noise": 0.0068,
+     "squared error minus old": -0.00011,
+     "paired se": 0.00012
+    },
+    "3-5": {
+     "shown": 0.9982,
+     "played": 0.9989,
+     "mean error": -0.0006,
+     "se": 0.0005,
+     "rmse without game noise": 0.0073,
+     "squared error minus old": 2e-05,
+     "paired se": 5e-05
+    },
+    "6-9": {
+     "shown": 0.9863,
+     "played": 0.9866,
+     "mean error": -0.0003,
+     "se": 0.0001,
+     "rmse without game noise": 0.0,
+     "squared error minus old": -0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 0.907,
+     "played": 0.9071,
+     "mean error": -0.0001,
+     "se": 0.001,
+     "rmse without game noise": 0.0143,
+     "squared error minus old": -0.00017,
+     "paired se": 0.00023
+    },
+    "6 and higher": {
+     "shown": 0.9466,
+     "played": 0.9468,
+     "mean error": -0.0002,
+     "se": 0.0005,
+     "rmse without game noise": 0.0101,
+     "squared error minus old": -9e-05,
+     "paired se": 0.00011
+    },
+    "real play": {
+     "shown": 0.9781,
+     "played": 0.9782,
+     "mean error": -0.0001,
+     "se": 0.0003,
+     "rmse without game noise": 0.0076,
+     "squared error minus old": -7e-05,
+     "paired se": 6e-05
+    },
+    "undecided": {
+     "shown": 0.9969,
+     "played": 0.9968,
+     "mean error": 0.0001,
+     "se": 0.0005,
+     "rmse without game noise": 0.0102,
+     "squared error minus old": 6e-05,
+     "paired se": 6e-05
+    }
+   },
+   "Q_1": {
+    "lowest column 0-2": {
+     "shown": 0.9866,
+     "played": 0.9867,
+     "mean error": -0.0001,
+     "se": 0.0,
+     "rmse without game noise": 0.0001,
+     "squared error minus old": -0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.9965,
+     "played": 0.9967,
+     "mean error": -0.0002,
+     "se": 0.0001,
+     "rmse without game noise": 0.0013,
+     "squared error minus old": -1e-05,
+     "paired se": 1e-05
+    },
+    "6-9": {
+     "shown": 0.9858,
+     "played": 0.9867,
+     "mean error": -0.0008,
+     "se": 0.0004,
+     "rmse without game noise": 0.007,
+     "squared error minus old": -0.00016,
+     "paired se": 9e-05
+    },
+    "10+": {
+     "shown": 0.849,
+     "played": 0.8435,
+     "mean error": 0.0054,
+     "se": 0.0067,
+     "rmse without game noise": 0.1007,
+     "squared error minus old": -0.00146,
+     "paired se": 0.00235
+    },
+    "6 and higher": {
+     "shown": 0.9174,
+     "played": 0.9151,
+     "mean error": 0.0023,
+     "se": 0.0034,
+     "rmse without game noise": 0.0714,
+     "squared error minus old": -0.00081,
+     "paired se": 0.00117
+    },
+    "real play": {
+     "shown": 0.9718,
+     "played": 0.9714,
+     "mean error": 0.0004,
+     "se": 0.0008,
+     "rmse without game noise": 0.0352,
+     "squared error minus old": -0.00021,
+     "paired se": 0.00028
+    },
+    "undecided": {
+     "shown": 0.9851,
+     "played": 0.9834,
+     "mean error": 0.0017,
+     "se": 0.0025,
+     "rmse without game noise": 0.0655,
+     "squared error minus old": 0.0002,
+     "paired se": 0.00098
+    }
+   },
+   "Q_2": {
+    "lowest column 0-2": {
+     "shown": 0.9866,
+     "played": 0.9867,
+     "mean error": -0.0001,
+     "se": 0.0,
+     "rmse without game noise": 0.0001,
+     "squared error minus old": -0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.9962,
+     "played": 0.9964,
+     "mean error": -0.0002,
+     "se": 0.0,
+     "rmse without game noise": 0.0,
+     "squared error minus old": -0.00026,
+     "paired se": 0.00026
+    },
+    "6-9": {
+     "shown": 0.9818,
+     "played": 0.9832,
+     "mean error": -0.0015,
+     "se": 0.0011,
+     "rmse without game noise": 0.0166,
+     "squared error minus old": -0.00117,
+     "paired se": 0.00072
+    },
+    "10+": {
+     "shown": 0.7925,
+     "played": 0.7834,
+     "mean error": 0.009,
+     "se": 0.0059,
+     "rmse without game noise": 0.0989,
+     "squared error minus old": -0.00241,
+     "paired se": 0.00284
+    },
+    "6 and higher": {
+     "shown": 0.8871,
+     "played": 0.8833,
+     "mean error": 0.0038,
+     "se": 0.0031,
+     "rmse without game noise": 0.0709,
+     "squared error minus old": -0.00179,
+     "paired se": 0.00148
+    },
+    "real play": {
+     "shown": 0.9641,
+     "played": 0.9634,
+     "mean error": 0.0007,
+     "se": 0.0008,
+     "rmse without game noise": 0.0351,
+     "squared error minus old": -0.00057,
+     "paired se": 0.00038
+    },
+    "undecided": {
+     "shown": 0.9336,
+     "played": 0.9291,
+     "mean error": 0.0045,
+     "se": 0.0044,
+     "rmse without game noise": 0.1213,
+     "squared error minus old": -0.01026,
+     "paired se": 0.00223
+    }
+   },
+   "D_1": {
+    "lowest column 0-2": {
+     "shown": 0.3045,
+     "played": 0.3046,
+     "mean error": -0.0001,
+     "se": 0.0117,
+     "rmse without game noise": 0.1893,
+     "squared error minus old": -0.18675,
+     "paired se": 0.01741
+    },
+    "3-5": {
+     "shown": 0.3924,
+     "played": 0.4053,
+     "mean error": -0.0129,
+     "se": 0.0136,
+     "rmse without game noise": 0.2367,
+     "squared error minus old": -0.14288,
+     "paired se": 0.0181
+    },
+    "6-9": {
+     "shown": 0.4065,
+     "played": 0.4358,
+     "mean error": -0.0293,
+     "se": 0.0134,
+     "rmse without game noise": 0.2533,
+     "squared error minus old": -0.02124,
+     "paired se": 0.00701
+    },
+    "10+": {
+     "shown": 0.379,
+     "played": 0.3456,
+     "mean error": 0.0334,
+     "se": 0.0156,
+     "rmse without game noise": 0.2586,
+     "squared error minus old": -0.0056,
+     "paired se": 0.00577
+    },
+    "6 and higher": {
+     "shown": 0.3928,
+     "played": 0.3907,
+     "mean error": 0.002,
+     "se": 0.0104,
+     "rmse without game noise": 0.256,
+     "squared error minus old": -0.01342,
+     "paired se": 0.00463
+    },
+    "real play": {
+     "shown": 0.3513,
+     "played": 0.3556,
+     "mean error": -0.0043,
+     "se": 0.0076,
+     "rmse without game noise": 0.2218,
+     "squared error minus old": -0.12383,
+     "paired se": 0.0099
+    },
+    "undecided": {
+     "shown": 0.4303,
+     "played": 0.4078,
+     "mean error": 0.0226,
+     "se": 0.0091,
+     "rmse without game noise": 0.2754,
+     "squared error minus old": -0.00527,
+     "paired se": 0.00257
+    }
+   },
+   "K mini": {
+    "lowest column 0-2": {
+     "shown": 0.7067,
+     "played": 0.703,
+     "mean error": 0.0037,
+     "se": 0.0135,
+     "rmse without game noise": 0.2233,
+     "squared error minus old": -0.01479,
+     "paired se": 0.00458
+    },
+    "3-5": {
+     "shown": 0.5036,
+     "played": 0.5035,
+     "mean error": 0.0001,
+     "se": 0.0135,
+     "rmse without game noise": 0.2497,
+     "squared error minus old": -0.02757,
+     "paired se": 0.0063
+    },
+    "6-9": {
+     "shown": 0.2708,
+     "played": 0.27,
+     "mean error": 0.0008,
+     "se": 0.0126,
+     "rmse without game noise": 0.2201,
+     "squared error minus old": -0.00724,
+     "paired se": 0.00509
+    },
+    "10+": {
+     "shown": 0.1863,
+     "played": 0.1963,
+     "mean error": -0.01,
+     "se": 0.0126,
+     "rmse without game noise": 0.2207,
+     "squared error minus old": -0.00438,
+     "paired se": 0.00456
+    },
+    "6 and higher": {
+     "shown": 0.2286,
+     "played": 0.2331,
+     "mean error": -0.0046,
+     "se": 0.0086,
+     "rmse without game noise": 0.2204,
+     "squared error minus old": -0.00581,
+     "paired se": 0.00346
+    },
+    "real play": {
+     "shown": 0.5178,
+     "played": 0.517,
+     "mean error": 0.0007,
+     "se": 0.0077,
+     "rmse without game noise": 0.2281,
+     "squared error minus old": -0.0147,
+     "paired se": 0.0029
+    },
+    "undecided": {
+     "shown": 0.1008,
+     "played": 0.1037,
+     "mean error": -0.003,
+     "se": 0.007,
+     "rmse without game noise": 0.1839,
+     "squared error minus old": -0.00056,
+     "paired se": 0.00196
+    }
+   },
+   "K single": {
+    "lowest column 0-2": {
+     "shown": 0.1596,
+     "played": 0.1608,
+     "mean error": -0.0012,
+     "se": 0.0105,
+     "rmse without game noise": 0.1813,
+     "squared error minus old": -0.00644,
+     "paired se": 0.0026
+    },
+    "3-5": {
+     "shown": 0.1259,
+     "played": 0.1215,
+     "mean error": 0.0044,
+     "se": 0.0095,
+     "rmse without game noise": 0.1607,
+     "squared error minus old": -0.01618,
+     "paired se": 0.00374
+    },
+    "6-9": {
+     "shown": 0.0544,
+     "played": 0.0532,
+     "mean error": 0.0011,
+     "se": 0.0091,
+     "rmse without game noise": 0.1589,
+     "squared error minus old": -0.00529,
+     "paired se": 0.00277
+    },
+    "10+": {
+     "shown": 0.026,
+     "played": 0.0294,
+     "mean error": -0.0033,
+     "se": 0.0082,
+     "rmse without game noise": 0.1407,
+     "squared error minus old": -0.00073,
+     "paired se": 0.00237
+    },
+    "6 and higher": {
+     "shown": 0.0402,
+     "played": 0.0413,
+     "mean error": -0.0011,
+     "se": 0.0063,
+     "rmse without game noise": 0.15,
+     "squared error minus old": -0.00301,
+     "paired se": 0.00187
+    },
+    "real play": {
+     "shown": 0.1162,
+     "played": 0.116,
+     "mean error": 0.0001,
+     "se": 0.0056,
+     "rmse without game noise": 0.1684,
+     "squared error minus old": -0.00753,
+     "paired se": 0.00158
+    },
+    "undecided": {
+     "shown": 0.008,
+     "played": 0.009,
+     "mean error": -0.001,
+     "se": 0.0024,
+     "rmse without game noise": 0.071,
+     "squared error minus old": -0.00015,
+     "paired se": 0.00017
+    }
+   },
+   "K double": {
+    "lowest column 0-2": {
+     "shown": 0.115,
+     "played": 0.1116,
+     "mean error": 0.0035,
+     "se": 0.0091,
+     "rmse without game noise": 0.1567,
+     "squared error minus old": -0.01883,
+     "paired se": 0.00477
+    },
+    "3-5": {
+     "shown": 0.334,
+     "played": 0.3316,
+     "mean error": 0.0025,
+     "se": 0.0149,
+     "rmse without game noise": 0.2407,
+     "squared error minus old": -0.0422,
+     "paired se": 0.00805
+    },
+    "6-9": {
+     "shown": 0.5592,
+     "played": 0.5606,
+     "mean error": -0.0014,
+     "se": 0.0155,
+     "rmse without game noise": 0.2813,
+     "squared error minus old": -0.03035,
+     "paired se": 0.00866
+    },
+    "10+": {
+     "shown": 0.4572,
+     "played": 0.4529,
+     "mean error": 0.0043,
+     "se": 0.0177,
+     "rmse without game noise": 0.3142,
+     "squared error minus old": -0.04243,
+     "paired se": 0.01121
+    },
+    "6 and higher": {
+     "shown": 0.5082,
+     "played": 0.5068,
+     "mean error": 0.0014,
+     "se": 0.0121,
+     "rmse without game noise": 0.2982,
+     "squared error minus old": -0.03639,
+     "paired se": 0.00725
+    },
+    "real play": {
+     "shown": 0.2873,
+     "played": 0.2849,
+     "mean error": 0.0024,
+     "se": 0.0071,
+     "rmse without game noise": 0.2257,
+     "squared error minus old": -0.02872,
+     "paired se": 0.00357
+    },
+    "undecided": {
+     "shown": 0.5127,
+     "played": 0.5041,
+     "mean error": 0.0086,
+     "se": 0.0115,
+     "rmse without game noise": 0.3168,
+     "squared error minus old": -0.06746,
+     "paired se": 0.00655
+    }
+   },
+   "K triple": {
+    "lowest column 0-2": {
+     "shown": 0.0052,
+     "played": 0.0112,
+     "mean error": -0.006,
+     "se": 0.0039,
+     "rmse without game noise": 0.0681,
+     "squared error minus old": -0.00029,
+     "paired se": 0.00028
+    },
+    "3-5": {
+     "shown": 0.0363,
+     "played": 0.0434,
+     "mean error": -0.0071,
+     "se": 0.006,
+     "rmse without game noise": 0.1101,
+     "squared error minus old": -0.00659,
+     "paired se": 0.00405
+    },
+    "6-9": {
+     "shown": 0.1022,
+     "played": 0.1028,
+     "mean error": -0.0006,
+     "se": 0.0111,
+     "rmse without game noise": 0.1851,
+     "squared error minus old": -0.01927,
+     "paired se": 0.00598
+    },
+    "10+": {
+     "shown": 0.2375,
+     "played": 0.2285,
+     "mean error": 0.0089,
+     "se": 0.0142,
+     "rmse without game noise": 0.2417,
+     "squared error minus old": -0.04645,
+     "paired se": 0.01055
+    },
+    "6 and higher": {
+     "shown": 0.1698,
+     "played": 0.1657,
+     "mean error": 0.0041,
+     "se": 0.009,
+     "rmse without game noise": 0.2153,
+     "squared error minus old": -0.03286,
+     "paired se": 0.00607
+    },
+    "real play": {
+     "shown": 0.0585,
+     "played": 0.0618,
+     "mean error": -0.0034,
+     "se": 0.0037,
+     "rmse without game noise": 0.1357,
+     "squared error minus old": -0.01084,
+     "paired se": 0.00189
+    },
+    "undecided": {
+     "shown": 0.3754,
+     "played": 0.3799,
+     "mean error": -0.0045,
+     "se": 0.0105,
+     "rmse without game noise": 0.2887,
+     "squared error minus old": -0.07266,
+     "paired se": 0.00671
+    }
+   },
+   "S_5": {
+    "lowest column 0-2": {
+     "shown": 0.9866,
+     "played": 0.9867,
+     "mean error": -0.0001,
+     "se": 0.0,
+     "rmse without game noise": 0.0001,
+     "squared error minus old": -0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.9943,
+     "played": 0.9947,
+     "mean error": -0.0004,
+     "se": 0.0003,
+     "rmse without game noise": 0.0,
+     "squared error minus old": -0.00061,
+     "paired se": 0.00047
+    },
+    "6-9": {
+     "shown": 0.9714,
+     "played": 0.975,
+     "mean error": -0.0036,
+     "se": 0.0022,
+     "rmse without game noise": 0.0314,
+     "squared error minus old": -0.00986,
+     "paired se": 0.00335
+    },
+    "10+": {
+     "shown": 0.6764,
+     "played": 0.6793,
+     "mean error": -0.0029,
+     "se": 0.0045,
+     "rmse without game noise": 0.0716,
+     "squared error minus old": -0.0397,
+     "paired se": 0.00618
+    },
+    "6 and higher": {
+     "shown": 0.8239,
+     "played": 0.8271,
+     "mean error": -0.0032,
+     "se": 0.0025,
+     "rmse without game noise": 0.0553,
+     "squared error minus old": -0.02478,
+     "paired se": 0.00362
+    },
+    "real play": {
+     "shown": 0.9477,
+     "played": 0.9489,
+     "mean error": -0.0012,
+     "se": 0.0007,
+     "rmse without game noise": 0.0285,
+     "squared error minus old": -0.00683,
+     "paired se": 0.001
+    },
+    "undecided": {
+     "shown": 0.7266,
+     "played": 0.7466,
+     "mean error": -0.02,
+     "se": 0.004,
+     "rmse without game noise": 0.1163,
+     "squared error minus old": -0.08447,
+     "paired se": 0.00451
+    }
+   },
+   "contradictions %, real play": {
+    "count < m P_m": 0.081,
+    "count > sum P + 5 P_5": 0.0,
+    "F_7 > P_1": 0.0,
+    "F_14 > P_1": 0.0,
+    "Q_1 > P_1": 0.0,
+    "Q_2 > P_2": 0.0
+   },
+   "contradictions %, undecided": {
+    "count < m P_m": 0.8,
+    "count > sum P + 5 P_5": 0.0,
+    "F_7 > P_1": 0.0,
+    "F_14 > P_1": 0.0,
+    "Q_1 > P_1": 0.0,
+    "Q_2 > P_2": 0.0
+   }
+  },
+  "old": {
+   "count": {
+    "lowest column 0-2": {
+     "shown": 9.8376,
+     "played": 9.8666,
+     "mean error": -0.0289,
+     "se": 0.0045,
+     "rmse without game noise": 0.0822,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 9.7311,
+     "played": 9.9347,
+     "mean error": -0.2036,
+     "se": 0.0229,
+     "rmse without game noise": 0.4302,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6-9": {
+     "shown": 8.7759,
+     "played": 9.5792,
+     "mean error": -0.8033,
+     "se": 0.0545,
+     "rmse without game noise": 1.1811,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 5.2789,
+     "played": 6.6483,
+     "mean error": -1.3695,
+     "se": 0.0733,
+     "rmse without game noise": 1.8022,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6 and higher": {
+     "shown": 7.0274,
+     "played": 8.1137,
+     "mean error": -1.0864,
+     "se": 0.0477,
+     "rmse without game noise": 1.5236,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "real play": {
+     "shown": 9.0591,
+     "played": 9.4358,
+     "mean error": -0.3767,
+     "se": 0.0205,
+     "rmse without game noise": 0.8389,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "undecided": {
+     "shown": 4.7375,
+     "played": 6.7869,
+     "mean error": -2.0494,
+     "se": 0.0486,
+     "rmse without game noise": 2.3811,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    }
+   },
+   "attack": {
+    "lowest column 0-2": {
+     "shown": 28.9451,
+     "played": 31.9089,
+     "mean error": -2.9638,
+     "se": 0.0873,
+     "rmse without game noise": 3.3358,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 34.8228,
+     "played": 39.8288,
+     "mean error": -5.006,
+     "se": 0.1746,
+     "rmse without game noise": 5.7519,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6-9": {
+     "shown": 34.0828,
+     "played": 42.875,
+     "mean error": -8.7922,
+     "se": 0.3065,
+     "rmse without game noise": 10.082,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 19.6224,
+     "played": 29.2999,
+     "mean error": -9.6775,
+     "se": 0.4792,
+     "rmse without game noise": 12.3838,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6 and higher": {
+     "shown": 26.8526,
+     "played": 36.0874,
+     "mean error": -9.2349,
+     "se": 0.2927,
+     "rmse without game noise": 11.2918,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "real play": {
+     "shown": 30.0188,
+     "played": 35.341,
+     "mean error": -5.3222,
+     "se": 0.1377,
+     "rmse without game noise": 7.0951,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "undecided": {
+     "shown": 17.0636,
+     "played": 29.7334,
+     "mean error": -12.6698,
+     "se": 0.318,
+     "rmse without game noise": 14.9797,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    }
+   },
+   "F_7": {
+    "lowest column 0-2": {
+     "shown": 0.8926,
+     "played": 0.7925,
+     "mean error": 0.1001,
+     "se": 0.0122,
+     "rmse without game noise": 0.2326,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.8844,
+     "played": 0.7701,
+     "mean error": 0.1143,
+     "se": 0.0148,
+     "rmse without game noise": 0.2799,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6-9": {
+     "shown": 0.8255,
+     "played": 0.8074,
+     "mean error": 0.0181,
+     "se": 0.0118,
+     "rmse without game noise": 0.1979,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 0.765,
+     "played": 0.7379,
+     "mean error": 0.0271,
+     "se": 0.0116,
+     "rmse without game noise": 0.2059,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6 and higher": {
+     "shown": 0.7952,
+     "played": 0.7727,
+     "mean error": 0.0226,
+     "se": 0.0084,
+     "rmse without game noise": 0.2019,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "real play": {
+     "shown": 0.8625,
+     "played": 0.7842,
+     "mean error": 0.0783,
+     "se": 0.0071,
+     "rmse without game noise": 0.234,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "undecided": {
+     "shown": 0.7294,
+     "played": 0.7038,
+     "mean error": 0.0256,
+     "se": 0.0076,
+     "rmse without game noise": 0.2361,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    }
+   },
+   "F_14": {
+    "lowest column 0-2": {
+     "shown": 0.9859,
+     "played": 0.984,
+     "mean error": 0.0019,
+     "se": 0.0009,
+     "rmse without game noise": 0.0125,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.9988,
+     "played": 0.9989,
+     "mean error": -0.0001,
+     "se": 0.0005,
+     "rmse without game noise": 0.0061,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6-9": {
+     "shown": 0.9861,
+     "played": 0.9866,
+     "mean error": -0.0004,
+     "se": 0.0001,
+     "rmse without game noise": 0.0011,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 0.9066,
+     "played": 0.9071,
+     "mean error": -0.0005,
+     "se": 0.0013,
+     "rmse without game noise": 0.0193,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6 and higher": {
+     "shown": 0.9464,
+     "played": 0.9468,
+     "mean error": -0.0005,
+     "se": 0.0006,
+     "rmse without game noise": 0.0137,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "real play": {
+     "shown": 0.979,
+     "played": 0.9782,
+     "mean error": 0.0008,
+     "se": 0.0005,
+     "rmse without game noise": 0.0113,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "undecided": {
+     "shown": 0.9969,
+     "played": 0.9968,
+     "mean error": 0.0002,
+     "se": 0.0005,
+     "rmse without game noise": 0.0066,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    }
+   },
+   "Q_1": {
+    "lowest column 0-2": {
+     "shown": 0.9865,
+     "played": 0.9867,
+     "mean error": -0.0002,
+     "se": 0.0,
+     "rmse without game noise": 0.0004,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.9964,
+     "played": 0.9967,
+     "mean error": -0.0003,
+     "se": 0.0002,
+     "rmse without game noise": 0.0036,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6-9": {
+     "shown": 0.9847,
+     "played": 0.9867,
+     "mean error": -0.0019,
+     "se": 0.0008,
+     "rmse without game noise": 0.0144,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 0.8351,
+     "played": 0.8435,
+     "mean error": -0.0084,
+     "se": 0.0068,
+     "rmse without game noise": 0.1077,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6 and higher": {
+     "shown": 0.9099,
+     "played": 0.9151,
+     "mean error": -0.0052,
+     "se": 0.0035,
+     "rmse without game noise": 0.0768,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "real play": {
+     "shown": 0.9699,
+     "played": 0.9714,
+     "mean error": -0.0015,
+     "se": 0.0009,
+     "rmse without game noise": 0.038,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "undecided": {
+     "shown": 0.9687,
+     "played": 0.9834,
+     "mean error": -0.0147,
+     "se": 0.0023,
+     "rmse without game noise": 0.064,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    }
+   },
+   "Q_2": {
+    "lowest column 0-2": {
+     "shown": 0.9865,
+     "played": 0.9867,
+     "mean error": -0.0002,
+     "se": 0.0,
+     "rmse without game noise": 0.0005,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.9952,
+     "played": 0.9964,
+     "mean error": -0.0011,
+     "se": 0.0009,
+     "rmse without game noise": 0.0158,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6-9": {
+     "shown": 0.9766,
+     "played": 0.9832,
+     "mean error": -0.0067,
+     "se": 0.0023,
+     "rmse without game noise": 0.0381,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 0.748,
+     "played": 0.7834,
+     "mean error": -0.0354,
+     "se": 0.0059,
+     "rmse without game noise": 0.1104,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6 and higher": {
+     "shown": 0.8623,
+     "played": 0.8833,
+     "mean error": -0.021,
+     "se": 0.0033,
+     "rmse without game noise": 0.0826,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "real play": {
+     "shown": 0.9575,
+     "played": 0.9634,
+     "mean error": -0.0059,
+     "se": 0.0009,
+     "rmse without game noise": 0.0425,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "undecided": {
+     "shown": 0.8533,
+     "played": 0.9291,
+     "mean error": -0.0758,
+     "se": 0.0053,
+     "rmse without game noise": 0.158,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    }
+   },
+   "D_1": {
+    "lowest column 0-2": {
+     "shown": 0.6387,
+     "played": 0.3046,
+     "mean error": 0.3341,
+     "se": 0.0213,
+     "rmse without game noise": 0.4718,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.6488,
+     "played": 0.4053,
+     "mean error": 0.2435,
+     "se": 0.0214,
+     "rmse without game noise": 0.446,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6-9": {
+     "shown": 0.4967,
+     "played": 0.4358,
+     "mean error": 0.0608,
+     "se": 0.0156,
+     "rmse without game noise": 0.2922,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 0.3836,
+     "played": 0.3456,
+     "mean error": 0.038,
+     "se": 0.0169,
+     "rmse without game noise": 0.2692,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6 and higher": {
+     "shown": 0.4401,
+     "played": 0.3907,
+     "mean error": 0.0494,
+     "se": 0.0112,
+     "rmse without game noise": 0.281,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "real play": {
+     "shown": 0.5825,
+     "played": 0.3556,
+     "mean error": 0.2268,
+     "se": 0.0127,
+     "rmse without game noise": 0.416,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "undecided": {
+     "shown": 0.4315,
+     "played": 0.4078,
+     "mean error": 0.0237,
+     "se": 0.0092,
+     "rmse without game noise": 0.2848,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    }
+   },
+   "K mini": {
+    "lowest column 0-2": {
+     "shown": 0.7059,
+     "played": 0.703,
+     "mean error": 0.0029,
+     "se": 0.0143,
+     "rmse without game noise": 0.2543,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.5416,
+     "played": 0.5035,
+     "mean error": 0.0381,
+     "se": 0.0162,
+     "rmse without game noise": 0.2998,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6-9": {
+     "shown": 0.2909,
+     "played": 0.27,
+     "mean error": 0.0209,
+     "se": 0.0135,
+     "rmse without game noise": 0.2359,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 0.198,
+     "played": 0.1963,
+     "mean error": 0.0017,
+     "se": 0.0136,
+     "rmse without game noise": 0.2304,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6 and higher": {
+     "shown": 0.2444,
+     "played": 0.2331,
+     "mean error": 0.0113,
+     "se": 0.0094,
+     "rmse without game noise": 0.2332,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "real play": {
+     "shown": 0.5305,
+     "played": 0.517,
+     "mean error": 0.0135,
+     "se": 0.0083,
+     "rmse without game noise": 0.2583,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "undecided": {
+     "shown": 0.1085,
+     "played": 0.1037,
+     "mean error": 0.0048,
+     "se": 0.0075,
+     "rmse without game noise": 0.1854,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    }
+   },
+   "K single": {
+    "lowest column 0-2": {
+     "shown": 0.1772,
+     "played": 0.1608,
+     "mean error": 0.0164,
+     "se": 0.0116,
+     "rmse without game noise": 0.1983,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.171,
+     "played": 0.1215,
+     "mean error": 0.0496,
+     "se": 0.0116,
+     "rmse without game noise": 0.2049,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6-9": {
+     "shown": 0.0747,
+     "played": 0.0532,
+     "mean error": 0.0214,
+     "se": 0.0107,
+     "rmse without game noise": 0.1747,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 0.0251,
+     "played": 0.0294,
+     "mean error": -0.0043,
+     "se": 0.0084,
+     "rmse without game noise": 0.1432,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6 and higher": {
+     "shown": 0.0499,
+     "played": 0.0413,
+     "mean error": 0.0086,
+     "se": 0.0072,
+     "rmse without game noise": 0.1598,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "real play": {
+     "shown": 0.1377,
+     "played": 0.116,
+     "mean error": 0.0217,
+     "se": 0.0064,
+     "rmse without game noise": 0.1895,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "undecided": {
+     "shown": 0.0084,
+     "played": 0.009,
+     "mean error": -0.0006,
+     "se": 0.0024,
+     "rmse without game noise": 0.072,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    }
+   },
+   "K double": {
+    "lowest column 0-2": {
+     "shown": 0.0989,
+     "played": 0.1116,
+     "mean error": -0.0126,
+     "se": 0.012,
+     "rmse without game noise": 0.2083,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.2643,
+     "played": 0.3316,
+     "mean error": -0.0672,
+     "se": 0.0188,
+     "rmse without game noise": 0.3164,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6-9": {
+     "shown": 0.5723,
+     "played": 0.5606,
+     "mean error": 0.0117,
+     "se": 0.0186,
+     "rmse without game noise": 0.3309,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 0.5648,
+     "played": 0.4529,
+     "mean error": 0.1119,
+     "se": 0.0207,
+     "rmse without game noise": 0.3757,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6 and higher": {
+     "shown": 0.5685,
+     "played": 0.5068,
+     "mean error": 0.0618,
+     "se": 0.0151,
+     "rmse without game noise": 0.354,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "real play": {
+     "shown": 0.2808,
+     "played": 0.2849,
+     "mean error": -0.0041,
+     "se": 0.0088,
+     "rmse without game noise": 0.2822,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "undecided": {
+     "shown": 0.6936,
+     "played": 0.5041,
+     "mean error": 0.1895,
+     "se": 0.0149,
+     "rmse without game noise": 0.4097,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    }
+   },
+   "K triple": {
+    "lowest column 0-2": {
+     "shown": 0.0046,
+     "played": 0.0112,
+     "mean error": -0.0067,
+     "se": 0.004,
+     "rmse without game noise": 0.0702,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.0229,
+     "played": 0.0434,
+     "mean error": -0.0205,
+     "se": 0.0075,
+     "rmse without game noise": 0.1368,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6-9": {
+     "shown": 0.0487,
+     "played": 0.1028,
+     "mean error": -0.0541,
+     "se": 0.013,
+     "rmse without game noise": 0.2314,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 0.1188,
+     "played": 0.2285,
+     "mean error": -0.1097,
+     "se": 0.0181,
+     "rmse without game noise": 0.3238,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6 and higher": {
+     "shown": 0.0838,
+     "played": 0.1657,
+     "mean error": -0.0819,
+     "se": 0.0117,
+     "rmse without game noise": 0.2814,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "real play": {
+     "shown": 0.0307,
+     "played": 0.0618,
+     "mean error": -0.0311,
+     "se": 0.0044,
+     "rmse without game noise": 0.171,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "undecided": {
+     "shown": 0.1866,
+     "played": 0.3799,
+     "mean error": -0.1932,
+     "se": 0.0138,
+     "rmse without game noise": 0.395,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    }
+   },
+   "S_5": {
+    "lowest column 0-2": {
+     "shown": 0.9866,
+     "played": 0.9867,
+     "mean error": -0.0001,
+     "se": 0.0,
+     "rmse without game noise": 0.0003,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.9923,
+     "played": 0.9947,
+     "mean error": -0.0024,
+     "se": 0.0014,
+     "rmse without game noise": 0.0246,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6-9": {
+     "shown": 0.946,
+     "played": 0.975,
+     "mean error": -0.029,
+     "se": 0.0069,
+     "rmse without game noise": 0.1042,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 0.5767,
+     "played": 0.6793,
+     "mean error": -0.1025,
+     "se": 0.0119,
+     "rmse without game noise": 0.2117,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6 and higher": {
+     "shown": 0.7614,
+     "played": 0.8271,
+     "mean error": -0.0658,
+     "se": 0.0072,
+     "rmse without game noise": 0.1669,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "real play": {
+     "shown": 0.9303,
+     "played": 0.9489,
+     "mean error": -0.0186,
+     "se": 0.0021,
+     "rmse without game noise": 0.0874,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "undecided": {
+     "shown": 0.5099,
+     "played": 0.7466,
+     "mean error": -0.2368,
+     "se": 0.0078,
+     "rmse without game noise": 0.313,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    }
+   },
+   "contradictions %, real play": {
+    "count < m P_m": 1.495,
+    "count > sum P + 5 P_5": 0.0,
+    "F_7 > P_1": 0.0,
+    "F_14 > P_1": 0.0,
+    "Q_1 > P_1": 0.0,
+    "Q_2 > P_2": 0.0
+   },
+   "contradictions %, undecided": {
+    "count < m P_m": 17.7,
+    "count > sum P + 5 P_5": 0.0,
+    "F_7 > P_1": 0.0,
+    "F_14 > P_1": 0.0,
+    "Q_1 > P_1": 0.0,
+    "Q_2 > P_2": 0.0
+   }
+  },
+  "old, tied": {
+   "count": {
+    "lowest column 0-2": {
+     "shown": 9.8377,
+     "played": 9.8666,
+     "mean error": -0.0289,
+     "se": 0.0045,
+     "rmse without game noise": 0.0822,
+     "squared error minus old": 0.0,
+     "paired se": 1e-05
+    },
+    "3-5": {
+     "shown": 9.7402,
+     "played": 9.9347,
+     "mean error": -0.1945,
+     "se": 0.0216,
+     "rmse without game noise": 0.3996,
+     "squared error minus old": -0.02539,
+     "paired se": 0.01667
+    },
+    "6-9": {
+     "shown": 8.8482,
+     "played": 9.5792,
+     "mean error": -0.731,
+     "se": 0.0474,
+     "rmse without game noise": 1.0495,
+     "squared error minus old": -0.29344,
+     "paired se": 0.06743
+    },
+    "10+": {
+     "shown": 5.5723,
+     "played": 6.6483,
+     "mean error": -1.076,
+     "se": 0.0604,
+     "rmse without game noise": 1.4768,
+     "squared error minus old": -1.06712,
+     "paired se": 0.13471
+    },
+    "6 and higher": {
+     "shown": 7.2102,
+     "played": 8.1137,
+     "mean error": -0.9035,
+     "se": 0.0397,
+     "rmse without game noise": 1.2811,
+     "squared error minus old": -0.68028,
+     "paired se": 0.07769
+    },
+    "real play": {
+     "shown": 9.1105,
+     "played": 9.4358,
+     "mean error": -0.3253,
+     "se": 0.0181,
+     "rmse without game noise": 0.7161,
+     "squared error minus old": -0.19101,
+     "paired se": 0.02159
+    },
+    "undecided": {
+     "shown": 5.3626,
+     "played": 6.7869,
+     "mean error": -1.4244,
+     "se": 0.0445,
+     "rmse without game noise": 1.8246,
+     "squared error minus old": -2.3407,
+     "paired se": 0.09371
+    }
+   },
+   "attack": {
+    "lowest column 0-2": {
+     "shown": 28.9779,
+     "played": 31.9089,
+     "mean error": -2.931,
+     "se": 0.0906,
+     "rmse without game noise": 3.3295,
+     "squared error minus old": -0.0421,
+     "paired se": 0.02687
+    },
+    "3-5": {
+     "shown": 34.8482,
+     "played": 39.8288,
+     "mean error": -4.9805,
+     "se": 0.173,
+     "rmse without game noise": 5.7054,
+     "squared error minus old": -0.53268,
+     "paired se": 0.35258
+    },
+    "6-9": {
+     "shown": 34.288,
+     "played": 42.875,
+     "mean error": -8.587,
+     "se": 0.2951,
+     "rmse without game noise": 9.7983,
+     "squared error minus old": -5.64134,
+     "paired se": 1.1698
+    },
+    "10+": {
+     "shown": 20.2977,
+     "played": 29.2999,
+     "mean error": -9.0022,
+     "se": 0.4455,
+     "rmse without game noise": 11.5987,
+     "squared error minus old": -18.82891,
+     "paired se": 2.26926
+    },
+    "6 and higher": {
+     "shown": 27.2928,
+     "played": 36.0874,
+     "mean error": -8.7946,
+     "se": 0.2767,
+     "rmse without game noise": 10.7363,
+     "squared error minus old": -12.23512,
+     "paired se": 1.30748
+    },
+    "real play": {
+     "shown": 30.1611,
+     "played": 35.341,
+     "mean error": -5.1799,
+     "se": 0.1334,
+     "rmse without game noise": 6.8442,
+     "squared error minus old": -3.49751,
+     "paired se": 0.36871
+    },
+    "undecided": {
+     "shown": 18.6199,
+     "played": 29.7334,
+     "mean error": -11.1134,
+     "se": 0.301,
+     "rmse without game noise": 13.4833,
+     "squared error minus old": -42.59366,
+     "paired se": 1.55174
+    }
+   },
+   "F_7": {
+    "lowest column 0-2": {
+     "shown": 0.8926,
+     "played": 0.7925,
+     "mean error": 0.1001,
+     "se": 0.0122,
+     "rmse without game noise": 0.2325,
+     "squared error minus old": -1e-05,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.8843,
+     "played": 0.7701,
+     "mean error": 0.1142,
+     "se": 0.0148,
+     "rmse without game noise": 0.2799,
+     "squared error minus old": -2e-05,
+     "paired se": 0.0
+    },
+    "6-9": {
+     "shown": 0.8254,
+     "played": 0.8074,
+     "mean error": 0.018,
+     "se": 0.0118,
+     "rmse without game noise": 0.1979,
+     "squared error minus old": -0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 0.7667,
+     "played": 0.7379,
+     "mean error": 0.0288,
+     "se": 0.0114,
+     "rmse without game noise": 0.2057,
+     "squared error minus old": -7e-05,
+     "paired se": 9e-05
+    },
+    "6 and higher": {
+     "shown": 0.796,
+     "played": 0.7727,
+     "mean error": 0.0234,
+     "se": 0.0083,
+     "rmse without game noise": 0.2018,
+     "squared error minus old": -4e-05,
+     "paired se": 5e-05
+    },
+    "real play": {
+     "shown": 0.8627,
+     "played": 0.7842,
+     "mean error": 0.0785,
+     "se": 0.0071,
+     "rmse without game noise": 0.234,
+     "squared error minus old": -2e-05,
+     "paired se": 1e-05
+    },
+    "undecided": {
+     "shown": 0.7293,
+     "played": 0.7038,
+     "mean error": 0.0255,
+     "se": 0.0076,
+     "rmse without game noise": 0.236,
+     "squared error minus old": -1e-05,
+     "paired se": 0.0
+    }
+   },
+   "F_14": {
+    "lowest column 0-2": {
+     "shown": 0.9859,
+     "played": 0.984,
+     "mean error": 0.0019,
+     "se": 0.0009,
+     "rmse without game noise": 0.0125,
+     "squared error minus old": -0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.9988,
+     "played": 0.9989,
+     "mean error": -0.0001,
+     "se": 0.0005,
+     "rmse without game noise": 0.0061,
+     "squared error minus old": -0.0,
+     "paired se": 0.0
+    },
+    "6-9": {
+     "shown": 0.9861,
+     "played": 0.9866,
+     "mean error": -0.0004,
+     "se": 0.0001,
+     "rmse without game noise": 0.0011,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 0.909,
+     "played": 0.9071,
+     "mean error": 0.0019,
+     "se": 0.0014,
+     "rmse without game noise": 0.0229,
+     "squared error minus old": 0.00015,
+     "paired se": 0.00017
+    },
+    "6 and higher": {
+     "shown": 0.9476,
+     "played": 0.9468,
+     "mean error": 0.0007,
+     "se": 0.0007,
+     "rmse without game noise": 0.0162,
+     "squared error minus old": 7e-05,
+     "paired se": 9e-05
+    },
+    "real play": {
+     "shown": 0.9793,
+     "played": 0.9782,
+     "mean error": 0.001,
+     "se": 0.0005,
+     "rmse without game noise": 0.0121,
+     "squared error minus old": 2e-05,
+     "paired se": 2e-05
+    },
+    "undecided": {
+     "shown": 0.9972,
+     "played": 0.9968,
+     "mean error": 0.0004,
+     "se": 0.0005,
+     "rmse without game noise": 0.007,
+     "squared error minus old": 1e-05,
+     "paired se": 1e-05
+    }
+   },
+   "Q_1": {
+    "lowest column 0-2": {
+     "shown": 0.9865,
+     "played": 0.9867,
+     "mean error": -0.0002,
+     "se": 0.0,
+     "rmse without game noise": 0.0005,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.9963,
+     "played": 0.9967,
+     "mean error": -0.0003,
+     "se": 0.0002,
+     "rmse without game noise": 0.0034,
+     "squared error minus old": -0.0,
+     "paired se": 0.0
+    },
+    "6-9": {
+     "shown": 0.9847,
+     "played": 0.9867,
+     "mean error": -0.0019,
+     "se": 0.0008,
+     "rmse without game noise": 0.0144,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 0.8353,
+     "played": 0.8435,
+     "mean error": -0.0083,
+     "se": 0.0068,
+     "rmse without game noise": 0.1076,
+     "squared error minus old": -2e-05,
+     "paired se": 2e-05
+    },
+    "6 and higher": {
+     "shown": 0.91,
+     "played": 0.9151,
+     "mean error": -0.0051,
+     "se": 0.0035,
+     "rmse without game noise": 0.0768,
+     "squared error minus old": -1e-05,
+     "paired se": 1e-05
+    },
+    "real play": {
+     "shown": 0.9699,
+     "played": 0.9714,
+     "mean error": -0.0015,
+     "se": 0.0009,
+     "rmse without game noise": 0.038,
+     "squared error minus old": -0.0,
+     "paired se": 0.0
+    },
+    "undecided": {
+     "shown": 0.9688,
+     "played": 0.9834,
+     "mean error": -0.0147,
+     "se": 0.0023,
+     "rmse without game noise": 0.0639,
+     "squared error minus old": -1e-05,
+     "paired se": 1e-05
+    }
+   },
+   "Q_2": {
+    "lowest column 0-2": {
+     "shown": 0.9864,
+     "played": 0.9867,
+     "mean error": -0.0002,
+     "se": 0.0,
+     "rmse without game noise": 0.0006,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.9953,
+     "played": 0.9964,
+     "mean error": -0.0011,
+     "se": 0.0009,
+     "rmse without game noise": 0.0156,
+     "squared error minus old": -0.0,
+     "paired se": 0.0
+    },
+    "6-9": {
+     "shown": 0.9766,
+     "played": 0.9832,
+     "mean error": -0.0067,
+     "se": 0.0023,
+     "rmse without game noise": 0.0381,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 0.748,
+     "played": 0.7834,
+     "mean error": -0.0354,
+     "se": 0.0059,
+     "rmse without game noise": 0.1104,
+     "squared error minus old": -1e-05,
+     "paired se": 1e-05
+    },
+    "6 and higher": {
+     "shown": 0.8623,
+     "played": 0.8833,
+     "mean error": -0.021,
+     "se": 0.0033,
+     "rmse without game noise": 0.0826,
+     "squared error minus old": -0.0,
+     "paired se": 0.0
+    },
+    "real play": {
+     "shown": 0.9575,
+     "played": 0.9634,
+     "mean error": -0.0059,
+     "se": 0.0009,
+     "rmse without game noise": 0.0425,
+     "squared error minus old": -0.0,
+     "paired se": 0.0
+    },
+    "undecided": {
+     "shown": 0.8533,
+     "played": 0.9291,
+     "mean error": -0.0758,
+     "se": 0.0053,
+     "rmse without game noise": 0.158,
+     "squared error minus old": -1e-05,
+     "paired se": 1e-05
+    }
+   },
+   "D_1": {
+    "lowest column 0-2": {
+     "shown": 0.6387,
+     "played": 0.3046,
+     "mean error": 0.3341,
+     "se": 0.0213,
+     "rmse without game noise": 0.4718,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.6488,
+     "played": 0.4053,
+     "mean error": 0.2435,
+     "se": 0.0214,
+     "rmse without game noise": 0.446,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6-9": {
+     "shown": 0.4967,
+     "played": 0.4358,
+     "mean error": 0.0608,
+     "se": 0.0156,
+     "rmse without game noise": 0.2922,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 0.3836,
+     "played": 0.3456,
+     "mean error": 0.038,
+     "se": 0.0169,
+     "rmse without game noise": 0.2692,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6 and higher": {
+     "shown": 0.4401,
+     "played": 0.3907,
+     "mean error": 0.0494,
+     "se": 0.0112,
+     "rmse without game noise": 0.281,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "real play": {
+     "shown": 0.5825,
+     "played": 0.3556,
+     "mean error": 0.2268,
+     "se": 0.0127,
+     "rmse without game noise": 0.416,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "undecided": {
+     "shown": 0.4315,
+     "played": 0.4078,
+     "mean error": 0.0237,
+     "se": 0.0092,
+     "rmse without game noise": 0.2848,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    }
+   },
+   "K mini": {
+    "lowest column 0-2": {
+     "shown": 0.7059,
+     "played": 0.703,
+     "mean error": 0.0029,
+     "se": 0.0143,
+     "rmse without game noise": 0.2543,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.5416,
+     "played": 0.5035,
+     "mean error": 0.0381,
+     "se": 0.0162,
+     "rmse without game noise": 0.2998,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6-9": {
+     "shown": 0.2909,
+     "played": 0.27,
+     "mean error": 0.0209,
+     "se": 0.0135,
+     "rmse without game noise": 0.2359,
+     "squared error minus old": -0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 0.2001,
+     "played": 0.1963,
+     "mean error": 0.0038,
+     "se": 0.0136,
+     "rmse without game noise": 0.2311,
+     "squared error minus old": 0.00032,
+     "paired se": 0.00036
+    },
+    "6 and higher": {
+     "shown": 0.2455,
+     "played": 0.2331,
+     "mean error": 0.0124,
+     "se": 0.0093,
+     "rmse without game noise": 0.2335,
+     "squared error minus old": 0.00016,
+     "paired se": 0.00018
+    },
+    "real play": {
+     "shown": 0.5307,
+     "played": 0.517,
+     "mean error": 0.0137,
+     "se": 0.0083,
+     "rmse without game noise": 0.2584,
+     "squared error minus old": 4e-05,
+     "paired se": 4e-05
+    },
+    "undecided": {
+     "shown": 0.1086,
+     "played": 0.1037,
+     "mean error": 0.0048,
+     "se": 0.0075,
+     "rmse without game noise": 0.1855,
+     "squared error minus old": 1e-05,
+     "paired se": 0.0
+    }
+   },
+   "K single": {
+    "lowest column 0-2": {
+     "shown": 0.1772,
+     "played": 0.1608,
+     "mean error": 0.0164,
+     "se": 0.0116,
+     "rmse without game noise": 0.1983,
+     "squared error minus old": -0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.171,
+     "played": 0.1215,
+     "mean error": 0.0496,
+     "se": 0.0116,
+     "rmse without game noise": 0.2049,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "6-9": {
+     "shown": 0.0747,
+     "played": 0.0532,
+     "mean error": 0.0214,
+     "se": 0.0107,
+     "rmse without game noise": 0.1747,
+     "squared error minus old": -0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 0.0252,
+     "played": 0.0294,
+     "mean error": -0.0042,
+     "se": 0.0084,
+     "rmse without game noise": 0.1432,
+     "squared error minus old": 0.0,
+     "paired se": 2e-05
+    },
+    "6 and higher": {
+     "shown": 0.0499,
+     "played": 0.0413,
+     "mean error": 0.0086,
+     "se": 0.0072,
+     "rmse without game noise": 0.1598,
+     "squared error minus old": 0.0,
+     "paired se": 1e-05
+    },
+    "real play": {
+     "shown": 0.1377,
+     "played": 0.116,
+     "mean error": 0.0217,
+     "se": 0.0064,
+     "rmse without game noise": 0.1895,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "undecided": {
+     "shown": 0.0084,
+     "played": 0.009,
+     "mean error": -0.0006,
+     "se": 0.0024,
+     "rmse without game noise": 0.072,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    }
+   },
+   "K double": {
+    "lowest column 0-2": {
+     "shown": 0.0989,
+     "played": 0.1116,
+     "mean error": -0.0126,
+     "se": 0.012,
+     "rmse without game noise": 0.2083,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.2643,
+     "played": 0.3316,
+     "mean error": -0.0672,
+     "se": 0.0188,
+     "rmse without game noise": 0.3164,
+     "squared error minus old": 1e-05,
+     "paired se": 1e-05
+    },
+    "6-9": {
+     "shown": 0.5723,
+     "played": 0.5606,
+     "mean error": 0.0117,
+     "se": 0.0186,
+     "rmse without game noise": 0.3309,
+     "squared error minus old": -0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 0.5649,
+     "played": 0.4529,
+     "mean error": 0.112,
+     "se": 0.0207,
+     "rmse without game noise": 0.3757,
+     "squared error minus old": 2e-05,
+     "paired se": 1e-05
+    },
+    "6 and higher": {
+     "shown": 0.5686,
+     "played": 0.5068,
+     "mean error": 0.0618,
+     "se": 0.0151,
+     "rmse without game noise": 0.354,
+     "squared error minus old": 1e-05,
+     "paired se": 0.0
+    },
+    "real play": {
+     "shown": 0.2808,
+     "played": 0.2849,
+     "mean error": -0.0041,
+     "se": 0.0088,
+     "rmse without game noise": 0.2822,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "undecided": {
+     "shown": 0.6937,
+     "played": 0.5041,
+     "mean error": 0.1896,
+     "se": 0.0149,
+     "rmse without game noise": 0.4097,
+     "squared error minus old": 5e-05,
+     "paired se": 2e-05
+    }
+   },
+   "K triple": {
+    "lowest column 0-2": {
+     "shown": 0.0046,
+     "played": 0.0112,
+     "mean error": -0.0067,
+     "se": 0.004,
+     "rmse without game noise": 0.0702,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.0229,
+     "played": 0.0434,
+     "mean error": -0.0205,
+     "se": 0.0075,
+     "rmse without game noise": 0.1368,
+     "squared error minus old": -1e-05,
+     "paired se": 1e-05
+    },
+    "6-9": {
+     "shown": 0.0487,
+     "played": 0.1028,
+     "mean error": -0.0541,
+     "se": 0.013,
+     "rmse without game noise": 0.2314,
+     "squared error minus old": 0.0,
+     "paired se": 0.0
+    },
+    "10+": {
+     "shown": 0.1189,
+     "played": 0.2285,
+     "mean error": -0.1096,
+     "se": 0.0181,
+     "rmse without game noise": 0.3238,
+     "squared error minus old": -3e-05,
+     "paired se": 2e-05
+    },
+    "6 and higher": {
+     "shown": 0.0838,
+     "played": 0.1657,
+     "mean error": -0.0819,
+     "se": 0.0117,
+     "rmse without game noise": 0.2814,
+     "squared error minus old": -2e-05,
+     "paired se": 1e-05
+    },
+    "real play": {
+     "shown": 0.0307,
+     "played": 0.0618,
+     "mean error": -0.0311,
+     "se": 0.0044,
+     "rmse without game noise": 0.171,
+     "squared error minus old": -1e-05,
+     "paired se": 0.0
+    },
+    "undecided": {
+     "shown": 0.1867,
+     "played": 0.3799,
+     "mean error": -0.1932,
+     "se": 0.0138,
+     "rmse without game noise": 0.395,
+     "squared error minus old": -4e-05,
+     "paired se": 1e-05
+    }
+   },
+   "S_5": {
+    "lowest column 0-2": {
+     "shown": 0.9866,
+     "played": 0.9867,
+     "mean error": -0.0001,
+     "se": 0.0,
+     "rmse without game noise": 0.0001,
+     "squared error minus old": -0.0,
+     "paired se": 0.0
+    },
+    "3-5": {
+     "shown": 0.9955,
+     "played": 0.9947,
+     "mean error": 0.0008,
+     "se": 0.0009,
+     "rmse without game noise": 0.0141,
+     "squared error minus old": -0.00041,
+     "paired se": 0.00028
+    },
+    "6-9": {
+     "shown": 0.9753,
+     "played": 0.975,
+     "mean error": 0.0003,
+     "se": 0.0014,
+     "rmse without game noise": 0.0213,
+     "squared error minus old": -0.0104,
+     "paired se": 0.0036
+    },
+    "10+": {
+     "shown": 0.689,
+     "played": 0.6793,
+     "mean error": 0.0098,
+     "se": 0.0038,
+     "rmse without game noise": 0.0632,
+     "squared error minus old": -0.04084,
+     "paired se": 0.00656
+    },
+    "6 and higher": {
+     "shown": 0.8322,
+     "played": 0.8271,
+     "mean error": 0.005,
+     "se": 0.002,
+     "rmse without game noise": 0.0472,
+     "squared error minus old": -0.02562,
+     "paired se": 0.00384
+    },
+    "real play": {
+     "shown": 0.9502,
+     "played": 0.9489,
+     "mean error": 0.0014,
+     "se": 0.0006,
+     "rmse without game noise": 0.0247,
+     "squared error minus old": -0.00703,
+     "paired se": 0.00106
+    },
+    "undecided": {
+     "shown": 0.7656,
+     "played": 0.7466,
+     "mean error": 0.019,
+     "se": 0.0034,
+     "rmse without game noise": 0.0973,
+     "squared error minus old": -0.08852,
+     "paired se": 0.00493
+    }
+   },
+   "contradictions %, real play": {
+    "count < m P_m": 0.0,
+    "count > sum P + 5 P_5": 0.0,
+    "F_7 > P_1": 0.0,
+    "F_14 > P_1": 0.0,
+    "Q_1 > P_1": 0.0,
+    "Q_2 > P_2": 0.0
+   },
+   "contradictions %, undecided": {
+    "count < m P_m": 0.0,
+    "count > sum P + 5 P_5": 0.0,
+    "F_7 > P_1": 0.0,
+    "F_14 > P_1": 0.0,
+    "Q_1 > P_1": 0.0,
+    "Q_2 > P_2": 0.0
+   }
+  }
+ },
+ "checks": {
+  "new, tied": {
+   "1a count better on undecided": true,
+   "1b count better on 6 and higher": true,
+   "1c count not worse on 0-5": true,
+   "1d mean error of the count <= .15": true,
+   "2a others not worse in real play": true,
+   "2b others not worse in any band (3 SE)": true,
+   "2c mean error of the probabilities <= .03": true,
+   "3 contradictions < .1%": true
+  },
+  "new, not tied": {
+   "1a count better on undecided": true,
+   "1b count better on 6 and higher": true,
+   "1c count not worse on 0-5": true,
+   "1d mean error of the count <= .15": true,
+   "2a others not worse in real play": true,
+   "2b others not worse in any band (3 SE)": true,
+   "2c mean error of the probabilities <= .03": true,
+   "3 contradictions < .1%": true
+  }
+ },
+ "any contradiction, share": {
+  "new, tied | real play": 0.0,
+  "new, not tied | real play": 0.00081,
+  "old | real play": 0.01495,
+  "old, tied | real play": 0.0,
+  "new, tied | undecided": 0.0,
+  "new, not tied | undecided": 0.008,
+  "old | undecided": 0.177,
+  "old, tied | undecided": 0.0
+ },
+ "adopt": "new, tied",
+ "not checked here": "4 SPEED in the app; proof bounds on P_n"
+}
