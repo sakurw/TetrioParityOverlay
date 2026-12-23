@@ -1,0 +1,46 @@
+{
+ "fixed": "2026-12-24, before any answer of a variant was compared with B's games or with the exact values. Scoring starts only after this file is committed.",
+ "question": "How should the refiner (benchmarks/m6_refine.py: mean of the shown value after m moves of run15) be changed so that its answer within about 100 / 200 / 400 ms is closest to the results of player B (and to exact P_2 / P_3) without over-reading?",
+ "data": {
+  "positions": "the 766 new undecided positions of results/m2/m6/refine-player2/positions.npz (279 replay games, never a training start, dates before 2026-12-15, no position after HOLD)",
+  "target": "win share of player B in its 16 games per position aiming at P_5 (results/m2/m6/refine-player2/P5-new-*.npz, key B). These games never saw the lines of this experiment.",
+  "halves": "replay games in the order numpy.random.default_rng(20261224).permutation(sorted unique game numbers); the first ceil(n / 2) games are the CHOOSE half, the others the CONFIRM half. Positions follow their game.",
+  "exact": "truth audit (results/m2/truth-audit/audit.npz): positions with an exact middle P_2 (352) and P_3 (57). No proof bounds are applied to the answers (stricter for over-reading than the app).",
+  "computed where": "one rented L4 GPU (Colab), with code, net, boards, pieces only; B's results and the replay game numbers stay on this PC and are used on the CPU only"
+ },
+ "answers": {
+  "an answer": "one value per position, aim and depth m = 1 .. 4, built from: the root search of run15 (32 leaves), the candidate first moves, every possible next piece after the first move (m = 1, exact), and lines of new pieces carried on by the 64:5 search of run15 (m >= 2, Sobol net, the same lines for all candidates of a position). A finished aim counts 1, a dead end 0.",
+  "baseline": "the refiner as it is: first move of run15, 16 lines, values by the installed mix (W45), mean of all lines; a line whose value is below .02 or above .98 keeps that value",
+  "factors": {
+   "K (first moves)": ["1", "2: the best other first move within .10 of the best search value", "3: up to two other first moves within .20 (as player B; list from a root search with 128 leaves)"],
+   "choice between first moves": ["split: chosen by the mean of the even lines at depth min(m, 2), value = mean of the odd lines of the chosen move at depth m (the base move is kept unless another mean is higher). At m = 1 there are no lines: chosen by the exact m = 1 means, value = that mean.",
+                                    "all: chosen and valued with all lines (reference; expected to over-read)"],
+   "second move": ["no", "yes, for m >= 3: at every node after the first piece the best other move within .20 (among the 32 valued leaves) is carried on too, with the same lines; per node it replaces the move of run15 if its mean over the even lines through that node at depth 3 is higher; values from the odd lines. A node with fewer than 2 lines in either half keeps the move of run15."],
+   "value map": ["W45 (installed)", "B-map: for line ends with 4 or 5 T-spins still to make, logit p' = a + b logit p, one (a, b) per depth m, fitted by ridge logistic regression (ridge 3 on b towards 1) of B's win share on the lines of the CHOOSE half with K = 1; other line ends, finished and dead lines stay as they are. The same (a, b) are used on the CONFIRM half and on the exact states (where they touch nothing below P_4)."],
+   "lines": ["8", "16", "32", "adaptive: 8; 32 where there is more than one first move and the two best even-line means of the first 8 lines differ by less than .04"],
+   "depth m": [1, 2, 3, 4]
+  },
+  "all combinations are scored": "3 x 2 x 2 x 2 x 4 x 4, without the ones that are identical (K = 1 has no choice; second move needs m >= 3; lines do not matter at m = 1)"
+ },
+ "time": {
+  "measured": "wall time from the position to the answer of depth m for ONE position at a time, root search included, nothing kept between positions, median over the same 100 or more positions of the 766 for every structure (K, second move, lines); the value map costs no time. Measured in the L4 session with the calls of this experiment.",
+  "scaled to the refiner of this PC": "time x (mean over m = 1, 2, 4 of [time of the refiner on this PC for P_4 and P_5 as in docs/REFINER_ENGINE_20261223.md: 57, 96, 182 ms] / [L4 time of the baseline structure at that m])",
+  "classes": "an answer belongs to the class 100, 200 or 400 ms if its scaled median time is at most that. The baseline of a class is the deepest baseline answer in it."
+ },
+ "error": {
+  "squared error": "mean over positions of (answer - B's win share)^2 minus the binomial noise of 16 games, share (1 - share) / 15",
+  "signed error": "mean of (answer - B's win share)",
+  "band": "the positions whose baseline answer at m = 2 is in .3 - .7; reported for every chosen answer, not part of the rule",
+  "standard errors": "paired differences to the baseline of the class, bootstrap over replay games (2,000 draws)"
+ },
+ "rule": {
+  "eligible (CHOOSE half)": ["signed error against B at most +.010", "exact P_2 (352 positions, aim 2, the same structure at the same depth): |mean signed error| at most .020, and mean absolute error not above the baseline of the class by more than 1 paired standard error (clusters of the audit)"],
+  "chosen per class (CHOOSE half)": "among the eligible answers of the class the lowest squared error; of all answers within 1 paired standard error of it, the one with the shortest scaled time",
+  "better (CONFIRM half, scored once for the three chosen answers)": ["squared error below the baseline of the class by more than 2 paired standard errors", "signed error against B at most +.010", "exact P_2 limits as above (they do not depend on the half)"],
+  "weak": "a pass by less than 2.5 standard errors is called weak (three comparisons)",
+  "if no answer of a class is better": "the refiner stays as it is in that class",
+  "reported besides": ["exact P_3 (57): signed and absolute error", "share of positions where the answer is more than .10 above B's win share, against the baseline", "the band", "the reference 'all' choice, to show the size of the over-reading", "cost: searches per answer and scaled time"]
+ },
+ "limits": ["B is a lower bound of the optimum, not the optimum", "the 766 positions contain no position after HOLD and only undecided ones (shown P_5 in .05 - .95)", "times are scaled from another GPU; the final time has to be measured in the refiner process on this PC",
+            "the second-move choice uses the 32-leaf list of first moves, player B uses a 128-leaf list at every move", "aims: P_5 against B; P_2 and P_3 against exact values only"]
+}
