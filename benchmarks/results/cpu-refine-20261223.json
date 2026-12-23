@@ -1,0 +1,878 @@
+{
+ "positions": 479,
+ "games": 122,
+ "undecided values P_4, P_5": [
+  332,
+  428
+ ],
+ "accuracy": {
+  "now (W45, no step cut)": {
+   "rmse P_4, P_5": [
+    0.1036,
+    0.1169
+   ],
+   "bias P_4, P_5": [
+    -0.0094,
+    0.0032
+   ],
+   "squared error, change %": [
+    0.0,
+    0.0
+   ],
+   "difference": [
+    0.0,
+    0.0
+   ],
+   "abs error, change": [
+    0.0,
+    0.0
+   ]
+  },
+  "r24-w24-m1x0": {
+   "rmse P_4, P_5": [
+    0.1055,
+    0.119
+   ],
+   "bias P_4, P_5": [
+    -0.0112,
+    -0.0082
+   ],
+   "squared error, change %": [
+    3.7,
+    8.2
+   ],
+   "difference": [
+    0.000449,
+    0.000982
+   ],
+   "abs error, change": [
+    0.0005,
+    0.0023
+   ],
+   "searches": 8.1
+  },
+  "r24-w64-m1x0": {
+   "rmse P_4, P_5": [
+    0.105,
+    0.1088
+   ],
+   "bias P_4, P_5": [
+    -0.0189,
+    -0.0122
+   ],
+   "squared error, change %": [
+    -6.3,
+    8.7
+   ],
+   "difference": [
+    -0.000765,
+    0.001067
+   ],
+   "abs error, change": [
+    -0.0048,
+    0.0023
+   ],
+   "searches": 8.1
+  },
+  "r64-w24-m1x0": {
+   "rmse P_4, P_5": [
+    0.0951,
+    0.1158
+   ],
+   "bias P_4, P_5": [
+    -0.0038,
+    0.0019
+   ],
+   "squared error, change %": [
+    -7.9,
+    5.7
+   ],
+   "difference": [
+    -0.000962,
+    0.000714
+   ],
+   "abs error, change": [
+    -0.0026,
+    0.0019
+   ],
+   "searches": 8.1
+  },
+  "r64-w24-m2x4": {
+   "rmse P_4, P_5": [
+    0.0953,
+    0.1067
+   ],
+   "bias P_4, P_5": [
+    -0.011,
+    -0.0081
+   ],
+   "squared error, change %": [
+    -16.1,
+    8.7
+   ],
+   "difference": [
+    -0.001962,
+    0.001097
+   ],
+   "abs error, change": [
+    -0.006,
+    0.0027
+   ],
+   "searches": 13.7
+  },
+  "r64-w64-m1x0": {
+   "rmse P_4, P_5": [
+    0.0913,
+    0.104
+   ],
+   "bias P_4, P_5": [
+    -0.0081,
+    -0.0001
+   ],
+   "squared error, change %": [
+    -21.4,
+    5.6
+   ],
+   "difference": [
+    -0.002616,
+    0.000669
+   ],
+   "abs error, change": [
+    -0.0085,
+    0.0017
+   ],
+   "searches": 8.1
+  },
+  "r64-w64-m2x0": {
+   "rmse P_4, P_5": [
+    0.0813,
+    0.0954
+   ],
+   "bias P_4, P_5": [
+    -0.008,
+    -0.004
+   ],
+   "squared error, change %": [
+    -35.6,
+    8.9
+   ],
+   "difference": [
+    -0.004346,
+    0.001163
+   ],
+   "abs error, change": [
+    -0.0139,
+    0.0025
+   ],
+   "searches": 42.3
+  },
+  "r64-w64-m2x4": {
+   "rmse P_4, P_5": [
+    0.0891,
+    0.1013
+   ],
+   "bias P_4, P_5": [
+    -0.0092,
+    -0.0057
+   ],
+   "squared error, change %": [
+    -25.4,
+    9.4
+   ],
+   "difference": [
+    -0.003099,
+    0.001191
+   ],
+   "abs error, change": [
+    -0.0108,
+    0.0025
+   ],
+   "searches": 13.7
+  },
+  "differences": {
+   "w24 - w64, one move": [
+    0.001654,
+    0.000523
+   ],
+   "2 x 4 - one move, 64": [
+    -0.000483,
+    0.001056
+   ],
+   "all of two moves - 2 x 4, 64": [
+    -0.001247,
+    0.000269
+   ]
+  },
+  "GPU, 1 moves, mean of 64 lines": {
+   "rmse P_4, P_5": [
+    0.0892,
+    0.0995
+   ],
+   "bias P_4, P_5": [
+    -0.009,
+    0.0001
+   ],
+   "squared error, change %": [
+    -26.7,
+    5.5
+   ],
+   "difference": [
+    -0.003262,
+    0.000675
+   ],
+   "abs error, change": [
+    -0.0101,
+    0.0017
+   ]
+  },
+  "GPU, 2 moves, mean of 64 lines": {
+   "rmse P_4, P_5": [
+    0.0734,
+    0.0869
+   ],
+   "bias P_4, P_5": [
+    -0.0106,
+    -0.0026
+   ],
+   "squared error, change %": [
+    -47.0,
+    5.2
+   ],
+   "difference": [
+    -0.005727,
+    0.000808
+   ],
+   "abs error, change": [
+    -0.0171,
+    0.0022
+   ]
+  },
+  "GPU, 2 moves, 4 lines": {
+   "squared error, change %, mean / lowest / highest of 16 blocks": [
+    -42.2,
+    -44.5,
+    -38.3
+   ]
+  },
+  "CPU - GPU, 1 moves": {
+   "median": 0.0013,
+   "p95": 0.037,
+   "more than .05 %": 3.9
+  },
+  "CPU - GPU, 2 moves": {
+   "median": 0.002,
+   "p95": 0.073,
+   "more than .05 %": 7.0
+  }
+ },
+ "time": {
+  "r64-w24-t3-m1x0-n45": {
+   "ms p50, p95": [
+    41.8,
+    108.0
+   ],
+   "mean": 50.2,
+   "searches": 8.5,
+   "evaluations": 190,
+   "new boards": 2784,
+   "boards of the root": 6686,
+   "load %": 41
+  },
+  "r64-w24-t3-m2x4-n45": {
+   "ms p50, p95": [
+    79.5,
+    151.9
+   ],
+   "mean": 85.6,
+   "searches": 14.0,
+   "evaluations": 309,
+   "new boards": 5856,
+   "boards of the root": 6686,
+   "load %": 41
+  },
+  "r64-w24-t6-m1x0-n45": {
+   "ms p50, p95": [
+    25.3,
+    66.9
+   ],
+   "mean": 31.7,
+   "searches": 8.5,
+   "evaluations": 190,
+   "new boards": 2784,
+   "boards of the root": 6686,
+   "load %": 48
+  },
+  "r64-w24-t6-m1x0-nall": {
+   "ms p50, p95": [
+    52.9,
+    160.8
+   ],
+   "mean": 66.8,
+   "searches": 20.9,
+   "evaluations": 361,
+   "new boards": 6361,
+   "boards of the root": 11769,
+   "load %": 47
+  },
+  "r64-w24-t6-m2x4-n45": {
+   "ms p50, p95": [
+    49.8,
+    90.1
+   ],
+   "mean": 54.2,
+   "searches": 14.0,
+   "evaluations": 309,
+   "new boards": 5856,
+   "boards of the root": 6686,
+   "load %": 47
+  },
+  "r64-w24-t6-m2x4-nall": {
+   "ms p50, p95": [
+    98.6,
+    214.6
+   ],
+   "mean": 112.2,
+   "searches": 33.7,
+   "evaluations": 575,
+   "new boards": 13173,
+   "boards of the root": 11769,
+   "load %": 48
+  },
+  "r64-w24-t8-m1x0-n45": {
+   "ms p50, p95": [
+    23.3,
+    56.3
+   ],
+   "mean": 27.6,
+   "searches": 8.5,
+   "evaluations": 190,
+   "new boards": 2784,
+   "boards of the root": 6686,
+   "load %": 52
+  },
+  "r64-w24-t8-m2x4-n45": {
+   "ms p50, p95": [
+    44.2,
+    80.6
+   ],
+   "mean": 46.9,
+   "searches": 14.0,
+   "evaluations": 309,
+   "new boards": 5856,
+   "boards of the root": 6686,
+   "load %": 51
+  },
+  "r64-w64-t3-m1x0-n45": {
+   "ms p50, p95": [
+    89.6,
+    234.5
+   ],
+   "mean": 108.3,
+   "searches": 8.5,
+   "evaluations": 188,
+   "new boards": 8066,
+   "boards of the root": 6686,
+   "load %": 42
+  },
+  "r64-w64-t3-m2x4-n45": {
+   "ms p50, p95": [
+    161.4,
+    329.9
+   ],
+   "mean": 175.6,
+   "searches": 14.0,
+   "evaluations": 304,
+   "new boards": 16129,
+   "boards of the root": 6686,
+   "load %": 41
+  },
+  "r64-w64-t6-m1x0-n45-cold": {
+   "ms p50, p95": [
+    53.9,
+    141.3
+   ],
+   "mean": 67.5,
+   "searches": 8.5,
+   "evaluations": 188,
+   "new boards": 10281,
+   "boards of the root": 2,
+   "load %": 48
+  },
+  "r64-w64-t6-m1x0-n45": {
+   "ms p50, p95": [
+    50.9,
+    134.4
+   ],
+   "mean": 64.3,
+   "searches": 8.5,
+   "evaluations": 188,
+   "new boards": 8066,
+   "boards of the root": 6686,
+   "load %": 47
+  },
+  "r64-w64-t6-m1x0-nall": {
+   "ms p50, p95": [
+    110.8,
+    323.5
+   ],
+   "mean": 139.1,
+   "searches": 20.9,
+   "evaluations": 356,
+   "new boards": 18113,
+   "boards of the root": 11769,
+   "load %": 46
+  },
+  "r64-w64-t6-m2x0-n45": {
+   "ms p50, p95": [
+    216.4,
+    719.6
+   ],
+   "mean": 289.8,
+   "searches": 45.8,
+   "evaluations": 809,
+   "new boards": 26825,
+   "boards of the root": 6686,
+   "load %": 48
+  },
+  "r64-w64-t6-m2x4-n45": {
+   "ms p50, p95": [
+    104.2,
+    208.1
+   ],
+   "mean": 109.5,
+   "searches": 14.0,
+   "evaluations": 304,
+   "new boards": 16129,
+   "boards of the root": 6686,
+   "load %": 47
+  },
+  "r64-w64-t6-m2x4-nall": {
+   "ms p50, p95": [
+    203.0,
+    478.3
+   ],
+   "mean": 234.9,
+   "searches": 33.7,
+   "evaluations": 567,
+   "new boards": 36088,
+   "boards of the root": 11769,
+   "load %": 49
+  },
+  "r64-w64-t8-m1x0-n45": {
+   "ms p50, p95": [
+    47.4,
+    112.9
+   ],
+   "mean": 54.9,
+   "searches": 8.5,
+   "evaluations": 188,
+   "new boards": 8066,
+   "boards of the root": 6686,
+   "load %": 51
+  },
+  "r64-w64-t8-m2x0-n45": {
+   "ms p50, p95": [
+    180.7,
+    612.0
+   ],
+   "mean": 248.1,
+   "searches": 45.8,
+   "evaluations": 809,
+   "new boards": 26825,
+   "boards of the root": 6686,
+   "load %": 51
+  },
+  "r64-w64-t8-m2x4-n45": {
+   "ms p50, p95": [
+    88.2,
+    167.5
+   ],
+   "mean": 92.4,
+   "searches": 14.0,
+   "evaluations": 304,
+   "new boards": 16129,
+   "boards of the root": 6686,
+   "load %": 50
+  }
+ },
+ "inside 80 ms": {
+  "now, as timed on 12-23": {
+   "rmse P_4, P_5": [
+    0.1084,
+    0.1172
+   ],
+   "bias P_4, P_5": [
+    -0.0116,
+    -0.0002
+   ],
+   "squared error, change %": [
+    0.0,
+    0.0
+   ],
+   "difference": [
+    0.0,
+    0.0
+   ],
+   "abs error, change": [
+    0.0,
+    0.0
+   ]
+  },
+  "r24-w24-t4 within 78 ms": {
+   "rmse P_4, P_5": [
+    0.1058,
+    0.1206
+   ],
+   "bias P_4, P_5": [
+    -0.0101,
+    -0.0064
+   ],
+   "squared error, change %": [
+    1.0,
+    6.4
+   ],
+   "difference": [
+    0.000122,
+    0.000815
+   ],
+   "abs error, change": [
+    -0.0007,
+    0.0018
+   ],
+   "ready %": 75.8,
+   "root ms": [
+    17.1,
+    27.6
+   ],
+   "total ms": [
+    54.5,
+    122.9
+   ],
+   "load %": 47
+  },
+  "r24-w24-t4 without a limit": {
+   "rmse P_4, P_5": [
+    0.1055,
+    0.1192
+   ],
+   "bias P_4, P_5": [
+    -0.0112,
+    -0.0078
+   ],
+   "squared error, change %": [
+    -0.6,
+    6.7
+   ],
+   "difference": [
+    -7.4e-05,
+    0.000855
+   ],
+   "abs error, change": [
+    -0.0014,
+    0.002
+   ],
+   "ready %": 100.0,
+   "root ms": [
+    17.1,
+    27.6
+   ],
+   "total ms": [
+    54.5,
+    122.9
+   ],
+   "load %": 47
+  },
+  "r24-w24-t6 within 78 ms": {
+   "rmse P_4, P_5": [
+    0.1055,
+    0.1196
+   ],
+   "bias P_4, P_5": [
+    -0.0107,
+    -0.0065
+   ],
+   "squared error, change %": [
+    -0.1,
+    6.6
+   ],
+   "difference": [
+    -1.8e-05,
+    0.000835
+   ],
+   "abs error, change": [
+    -0.0012,
+    0.0019
+   ],
+   "ready %": 90.0,
+   "root ms": [
+    14.5,
+    21.4
+   ],
+   "total ms": [
+    43.0,
+    90.4
+   ],
+   "load %": 51
+  },
+  "r24-w24-t6 without a limit": {
+   "rmse P_4, P_5": [
+    0.1055,
+    0.1192
+   ],
+   "bias P_4, P_5": [
+    -0.0112,
+    -0.0078
+   ],
+   "squared error, change %": [
+    -0.6,
+    6.7
+   ],
+   "difference": [
+    -7.4e-05,
+    0.000855
+   ],
+   "abs error, change": [
+    -0.0014,
+    0.002
+   ],
+   "ready %": 100.0,
+   "root ms": [
+    14.5,
+    21.4
+   ],
+   "total ms": [
+    43.0,
+    90.4
+   ],
+   "load %": 51
+  },
+  "r24-w64-t4 within 78 ms": {
+   "rmse P_4, P_5": [
+    0.1131,
+    0.115
+   ],
+   "bias P_4, P_5": [
+    -0.014,
+    -0.0051
+   ],
+   "squared error, change %": [
+    2.0,
+    6.8
+   ],
+   "difference": [
+    0.000261,
+    0.000892
+   ],
+   "abs error, change": [
+    -0.0006,
+    0.0018
+   ],
+   "ready %": 41.3,
+   "root ms": [
+    17.2,
+    26.8
+   ],
+   "total ms": [
+    90.9,
+    216.7
+   ],
+   "load %": 48
+  },
+  "r24-w64-t4 without a limit": {
+   "rmse P_4, P_5": [
+    0.105,
+    0.1097
+   ],
+   "bias P_4, P_5": [
+    -0.0189,
+    -0.0114
+   ],
+   "squared error, change %": [
+    -9.5,
+    7.3
+   ],
+   "difference": [
+    -0.001205,
+    0.000949
+   ],
+   "abs error, change": [
+    -0.0065,
+    0.002
+   ],
+   "ready %": 100.0,
+   "root ms": [
+    17.2,
+    26.8
+   ],
+   "total ms": [
+    90.9,
+    216.7
+   ],
+   "load %": 48
+  },
+  "r24-w64-t6 within 78 ms": {
+   "rmse P_4, P_5": [
+    0.1105,
+    0.1162
+   ],
+   "bias P_4, P_5": [
+    -0.0167,
+    -0.0086
+   ],
+   "squared error, change %": [
+    0.8,
+    7.1
+   ],
+   "difference": [
+    0.000108,
+    0.000912
+   ],
+   "abs error, change": [
+    -0.0017,
+    0.0019
+   ],
+   "ready %": 56.4,
+   "root ms": [
+    14.6,
+    22.3
+   ],
+   "total ms": [
+    69.9,
+    165.2
+   ],
+   "load %": 52
+  },
+  "r24-w64-t6 without a limit": {
+   "rmse P_4, P_5": [
+    0.105,
+    0.1097
+   ],
+   "bias P_4, P_5": [
+    -0.0189,
+    -0.0114
+   ],
+   "squared error, change %": [
+    -9.5,
+    7.3
+   ],
+   "difference": [
+    -0.001205,
+    0.000949
+   ],
+   "abs error, change": [
+    -0.0065,
+    0.002
+   ],
+   "ready %": 100.0,
+   "root ms": [
+    14.6,
+    22.3
+   ],
+   "total ms": [
+    69.9,
+    165.2
+   ],
+   "load %": 52
+  }
+ },
+ "ms between locks in the old replays": {
+  "all": {
+   "intervals": 375509,
+   "p5, 25, 50, 75, 95": [
+    150.0,
+    217.0,
+    283.0,
+    417.0,
+    867.0
+   ],
+   "longer than ms: %": {
+    "100": 99.5,
+    "150": 94.5,
+    "200": 80.1,
+    "250": 59.8,
+    "300": 44.2,
+    "400": 26.4,
+    "500": 16.8
+   }
+  },
+  "lowest column 0-5": {
+   "intervals": 251553,
+   "p5, 25, 50, 75, 95": [
+    150.0,
+    217.0,
+    283.0,
+    400.0,
+    850.0
+   ],
+   "longer than ms: %": {
+    "100": 99.5,
+    "150": 94.1,
+    "200": 79.0,
+    "250": 57.8,
+    "300": 42.1,
+    "400": 24.8,
+    "500": 15.8
+   }
+  },
+  "6-9": {
+   "intervals": 75047,
+   "p5, 25, 50, 75, 95": [
+    167.0,
+    233.0,
+    300.0,
+    433.0,
+    883.0
+   ],
+   "longer than ms: %": {
+    "100": 99.6,
+    "150": 95.0,
+    "200": 81.7,
+    "250": 62.5,
+    "300": 47.0,
+    "400": 28.3,
+    "500": 17.9
+   }
+  },
+  "10+": {
+   "intervals": 48909,
+   "p5, 25, 50, 75, 95": [
+    167.0,
+    233.0,
+    317.0,
+    467.0,
+    950.0
+   ],
+   "longer than ms: %": {
+    "100": 99.7,
+    "150": 95.3,
+    "200": 83.5,
+    "250": 66.0,
+    "300": 50.8,
+    "400": 31.3,
+    "500": 20.3
+   }
+  }
+ },
+ "still 100 ms on screen, lowest column 6+, first value after 80 ms": {
+  "r64-w24-t3-m1x0-n45": 74.6,
+  "r64-w24-t3-m2x4-n45": 62.8,
+  "r64-w24-t6-m1x0-n45": 80.9,
+  "r64-w24-t6-m2x4-n45": 73.2,
+  "r64-w24-t8-m1x0-n45": 82.2,
+  "r64-w24-t8-m2x4-n45": 75.7,
+  "r64-w64-t3-m1x0-n45": 58.3,
+  "r64-w64-t3-m2x4-n45": 42.0,
+  "r64-w64-t6-m1x0-n45": 70.1,
+  "r64-w64-t6-m2x0-n45": 35.3,
+  "r64-w64-t6-m2x4-n45": 56.0,
+  "r64-w64-t8-m1x0-n45": 73.0,
+  "r64-w64-t8-m2x0-n45": 38.8,
+  "r64-w64-t8-m2x4-n45": 60.6
+ },
+ "positions of play that need it %": {
+  "all": 3.9,
+  "lowest column 0-5": 0.0,
+  "6-9": 2.8,
+  "10+": 27.4
+ }
+}
