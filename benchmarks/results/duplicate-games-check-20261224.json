@@ -1,0 +1,806 @@
+{
+ "pairs of ids that are one game": 131,
+ "splits": {
+  "all training rows (test split by id) -> test rows": {
+   "positions": 45134,
+   "in games shared by id": 0,
+   "in games shared only through a second recording": 3933,
+   "those games": 33,
+   "opponent of the same round is in the other set (not the same game)": 35827
+  },
+  "run15 starts -> 1,000 validation": {
+   "positions": 1000,
+   "in games shared by id": 0,
+   "in games shared only through a second recording": 16,
+   "those games": 4,
+   "opponent of the same round is in the other set (not the same game)": 467
+  },
+  "run15 starts -> 766 (player B)": {
+   "positions": 766,
+   "in games shared by id": 0,
+   "in games shared only through a second recording": 6,
+   "those games": 5,
+   "opponent of the same round is in the other set (not the same game)": 233
+  },
+  "run15 starts -> unused tall positions of the 279 games (holds the 622)": {
+   "positions": 11114,
+   "in games shared by id": 0,
+   "in games shared only through a second recording": 56,
+   "those games": 5,
+   "opponent of the same round is in the other set (not the same game)": 3099
+  },
+  "run15 starts -> first acceptance": {
+   "positions": 1200,
+   "in games shared by id": 0,
+   "in games shared only through a second recording": 0,
+   "those games": 0,
+   "opponent of the same round is in the other set (not the same game)": 290
+  },
+  "run15 starts -> final acceptance": {
+   "positions": 1250,
+   "in games shared by id": 16,
+   "in games shared only through a second recording": 13,
+   "those games": 10,
+   "opponent of the same round is in the other set (not the same game)": 350
+  },
+  "run15 starts -> truth audit": {
+   "positions": 444,
+   "in games shared by id": 294,
+   "in games shared only through a second recording": 0,
+   "those games": 0,
+   "opponent of the same round is in the other set (not the same game)": 0
+  },
+  "mix states of W45 -> 1,000 validation": {
+   "positions": 1000,
+   "in games shared by id": 0,
+   "in games shared only through a second recording": 0,
+   "those games": 0,
+   "opponent of the same round is in the other set (not the same game)": 366
+  },
+  "mix states of W45 -> 766 (player B)": {
+   "positions": 766,
+   "in games shared by id": 1,
+   "in games shared only through a second recording": 5,
+   "those games": 4,
+   "opponent of the same round is in the other set (not the same game)": 195
+  },
+  "mix states of W45 -> first acceptance": {
+   "positions": 1200,
+   "in games shared by id": 0,
+   "in games shared only through a second recording": 0,
+   "those games": 0,
+   "opponent of the same round is in the other set (not the same game)": 218
+  },
+  "mix states of W45 -> final acceptance": {
+   "positions": 1250,
+   "in games shared by id": 2,
+   "in games shared only through a second recording": 0,
+   "those games": 0,
+   "opponent of the same round is in the other set (not the same game)": 271
+  },
+  "mix states of W45 -> truth audit": {
+   "positions": 444,
+   "in games shared by id": 280,
+   "in games shared only through a second recording": 0,
+   "those games": 0,
+   "opponent of the same round is in the other set (not the same game)": 2
+  },
+  "W5 fit (played) -> W5 test (played)": {
+   "positions": 1570,
+   "in games shared by id": 0,
+   "in games shared only through a second recording": 28,
+   "those games": 7,
+   "opponent of the same round is in the other set (not the same game)": 317
+  },
+  "1,000 validation -> 766 (player B)": {
+   "positions": 766,
+   "in games shared by id": 0,
+   "in games shared only through a second recording": 1,
+   "those games": 1,
+   "opponent of the same round is in the other set (not the same game)": 19
+  },
+  "first acceptance -> final acceptance": {
+   "positions": 1250,
+   "in games shared by id": 7,
+   "in games shared only through a second recording": 0,
+   "those games": 0,
+   "opponent of the same round is in the other set (not the same game)": 411
+  },
+  "1,000 validation -> first acceptance": {
+   "positions": 1200,
+   "in games shared by id": 0,
+   "in games shared only through a second recording": 0,
+   "those games": 0,
+   "opponent of the same round is in the other set (not the same game)": 43
+  },
+  "1,000 validation -> final acceptance": {
+   "positions": 1250,
+   "in games shared by id": 85,
+   "in games shared only through a second recording": 3,
+   "those games": 2,
+   "opponent of the same round is in the other set (not the same game)": 37
+  },
+  "reliability fit (first acceptance + anatomy) -> final acceptance": {
+   "positions": 1250,
+   "in games shared by id": 7,
+   "in games shared only through a second recording": 0,
+   "those games": 0,
+   "opponent of the same round is in the other set (not the same game)": 473
+  },
+  "first acceptance -> anatomy test states": {
+   "positions": 1500,
+   "in games shared by id": 669,
+   "in games shared only through a second recording": 0,
+   "those games": 0,
+   "opponent of the same round is in the other set (not the same game)": 206
+  },
+  "run15 starts -> anatomy test states": {
+   "positions": 1500,
+   "in games shared by id": 8,
+   "in games shared only through a second recording": 1,
+   "those games": 1,
+   "opponent of the same round is in the other set (not the same game)": 444
+  },
+  "run9-11 starts -> 1,000 validation": {
+   "positions": 1000,
+   "in games shared by id": 311,
+   "in games shared only through a second recording": 0,
+   "those games": 0,
+   "opponent of the same round is in the other set (not the same game)": 0
+  },
+  "run9-11 starts -> 766 (player B)": {
+   "positions": 766,
+   "in games shared by id": 139,
+   "in games shared only through a second recording": 0,
+   "those games": 0,
+   "opponent of the same round is in the other set (not the same game)": 0
+  },
+  "run9-11 starts -> first acceptance": {
+   "positions": 1200,
+   "in games shared by id": 0,
+   "in games shared only through a second recording": 0,
+   "those games": 0,
+   "opponent of the same round is in the other set (not the same game)": 3
+  },
+  "run9-11 starts -> final acceptance": {
+   "positions": 1250,
+   "in games shared by id": 0,
+   "in games shared only through a second recording": 0,
+   "those games": 0,
+   "opponent of the same round is in the other set (not the same game)": 3
+  },
+  "run9-11 starts -> truth audit": {
+   "positions": 444,
+   "in games shared by id": 134,
+   "in games shared only through a second recording": 0,
+   "those games": 0,
+   "opponent of the same round is in the other set (not the same game)": 1
+  }
+ },
+ "published numbers": {
+  "rmse of the shown P_4, W45, against vote": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    0.0772,
+    0.0052,
+    0.0054,
+    0.0052
+   ],
+   "without shared games": [
+    0.078,
+    0.0051,
+    0.0052,
+    0.0051
+   ],
+   "positions left out": 16,
+   "also without opponents of the same round": [
+    0.0752,
+    0.0065,
+    0.0066,
+    0.0065
+   ],
+   "positions left out then": 483,
+   "also without games in which run9-11 started": [
+    0.0725,
+    0.0054,
+    0.0056,
+    0.0055
+   ],
+   "positions left when these are out": 673
+  },
+  "rmse of the shown P_5, W45, against vote": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    0.1108,
+    0.007,
+    0.0068,
+    0.0067
+   ],
+   "without shared games": [
+    0.1102,
+    0.0069,
+    0.0069,
+    0.0072
+   ],
+   "positions left out": 16,
+   "also without opponents of the same round": [
+    0.1037,
+    0.0078,
+    0.0079,
+    0.0076
+   ],
+   "positions left out then": 483,
+   "also without games in which run9-11 started": [
+    0.1041,
+    0.0085,
+    0.0085,
+    0.0085
+   ],
+   "positions left when these are out": 673
+  },
+  "rmse of the shown P_4, W, against vote": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    0.0658,
+    0.005,
+    0.0051,
+    0.0049
+   ],
+   "without shared games": [
+    0.0661,
+    0.0049,
+    0.005,
+    0.005
+   ],
+   "positions left out": 16,
+   "also without opponents of the same round": [
+    0.064,
+    0.0061,
+    0.0062,
+    0.0063
+   ],
+   "positions left out then": 483,
+   "also without games in which run9-11 started": [
+    0.0609,
+    0.0056,
+    0.0057,
+    0.0056
+   ],
+   "positions left when these are out": 673
+  },
+  "rmse of the shown P_5, W, against vote": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    0.0973,
+    0.0061,
+    0.0061,
+    0.0059
+   ],
+   "without shared games": [
+    0.0973,
+    0.0061,
+    0.0061,
+    0.0064
+   ],
+   "positions left out": 16,
+   "also without opponents of the same round": [
+    0.0902,
+    0.007,
+    0.0073,
+    0.007
+   ],
+   "positions left out then": 483,
+   "also without games in which run9-11 started": [
+    0.0912,
+    0.0078,
+    0.0077,
+    0.0076
+   ],
+   "positions left when these are out": 673
+  },
+  "rmse of the shown P_4, W45, against run15": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    0.0718,
+    0.0053,
+    0.0055,
+    0.0055
+   ],
+   "without shared games": [
+    0.0711,
+    0.0055,
+    0.0055,
+    0.0055
+   ],
+   "positions left out": 16,
+   "also without opponents of the same round": [
+    0.0735,
+    0.0074,
+    0.0075,
+    0.0074
+   ],
+   "positions left out then": 483,
+   "also without games in which run9-11 started": [
+    0.0675,
+    0.0062,
+    0.0061,
+    0.0064
+   ],
+   "positions left when these are out": 673
+  },
+  "rmse of the shown P_5, W45, against run15": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    0.0816,
+    0.0052,
+    0.0053,
+    0.0051
+   ],
+   "without shared games": [
+    0.0814,
+    0.005,
+    0.0053,
+    0.0052
+   ],
+   "positions left out": 16,
+   "also without opponents of the same round": [
+    0.0813,
+    0.007,
+    0.007,
+    0.0069
+   ],
+   "positions left out then": 483,
+   "also without games in which run9-11 started": [
+    0.0783,
+    0.0065,
+    0.0065,
+    0.0064
+   ],
+   "positions left when these are out": 673
+  },
+  "rmse of the shown P_4, W, against run15": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    0.0841,
+    0.0055,
+    0.0056,
+    0.0057
+   ],
+   "without shared games": [
+    0.0828,
+    0.0056,
+    0.0056,
+    0.0055
+   ],
+   "positions left out": 16,
+   "also without opponents of the same round": [
+    0.0825,
+    0.0082,
+    0.008,
+    0.008
+   ],
+   "positions left out then": 483,
+   "also without games in which run9-11 started": [
+    0.0767,
+    0.006,
+    0.0059,
+    0.0061
+   ],
+   "positions left when these are out": 673
+  },
+  "rmse of the shown P_5, W, against run15": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    0.0926,
+    0.0049,
+    0.005,
+    0.0049
+   ],
+   "without shared games": [
+    0.0928,
+    0.0048,
+    0.0049,
+    0.0048
+   ],
+   "positions left out": 16,
+   "also without opponents of the same round": [
+    0.0931,
+    0.0077,
+    0.0077,
+    0.0076
+   ],
+   "positions left out then": 483,
+   "also without games in which run9-11 started": [
+    0.0907,
+    0.0064,
+    0.0065,
+    0.0063
+   ],
+   "positions left when these are out": 673
+  },
+  "W45 check (b): signed error P_4": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    -0.0054,
+    0.0032,
+    0.0032,
+    0.0033
+   ],
+   "without shared games": [
+    -0.0049,
+    0.0033,
+    0.0032,
+    0.0033
+   ],
+   "positions left out": 16
+  },
+  "W45 check (b): signed error P_5": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    -0.0012,
+    0.0033,
+    0.0034,
+    0.0034
+   ],
+   "without shared games": [
+    -0.0018,
+    0.0033,
+    0.0033,
+    0.0034
+   ],
+   "positions left out": 16
+  },
+  "W45 check (b): mean abs error, W45 - W": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    -0.00899,
+    0.00104,
+    0.00106,
+    0.00104
+   ],
+   "without shared games": [
+    -0.0091,
+    0.00105,
+    0.00103,
+    0.00103
+   ],
+   "positions left out": 16
+  },
+  "refined value, m = 1: squared error, change %": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    -27.5,
+    5.4,
+    5.4,
+    5.5
+   ],
+   "without shared games": [
+    -27.4,
+    5.5,
+    5.7,
+    5.3
+   ],
+   "positions left out": 16,
+   "also without opponents of the same round": [
+    -13.5,
+    7.4,
+    7.7,
+    7.6
+   ],
+   "positions left out then": 483,
+   "also without games in which run9-11 started": [
+    -18.2,
+    7.2,
+    7.4,
+    7.3
+   ],
+   "positions left when these are out": 673
+  },
+  "refined value, m = 2: squared error, change %": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    -47.7,
+    5.2,
+    5.3,
+    5.1
+   ],
+   "without shared games": [
+    -47.1,
+    5.2,
+    5.3,
+    5.2
+   ],
+   "positions left out": 16,
+   "also without opponents of the same round": [
+    -38.6,
+    5.6,
+    5.5,
+    5.6
+   ],
+   "positions left out then": 483,
+   "also without games in which run9-11 started": [
+    -45.1,
+    6.8,
+    6.9,
+    6.9
+   ],
+   "positions left when these are out": 673
+  },
+  "refined value, m = 4: squared error, change %": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    -64.4,
+    6.1,
+    6.2,
+    6.1
+   ],
+   "without shared games": [
+    -64.3,
+    6.2,
+    6.5,
+    6.4
+   ],
+   "positions left out": 16,
+   "also without opponents of the same round": [
+    -65.2,
+    7.0,
+    6.7,
+    6.8
+   ],
+   "positions left out then": 483,
+   "also without games in which run9-11 started": [
+    -68.2,
+    6.9,
+    7.0,
+    7.2
+   ],
+   "positions left when these are out": 673
+  },
+  "refined value, m = 6: squared error, change %": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    -72.2,
+    5.1,
+    5.2,
+    5.0
+   ],
+   "without shared games": [
+    -72.2,
+    5.1,
+    5.3,
+    5.3
+   ],
+   "positions left out": 16,
+   "also without opponents of the same round": [
+    -70.8,
+    7.4,
+    7.0,
+    7.1
+   ],
+   "positions left out then": 483,
+   "also without games in which run9-11 started": [
+    -76.3,
+    6.0,
+    6.1,
+    6.1
+   ],
+   "positions left when these are out": 673
+  },
+  "player of the first test - run15, P_5 (1,000)": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    0.0304,
+    0.0028,
+    0.0028,
+    0.0028
+   ],
+   "without shared games": [
+    0.03,
+    0.0029,
+    0.0029,
+    0.0028
+   ],
+   "positions left out": 16,
+   "also without opponents of the same round": [
+    0.0253,
+    0.0038,
+    0.004,
+    0.0039
+   ],
+   "positions left out then": 483,
+   "also without games in which run9-11 started": [
+    0.0285,
+    0.0036,
+    0.0035,
+    0.0035
+   ],
+   "positions left when these are out": 673
+  },
+  "refined - run15, P_5 (766)": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    0.0658,
+    0.0041,
+    0.004,
+    0.004
+   ],
+   "without shared games": [
+    0.0658,
+    0.0041,
+    0.0041,
+    0.0041
+   ],
+   "positions left out": 6,
+   "also without opponents of the same round": [
+    0.0634,
+    0.0046,
+    0.0046,
+    0.0046
+   ],
+   "positions left out then": 239,
+   "also without games in which run9-11 started": [
+    0.0649,
+    0.0046,
+    0.0046,
+    0.0046
+   ],
+   "positions left when these are out": 621
+  },
+  "B - run15, P_5 (766)": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    0.0933,
+    0.0046,
+    0.0047,
+    0.0045
+   ],
+   "without shared games": [
+    0.0932,
+    0.0046,
+    0.0047,
+    0.0047
+   ],
+   "positions left out": 6,
+   "also without opponents of the same round": [
+    0.0931,
+    0.0055,
+    0.0056,
+    0.0055
+   ],
+   "positions left out then": 239,
+   "also without games in which run9-11 started": [
+    0.0941,
+    0.0052,
+    0.0052,
+    0.0052
+   ],
+   "positions left when these are out": 621
+  },
+  "refined value on the 167 old positions, m = 1: squared error, change %": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    -15.8,
+    7.6,
+    7.6,
+    7.7
+   ],
+   "without shared games": [
+    -15.8,
+    7.6,
+    7.6,
+    7.7
+   ],
+   "positions left out": 0
+  },
+  "refined value on the 167 old positions, m = 2: squared error, change %": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    -34.2,
+    8.9,
+    8.9,
+    8.9
+   ],
+   "without shared games": [
+    -34.2,
+    8.9,
+    8.9,
+    8.9
+   ],
+   "positions left out": 0
+  },
+  "refined value on the 167 old positions, m = 4: squared error, change %": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    -44.8,
+    11.7,
+    11.7,
+    11.7
+   ],
+   "without shared games": [
+    -44.8,
+    11.7,
+    11.7,
+    11.7
+   ],
+   "positions left out": 0
+  },
+  "refined value on the 167 old positions, m = 6: squared error, change %": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    -48.9,
+    10.6,
+    10.6,
+    10.6
+   ],
+   "without shared games": [
+    -48.9,
+    10.6,
+    10.6,
+    10.6
+   ],
+   "positions left out": 0
+  },
+  "final acceptance test, all five right or within .02 %": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    93.34,
+    0.61,
+    0.61,
+    0.58
+   ],
+   "without shared games": [
+    93.34,
+    0.61,
+    0.61,
+    0.58
+   ],
+   "positions left out": 0
+  },
+  "final acceptance test, some value wrong %": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    3.51,
+    0.42,
+    0.43,
+    0.41
+   ],
+   "without shared games": [
+    3.51,
+    0.42,
+    0.43,
+    0.41
+   ],
+   "positions left out": 0
+  },
+  "final acceptance test, all five proven right %": {
+   "columns": "value, standard error over replay ids, over real games, over rounds",
+   "all": [
+    13.63,
+    0.99,
+    0.99,
+    0.97
+   ],
+   "without shared games": [
+    13.63,
+    0.99,
+    0.99,
+    0.97
+   ],
+   "positions left out": 0
+  }
+ },
+ "v3": {
+  "ids": 1464,
+  "fresh ids": 1425,
+  "pairs of fresh ids that are one game": 22,
+  "real games": 1403,
+  "rounds": 740,
+  "new ids that are a second recording of an old game (all of them)": 20,
+  "of these still among the fresh ones": 0,
+  "fresh ids whose round is in the old data (the opponent's game)": 0,
+  "largest number of equal positions of a fresh and an old game": 2,
+  "largest equal part of the shorter recording": 0.111,
+  "states": 1600,
+  "states that are drawn twice (two recordings)": 1
+ }
+}
