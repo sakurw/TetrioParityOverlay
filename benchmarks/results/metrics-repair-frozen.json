@@ -1,0 +1,22 @@
+{
+ "time": "2026-12-23 14:41:23",
+ "rule": [
+  "Only contradiction left on screen: the count of T-spins (row, 1 decimal) is below m P_m, although the note on screen says that the play aims at m T-spins (m = 5 when",
+  "P_5 >= .02, else 3 when P_3 >= .02, else 1): such a play reaches every n <= m at least as often as m. Variants, all after the clamps of today:",
+  "  now   nothing",
+  "  L     S_n = max(S_n, P_m) for n <= m (never above P_n, because P_n >= P_m)",
+  "  T     L, and for m = 5 the tail follows P_5: S_n = raw S_n * P_5 / raw S_5 for n = 6 .. 10 (at most P_5)",
+  "  hide  no count where it is more than .05 below m P_m",
+  "Adopted: L, when (1) no count is left below m P_m; (2) on the 1,200 states x 32 games of M6_EVALS the mean abs error of the count, weighted as in play, is not above \"now\" by more",
+  "than 2 paired SE; (3) the mean signed error of the count is within .15 in each of the four height bands. T instead of L only if its mean abs error is below that of L by more than 2",
+  "paired SE and (3) holds. \"hide\" if neither L nor T passes. Nothing else changes (F_7, F_14, Q_1, Q_2, attack, words).",
+  "Known limit: those games were played by the player of the metrics net (run9), who is weaker than the player behind P_n now (run15). So the comparison is against L and T.",
+  "Reported besides: S_5 against the P_5 games of run15 on 1,000 held-out undecided states (fit-val-run15.pt)."
+ ],
+ "sha256": {
+  "metrics_audit.py": "353adb38848b2b5ac32846febd845de4f89168307f6cd93bb199a6911773e4b0",
+  "results/m2/m6/evals1/test-final-states.npz": "c0ae4bf7e6cb10f7679e16ce79a8ff204d13bdc86cc41005bbf55a750ee04cde",
+  "results/m2/metrics-audit/played.bin": "2275429dbf28472793728d901e5de385f256fd30cec0e35f070162639f341d99",
+  "results/m2/m6/exact/fit-val-run15.pt": "70dfa64bdc9b4ef2713c8f9e7918d4e07bb8d009b9918d88f691fd1c22f8e613"
+ }
+}

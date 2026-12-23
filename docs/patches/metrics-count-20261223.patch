@@ -1,0 +1,51 @@
+diff --git a/src/TetrioParity.Engine/Realtime/ContinuationMetricList.cs b/src/TetrioParity.Engine/Realtime/ContinuationMetricList.cs
+index 042b36b..d6b8880 100644
+--- a/src/TetrioParity.Engine/Realtime/ContinuationMetricList.cs
++++ b/src/TetrioParity.Engine/Realtime/ContinuationMetricList.cs
+@@ -21,6 +21,11 @@ public static class ContinuationMetricList
+     /// </summary>
+     private const double LikelyKind = 0.75, LikelyUse = 0.6, UnlikelyUse = 0.3;
+ 
++    /// <summary>
++    /// The count comes from another net than P_1..P_5. It is left out when it is this much below the least that Note allows: a play that aims at m
++    /// T-spins reaches every n up to m at least as often as m, so its count is at least m P_m (benchmarks/results/metrics-repair-frozen.json).
++    /// </summary>
++    private const double CountGap = 0.05, Hopeless = 0.02;
+ 
+     /// <summary>best / most: mean and largest P_1..P_5 over the bag hypotheses, as shown. proof: of the same position; null while it is not ready.</summary>
+     public static IReadOnlyList<ContinuationMetric> Create(ContinuationMetrics values, ContinuationProbabilities best, ContinuationProbabilities most, ContinuationProof? proof)
+@@ -30,6 +35,8 @@ public static class ContinuationMetricList
+         // The bounds are for the best play. An upper bound of 0 settles every value; a T-spin as the chosen move settles the next one.
+         var none = proof is not null && proof.Bounds[0].IsZero;
+         var now = m.SpinsNow;
++        var aim = best.P5 >= Hopeless ? 5 : best.P3 >= Hopeless ? 3 : 1;
++        var misfit = aim * (double)best[aim] - m.ExpectedSpins > CountGap;
+         ContinuationMetric Make(string name, Func<ContinuationMetrics, double> get, string description, bool row = false, string format = "0.00", double range = 1, bool settled = false)
+         {
+             var differs = bags.Length > 1 && bags.Max(get) - bags.Min(get) > MaxShownBagSpread * range + 1e-6;
+@@ -40,7 +47,8 @@ public static class ContinuationMetricList
+         {
+             Make("7手", x => x.Within[6], "7手以内に T-spin する確率。1手 = ミノを1個引くこと", row: true, settled: now),
+             Make("TSD", x => x.Big[0], "2列か3列を消す T-spin（mini 以外）を1回以上する確率", row: true, settled: now && m.Kinds[2] + m.Kinds[3] >= 1 - 1e-9),
+-            Make("回数", x => x.ExpectedSpins, "行き止まりまでの T-spin の回数の平均。10回まで数える", row: true, format: "0.0", range: 10),
++            misfit ? new("回数", double.NaN) { Format = "0.0", ShowInRow = true, Description = "行き止まりまでの T-spin の回数の平均。P1〜P5 と食い違うので出していません" }
++                : Make("回数", x => x.ExpectedSpins, "行き止まりまでの T-spin の回数の平均。10回まで数える", row: true, format: "0.0", range: 10),
+             Make("14手", x => x.Within[13], "14手以内に T-spin する確率", settled: now),
+             Make("TSD 2回", x => x.Big[1], "2列か3列を消す T-spin を2回以上する確率"),
+         };
+diff --git a/tests/TetrioParity.Continuation.Tests/Program.cs b/tests/TetrioParity.Continuation.Tests/Program.cs
+index a942f6d..d94baf6 100644
+--- a/tests/TetrioParity.Continuation.Tests/Program.cs
++++ b/tests/TetrioParity.Continuation.Tests/Program.cs
+@@ -406,6 +406,11 @@ internal static class Program
+         var low = new ContinuationProbabilities(0.5f, 0, 0, 0, 0);
+         var list = ContinuationMetricList.Create(values, low, low, null).ToDictionary(m => m.Name, m => m.Value);
+         Check(list["7手"] == 0.5 && list["TSD 2回"] == 0 && list["回数"] == 0.5 && list["火力"] <= 3 && !list.ContainsKey("次の T-spin"), "P_n binds");
++        // the play aims at 5 T-spins (3, 1 when hopeless): a count below 5 P_5 cannot be, and is not shown
++        double Count(double spins, ContinuationProbabilities p) => ContinuationMetricList.Create(values with { Spins = Enumerable.Repeat(spins, 10).ToArray() }, p, p, null).Single(m => m.Name == "回数").Value;
++        var sixty = new ContinuationProbabilities(0.9f, 0.8f, 0.7f, 0.65f, 0.6f);
++        Check(double.IsNaN(Count(0.25, sixty)) && Math.Abs(Count(0.296, sixty) - 2.96) < 1e-6 && Math.Abs(Count(0.5, sixty) - 5) < 1e-6, "count and P_5");
++        Check(double.IsNaN(Count(0.1, sixty with { P4 = 0.01f, P5 = 0.01f })) && !double.IsNaN(Count(0.9, new(0.9f, 0.01f, 0.01f, 0, 0))), "count and the lower aims");
+ 
+         // bag hypotheses that agree on P_n and not on another value: that value is not shown; a 0 is called proven only with a proof
+         var one = new ContinuationProbabilities(1, 1, 1, 1, 1);

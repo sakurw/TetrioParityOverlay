@@ -1,0 +1,2357 @@
+{
+ "frozen": "f3ab7004abfbba93163d314b621562b3428686ea25939e0a58e05538e27abf02",
+ "contradictions": {
+  "F_7 > P_1": {
+   "W45 before the clamps": {
+    "share of positions as in play %": [
+     0.29,
+     0.08
+    ],
+    "first / final sample": [
+     0.37,
+     0.2
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.16,
+     2.31
+    ],
+    "states": 15,
+    "size median, p90, max": [
+     0.078,
+     0.819,
+     0.849
+    ]
+   },
+   "W45 as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D before the clamps": {
+    "share of positions as in play %": [
+     0.31,
+     0.08
+    ],
+    "first / final sample": [
+     0.34,
+     0.29
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.16,
+     2.53
+    ],
+    "states": 16,
+    "size median, p90, max": [
+     0.069,
+     0.48,
+     0.807
+    ]
+   },
+   "D as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   }
+  },
+  "F_14 > P_1": {
+   "W45 before the clamps": {
+    "share of positions as in play %": [
+     0.32,
+     0.08
+    ],
+    "first / final sample": [
+     0.4,
+     0.25
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.16,
+     2.65
+    ],
+    "states": 17,
+    "size median, p90, max": [
+     0.082,
+     0.815,
+     0.849
+    ]
+   },
+   "W45 as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D before the clamps": {
+    "share of positions as in play %": [
+     0.33,
+     0.08
+    ],
+    "first / final sample": [
+     0.37,
+     0.29
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.16,
+     2.68
+    ],
+    "states": 17,
+    "size median, p90, max": [
+     0.06,
+     0.458,
+     0.807
+    ]
+   },
+   "D as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   }
+  },
+  "F_7 > F_14": {
+   "W45 before the clamps": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "W45 as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D before the clamps": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   }
+  },
+  "Q_1 > P_1": {
+   "W45 before the clamps": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "W45 as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D before the clamps": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   }
+  },
+  "Q_2 > P_2": {
+   "W45 before the clamps": {
+    "share of positions as in play %": [
+     0.03,
+     0.03
+    ],
+    "first / final sample": [
+     0.06,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.16,
+     0.0
+    ],
+    "states": 1,
+    "size median, p90, max": [
+     0.968,
+     0.968,
+     0.968
+    ]
+   },
+   "W45 as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D before the clamps": {
+    "share of positions as in play %": [
+     0.03,
+     0.03
+    ],
+    "first / final sample": [
+     0.06,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.16,
+     0.0
+    ],
+    "states": 1,
+    "size median, p90, max": [
+     0.968,
+     0.968,
+     0.968
+    ]
+   },
+   "D as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   }
+  },
+  "count > P_1 + .. + P_5 + 5 P_5": {
+   "W45 before the clamps": {
+    "share of positions as in play %": [
+     0.64,
+     0.12
+    ],
+    "first / final sample": [
+     0.84,
+     0.44
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.5,
+     4.9
+    ],
+    "states": 33,
+    "size median, p90, max": [
+     0.084,
+     0.761,
+     5.698
+    ]
+   },
+   "W45 as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D before the clamps": {
+    "share of positions as in play %": [
+     0.59,
+     0.11
+    ],
+    "first / final sample": [
+     0.77,
+     0.41
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.32,
+     4.78
+    ],
+    "states": 31,
+    "size median, p90, max": [
+     0.118,
+     0.587,
+     5.698
+    ]
+   },
+   "D as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   }
+  },
+  "count < 5 P_5 (3 P_3, P_1 when that is the aim)": {
+   "W45 before the clamps": {
+    "share of positions as in play %": [
+     1.37,
+     0.17
+    ],
+    "first / final sample": [
+     1.34,
+     1.39
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     1.86,
+     9.07
+    ],
+    "states": 65,
+    "size median, p90, max": [
+     0.226,
+     0.74,
+     1.079
+    ]
+   },
+   "W45 as shown": {
+    "share of positions as in play %": [
+     1.37,
+     0.17
+    ],
+    "first / final sample": [
+     1.34,
+     1.39
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     1.86,
+     9.07
+    ],
+    "states": 65,
+    "size median, p90, max": [
+     0.226,
+     0.74,
+     1.079
+    ]
+   },
+   "D before the clamps": {
+    "share of positions as in play %": [
+     0.69,
+     0.12
+    ],
+    "first / final sample": [
+     0.54,
+     0.85
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.86,
+     4.75
+    ],
+    "states": 33,
+    "size median, p90, max": [
+     0.217,
+     0.611,
+     0.884
+    ]
+   },
+   "D as shown": {
+    "share of positions as in play %": [
+     0.71,
+     0.13
+    ],
+    "first / final sample": [
+     0.54,
+     0.89
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.86,
+     4.94
+    ],
+    "states": 34,
+    "size median, p90, max": [
+     0.221,
+     0.586,
+     0.887
+    ]
+   }
+  },
+  "count < P_1 + .. + P_5 (possible: another way to play)": {
+   "W45 before the clamps": {
+    "share of positions as in play %": [
+     4.14,
+     0.3
+    ],
+    "first / final sample": [
+     4.57,
+     3.7
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     3.7,
+     30.9
+    ],
+    "states": 208,
+    "size median, p90, max": [
+     0.44,
+     1.185,
+     2.058
+    ]
+   },
+   "W45 as shown": {
+    "share of positions as in play %": [
+     4.19,
+     0.3
+    ],
+    "first / final sample": [
+     4.67,
+     3.7
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     3.7,
+     31.37
+    ],
+    "states": 211,
+    "size median, p90, max": [
+     0.434,
+     1.184,
+     2.058
+    ]
+   },
+   "D before the clamps": {
+    "share of positions as in play %": [
+     4.06,
+     0.29
+    ],
+    "first / final sample": [
+     4.44,
+     3.68
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     3.36,
+     30.78
+    ],
+    "states": 205,
+    "size median, p90, max": [
+     0.479,
+     1.06,
+     2.065
+    ]
+   },
+   "D as shown": {
+    "share of positions as in play %": [
+     4.26,
+     0.3
+    ],
+    "first / final sample": [
+     4.61,
+     3.91
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     3.54,
+     32.29
+    ],
+    "states": 215,
+    "size median, p90, max": [
+     0.456,
+     1.026,
+     2.065
+    ]
+   }
+  },
+  "count < Q_1 + Q_2": {
+   "W45 before the clamps": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "W45 as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D before the clamps": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   }
+  },
+  "attack < 4 Q_1 + 4 Q_2": {
+   "W45 before the clamps": {
+    "share of positions as in play %": [
+     0.12,
+     0.05
+    ],
+    "first / final sample": [
+     0.07,
+     0.16
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     1.05
+    ],
+    "states": 6,
+    "size median, p90, max": [
+     0.167,
+     0.401,
+     0.446
+    ]
+   },
+   "W45 as shown": {
+    "share of positions as in play %": [
+     0.12,
+     0.05
+    ],
+    "first / final sample": [
+     0.07,
+     0.16
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     1.05
+    ],
+    "states": 6,
+    "size median, p90, max": [
+     0.167,
+     0.401,
+     0.446
+    ]
+   },
+   "D before the clamps": {
+    "share of positions as in play %": [
+     0.18,
+     0.06
+    ],
+    "first / final sample": [
+     0.07,
+     0.29
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     1.61
+    ],
+    "states": 9,
+    "size median, p90, max": [
+     0.137,
+     0.278,
+     0.446
+    ]
+   },
+   "D as shown": {
+    "share of positions as in play %": [
+     0.2,
+     0.06
+    ],
+    "first / final sample": [
+     0.07,
+     0.33
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     1.79
+    ],
+    "states": 10,
+    "size median, p90, max": [
+     0.134,
+     0.321,
+     0.446
+    ]
+   }
+  },
+  "S_1 > P_1": {
+   "W45 before the clamps": {
+    "share of positions as in play %": [
+     0.32,
+     0.08
+    ],
+    "first / final sample": [
+     0.4,
+     0.25
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.16,
+     2.65
+    ],
+    "states": 17,
+    "size median, p90, max": [
+     0.082,
+     0.816,
+     0.85
+    ]
+   },
+   "W45 as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D before the clamps": {
+    "share of positions as in play %": [
+     0.33,
+     0.08
+    ],
+    "first / final sample": [
+     0.37,
+     0.29
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.16,
+     2.68
+    ],
+    "states": 17,
+    "size median, p90, max": [
+     0.06,
+     0.459,
+     0.807
+    ]
+   },
+   "D as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   }
+  },
+  "S_2 > P_2": {
+   "W45 before the clamps": {
+    "share of positions as in play %": [
+     0.3,
+     0.08
+    ],
+    "first / final sample": [
+     0.4,
+     0.2
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.16,
+     2.47
+    ],
+    "states": 16,
+    "size median, p90, max": [
+     0.061,
+     0.271,
+     0.641
+    ]
+   },
+   "W45 as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D before the clamps": {
+    "share of positions as in play %": [
+     0.14,
+     0.05
+    ],
+    "first / final sample": [
+     0.23,
+     0.04
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.16,
+     0.96
+    ],
+    "states": 7,
+    "size median, p90, max": [
+     0.019,
+     0.427,
+     0.641
+    ]
+   },
+   "D as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   }
+  },
+  "S_3 > P_3": {
+   "W45 before the clamps": {
+    "share of positions as in play %": [
+     0.52,
+     0.11
+    ],
+    "first / final sample": [
+     0.67,
+     0.36
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.34,
+     4.07
+    ],
+    "states": 27,
+    "size median, p90, max": [
+     0.04,
+     0.214,
+     0.641
+    ]
+   },
+   "W45 as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D before the clamps": {
+    "share of positions as in play %": [
+     0.46,
+     0.1
+    ],
+    "first / final sample": [
+     0.71,
+     0.2
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.16,
+     3.85
+    ],
+    "states": 25,
+    "size median, p90, max": [
+     0.053,
+     0.246,
+     0.641
+    ]
+   },
+   "D as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   }
+  },
+  "S_4 > P_4": {
+   "W45 before the clamps": {
+    "share of positions as in play %": [
+     0.43,
+     0.1
+    ],
+    "first / final sample": [
+     0.54,
+     0.31
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.34,
+     3.27
+    ],
+    "states": 22,
+    "size median, p90, max": [
+     0.033,
+     0.121,
+     0.641
+    ]
+   },
+   "W45 as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D before the clamps": {
+    "share of positions as in play %": [
+     0.62,
+     0.12
+    ],
+    "first / final sample": [
+     0.84,
+     0.4
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.5,
+     4.72
+    ],
+    "states": 32,
+    "size median, p90, max": [
+     0.037,
+     0.206,
+     0.641
+    ]
+   },
+   "D as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   }
+  },
+  "S_5 > P_5": {
+   "W45 before the clamps": {
+    "share of positions as in play %": [
+     0.32,
+     0.09
+    ],
+    "first / final sample": [
+     0.4,
+     0.23
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.34,
+     2.28
+    ],
+    "states": 16,
+    "size median, p90, max": [
+     0.028,
+     0.165,
+     0.641
+    ]
+   },
+   "W45 as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D before the clamps": {
+    "share of positions as in play %": [
+     0.54,
+     0.11
+    ],
+    "first / final sample": [
+     0.81,
+     0.27
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.5,
+     4.01
+    ],
+    "states": 28,
+    "size median, p90, max": [
+     0.021,
+     0.095,
+     0.641
+    ]
+   },
+   "D as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   }
+  },
+  "count seen in 1 decimal: below 5.0 while P_5 is shown as 1.00": {
+   "W45 before the clamps": {
+    "share of positions as in play %": [
+     0.02,
+     0.02
+    ],
+    "first / final sample": [
+     0.03,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.15
+    ],
+    "states": 1,
+    "size median, p90, max": [
+     0.196,
+     0.196,
+     0.196
+    ]
+   },
+   "W45 as shown": {
+    "share of positions as in play %": [
+     0.02,
+     0.02
+    ],
+    "first / final sample": [
+     0.03,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.15
+    ],
+    "states": 1,
+    "size median, p90, max": [
+     0.196,
+     0.196,
+     0.196
+    ]
+   },
+   "D before the clamps": {
+    "share of positions as in play %": [
+     0.04,
+     0.03
+    ],
+    "first / final sample": [
+     0.03,
+     0.04
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.34
+    ],
+    "states": 2,
+    "size median, p90, max": [
+     0.51,
+     0.761,
+     0.823
+    ]
+   },
+   "D as shown": {
+    "share of positions as in play %": [
+     0.04,
+     0.03
+    ],
+    "first / final sample": [
+     0.03,
+     0.04
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.34
+    ],
+    "states": 2,
+    "size median, p90, max": [
+     0.51,
+     0.761,
+     0.823
+    ]
+   }
+  },
+  "word TSD, but Q_1 < .75": {
+   "W45 before the clamps": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "W45 as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D before the clamps": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   }
+  },
+  "word mini or TSD likely, but P_1 < .75": {
+   "W45 before the clamps": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "W45 as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D before the clamps": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   }
+  },
+  "word T usable at once, but P_1 < .6": {
+   "W45 before the clamps": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "W45 as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D before the clamps": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   }
+  },
+  "word T usable at once, but less within its turn": {
+   "W45 before the clamps": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "W45 as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D before the clamps": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   }
+  },
+  "word T not usable at once, but a T-spin within its turn >= .7 without a held T": {
+   "W45 before the clamps": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "W45 as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D before the clamps": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   },
+   "D as shown": {
+    "share of positions as in play %": [
+     0.0,
+     0.0
+    ],
+    "first / final sample": [
+     0.0,
+     0.0
+    ],
+    "by lowest column 0-5, 6-9, 10+": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "states": 0
+   }
+  },
+  "metric net S_n - shown P_n": {
+   "W45 P1": {
+    "mean": -0.0002,
+    "mean abs": 0.0017,
+    "mean abs by band": [
+     0.0,
+     0.0002,
+     0.0146
+    ],
+    "mean by band": [
+     -0.0,
+     -0.0001,
+     -0.0016
+    ]
+   },
+   "W45 P2": {
+    "mean": -0.0027,
+    "mean abs": 0.0036,
+    "mean abs by band": [
+     0.0,
+     0.0029,
+     0.0271
+    ],
+    "mean by band": [
+     -0.0,
+     -0.0008,
+     -0.023
+    ]
+   },
+   "W45 P3": {
+    "mean": -0.0045,
+    "mean abs": 0.0057,
+    "mean abs by band": [
+     0.0001,
+     0.0054,
+     0.0412
+    ],
+    "mean by band": [
+     -0.0,
+     -0.0031,
+     -0.0353
+    ]
+   },
+   "W45 P4": {
+    "mean": -0.0098,
+    "mean abs": 0.0107,
+    "mean abs by band": [
+     0.0002,
+     0.0142,
+     0.0703
+    ],
+    "mean by band": [
+     -0.0001,
+     -0.0117,
+     -0.067
+    ]
+   },
+   "W45 P5": {
+    "mean": -0.0166,
+    "mean abs": 0.0174,
+    "mean abs by band": [
+     0.0007,
+     0.0277,
+     0.1038
+    ],
+    "mean by band": [
+     -0.0006,
+     -0.0254,
+     -0.1015
+    ]
+   },
+   "D P1": {
+    "mean": -0.0005,
+    "mean abs": 0.0016,
+    "mean abs by band": [
+     0.0,
+     0.0003,
+     0.0144
+    ],
+    "mean by band": [
+     -0.0,
+     -0.0002,
+     -0.0044
+    ]
+   },
+   "D P2": {
+    "mean": -0.004,
+    "mean abs": 0.0045,
+    "mean abs by band": [
+     0.0,
+     0.0034,
+     0.0348
+    ],
+    "mean by band": [
+     -0.0,
+     -0.0013,
+     -0.0336
+    ]
+   },
+   "D P3": {
+    "mean": -0.0053,
+    "mean abs": 0.0065,
+    "mean abs by band": [
+     0.0001,
+     0.0069,
+     0.046
+    ],
+    "mean by band": [
+     -0.0,
+     -0.0048,
+     -0.0392
+    ]
+   },
+   "D P4": {
+    "mean": -0.0085,
+    "mean abs": 0.0097,
+    "mean abs by band": [
+     0.0002,
+     0.0129,
+     0.0635
+    ],
+    "mean by band": [
+     -0.0001,
+     -0.0107,
+     -0.0571
+    ]
+   },
+   "D P5": {
+    "mean": -0.0136,
+    "mean abs": 0.0145,
+    "mean abs by band": [
+     0.0006,
+     0.0237,
+     0.0857
+    ],
+    "mean by band": [
+     -0.0005,
+     -0.0213,
+     -0.082
+    ]
+   }
+  }
+ },
+ "repair": {
+  "W45": {
+   "states without values (no move)": 0,
+   "now": {
+    "count below m P_m %": 1.58,
+    "would be hidden %": 1.314,
+    "signed": [
+     -0.0052,
+     0.0062
+    ],
+    "abs": [
+     0.1149,
+     0.006
+    ],
+    "abs - now": [
+     0.0,
+     0.0
+    ],
+    "signed by band 0-2, 3-5, 6-9, 10+": [
+     0.0013,
+     0.0072,
+     -0.0261,
+     -0.0188
+    ],
+    "abs by band": [
+     0.0225,
+     0.083,
+     0.222,
+     0.3647
+    ],
+    "changed states": 0
+   },
+   "L": {
+    "count below m P_m %": 0.0,
+    "would be hidden %": 0.0,
+    "signed": [
+     0.0265,
+     0.007
+    ],
+    "abs": [
+     0.1218,
+     0.0068
+    ],
+    "abs - now": [
+     0.0069,
+     0.0029
+    ],
+    "signed by band 0-2, 3-5, 6-9, 10+": [
+     0.004,
+     0.0106,
+     0.0282,
+     0.1399
+    ],
+    "abs by band": [
+     0.025,
+     0.0852,
+     0.241,
+     0.3776
+    ],
+    "changed states": 271,
+    "where it changes": {
+     "signed now": [
+      -0.0085,
+      0.0396
+     ],
+     "signed": [
+      0.2263,
+      0.0436
+     ],
+     "abs now": [
+      0.4519,
+      0.0267
+     ],
+     "abs": [
+      0.5034,
+      0.0321
+     ]
+    }
+   },
+   "T": {
+    "count below m P_m %": 0.0,
+    "would be hidden %": 0.0,
+    "signed": [
+     0.0447,
+     0.0079
+    ],
+    "abs": [
+     0.131,
+     0.0077
+    ],
+    "abs - now": [
+     0.0161,
+     0.0041
+    ],
+    "signed by band 0-2, 3-5, 6-9, 10+": [
+     0.0059,
+     0.0146,
+     0.0637,
+     0.22
+    ],
+    "abs by band": [
+     0.0268,
+     0.088,
+     0.2562,
+     0.4177
+    ],
+    "changed states": 313,
+    "where it changes": {
+     "signed now": [
+      -0.0034,
+      0.0349
+     ],
+     "signed": [
+      0.3147,
+      0.0423
+     ],
+     "abs now": [
+      0.4271,
+      0.0241
+     ],
+     "abs": [
+      0.5298,
+      0.0338
+     ]
+    }
+   },
+   "T abs - L": [
+    0.0092,
+    0.0016
+   ],
+   "F_7 today against the games": {
+    "signed": [
+     -0.0054,
+     0.0033
+    ],
+    "abs": [
+     0.0463,
+     0.003
+    ],
+    "signed by band": [
+     0.0023,
+     -0.0237,
+     -0.0015,
+     -0.011
+    ]
+   },
+   "F_14 today against the games": {
+    "signed": [
+     -0.0009,
+     0.0004
+    ],
+    "abs": [
+     0.0018,
+     0.0004
+    ],
+    "signed by band": [
+     -0.0,
+     -0.0002,
+     -0.0006,
+     -0.0056
+    ]
+   },
+   "Q_1 today against the games": {
+    "signed": [
+     -0.0012,
+     0.0009
+    ],
+    "abs": [
+     0.0062,
+     0.0009
+    ],
+    "signed by band": [
+     -0.0001,
+     0.0003,
+     -0.0021,
+     -0.0069
+    ]
+   },
+   "checks": {
+    "L": [
+     true,
+     false,
+     true
+    ],
+    "T better than L": false
+   },
+   "choice": "hide",
+   "S_5 against the games of run15, 1,000 undecided states": {
+    "now": [
+     -0.258,
+     0.007
+    ],
+    "L": [
+     -0.0013,
+     0.0033
+    ],
+    "count now -> L": [
+     4.733,
+     5.089
+    ]
+   }
+  },
+  "D": {
+   "states without values (no move)": 0,
+   "now": {
+    "count below m P_m %": 0.734,
+    "would be hidden %": 0.693,
+    "signed": [
+     -0.0053,
+     0.0062
+    ],
+    "abs": [
+     0.1159,
+     0.006
+    ],
+    "abs - now": [
+     0.0,
+     0.0
+    ],
+    "signed by band 0-2, 3-5, 6-9, 10+": [
+     0.001,
+     0.0063,
+     -0.0264,
+     -0.0166
+    ],
+    "abs by band": [
+     0.0228,
+     0.0861,
+     0.223,
+     0.3654
+    ],
+    "changed states": 0
+   },
+   "L": {
+    "count below m P_m %": 0.0,
+    "would be hidden %": 0.0,
+    "signed": [
+     0.0183,
+     0.0067
+    ],
+    "abs": [
+     0.1188,
+     0.0064
+    ],
+    "abs - now": [
+     0.0028,
+     0.002
+    ],
+    "signed by band 0-2, 3-5, 6-9, 10+": [
+     0.0029,
+     0.0091,
+     0.0105,
+     0.1076
+    ],
+    "abs by band": [
+     0.0243,
+     0.0871,
+     0.2332,
+     0.3646
+    ],
+    "changed states": 258,
+    "where it changes": {
+     "signed now": [
+      -0.0184,
+      0.0393
+     ],
+     "signed": [
+      0.1651,
+      0.0418
+     ],
+     "abs now": [
+      0.4533,
+      0.0252
+     ],
+     "abs": [
+      0.4753,
+      0.0293
+     ]
+    }
+   },
+   "T": {
+    "count below m P_m %": 0.0,
+    "would be hidden %": 0.0,
+    "signed": [
+     0.0337,
+     0.0073
+    ],
+    "abs": [
+     0.1247,
+     0.007
+    ],
+    "abs - now": [
+     0.0087,
+     0.0031
+    ],
+    "signed by band 0-2, 3-5, 6-9, 10+": [
+     0.0043,
+     0.0123,
+     0.0413,
+     0.1747
+    ],
+    "abs by band": [
+     0.0254,
+     0.089,
+     0.2427,
+     0.3907
+    ],
+    "changed states": 303,
+    "where it changes": {
+     "signed now": [
+      0.0084,
+      0.0361
+     ],
+     "signed": [
+      0.2657,
+      0.0404
+     ],
+     "abs now": [
+      0.4449,
+      0.0241
+     ],
+     "abs": [
+      0.5025,
+      0.0309
+     ]
+    }
+   },
+   "T abs - L": [
+    0.0059,
+    0.0013
+   ],
+   "F_7 today against the games": {
+    "signed": [
+     -0.0043,
+     0.0033
+    ],
+    "abs": [
+     0.0465,
+     0.0031
+    ],
+    "signed by band": [
+     0.0019,
+     -0.0219,
+     -0.0001,
+     -0.0054
+    ]
+   },
+   "F_14 today against the games": {
+    "signed": [
+     -0.0006,
+     0.0003
+    ],
+    "abs": [
+     0.0015,
+     0.0003
+    ],
+    "signed by band": [
+     -0.0001,
+     -0.0005,
+     0.0001,
+     -0.0036
+    ]
+   },
+   "Q_1 today against the games": {
+    "signed": [
+     -0.0014,
+     0.001
+    ],
+    "abs": [
+     0.0063,
+     0.001
+    ],
+    "signed by band": [
+     -0.0001,
+     -0.0008,
+     -0.0009,
+     -0.0084
+    ]
+   },
+   "checks": {
+    "L": [
+     true,
+     true,
+     true
+    ],
+    "T better than L": false
+   },
+   "choice": "L"
+  }
+ },
+ "exact": {
+  "both samples as in play": {
+   "states": 2450,
+   "enumerated": 1542,
+   "enumerated, weighted %": 62.2,
+   "F_1 as shown": {
+    "above the optimum %": 0.0,
+    "states": 0,
+    "largest": 0.0,
+    "mean optimum": 0.238,
+    "mean shown": 0.15
+   },
+   "F_1 before the clamps": {
+    "above the optimum %": 0.0,
+    "states": 0,
+    "largest": 0.0,
+    "mean optimum": 0.238,
+    "mean shown": 0.15
+   },
+   "F_2 as shown": {
+    "above the optimum %": 0.16,
+    "states": 2,
+    "largest": 0.013,
+    "mean optimum": 0.55,
+    "mean shown": 0.424
+   },
+   "F_2 before the clamps": {
+    "above the optimum %": 0.16,
+    "states": 2,
+    "largest": 0.013,
+    "mean optimum": 0.55,
+    "mean shown": 0.424
+   },
+   "F_3 as shown": {
+    "above the optimum %": 3.11,
+    "states": 48,
+    "largest": 0.844,
+    "mean optimum": 0.876,
+    "mean shown": 0.673
+   },
+   "F_3 before the clamps": {
+    "above the optimum %": 3.17,
+    "states": 50,
+    "largest": 0.844,
+    "mean optimum": 0.876,
+    "mean shown": 0.673
+   },
+   "F_4 as shown": {
+    "above the optimum %": 0.23,
+    "states": 3,
+    "largest": 0.086,
+    "mean optimum": 0.945,
+    "mean shown": 0.8
+   },
+   "F_4 before the clamps": {
+    "above the optimum %": 0.33,
+    "states": 6,
+    "largest": 0.343,
+    "mean optimum": 0.945,
+    "mean shown": 0.8
+   },
+   "F_5 as shown": {
+    "above the optimum %": 0.0,
+    "states": 0,
+    "largest": 0.0,
+    "mean optimum": 0.949,
+    "mean shown": 0.867
+   },
+   "F_5 before the clamps": {
+    "above the optimum %": 0.21,
+    "states": 7,
+    "largest": 0.849,
+    "mean optimum": 0.949,
+    "mean shown": 0.867
+   },
+   "F_6 as shown": {
+    "above the optimum %": 0.0,
+    "states": 0,
+    "largest": 0.0,
+    "mean optimum": 0.95,
+    "mean shown": 0.91
+   },
+   "F_6 before the clamps": {
+    "above the optimum %": 0.24,
+    "states": 8,
+    "largest": 0.849,
+    "mean optimum": 0.95,
+    "mean shown": 0.911
+   },
+   "F_7 as shown": {
+    "above the optimum %": 0.0,
+    "states": 0,
+    "largest": 0.0,
+    "mean optimum": 0.95,
+    "mean shown": 0.932
+   },
+   "F_7 before the clamps": {
+    "above the optimum %": 0.38,
+    "states": 12,
+    "largest": 0.849,
+    "mean optimum": 0.95,
+    "mean shown": 0.933
+   },
+   "no T-spin possible within 6 turns, and at best a chance on turn 7": {
+    "states": 112,
+    "F_7 shown > .05 too high": 0
+   }
+  },
+  "solved tall states with exact P_2 < .995": {
+   "states": 500,
+   "enumerated": 474,
+   "enumerated, weighted %": 94.8,
+   "F_1 as shown": {
+    "above the optimum %": 0.0,
+    "states": 0,
+    "largest": 0.0,
+    "mean optimum": 0.034,
+    "mean shown": 0.032
+   },
+   "F_1 before the clamps": {
+    "above the optimum %": 0.0,
+    "states": 0,
+    "largest": 0.0,
+    "mean optimum": 0.034,
+    "mean shown": 0.032
+   },
+   "F_2 as shown": {
+    "above the optimum %": 0.21,
+    "states": 1,
+    "largest": 0.023,
+    "mean optimum": 0.103,
+    "mean shown": 0.1
+   },
+   "F_2 before the clamps": {
+    "above the optimum %": 0.21,
+    "states": 1,
+    "largest": 0.023,
+    "mean optimum": 0.103,
+    "mean shown": 0.1
+   },
+   "F_3 as shown": {
+    "above the optimum %": 4.01,
+    "states": 19,
+    "largest": 0.829,
+    "mean optimum": 0.205,
+    "mean shown": 0.191
+   },
+   "F_3 before the clamps": {
+    "above the optimum %": 10.76,
+    "states": 51,
+    "largest": 0.996,
+    "mean optimum": 0.205,
+    "mean shown": 0.213
+   },
+   "F_4 as shown": {
+    "above the optimum %": 0.63,
+    "states": 3,
+    "largest": 0.478,
+    "mean optimum": 0.283,
+    "mean shown": 0.255
+   },
+   "F_4 before the clamps": {
+    "above the optimum %": 10.97,
+    "states": 52,
+    "largest": 0.998,
+    "mean optimum": 0.283,
+    "mean shown": 0.295
+   },
+   "F_5 as shown": {
+    "above the optimum %": 0.21,
+    "states": 1,
+    "largest": 0.007,
+    "mean optimum": 0.306,
+    "mean shown": 0.284
+   },
+   "F_5 before the clamps": {
+    "above the optimum %": 12.03,
+    "states": 57,
+    "largest": 1.0,
+    "mean optimum": 0.306,
+    "mean shown": 0.331
+   },
+   "F_6 as shown": {
+    "above the optimum %": 0.21,
+    "states": 1,
+    "largest": 0.007,
+    "mean optimum": 0.323,
+    "mean shown": 0.303
+   },
+   "F_6 before the clamps": {
+    "above the optimum %": 12.45,
+    "states": 59,
+    "largest": 1.0,
+    "mean optimum": 0.323,
+    "mean shown": 0.351
+   },
+   "F_7 as shown": {
+    "above the optimum %": 0.21,
+    "states": 1,
+    "largest": 0.007,
+    "mean optimum": 0.323,
+    "mean shown": 0.303
+   },
+   "F_7 before the clamps": {
+    "above the optimum %": 13.71,
+    "states": 65,
+    "largest": 1.0,
+    "mean optimum": 0.323,
+    "mean shown": 0.352
+   },
+   "no T-spin possible within 6 turns, and at best a chance on turn 7": {
+    "states": 321,
+    "F_7 shown > .05 too high": 0
+   },
+   "Q_1 > exact P_1": {
+    "states": 0,
+    "of": 500,
+    "median size": 0,
+    "largest": 0.002
+   },
+   "F_14 > exact P_1": {
+    "states": 2,
+    "of": 500,
+    "median size": 0.028,
+    "largest": 0.049
+   },
+   "S_1 > exact P_1": {
+    "states": 2,
+    "of": 500,
+    "median size": 0.028,
+    "largest": 0.049
+   },
+   "Q_2 > exact P_2": {
+    "states": 0,
+    "of": 500,
+    "median size": 0,
+    "largest": 0.001
+   },
+   "count > exact P_1 + 9 P_2": {
+    "states": 5,
+    "of": 500,
+    "median size": 0.01,
+    "largest": 0.049
+   },
+   "raw S_1 > exact P_1": {
+    "states": 75,
+    "of": 500,
+    "median size": 0.083,
+    "largest": 1.0
+   },
+   "raw S_2 > exact P_2": {
+    "states": 90,
+    "of": 500,
+    "median size": 0.069,
+    "largest": 0.979
+   },
+   "raw Q_2 > exact P_2": {
+    "states": 21,
+    "of": 500,
+    "median size": 0.057,
+    "largest": 0.517
+   }
+  }
+ }
+}
