@@ -1,0 +1,86 @@
+{
+ "states": 667,
+ "games": 149,
+ "layers": {
+  "P4": {
+   "W45": {
+    "rmse": 0.06456246122806045,
+    "signed": -0.0015552919768716264
+   },
+   "fixed24": {
+    "rmse": 0.07482339109950352,
+    "signed": -0.005607861749034771
+   },
+   "fixed24+m": {
+    "rmse": 0.0741715588478402,
+    "signed": -0.004750634964577842
+   },
+   "parts": {
+    "rmse": 0.06981069065089299,
+    "signed": 7.17678980811259e-05
+   },
+   "parts+m": {
+    "rmse": 0.0696655807357924,
+    "signed": 0.00015125869024144823
+   },
+   "fixed24+m against fixed24, mse change %": [
+    -1.7347329163511909,
+    5.707128008931342
+   ],
+   "parts+m against parts, mse change %": [
+    -0.41529198334867073,
+    3.4723193551470803
+   ],
+   "parts+m against W45, mse change %": [
+    16.433075020719226,
+    14.707669662175917
+   ],
+   "fixed24+m against W45, mse change %": [
+    31.98198537061902,
+    21.54536166608357
+   ],
+   "rms difference of the logit of the maximum, plain against mirror": 0.5483784675598145,
+   "rms difference of the value, plain against mirror": 0.059639692306518555
+  },
+  "P5": {
+   "W45": {
+    "rmse": 0.08474084052040648,
+    "signed": 0.0005910385418166993
+   },
+   "fixed24": {
+    "rmse": 0.09063005200362362,
+    "signed": -0.001631841134360951
+   },
+   "fixed24+m": {
+    "rmse": 0.09135154985097241,
+    "signed": -0.003230119724632304
+   },
+   "parts": {
+    "rmse": 0.08525551049015208,
+    "signed": 2.276860220426681e-05
+   },
+   "parts+m": {
+    "rmse": 0.08529926642022338,
+    "signed": 6.226477407690273e-05
+   },
+   "fixed24+m against fixed24, mse change %": [
+    1.5985199648144948,
+    3.8241339697505556
+   ],
+   "parts+m against parts, mse change %": [
+    0.10267291418559896,
+    2.8747372497496158
+   ],
+   "parts+m against W45, mse change %": [
+    1.3223042306625077,
+    6.858314702074743
+   ],
+   "fixed24+m against W45, mse change %": [
+    16.21075029310816,
+    10.228527854828101
+   ],
+   "rms difference of the logit of the maximum, plain against mirror": 0.5617398619651794,
+   "rms difference of the value, plain against mirror": 0.054380469024181366
+  }
+ }
+}

@@ -1,0 +1,80 @@
+{
+ "run9 player": {
+  "search value": {
+   "states": 1397,
+   "pairs same piece": 521892,
+   "pairs other piece": 844812,
+   "error^2 at (state, piece)": 0.01611088362005861,
+   "common to the state": 0.012789839118577959,
+   "rho": 0.7938632926783832,
+   "rho 95%": [
+    0.6201305706882599,
+    0.990974224050675
+   ]
+  },
+  "net alone": {
+   "states": 1397,
+   "pairs same piece": 521892,
+   "pairs other piece": 844812,
+   "error^2 at (state, piece)": 0.04703477198094162,
+   "common to the state": 0.03771831390040513,
+   "rho": 0.8019240300705295,
+   "rho 95%": [
+    0.654726114417779,
+    0.9864418785022405
+   ]
+  }
+ },
+ "run10 player": {
+  "search value": {
+   "states": 1390,
+   "pairs same piece": 186462,
+   "pairs other piece": 308346,
+   "error^2 at (state, piece)": 0.014489370687970064,
+   "common to the state": 0.01148011795829937,
+   "rho": 0.7923130828470587,
+   "rho 95%": [
+    0.5850071473173334,
+    1.0237081766001663
+   ]
+  },
+  "net alone": {
+   "states": 1390,
+   "pairs same piece": 186462,
+   "pairs other piece": 308346,
+   "error^2 at (state, piece)": 0.030715160874095523,
+   "common to the state": 0.02568792201948387,
+   "rho": 0.8363271195218934,
+   "rho 95%": [
+    0.6656043247049637,
+    1.0623550590189352
+   ]
+  }
+ },
+ "avg player": {
+  "search value": {
+   "states": 1397,
+   "pairs same piece": 187796,
+   "pairs other piece": 307936,
+   "error^2 at (state, piece)": 0.020572234269163343,
+   "common to the state": 0.016524059184920236,
+   "rho": 0.8032214181854277,
+   "rho 95%": [
+    0.5723457031256102,
+    1.0591848201610214
+   ]
+  },
+  "net alone": {
+   "states": 1397,
+   "pairs same piece": 187796,
+   "pairs other piece": 307936,
+   "error^2 at (state, piece)": 0.03229032353695594,
+   "common to the state": 0.027137801603295673,
+   "rho": 0.8404313933936506,
+   "rho 95%": [
+    0.6359103391190721,
+    1.0728976211174934
+   ]
+  }
+ }
+}
