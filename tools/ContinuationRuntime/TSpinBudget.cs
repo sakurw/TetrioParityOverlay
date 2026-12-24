@@ -67,6 +67,7 @@ public sealed class TSpinBudget : ITSpinBudget, IDisposable
     /// <summary>Sleeps until the number changes, at most 20 ms: the number can have changed just before the call.</summary>
     public void WaitForChange(CancellationToken token)
     {
+        using var _ = token.UnsafeRegister(static s => { lock (s!) Monitor.PulseAll(s); }, _gate);
         lock (_gate)
             if (!token.IsCancellationRequested) Monitor.Wait(_gate, 20);
     }

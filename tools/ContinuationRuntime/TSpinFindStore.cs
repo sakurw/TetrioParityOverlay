@@ -16,6 +16,8 @@ public sealed class TSpinFindStore(TSpinRoot root) : ITSpinSink
 
     public int Count { get { lock (_gate) return _finds.Count; } }
 
+    public int ToldCount { get { lock (_gate) return _told.Count; } }
+
     /// <summary>Raised by a thread of the core, outside the lock; must return at once. True: a number of placements is complete now.</summary>
     public event Action<bool>? Changed;
 

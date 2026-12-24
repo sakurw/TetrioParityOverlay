@@ -214,6 +214,57 @@ internal static class CoreTests
         Assert.True(Run(core, roots[0], 4).Count >= 0, "works on");
     }
 
+    /// <summary>Cancelled during active passes (including Merge) or while parked at Workers == 0: returns promptly without timer-tick sleep.</summary>
+    public static void CancelLatency()
+    {
+        var rows = new ushort[40];
+        rows[0] = 1019; rows[1] = 1009; rows[2] = 963; rows[3] = 897; rows[4] = 515; rows[5] = 66;
+        var root = new TSpinRoot(rows, 0, 5, false, true, [1, 2, 3, 4, 6, 0, 2]);
+        using var core = new TSpinCompleteCoreA1(4);
+        Run(core, root, 4);
+        var active = new List<double>();
+        for (var i = 0; i < 60; i++)
+        {
+            using var stop = new CancellationTokenSource();
+            var wait = 0.5 + (i % 20) * 0.5;
+            var asked = 0L;
+            var stopper = new Thread(() =>
+            {
+                var t = System.Diagnostics.Stopwatch.GetTimestamp();
+                while (System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds < wait) Thread.SpinWait(50);
+                Volatile.Write(ref asked, System.Diagnostics.Stopwatch.GetTimestamp());
+                stop.Cancel();
+            });
+            stopper.Start();
+            var done = core.Run(root, 6, new TSpinFindStore(root), new Free(), stop.Token);
+            var back = System.Diagnostics.Stopwatch.GetTimestamp();
+            stopper.Join();
+            var a = Volatile.Read(ref asked);
+            if (done < 6 && a != 0 && back > a) active.Add(System.Diagnostics.Stopwatch.GetElapsedTime(a, back).TotalMilliseconds);
+        }
+        active.Sort();
+        var paused = new List<double>();
+        using (var budget = new TSpinBudget(4, 0))
+        using (budget.Urgent())
+            for (var i = 0; i < 8; i++)
+            {
+                using var stop = new CancellationTokenSource();
+                var run = Task.Run(() => core.Run(root, 6, new TSpinFindStore(root), budget, stop.Token));
+                Thread.Sleep(3);
+                var asked = System.Diagnostics.Stopwatch.GetTimestamp();
+                stop.Cancel();
+                if (run.GetAwaiter().GetResult() < 6) paused.Add(System.Diagnostics.Stopwatch.GetElapsedTime(asked).TotalMilliseconds);
+            }
+        paused.Sort();
+        Assert.True(active.Count >= 20 && paused.Count == 8, "cancelled runs");
+        Program.Info($"active cut {active.Count}: median {active[active.Count / 2]:F2}, 95% {active[(int)(active.Count * .95)]:F2} ms; paused (Workers=0): median {paused[paused.Count / 2]:F2}, max {paused[^1]:F2} ms");
+        Assert.True(active[active.Count / 2] < 2.0 && active[(int)(active.Count * .95)] < 5.0, "active cancel latency");
+        Assert.True(paused[paused.Count / 2] < 2.0 && paused[^1] < 10.0, "paused budget cancel latency");
+        using var refCore = new TSpinCompleteCore(4);
+        Assert.True(Run(core, root, 4).ToArray().Select(f => (TSpinFindStore.Unit(f), f.Placements)).ToHashSet()
+            .SetEquals(Run(refCore, root, 4).ToArray().Select(f => (TSpinFindStore.Unit(f), f.Placements)).ToHashSet()), "clean after cancel");
+    }
+
     private sealed class Jumping : ITSpinBudget
     {
         public volatile int Now;

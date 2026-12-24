@@ -351,7 +351,7 @@ public sealed partial class TSpinCompleteCoreA1 : ITSpinCore
         // no worker may touch the layers after this: one that comes late sees the closed pass and leaves
         _go.Reset();
         var spin = new SpinWait();
-        while (Volatile.Read(ref _busy) != 0) spin.SpinOnce();
+        while (Volatile.Read(ref _busy) != 0) spin.SpinOnce(sleep1Threshold: -1);
         _passTicks[(int)pass] += Stopwatch.GetTimestamp() - began;
         if (_token.IsCancellationRequested || _failure is not null) return false;
         // what was told in this pass can be read without a lock from now on
@@ -372,6 +372,7 @@ public sealed partial class TSpinCompleteCoreA1 : ITSpinCore
         {
             _go.Wait();
             if (_exit) return;
+            if (_over.IsSet) { idle.SpinOnce(sleep1Threshold: -1); continue; }
             if (w.Index >= _budget.Workers && !_token.IsCancellationRequested)
             {
                 _budget.WaitForChange(_token);
@@ -760,11 +761,17 @@ public sealed partial class TSpinCompleteCoreA1 : ITSpinCore
                     w.Order.Add((new Node(node.Board, node.Flow, node.Facts, 0, default).Key.Hash(), node));
                 }
             }
+        if (_token.IsCancellationRequested) return;
         w.Order.Sort(static (a, b) => a.Hash != b.Hash ? a.Hash.CompareTo(b.Hash) : a.Node.First.CompareTo(b.Node.First));
+        if (_token.IsCancellationRequested) return;
         Piece? open = null;
         foreach (var (_, node) in CollectionsMarshal.AsSpan(w.Order))
         {
-            if (open is null || open.Count == PieceSize) w.Made.Add(open = Take());
+            if (open is null || open.Count == PieceSize)
+            {
+                if (_token.IsCancellationRequested) { GiveBack(w.Made); return; }
+                w.Made.Add(open = Take());
+            }
             open.Items[open.Count++] = node;
         }
         foreach (var from in _workers) GiveBack(from.Parts[part]);
