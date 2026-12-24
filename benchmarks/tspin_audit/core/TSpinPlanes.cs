@@ -104,8 +104,37 @@ internal sealed class TSpinPlanes
     }
 
     /// <summary>Reachability of piece p from the free planes; fills reach and ground, for the T also spin and upg.</summary>
-    public bool Flood(ReadOnlySpan<uint> cols, int p)
+    /// <summary>Passes of the last Flood, and whether it stopped before the end because every T candidate was settled.</summary>
+    public int Passes;
+    public bool Early;
+    private readonly uint[] _needUp = new uint[4 * Stride]; // T candidates that are full only when the upgrade kick ends there
+
+    /// <summary>
+    /// For the T search of a board whose candidates (TSlots) are in _cand: stop as soon as every candidate is known to be a T-spin
+    /// of a settled kind. A candidate that is reached by a rotation stays so; its kind is settled when it does not hang on the
+    /// upgrade kick, or that kick has come. Candidates that never arrive need the whole search.
+    /// </summary>
+    public bool FloodForCandidates(ReadOnlySpan<uint> cols)
     {
+        Array.Clear(_needUp);
+        for (var r = 0; r < 4; r++)
+            for (var xi = 0; xi < 13; xi++)
+            {
+                var g = At(_cand, r, xi);
+                while (g != 0)
+                {
+                    var b = BitOperations.TrailingZeroCount(g);
+                    g &= g - 1;
+                    if (TStatic(cols, r, xi, b) == 1) At(_needUp, r, xi) |= 1u << b;
+                }
+            }
+        return Flood(cols, T, candidates: true);
+    }
+
+    public bool Flood(ReadOnlySpan<uint> cols, int p, bool candidates = false)
+    {
+        Passes = 0;
+        Early = false;
         var nr = p == O ? 1 : 4;
         if ((At(_free, 0, 5) >> 23 & 1) == 0) return false;
         Array.Clear(_reach);
@@ -180,6 +209,14 @@ internal sealed class TSpinPlanes
                 }
             }
             if (!work) break;
+            Passes++;
+            if (candidates)
+            {
+                var open = Vector256<uint>.Zero;
+                for (var r = 0; r < 4; r++)
+                    open |= (Lo(_cand, r) & ~Lo(_spin, r)) | (Hi(_cand, r) & ~Hi(_spin, r)) | (Lo(_needUp, r) & ~Lo(_upg, r)) | (Hi(_needUp, r) & ~Hi(_upg, r));
+                if (open == Vector256<uint>.Zero) { Early = true; break; }
+            }
         }
         return true;
     }
@@ -206,10 +243,42 @@ internal sealed class TSpinPlanes
         }
     }
 
+    private readonly uint[] _m = new uint[48]; // rows that miss exactly 1 / 2 / 3 adjacent cells from lane x + 2 on (set by TSlots)
+    private static readonly (int From, int X, int Y)[][] UpgradeInto = Enumerable.Range(0, 4).Select(to => Enumerable.Range(0, 4)
+        .Where(from => ContinuationMoveGenerator.UpgradeOffset(from, to) is not null)
+        .Select(from => (from, ContinuationMoveGenerator.UpgradeOffset(from, to)!.Value.X, ContinuationMoveGenerator.UpgradeOffset(from, to)!.Value.Y)).ToArray()).ToArray();
+
+    /// <summary>Lines the T at (r, lane, bit) clears (after TSlots).</summary>
+    public int TLines(int r, int xi, int b)
+    {
+        var n = 0;
+        foreach (var (dy, min, w) in TRows[r]) n += (int)(_m[16 * (w - 1) + xi + min] >> (b - 3 + dy) & 1);
+        return n;
+    }
+
+    /// <summary>
+    /// What a T resting there can be, whatever way it comes (after TSlots): 2 = full only (both front corners), 0 = mini only,
+    /// 1 = mini, or full when the upgrade kick ends there (three corners and a free place that kick could come from).
+    /// </summary>
+    public int TStatic(ReadOnlySpan<uint> cols, int r, int xi, int b)
+    {
+        var (px, py) = (xi - 1, b - 2);
+        int a = Occ(cols, px - 1, py + 1), bb = Occ(cols, px + 1, py + 1), c = Occ(cols, px - 1, py - 1), d = Occ(cols, px + 1, py - 1);
+        if (a + bb + c + d < 3) return 0;
+        if ((r switch { 0 => a + bb, 1 => bb + d, 2 => c + d, _ => a + c }) == 2) return 2;
+        foreach (var (from, ox, oy) in UpgradeInto[r])
+        {
+            var (lane, bit) = (xi - ox, b - oy);
+            if ((uint)lane < 13 && (uint)bit < 31 && (At(_free, from, lane) >> bit & 1) != 0) return 1;
+        }
+        return 0;
+    }
+
     public bool TSlots(ReadOnlySpan<uint> cols)
     {
         Prepare(cols, T);
-        Span<uint> pre = stackalloc uint[11], suf = stackalloc uint[11], m = stackalloc uint[48];
+        Span<uint> pre = stackalloc uint[11], suf = stackalloc uint[11];
+        var m = _m.AsSpan();
         pre[0] = 0xFFFFF; suf[10] = 0xFFFFF;
         for (var c = 0; c < 10; c++) { pre[c + 1] = pre[c] & cols[c]; }
         for (var c = 9; c >= 0; c--) { suf[c] = suf[c + 1] & cols[c]; }

@@ -1,0 +1,60 @@
+// Block for Main of tools/ContinuationRuntime.Tests/Program.cs (in a copy of the tree): TSpinCompleteCore against ReferenceCore, unit by unit.
+// Needs also: internal sealed class FreeBudget : ITSpinBudget { public int Workers => 8; public void WaitForChange(CancellationToken token) { } }
+        if (args.Length >= 4 && args[0] == "fable-core")
+        {
+            // fable-core <starts file> <every> <most>: TSpinCompleteCore against ReferenceCore, unit by unit, with what differs
+            var (every, most) = (int.Parse(args[2]), int.Parse(args[3]));
+            var reference = new ReferenceCore();
+            using var core = new TSpinCompleteCore();
+            var (roots, bad, units) = (0, 0, 0L);
+            var (cellUnits, badCells) = (0L, 0);
+            foreach (var start in GoldenTests.ReadStarts(args[1]).Where((_, i) => i % every == 0))
+            {
+                var r = GoldenTests.ToRequest(start);
+                if (!(r.Rows.Skip(20).All(v => v == 0) && r.Rows.All(v => v != 0x3FF))) continue;
+                var known = new TSpinRoot(r.Rows, (byte)r.Current, (byte)r.Hold, r.HoldUsed, true, r.Next.Select(p => (byte)p).ToArray());
+                foreach (var root in new[] { known, known with { HoldKnown = false, Hold = 7, HoldUsed = false }, known with { Next = known.Next[..2] } })
+                {
+                    roots++;
+                    var a = new TSpinFindStore(root); var b = new TSpinFindStore(root);
+                    reference.Run(root, most, a, new FreeBudget(), CancellationToken.None);
+                    var done = core.Run(root, most, b, new FreeBudget(), CancellationToken.None);
+                    var want = a.ToArray().ToDictionary(f => TSpinFindStore.Unit(f), f => f);
+                    var got = b.ToArray().ToDictionary(f => TSpinFindStore.Unit(f), f => f);
+                    units += want.Count;
+                    // the same comparison with the first placement named by its cells instead of rotation and origin
+                    static string ByCells(TSpinFind f)
+                    {
+                        var (p0, r0, x0, y0, h0, _) = f.Way[0];
+                        var cells = string.Join(";", ContinuationMoveGenerator.LocalCells(p0, r0).Select(c => (x0 + c.X, y0 + c.Y)).OrderBy(c => c));
+                        return f.Placements == 1 ? $"{TSpinFindStore.Unit(f)}" : $"{p0}|{cells}|{h0}|{TSpinFindStore.Unit(f) >> 16}";
+                    }
+                    var wantCells = want.Values.GroupBy(ByCells).ToDictionary(g => g.Key, g => g.Min(f => f.Placements));
+                    var gotCells = got.Values.GroupBy(ByCells).ToDictionary(g => g.Key, g => g.Min(f => f.Placements));
+                    cellUnits += wantCells.Count;
+                    if (wantCells.Count != gotCells.Count || wantCells.Any(e => !gotCells.TryGetValue(e.Key, out var v) || v != e.Value) || got.Count != gotCells.Count) badCells++;
+                    var missing = want.Keys.Where(k => !got.ContainsKey(k)).ToArray();
+                    var extra = got.Keys.Where(k => !want.ContainsKey(k)).ToArray();
+                    var other = want.Keys.Where(k => got.TryGetValue(k, out var f) && f.Placements != want[k].Placements).ToArray();
+                    if (done < most || missing.Length + extra.Length + other.Length > 0)
+                    {
+                        bad++;
+                        if (bad <= 5)
+                        {
+                            string Show(TSpinFind f) => $"k{f.Placements} kind{f.Kind} lines{f.Lines} facts{(int)f.Facts}: " + string.Join(" ", Enumerable.Range(0, f.Placements).Select(i => f.Way[i].ToString()));
+                            Console.WriteLine($"root {roots}: done {done}, missing {missing.Length}, extra {extra.Length}, other placements {other.Length} of {want.Count}");
+                            foreach (var k in missing.Take(3)) Console.WriteLine("  missing " + Show(want[k]));
+                            foreach (var k in extra.Take(3)) Console.WriteLine("  extra   " + Show(got[k]));
+                        }
+                    }
+                }
+            }
+            Console.WriteLine($"roots {roots}, units of the reference {units}, roots that differ {bad}");
+            Console.WriteLine($"with the first placement named by its cells: units {cellUnits}, roots that differ {badCells}");
+            if (bad == 0)
+            {
+                CoreTests.SameUnits(new TSpinCompleteCore(), args[1], every, most);
+                Console.WriteLine("CoreTests.SameUnits passed");
+            }
+            return bad == 0 ? 0 : 1;
+        }

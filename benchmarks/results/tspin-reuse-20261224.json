@@ -1,0 +1,91 @@
+{
+ "pairs": 120,
+ "threads": 8,
+ "cores": "efficiency cores 24-31, below normal priority, the user's game probably running",
+ "limit per run ms": 2700,
+ "garbage before the next position, pairs": 15,
+ "pace of the games (median life of a piece 0.31 s)": {
+  "life of a piece ms: median, 10%, 90%": [
+   308,
+   183,
+   853
+  ],
+  "old position complete within its life up to k >= 4 / 5 / 6, % of pairs": [
+   100.0,
+   88.3,
+   25.8
+  ],
+  "at 0 ms after the piece appears: complete up to k >= 3 / 4 / 5, % of pairs: fresh search": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "at 0 ms after the piece appears: complete up to k >= 3 / 4 / 5, % of pairs: with carry-over": [
+   87.5,
+   77.5,
+   22.5
+  ],
+  "at 100 ms after the piece appears: complete up to k >= 3 / 4 / 5, % of pairs: fresh search": [
+   100.0,
+   100.0,
+   75.8
+  ],
+  "at 100 ms after the piece appears: complete up to k >= 3 / 4 / 5, % of pairs: with carry-over": [
+   100.0,
+   100.0,
+   76.7
+  ],
+  "at 300 ms after the piece appears: complete up to k >= 3 / 4 / 5, % of pairs: fresh search": [
+   100.0,
+   100.0,
+   95.0
+  ],
+  "at 300 ms after the piece appears: complete up to k >= 3 / 4 / 5, % of pairs: with carry-over": [
+   100.0,
+   100.0,
+   95.0
+  ]
+ },
+ "3 times slower (about the user's 0.9 s)": {
+  "life of a piece ms: median, 10%, 90%": [
+   925,
+   550,
+   2560
+  ],
+  "old position complete within its life up to k >= 4 / 5 / 6, % of pairs": [
+   100.0,
+   97.5,
+   55.0
+  ],
+  "at 0 ms after the piece appears: complete up to k >= 3 / 4 / 5, % of pairs: fresh search": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "at 0 ms after the piece appears: complete up to k >= 3 / 4 / 5, % of pairs: with carry-over": [
+   87.5,
+   85.0,
+   45.8
+  ],
+  "at 100 ms after the piece appears: complete up to k >= 3 / 4 / 5, % of pairs: fresh search": [
+   100.0,
+   100.0,
+   75.8
+  ],
+  "at 100 ms after the piece appears: complete up to k >= 3 / 4 / 5, % of pairs: with carry-over": [
+   100.0,
+   100.0,
+   76.7
+  ],
+  "at 300 ms after the piece appears: complete up to k >= 3 / 4 / 5, % of pairs: fresh search": [
+   100.0,
+   100.0,
+   95.0
+  ],
+  "at 300 ms after the piece appears: complete up to k >= 3 / 4 / 5, % of pairs: with carry-over": [
+   100.0,
+   100.0,
+   95.0
+  ]
+ }
+}

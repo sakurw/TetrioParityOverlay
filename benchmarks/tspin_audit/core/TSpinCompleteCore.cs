@@ -1,16 +1,25 @@
-// First version of the complete T-spin enumerator behind ITSpinCore (benchmarks/tspin_audit/contract/TSpinCore.cs): correct and
-// complete, one thread (the caller's), no reuse between runs.
+// The complete T-spin enumerator behind ITSpinCore (benchmarks/tspin_audit/contract/TSpinCore.cs). Version 2: worker threads made
+// once, no T search on a board whose possible T-spins are all told already, buffers kept between runs. No reuse between positions yet.
 //
 // What "complete up to k" means here: every unit - (first placement with its HOLD, slot, kind, lines, facts) - that has a way of
-// at most k placements ending at its first clearing T-spin was told, each with the fewest placements for exactly these facts.
+// at most k placements ending at its first clearing T-spin was told, each once, with the fewest placements for exactly these facts.
 // A way never contains a clearing T-spin before its last placement. Setup placements may clear lines and may be a T.
+// A placement is its four cells, named by the lowest rotation in which the piece really rests there.
 //
 // How: layers of boards, k - 1 placements deep, one board per (cells, hold / queue state, facts, first placement), each with its
-// way. Every placement of both usable pieces is made (bit-board reachability), nothing is cut except boards from which no T can be
-// placed within `most`. The last layer is not stored: its boards are tested for T-spins as they are made. When the next layer
-// would not fit into MaxBytes, it is not stored either, and the run ends complete one placement earlier than asked.
+// way. Every placement of both usable pieces is made (bit-board reachability); nothing is cut except boards from which no T can
+// be placed within `most`. Per k two passes over the layer, both shared by the workers: the T-spins of its boards (then k is
+// complete), then the next placement. The new boards go into 64 parts by their hash and each part is made free of doubles by one
+// worker. The last layer is not stored: its boards are tested as they are made. A layer that would not fit into MaxBytes is not
+// stored either, and the run ends complete one placement earlier than asked.
+//
+// The skip: before the T search of a board, every place where a T could rest as a clearing T-spin is known from the cells alone
+// (TSlots), with its lines and with what it can be at best and at worst (TStatic). When each of these possible units is told
+// already for this board's first placement and facts, the board can tell nothing new and is not searched.
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics.X86;
 
 namespace TetrioParity.ContinuationRuntime;
@@ -18,7 +27,8 @@ namespace TetrioParity.ContinuationRuntime;
 public sealed class TSpinCompleteCore : ITSpinCore
 {
     private const int T = TSpinPlanes.T, O = TSpinPlanes.O;
-    private const int NodeBytes = 96; // a stored board with its way and its share of the index
+    private const int PieceSize = 64, Parts = 64;
+    private const int NodeBytes = 72; // one stored board with its way
 
     public static bool IsSupported => Avx2.IsSupported && Bmi2.IsSupported;
 
@@ -71,58 +81,127 @@ public sealed class TSpinCompleteCore : ITSpinCore
     /// <summary>Identity of a stored board: cells, hold / queue state (13 bits), facts (4), first placement (15).</summary>
     private readonly record struct NodeKey(Board Board, uint Meta)
     {
-        public override int GetHashCode()
+        public ulong Hash()
         {
             var h = (Board.A * 0x9E3779B97F4A7C15 ^ BitOperations.RotateLeft(Board.B, 23)) * 0xD6E8FEB86659FD93;
-            h = (h ^ BitOperations.RotateLeft(Board.C, 41) ^ Board.D ^ (ulong)Meta << 20) * 0x9E3779B97F4A7C15;
-            return (int)(h >> 32);
+            return (h ^ BitOperations.RotateLeft(Board.C, 41) ^ Board.D ^ (ulong)Meta << 20) * 0x9E3779B97F4A7C15;
         }
+        public override int GetHashCode() => (int)(Hash() >> 20);
     }
 
-    private readonly record struct Node(Board Board, Flow Flow, TSpinFacts Facts, ushort First, TSpinWay Way);
-
-    /// <summary>Boards of one layer in pieces of 1,024, and their index in 256 parts: nothing ever grows or is cleared in one long step,
-    /// so a cancellation is never held up by a copy of the whole layer.</summary>
-    private sealed class Layer
+    private readonly record struct Node(Board Board, Flow Flow, TSpinFacts Facts, ushort First, TSpinWay Way)
     {
-        private const int Piece = 1024;
-        private readonly List<Node[]> _pieces = [];
-        private readonly HashSet<NodeKey>[] _index = new HashSet<NodeKey>[256];
-        public int Count { get; private set; }
-        public ref readonly Node this[int i] => ref _pieces[i >> 10][i & (Piece - 1)];
-        public void Add(in Node node)
-        {
-            if ((Count & (Piece - 1)) == 0) _pieces.Add(new Node[Piece]);
-            _pieces[Count >> 10][Count & (Piece - 1)] = node;
-            Count++;
-        }
-        public bool IsNew(in NodeKey key) => (_index[(uint)key.GetHashCode() >> 24] ??= []).Add(key);
+        public NodeKey Key => new(Board, Flow.Code | (uint)Facts << 13 | (uint)First << 17);
     }
 
-    private readonly TSpinPlanes _setup = new(), _t = new();
-    private Layer _layer = new(), _next = new();
-    private readonly HashSet<ulong> _told = [];
-    private readonly List<TSpinFind> _finds = [];
+    /// <summary>64 boards. Layers and the parts on their way to a layer are lists of these; they come from a pool and go back to it.</summary>
+    private sealed class Piece
+    {
+        public readonly Node[] Items = new Node[PieceSize];
+        public int Count;
+    }
+
+    private enum Pass { Finals, Expand, Merge }
+
+    private sealed class Worker
+    {
+        public int Index;
+        public Thread Thread = null!;
+        public readonly TSpinPlanes Setup = new(), Spin = new();
+        public readonly List<TSpinFind> Finds = [];
+        public readonly List<Piece>[] Parts = Enumerable.Range(0, TSpinCompleteCore.Parts).Select(_ => new List<Piece>()).ToArray();
+        public readonly HashSet<ulong> Told = [];
+        public readonly HashSet<NodeKey> Seen = [];
+        public readonly List<Piece> Made = [];
+        public readonly List<(ulong Hash, Node Node)> Order = [];
+        public long Children, SlotTests, TSearches, Skipped, Passes, Early, LastFlush, LastAsk;
+        public int FirstIds;
+    }
+
+    private readonly Worker[] _workers;
+    private readonly Stack<Piece> _pool = new(); // under its own lock; a whole list goes back in one step
+    private long _pieces; // pieces alive (in use or in the pool)
+    private long _used;   // pieces in use
+    private readonly ManualResetEventSlim _go = new(false), _over = new(false); // a pass is open / its work is done
+    private readonly ConcurrentQueue<(Piece Piece, int From)> _left = new(); // the rest of a piece whose worker had to stop
+    private int _busy;  // workers inside a piece of work
+    private int _passNumber; // changed under _passGate when a pass opens: a late "over" of the pass before is dropped
+    private readonly object _passGate = new();
+    private volatile bool _exit;
+    private readonly HashSet<ulong>[] _told = Enumerable.Range(0, 64).Select(_ => new HashSet<ulong>()).ToArray(); // every unit told, by 64 locks
+    private HashSet<ulong> _known = []; // the units told in earlier passes: read without a lock
+    private List<Piece> _layer = [], _next = [];
+    private readonly object _nextGate = new();
+
+    // the job of the current pass
+    private Pass _pass;
+    private int _cursor, _k, _most;
+    private bool _streamed, _overflow, _holdKnown;
+    private byte[] _nextPieces = [];
+    private ITSpinSink _sink = null!;
+    private ITSpinBudget _budget = null!;
+    private CancellationToken _token;
+    private Exception? _failure;
 
     public TSpinCompleteCore(int threads = 1)
     {
         if (!IsSupported) throw new PlatformNotSupportedException("AVX2 and BMI2 are needed");
-        _ = threads; // this version works on the calling thread
+        _workers = new Worker[Math.Clamp(threads, 1, 64)];
+        for (var i = 0; i < _workers.Length; i++)
+        {
+            var w = _workers[i] = new Worker { Index = i };
+            w.Thread = new Thread(() => Loop(w), 1 << 20) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = $"T-spin core {i}" };
+            w.Thread.Start();
+        }
     }
 
     public long MaxBytes { get; set; } = 256L << 20;
 
-    /// <summary>Counters of the last run: placements searched, boards made, slot tests, T searches, boards stored at most, finds told.</summary>
-    public (long Searches, long Children, long SlotTests, long TSearches, long StoredMost, long Told) LastRun { get; private set; }
+    /// <summary>Counters of the last run: placements searched, boards made, slot tests, T searches, boards not searched (all known), finds told, pieces of 64 boards alive.</summary>
+    public (long Searches, long Children, long SlotTests, long TSearches, long Skipped, long Told, long Pieces) LastRun { get; private set; }
+
+    /// <summary>T searches of the last run: passes in all, and searches that stopped early because every candidate was settled.</summary>
+    public (long Passes, long Early) LastSearches { get; private set; }
 
     public void Trim(long bytes)
     {
-        _layer = new(); _next = new();
-        _told.Clear(); _told.TrimExcess();
-        _finds.Clear(); _finds.TrimExcess();
+        var keep = Math.Max(0, bytes) / (PieceSize * NodeBytes);
+        lock (_pool)
+            while (_pieces > keep && _pool.TryPop(out _)) _pieces--;
+        foreach (var w in _workers) { w.Told.Clear(); w.Told.TrimExcess(); w.Seen.Clear(); w.Seen.TrimExcess(); w.Finds.TrimExcess(); }
+        foreach (var s in _told) { s.Clear(); s.TrimExcess(); }
+        _known = [];
     }
 
-    public void Dispose() => Trim(0);
+    public void Dispose()
+    {
+        _exit = true;
+        _go.Set();
+        foreach (var w in _workers) w.Thread.Join(200); // a worker that waits in the budget of an old run is a background thread
+    }
+
+    private Piece Take()
+    {
+        Interlocked.Increment(ref _used);
+        lock (_pool)
+        {
+            if (_pool.TryPop(out var piece)) { piece.Count = 0; return piece; }
+            _pieces++;
+        }
+        return new Piece();
+    }
+
+    private void GiveBack(List<Piece> pieces)
+    {
+        lock (_pool)
+            foreach (var p in pieces) _pool.Push(p);
+        Interlocked.Add(ref _used, -pieces.Count);
+        pieces.Clear();
+    }
+
+    private long StoredBytes => Interlocked.Read(ref _used) * PieceSize * NodeBytes;
+
+    // ---------------------------------------------------------------- the run (on the caller's thread)
 
     public int Run(TSpinRoot root, int most, ITSpinSink sink, ITSpinBudget budget, CancellationToken token)
     {
@@ -131,194 +210,389 @@ public sealed class TSpinCompleteCore : ITSpinCore
         ArgumentNullException.ThrowIfNull(budget);
         if (root.Rows.Length < 20 || root.Rows.Skip(20).Any(r => r != 0)) throw new ArgumentException("rows 20 and above must be empty", nameof(root));
         most = Math.Clamp(most, 1, TSpinWay.Most);
-        var next = root.Next;
-        var holdKnown = root.HoldKnown;
-        _setup.Searches = _t.Searches = 0;
-        long children = 0, slotTests = 0, tSearches = 0, storedMost = 0, told = 0;
-        _layer = new(); _next = new(); _told.Clear(); _finds.Clear();
-        Span<uint> cols = stackalloc uint[10], child = stackalloc uint[10], after = stackalloc uint[10];
+        (_sink, _budget, _token, _most, _holdKnown, _nextPieces, _failure) = (sink, budget, token, most, root.HoldKnown, root.Next, null);
+        foreach (var w in _workers)
+        {
+            w.Setup.Searches = w.Spin.Searches = 0;
+            (w.Children, w.SlotTests, w.TSearches, w.Skipped, w.FirstIds, w.Passes, w.Early) = (0, 0, 0, 0, 0, 0, 0);
+            w.Told.Clear(); w.Finds.Clear();
+        }
+        foreach (var s in _told) s.Clear();
+        _known.Clear();
+        GiveBack(_layer); GiveBack(_next);
+        Span<uint> cols = stackalloc uint[10];
         for (var y = 0; y < 20; y++) for (var c = 0; c < 10; c++) cols[c] |= (uint)(root.Rows[y] >> c & 1) << y;
-        _layer.Add(new Node(Board.Pack(cols), new Flow(root.Current, holdKnown ? root.Hold : (byte)7, 0, holdKnown && !root.HoldUsed), TSpinFacts.None, 0, default));
-        Span<(byte Piece, Flow After, bool Held)> options = stackalloc (byte, Flow, bool)[2];
-        var lastFlush = Stopwatch.GetTimestamp();
-        var lastAsk = lastFlush;
+        var first = Take();
+        first.Items[first.Count++] = new Node(Board.Pack(cols), new Flow(root.Current, _holdKnown ? root.Hold : (byte)7, 0, _holdKnown && !root.HoldUsed), TSpinFacts.None, 0, default);
+        _layer.Add(first);
         var complete = 0;
-        var firstIds = 0;
-
-        void Flush()
-        {
-            if (_finds.Count == 0) return;
-            sink.Found(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_finds));
-            _finds.Clear();
-            lastFlush = Stopwatch.GetTimestamp();
-        }
-
-        // False = cancelled. Asked between pieces of work that are far below 1 ms.
-        bool MayGoOn()
-        {
-            var now = Stopwatch.GetTimestamp();
-            if (_finds.Count > 0 && (_finds.Count >= 256 || now - lastFlush > Stopwatch.Frequency / 500)) Flush();
-            if (now - lastAsk < Stopwatch.Frequency / 4000 && !token.IsCancellationRequested) return true;
-            lastAsk = now;
-            while (!token.IsCancellationRequested && budget.Workers < 1)
-            {
-                Flush();
-                budget.WaitForChange(token);
-            }
-            return !token.IsCancellationRequested;
-        }
-
-        // The clearing T-spins of the board `b` (k - 1 placements deep) with the T as placement k.
-        void Finals(ReadOnlySpan<uint> b, in Node node, bool held, int k, Span<uint> scratch)
-        {
-            slotTests++;
-            if (!_t.TSlots(b)) return;
-            tSearches++;
-            if (!_t.Flood(b, T)) return;
-            for (var r = 0; r < 4; r++)
-                for (var xi = 0; xi < 13; xi++)
-                {
-                    var g = TSpinPlanes.At(_t._cand, r, xi) & TSpinPlanes.At(_t._reach, r, xi) & TSpinPlanes.At(_t._spin, r, xi);
-                    while (g != 0)
-                    {
-                        var bit = BitOperations.TrailingZeroCount(g);
-                        g &= g - 1;
-                        var kind = _t.SpinKind(b, r, xi, bit);
-                        if (kind == 0) continue;
-                        var lines = TSpinPlanes.Apply(b, T, r, xi - 2, bit - 3, scratch);
-                        if (lines == 0) continue;
-                        var facts = node.Facts | (held ? TSpinFacts.Hold : TSpinFacts.None);
-                        // first placement: of the way, or the T itself when it is the only placement
-                        var first = k == 1 ? (uint)(0x4000 | (held ? 0x2000 : 0) | r << 9 | xi << 5 | bit) : node.First;
-                        var unit = (ulong)first | (ulong)(uint)(r << 9 | xi << 5 | bit) << 16 | (ulong)(uint)kind << 28 | (ulong)(uint)lines << 30 | (ulong)(byte)facts << 32;
-                        if (!_told.Add(unit)) continue;
-                        told++;
-                        _finds.Add(new TSpinFind(node.Way.With(k - 1, T, r, xi - 2, bit - 3, held, true), (byte)k, (byte)kind, (byte)lines, facts));
-                    }
-                }
-        }
-
-        bool TPlayable(in Flow f, out bool held, Span<(byte Piece, Flow After, bool Held)> o)
-        {
-            var n = f.Options(next, holdKnown, o);
-            for (var i = 0; i < n; i++) if (o[i].Piece == T) { held = o[i].Held; return true; }
-            held = false;
-            return false;
-        }
-
-        Span<(byte Piece, Flow After, bool Held)> probe = stackalloc (byte, Flow, bool)[2];
-        var finalsDone = false; // the boards of _layer were already tested when they were made
         for (var k = 1; k <= most; k++)
         {
+            _k = k;
             // ---- T-spins with exactly k placements
-            if (!finalsDone)
-                for (var at = 0; at < _layer.Count; at++)
-                {
-                    ref readonly var node = ref _layer[at];
-                    if (!MayGoOn()) { Flush(); return Finish(complete); }
-                    if (!TPlayable(node.Flow, out var held, probe)) continue;
-                    node.Board.Unpack(cols);
-                    Finals(cols, node, held, k, after);
-                }
-            Flush();
+            if (!Do(Pass.Finals)) break;
             complete = k;
             sink.Complete(k);
             if (k == most) break;
             if (_layer.Count == 0)
             {
-                // nothing can follow: every larger number of placements is complete as well
-                for (var j = k + 1; j <= most; j++) sink.Complete(j);
+                for (var j = k + 1; j <= most; j++) sink.Complete(j); // nothing can follow
                 complete = most;
                 break;
             }
-            // ---- placement k of every board; the new boards are stored, or tested at once when they are the last ones
-            var streamed = k + 1 == most || (long)_layer.Count * 30 * NodeBytes > MaxBytes;
-            var overflow = false;
-            _next = new();
-            for (var at = 0; at < _layer.Count; at++)
+            // ---- placement k of every board
+            long boards = 0;
+            foreach (var p in _layer) boards += p.Count;
+            _streamed = k + 1 == most || boards * 30 * NodeBytes > MaxBytes;
+            _overflow = false;
+            if (!Do(Pass.Expand)) break;
+            GiveBack(_layer);
+            if (_streamed && !_overflow)
             {
-                var node = _layer[at];
-                if (!MayGoOn()) { Flush(); return Finish(complete); }
-                node.Board.Unpack(cols);
-                var n = node.Flow.Options(next, holdKnown, options);
-                for (var i = 0; i < n; i++)
-                {
-                    var (p, flowAfter, heldNow) = options[i];
-                    if (flowAfter.UntilT(next, holdKnown) > most - k) continue;
-                    _setup.Prepare(cols, p);
-                    if (!_setup.Flood(cols, p)) continue;
-                    _setup.Ground(p);
-                    var tNext = TPlayable(flowAfter, out var heldT, probe);
-                    var nr = p == O ? 1 : 4;
-                    for (var r = 0; r < nr; r++)
-                        for (var xi = 0; xi < 13; xi++)
-                        {
-                            var g = TSpinPlanes.At(_setup._ground, r, xi);
-                            while (g != 0)
-                            {
-                                var bit = BitOperations.TrailingZeroCount(g);
-                                g &= g - 1;
-                                var lines = TSpinPlanes.Apply(cols, p, r, xi - 2, bit - 3, child);
-                                // a clearing T-spin ends its way: it is a find of this k, never a setup
-                                if (lines > 0 && p == T && _setup.SpinKind(cols, r, xi, bit) != 0) continue;
-                                children++;
-                                var facts = node.Facts | (heldNow ? TSpinFacts.Hold : 0) | (lines > 0 ? TSpinFacts.SetupClear : 0) | (p == T ? TSpinFacts.SetupT : 0)
-                                    | (_setup.Straight(r, xi, bit) ? 0 : TSpinFacts.Tuck);
-                                var first = node.First;
-                                if (k == 1)
-                                {
-                                    if (firstIds >= 0x3FFF) throw new InvalidOperationException("too many first placements");
-                                    first = (ushort)firstIds++;
-                                }
-                                var (nameR, nameX, nameY) = _setup.Name(p, r, xi, bit);
-                                var made = new Node(Board.Pack(child), flowAfter, facts, first, node.Way.With(k - 1, p, nameR, nameX, nameY, heldNow, lines > 0));
-                                if (streamed || overflow)
-                                {
-                                    if (tNext) Finals(child, made, heldT, k + 1, after);
-                                    continue;
-                                }
-                                if (!_next.IsNew(new NodeKey(made.Board, flowAfter.Code | (uint)facts << 13 | (uint)first << 17))) continue;
-                                _next.Add(made);
-                                if ((long)_next.Count * NodeBytes > MaxBytes) overflow = true; // the rest of this layer is tested at once
-                            }
-                        }
-                }
-            }
-            storedMost = Math.Max(storedMost, _next.Count);
-            if (streamed && !overflow)
-            {
-                Flush();
                 complete = k + 1;
                 sink.Complete(k + 1);
                 break;
             }
+            if (!Do(Pass.Merge)) break;
             (_layer, _next) = (_next, _layer);
-            finalsDone = false;
-            if (overflow)
+            if (_overflow)
             {
                 // the stored part of the layer still has to be tested; then k + 1 is complete and the run ends
-                for (var at = 0; at < _layer.Count; at++)
-                {
-                    var node = _layer[at];
-                    if (!MayGoOn()) { Flush(); return Finish(complete); }
-                    if (!TPlayable(node.Flow, out var held, probe)) continue;
-                    node.Board.Unpack(cols);
-                    Finals(cols, node, held, k + 1, after);
-                }
-                Flush();
-                complete = k + 1;
-                sink.Complete(k + 1);
+                _k = k + 1;
+                if (Do(Pass.Finals)) { complete = k + 1; sink.Complete(k + 1); }
                 break;
             }
         }
-        Flush();
-        return Finish(complete);
+        GiveBack(_layer); GiveBack(_next);
+        foreach (var w in _workers) foreach (var part in w.Parts) GiveBack(part);
+        LastRun = (_workers.Sum(w => w.Setup.Searches + w.Spin.Searches), _workers.Sum(w => w.Children), _workers.Sum(w => w.SlotTests), _workers.Sum(w => w.TSearches),
+            _workers.Sum(w => w.Skipped), _told.Sum(s => (long)s.Count), Volatile.Read(ref _pieces));
+        LastSearches = (_workers.Sum(w => w.Passes), _workers.Sum(w => w.Early));
+        if (_failure is not null) throw new InvalidOperationException("a worker of the T-spin core failed", _failure);
+        return complete;
+    }
 
-        int Finish(int done)
+    /// <summary>One pass by the workers that are allowed to run. False = cancelled (or a worker failed).</summary>
+    private bool Do(Pass pass)
+    {
+        _pass = pass;
+        _cursor = -1;
+        _left.Clear();
+        lock (_passGate)
         {
-            LastRun = (_setup.Searches + _t.Searches, children, slotTests, tSearches, storedMost, told);
-            _layer = new(); _next = new();
-            return done;
+            _passNumber++;
+            _over.Reset();
         }
+        _go.Set();
+        _over.Wait();
+        // no worker may touch the layers after this: one that comes late sees the closed pass and leaves
+        _go.Reset();
+        var spin = new SpinWait();
+        while (Volatile.Read(ref _busy) != 0) spin.SpinOnce();
+        if (_token.IsCancellationRequested || _failure is not null) return false;
+        // what was told in this pass can be read without a lock from now on
+        foreach (var w in _workers) { foreach (var u in w.Told) _known.Add(u); w.Told.Clear(); }
+        return true;
+    }
+
+    // ---------------------------------------------------------------- the workers
+
+    /// <summary>
+    /// A worker takes pieces of work while a pass is open and it is among the allowed ones. A worker above the allowed number holds
+    /// no work (it hands the rest of its piece to the others) and waits in the budget, also across passes and runs.
+    /// </summary>
+    private void Loop(Worker w)
+    {
+        var idle = new SpinWait();
+        while (true)
+        {
+            _go.Wait();
+            if (_exit) return;
+            if (w.Index >= _budget.Workers && !_token.IsCancellationRequested)
+            {
+                _budget.WaitForChange(_token);
+                continue;
+            }
+            Interlocked.Increment(ref _busy);
+            var worked = false;
+            var number = Volatile.Read(ref _passNumber);
+            try
+            {
+                if (_go.IsSet && !_exit && _failure is null) worked = Work(w);
+            }
+            catch (Exception e) { _failure ??= e; }
+            finally
+            {
+                try { Flush(w); } catch (Exception e) { _failure ??= e; }
+                Interlocked.Decrement(ref _busy);
+            }
+            if (worked) { idle.Reset(); continue; }
+            // nothing to take: the pass is over when nobody is at work (who could still hand back a rest) and still nothing is there
+            if (Volatile.Read(ref _busy) == 0 && (_token.IsCancellationRequested || _failure is not null || !Any()))
+                lock (_passGate)
+                    if (number == _passNumber) _over.Set();
+            idle.SpinOnce(sleep1Threshold: -1); // never a 1 ms sleep: the end of a pass must not wait for the timer
+        }
+    }
+
+    private bool Any() => !_left.IsEmpty || Volatile.Read(ref _cursor) + 1 < (_pass == Pass.Merge ? Parts : _layer.Count);
+
+    /// <summary>One piece of work of the open pass. False = there was none (or the run is cancelled).</summary>
+    private bool Work(Worker w)
+    {
+        if (_token.IsCancellationRequested) return false;
+        if (_pass == Pass.Merge)
+        {
+            var part = Interlocked.Increment(ref _cursor);
+            if (part >= Parts) return false;
+            Merge(w, part);
+            return true;
+        }
+        if (!_left.TryDequeue(out var job))
+        {
+            var at = Interlocked.Increment(ref _cursor);
+            if (at >= _layer.Count) return false;
+            job = (_layer[at], 0);
+        }
+        if (_pass == Pass.Finals) FinalsOf(w, job.Piece, job.From); else Expand(w, job.Piece, job.From);
+        return true;
+    }
+
+    private void Flush(Worker w)
+    {
+        if (w.Finds.Count == 0) return;
+        _sink.Found(CollectionsMarshal.AsSpan(w.Finds));
+        w.Finds.Clear();
+        w.LastFlush = Stopwatch.GetTimestamp();
+    }
+
+    /// <summary>
+    /// Asked between pieces of work that are far below 1 ms. 0 = go on, 1 = this worker is above the allowed number now (the caller
+    /// hands the rest of its piece back), 2 = cancelled.
+    /// </summary>
+    private int Ask(Worker w)
+    {
+        if (_token.IsCancellationRequested || _failure is not null) return 2;
+        var now = Stopwatch.GetTimestamp();
+        if (w.Finds.Count > 0 && (w.Finds.Count >= 256 || now - w.LastFlush > Stopwatch.Frequency / 500)) Flush(w);
+        if (now - w.LastAsk < Stopwatch.Frequency / 4000) return 0;
+        w.LastAsk = now;
+        return w.Index >= _budget.Workers ? 1 : 0;
+    }
+
+    private bool TPlayable(in Flow f, out bool held)
+    {
+        Span<(byte Piece, Flow After, bool Held)> o = stackalloc (byte, Flow, bool)[2];
+        var n = f.Options(_nextPieces, _holdKnown, o);
+        for (var i = 0; i < n; i++) if (o[i].Piece == T) { held = o[i].Held; return true; }
+        held = false;
+        return false;
+    }
+
+    private static ulong Unit(uint first, int r, int xi, int bit, int kind, int lines, TSpinFacts facts) =>
+        first | (ulong)(uint)(r << 9 | xi << 5 | bit) << 16 | (ulong)(uint)kind << 28 | (ulong)(uint)lines << 30 | (ulong)(byte)facts << 32;
+
+    private bool Known(Worker w, ulong unit) => _known.Contains(unit) || w.Told.Contains(unit);
+
+    /// <summary>
+    /// The clearing T-spins of the board `b` (k - 1 placements deep) with the T as placement k, for all boards of a group at once:
+    /// `group` are stored boards with these cells, this hold / queue state and these facts, one per first placement; `step` is the
+    /// placement that leads from them to `b` (none when b is their own board). One slot test and at most one T search serve them all.
+    /// </summary>
+    private void Finals(Worker w, ReadOnlySpan<uint> b, ReadOnlySpan<Node> group, in (int Piece, int R, int X, int Y, bool Held, bool Clears)? step, TSpinFacts facts, ushort onlyFirst,
+        bool held, int k, Span<uint> scratch)
+    {
+        w.SlotTests++;
+        var planes = w.Spin;
+        if (!planes.TSlots(b)) return;
+        facts |= held ? TSpinFacts.Hold : TSpinFacts.None;
+        if (k > 1)
+        {
+            // nothing new can come from this board when every unit its T could make is told already, for every first placement
+            var all = true;
+            for (var r = 0; r < 4 && all; r++)
+                for (var xi = 0; xi < 13 && all; xi++)
+                {
+                    var g = TSpinPlanes.At(planes._cand, r, xi);
+                    while (g != 0 && all)
+                    {
+                        var bit = BitOperations.TrailingZeroCount(g);
+                        g &= g - 1;
+                        var lines = planes.TLines(r, xi, bit);
+                        var can = planes.TStatic(b, r, xi, bit);
+                        foreach (ref readonly var node in group)
+                        {
+                            var first = k == 2 && step is not null ? onlyFirst : node.First;
+                            if ((can == 0 || Known(w, Unit(first, r, xi, bit, 2, lines, facts))) && (can == 2 || Known(w, Unit(first, r, xi, bit, 1, lines, facts)))) continue;
+                            all = false;
+                            break;
+                        }
+                    }
+                }
+            if (all) { w.Skipped++; return; }
+        }
+        w.TSearches++;
+        var reached = planes.Flood(b, T);
+        w.Passes += planes.Passes;
+        if (!reached) return;
+        for (var r = 0; r < 4; r++)
+            for (var xi = 0; xi < 13; xi++)
+            {
+                var g = TSpinPlanes.At(planes._cand, r, xi) & TSpinPlanes.At(planes._reach, r, xi) & TSpinPlanes.At(planes._spin, r, xi);
+                while (g != 0)
+                {
+                    var bit = BitOperations.TrailingZeroCount(g);
+                    g &= g - 1;
+                    var kind = planes.SpinKind(b, r, xi, bit);
+                    if (kind == 0) continue;
+                    var lines = TSpinPlanes.Apply(b, T, r, xi - 2, bit - 3, scratch);
+                    if (lines == 0) continue;
+                    foreach (ref readonly var node in group)
+                    {
+                        // first placement: of the way; the step itself when it is the first one; the T when it is the only placement
+                        var first = k == 1 ? (uint)(0x4000 | (held ? 0x2000 : 0) | r << 9 | xi << 5 | bit) : k == 2 && step is not null ? onlyFirst : node.First;
+                        var unit = Unit(first, r, xi, bit, kind, lines, facts);
+                        if (!w.Told.Add(unit) || _known.Contains(unit)) continue;
+                        var set = _told[(int)(unit * 0x9E3779B97F4A7C15 >> 58)];
+                        bool isNew;
+                        lock (set) isNew = set.Add(unit);
+                        if (!isNew) continue;
+                        var way = node.Way;
+                        if (step is { } s) way = way.With(k - 2, s.Piece, s.R, s.X, s.Y, s.Held, s.Clears);
+                        w.Finds.Add(new TSpinFind(way.With(k - 1, T, r, xi - 2, bit - 3, held, true), (byte)k, (byte)kind, (byte)lines, facts));
+                    }
+                }
+            }
+    }
+
+    /// <summary>The boards of a piece from `from` on that share cells, hold / queue state and facts with the one at `from`.</summary>
+    private static int GroupEnd(Piece piece, int from)
+    {
+        ref readonly var a = ref piece.Items[from];
+        var end = from + 1;
+        while (end < piece.Count && piece.Items[end].Board == a.Board && piece.Items[end].Flow == a.Flow && piece.Items[end].Facts == a.Facts) end++;
+        return end;
+    }
+
+    private void FinalsOf(Worker w, Piece piece, int from)
+    {
+        Span<uint> cols = stackalloc uint[10], scratch = stackalloc uint[10];
+        for (var i = from; i < piece.Count;)
+        {
+            var ask = Ask(w);
+            if (ask == 2) return;
+            if (ask == 1) { _left.Enqueue((piece, i)); return; }
+            var end = GroupEnd(piece, i);
+            ref readonly var node = ref piece.Items[i];
+            if (TPlayable(node.Flow, out var held))
+            {
+                node.Board.Unpack(cols);
+                Finals(w, cols, piece.Items.AsSpan(i, end - i), null, node.Facts, 0, held, _k, scratch);
+            }
+            i = end;
+        }
+    }
+
+    private void Expand(Worker w, Piece piece, int from)
+    {
+        Span<uint> cols = stackalloc uint[10], child = stackalloc uint[10], scratch = stackalloc uint[10];
+        Span<(byte Piece, Flow After, bool Held)> options = stackalloc (byte, Flow, bool)[2];
+        var (k, most, next, holdKnown) = (_k, _most, _nextPieces, _holdKnown);
+        for (var j = from; j < piece.Count;)
+        {
+            var ask = Ask(w);
+            if (ask == 2) return;
+            if (ask == 1) { _left.Enqueue((piece, j)); return; }
+            var end = GroupEnd(piece, j);
+            var group = piece.Items.AsSpan(j, end - j);
+            var node = piece.Items[j];
+            j = end;
+            node.Board.Unpack(cols);
+            var n = node.Flow.Options(next, holdKnown, options);
+            for (var i = 0; i < n; i++)
+            {
+                var (p, flowAfter, heldNow) = options[i];
+                if (flowAfter.UntilT(next, holdKnown) > most - k) continue;
+                w.Setup.Prepare(cols, p);
+                if (!w.Setup.Flood(cols, p)) continue;
+                w.Setup.Ground(p);
+                var tNext = TPlayable(flowAfter, out var heldT);
+                var nr = p == O ? 1 : 4;
+                for (var r = 0; r < nr; r++)
+                    for (var xi = 0; xi < 13; xi++)
+                    {
+                        var g = TSpinPlanes.At(w.Setup._ground, r, xi);
+                        while (g != 0)
+                        {
+                            var bit = BitOperations.TrailingZeroCount(g);
+                            g &= g - 1;
+                            var lines = TSpinPlanes.Apply(cols, p, r, xi - 2, bit - 3, child);
+                            // a clearing T-spin ends its way: it is a find of this k, never a setup
+                            if (lines > 0 && p == T && w.Setup.SpinKind(cols, r, xi, bit) != 0) continue;
+                            w.Children++;
+                            var facts = node.Facts | (heldNow ? TSpinFacts.Hold : 0) | (lines > 0 ? TSpinFacts.SetupClear : 0) | (p == T ? TSpinFacts.SetupT : 0)
+                                | (w.Setup.Straight(r, xi, bit) ? 0 : TSpinFacts.Tuck);
+                            ushort newFirst = 0;
+                            if (k == 1)
+                            {
+                                if (w.FirstIds >= 0x3FFF) throw new InvalidOperationException("too many first placements");
+                                newFirst = (ushort)w.FirstIds++;
+                            }
+                            var (nameR, nameX, nameY) = w.Setup.Name(p, r, xi, bit);
+                            if (_streamed || Volatile.Read(ref _overflow))
+                            {
+                                if (tNext) Finals(w, child, group, (p, nameR, nameX, nameY, heldNow, lines > 0), facts, newFirst, heldT, k + 1, scratch);
+                                continue;
+                            }
+                            var board = Board.Pack(child);
+                            // by the hash without the first placement: boards that differ only in it meet in one part and can lie side by side
+                            var part = w.Parts[(int)(new Node(board, flowAfter, facts, 0, default).Key.Hash() >> 58)];
+                            foreach (ref readonly var member in group)
+                            {
+                                if (part.Count == 0 || part[^1].Count == PieceSize)
+                                {
+                                    part.Add(Take());
+                                    if (StoredBytes > MaxBytes) Volatile.Write(ref _overflow, true); // the rest of this layer is tested at once
+                                }
+                                var last = part[^1];
+                                last.Items[last.Count++] = new Node(board, flowAfter, facts, k == 1 ? newFirst : member.First, member.Way.With(k - 1, p, nameR, nameX, nameY, heldNow, lines > 0));
+                            }
+                        }
+                    }
+            }
+        }
+    }
+
+    /// <summary>
+    /// One of the 64 parts: the boards of all workers for it, without doubles, become pieces of the next layer; boards that differ
+    /// only in their first placement lie side by side (a group), so that the passes handle their cells once.
+    /// </summary>
+    private void Merge(Worker w, int part)
+    {
+        w.Seen.Clear();
+        w.Made.Clear();
+        w.Order.Clear();
+        foreach (var from in _workers)
+            foreach (var piece in from.Parts[part])
+            {
+                if (_token.IsCancellationRequested) return;
+                for (var i = 0; i < piece.Count; i++)
+                {
+                    ref readonly var node = ref piece.Items[i];
+                    if (!w.Seen.Add(node.Key)) continue;
+                    w.Order.Add((new Node(node.Board, node.Flow, node.Facts, 0, default).Key.Hash(), node));
+                }
+            }
+        w.Order.Sort(static (a, b) => a.Hash != b.Hash ? a.Hash.CompareTo(b.Hash) : a.Node.First.CompareTo(b.Node.First));
+        Piece? open = null;
+        foreach (var (_, node) in CollectionsMarshal.AsSpan(w.Order))
+        {
+            if (open is null || open.Count == PieceSize) w.Made.Add(open = Take());
+            open.Items[open.Count++] = node;
+        }
+        foreach (var from in _workers) GiveBack(from.Parts[part]);
+        lock (_nextGate) _next.AddRange(w.Made);
+        w.Made.Clear();
+        w.Order.Clear();
     }
 }
