@@ -18,7 +18,7 @@ PowerShell で、次のように起動します。今までと同じです。
 
 ```
 $env:TETRIO_D1_CONTINUATION = "1"
-E:\TetrioParityOverlay\src\TetrioParity.Desktop\bin\Debug\net9.0-windows\TetrioParityOverlay.exe
+E:\TetrioParityOverlay\src\TetrioParity.Desktop\bin\Release\net9.0-windows\TetrioParityOverlay.exe
 ```
 
 画面のツールチップの「ネット」に `m6-run15-best-30min` と出ます。ネットは W45 と同じなので、この名前では W5 と区別できません。

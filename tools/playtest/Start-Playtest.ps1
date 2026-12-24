@@ -12,7 +12,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot)
-$exe = Join-Path $root 'src\TetrioParity.Desktop\bin\Debug\net9.0-windows\TetrioParityOverlay.exe'
+$exe = Join-Path $root 'src\TetrioParity.Desktop\bin\Release\net9.0-windows\TetrioParityOverlay.exe'
 $out = Join-Path $root 'benchmarks\results\m2\playtest'
 if (-not (Test-Path $exe)) { throw "アプリがありません: $exe" }
 if ($Condition -eq 'D' -and -not (Test-Path $Python)) { throw "Python がありません。-Python で指定してください: $Python" }
