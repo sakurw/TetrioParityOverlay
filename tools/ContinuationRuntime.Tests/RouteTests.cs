@@ -15,7 +15,12 @@ internal static class RouteTests
         foreach (var s in GoldenTests.ReadStarts(starts))
         {
             var r = GoldenTests.ToRequest(s);
-            var result = search.Evaluate(r, o, CancellationToken.None);
+            var result = search.Evaluate(r, o with { Routes = true }, CancellationToken.None);
+            if (positions % 25 == 0) // the values do not depend on it, and without the option nothing is collected
+            {
+                var plain = search.Evaluate(r, o, CancellationToken.None);
+                Assert.True(plain.Routes.Count == 0 && plain.Mean == result.Mean && plain.Min == result.Min && plain.Max == result.Max, "values with and without routes");
+            }
             Assert.True(result.Mean.P1 < 1 || result.Routes.Count > 0, "P_1 = 1 from the visible pieces without a route");
             var early = new List<IReadOnlyList<ContinuationRoute>>();
             var own = finder.Find(r, 4, 5000, early.Add, CancellationToken.None);

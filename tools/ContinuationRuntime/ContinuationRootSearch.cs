@@ -221,7 +221,7 @@ public enum ContinuationQueueMethod
 /// PairDepth (Beam method only; 0 = Depth): NEXT pieces for P_2. Its mean error grows with the depth, because the best of many lines is taken as
 /// if every later piece were known when it is chosen.
 /// Mix (Beam method only): ContinuationShownValue, when the model has one. False: the plain search maximum.
-/// Routes (Beam method only): ContinuationRootResult.Routes. The values are the same without them.
+/// Routes (Beam method only): ContinuationRootResult.Routes. The values are the same without them, but they take time of the search: only where no TSpinCompleteCore can run.
 /// </summary>
 public sealed record ContinuationSearchOptions(
     int Beam = 8,
@@ -238,7 +238,7 @@ public sealed record ContinuationSearchOptions(
     int WidestBeam = 0,
     int PairDepth = 0,
     bool Mix = true,
-    bool Routes = true);
+    bool Routes = false);
 
 /// <summary>Beam and DepthUsed: of the search that gave the values. BeamDeadEndTargets: (hypothesis, n) pairs that were beam dead ends (see ContinuationSearchCounters).</summary>
 public sealed record ContinuationRootResult(
