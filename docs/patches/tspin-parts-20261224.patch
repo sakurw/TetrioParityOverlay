@@ -1,0 +1,1214 @@
+diff --git a/src/TetrioParity.Desktop/Live/LiveRecoveryCoordinator.cs b/src/TetrioParity.Desktop/Live/LiveRecoveryCoordinator.cs
+index e0f5634..775cc26 100644
+--- a/src/TetrioParity.Desktop/Live/LiveRecoveryCoordinator.cs
++++ b/src/TetrioParity.Desktop/Live/LiveRecoveryCoordinator.cs
+@@ -49,6 +49,7 @@ internal sealed class LiveRecoveryCoordinator(LiveAnalysisRuntime _state, LiveAn
+         _state.BagTracker = null;
+         _state.BagSeedEpoch = 0;
+         _state.Continuation?.Coordinator?.Invalidate(0, Stopwatch.GetTimestamp(), "停止中");
++        _state.Suggestions?.Clear(); // otherwise it searches on, and tells ways of a board that is over
+         _state.BoardTracker = null;
+         _state.PieceFlowHistory = null;
+         _state.LastCommittedBoardAtTicks = long.MinValue;
+diff --git a/src/TetrioParity.Desktop/MainWindow.xaml b/src/TetrioParity.Desktop/MainWindow.xaml
+index 4a4e19e..6b4424d 100644
+--- a/src/TetrioParity.Desktop/MainWindow.xaml
++++ b/src/TetrioParity.Desktop/MainWindow.xaml
+@@ -482,7 +482,7 @@
+                                     <RowDefinition Height="Auto" />
+                                 </Grid.RowDefinitions>
+                                 <TextBlock x:Name="TSpinRowsStatusText" Text="盤面待ち" FontSize="12" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" />
+-                                <StackPanel Grid.Row="1" Margin="0,6,0,8">
++                                <StackPanel Grid.Row="1" Margin="0,4,0,4">
+                                     <WrapPanel>
+                                         <CheckBox x:Name="TSpinDoubleCheckBox" Content="TSD" IsChecked="True" Margin="0,0,10,4" Foreground="#F4F7FB" Click="TSpinFilter_Changed" />
+                                         <CheckBox x:Name="TSpinTripleCheckBox" Content="TST" IsChecked="True" Margin="0,0,10,4" Foreground="#F4F7FB" Click="TSpinFilter_Changed" />
+@@ -508,6 +508,7 @@
+                                             <ComboBoxItem Content="HOLDあり" />
+                                         </ComboBox>
+                                     </Grid>
++                                    <CheckBox x:Name="TSpinEachStartCheckBox" Content="最初に置く場所ごとに分ける" Margin="0,0,0,4" Foreground="#F4F7FB" ToolTip="入れないときは、T-spin 1つにつき、いちばん短い手順を1行で出します。" Click="TSpinFilter_Changed" />
+                                     <TextBlock Text="一覧から除く手順" FontSize="11" Margin="0,0,0,3" Foreground="{StaticResource MutedBrush}" />
+                                     <WrapPanel>
+                                         <CheckBox x:Name="TSpinNoClearCheckBox" Content="途中で列消し" Margin="0,0,10,0" Foreground="#F4F7FB" Click="TSpinFilter_Changed" />
+diff --git a/src/TetrioParity.Desktop/MainWindow.xaml.cs b/src/TetrioParity.Desktop/MainWindow.xaml.cs
+index 368e091..a01e50e 100644
+--- a/src/TetrioParity.Desktop/MainWindow.xaml.cs
++++ b/src/TetrioParity.Desktop/MainWindow.xaml.cs
+@@ -108,7 +108,8 @@ public partial class MainWindow : Window
+                 int.TryParse(Environment.GetEnvironmentVariable("TETRIO_TSPIN_MEMORY_MB"), out var megabytes) && megabytes is >= 16 and <= 16384 ? megabytes : null,
+                 // numbers only: how the placement stood to what was shown, so that a session tells how often the player follows the list
+                 (p, shown, stood) => DiagnosticLog.Info($"TSPIN played as={p.As} shown={shown} rank={p.Rank} rows={p.Rows} placements={p.Placements} lines={p.Lines} mini={p.Mini} spin={p.Spin} " +
+-                    $"completeTo={p.CompleteTo} found={p.Found} after={stood.TotalMilliseconds:F0}ms")));
++                    $"completeTo={p.CompleteTo} found={p.Found} after={stood.TotalMilliseconds:F0}ms"),
++                Environment.GetEnvironmentVariable("TETRIO_TSPIN_PATTERNS")?.Trim() != "0"));
+         _liveController.ViewChanged += ApplyLiveView;
+         _liveController.Logged += AddEvent;
+         _liveController.TSpinRowsChanged += RenderTSpinRows;
+@@ -492,7 +493,7 @@ public partial class MainWindow : Window
+             (TSpinSingleCheckBox.IsChecked == true ? TSpinKinds.Single : 0) | (TSpinMiniCheckBox.IsChecked == true ? TSpinKinds.Mini : 0),
+             TSpinMostPlacementsCombo.SelectedIndex is > 0 and var most ? most + 1 : TetrioParity.ContinuationRuntime.TSpinWay.Most,
+             TSpinHoldCombo.SelectedIndex switch { 1 => TSpinHoldUse.Without, 2 => TSpinHoldUse.With, _ => TSpinHoldUse.Any },
+-            TSpinNoClearCheckBox.IsChecked == true, TSpinNoTuckCheckBox.IsChecked == true, TSpinNoSetupTCheckBox.IsChecked == true);
++            TSpinNoClearCheckBox.IsChecked == true, TSpinNoTuckCheckBox.IsChecked == true, TSpinNoSetupTCheckBox.IsChecked == true, TSpinEachStartCheckBox.IsChecked == true);
+     }
+ 
+     private void RenderNextQueue() => RenderPieceFlow();
+@@ -622,6 +623,7 @@ public partial class MainWindow : Window
+         var presentation = DecisionAnalysisPresentation.Create(telemetry);
+         DecisionSearchStateText.Text = telemetry.State switch
+         {
++            _ when telemetry.IsResting => TSpinSuggestionPresentation.RestingState(_liveRuntime.Snapshot?.CurrentTSpinSuggestions),
+             DecisionAnalysisState.Searching => "探索中",
+             DecisionAnalysisState.Completed when presentation.HasRecommendation => "候補あり",
+             DecisionAnalysisState.Completed when telemetry.Result?.CurrentTSpinTerrain?.HasConstructibleTerrain == true => "T-spin地形あり",
+@@ -630,7 +632,7 @@ public partial class MainWindow : Window
+             DecisionAnalysisState.Failed => "探索エラー",
+             _ => "待機",
+         };
+-        DecisionMoveText.Text = presentation.MoveText;
++        DecisionMoveText.Text = telemetry.IsResting ? TSpinSuggestionPresentation.RestingText(_liveRuntime.Snapshot?.CurrentTSpinSuggestions) : presentation.MoveText;
+         DecisionTerminalText.Text = presentation.TerminalText;
+         DecisionTotalPiecesHeadingText.Text = presentation.IsRerooted
+             ? "残り使用ミノ数"
+diff --git a/src/TetrioParity.Desktop/OverlayWindow.xaml.cs b/src/TetrioParity.Desktop/OverlayWindow.xaml.cs
+index 8db557c..dd3f12b 100644
+--- a/src/TetrioParity.Desktop/OverlayWindow.xaml.cs
++++ b/src/TetrioParity.Desktop/OverlayWindow.xaml.cs
+@@ -257,16 +257,16 @@ public partial class OverlayWindow : Window, IOverlaySink
+ 
+     private void PresentSupplementalSearch(DecisionAnalysisTelemetry? telemetry, TSpinSuggestionPresentation? suggestions, TSpinSuggestions? ways)
+     {
+-        if (telemetry is { IsResting: true } && ways is not null)
++        if (telemetry is { IsResting: true })
+         {
+             // the search of the ways has the position; the other one does not run
+-            var progress = TSpinSuggestionPresentation.Progress(ways);
+-            OverlaySearchState.Text = $"探索 {(suggestions is null ? "" : "候補あり · ")}{progress}";
++            var progress = ways is null ? "" : TSpinSuggestionPresentation.Progress(ways);
++            OverlaySearchState.Text = ways is null ? $"探索 {TSpinSuggestionPresentation.RestingState(null)}" : $"探索 {(suggestions is null ? "" : "候補あり · ")}{progress}";
+             OverlaySearchState.ToolTip = null;
+-            OverlaySearchBudget.Text = "T-spin の手順を全部探しています";
++            OverlaySearchBudget.Text = ways is null ? "" : "T-spin の手順を全部探しています";
+             OverlaySearchBudget.ToolTip = null;
+             OverlayRankingSummary.Text = progress;
+-            OverlayTopCandidates.Text = "候補を探索中";
++            OverlayTopCandidates.Text = TSpinSuggestionPresentation.RestingText(ways);
+             OverlayTopCandidates.ToolTip = null;
+             if (suggestions is not null) RenderSuggestions(suggestions);
+             return;
+diff --git a/src/TetrioParity.Desktop/TSpinRowList.cs b/src/TetrioParity.Desktop/TSpinRowList.cs
+index 9edd2e0..73ed004 100644
+--- a/src/TetrioParity.Desktop/TSpinRowList.cs
++++ b/src/TetrioParity.Desktop/TSpinRowList.cs
+@@ -13,12 +13,16 @@ public sealed class TSpinRowItem(TSpinRow row)
+     /// <summary>"TSD · 3手 · T 6-8列": the T is what rows with the same way differ in.</summary>
+     public string Title { get; } = $"{DecisionAnalysisPresentation.FormatTerminal(row.Way.Lines, row.Way.Classification)} · {row.Way.Pieces}手 · T {Columns(row.Way.Steps[^1])}";
+ 
+-    /// <summary>"O 5-6列 → S 7-9列 → H·T"; a placement in brackets is only parked there (only when a search has proven it).</summary>
+-    public string Way { get; } = string.Join(" → ", row.Way.Steps.Select((s, i) =>
++    /// <summary>The pieces that matter, in order: "S 7-9列 → H·T（ほかに O を置く）". The others are parked; where, is in Detail.</summary>
++    public string Way { get; } = WayOf(row);
++
++    private static string WayOf(TSpinRow row)
+     {
+-        var text = $"{(s.UsesHold ? "H·" : "")}{s.Piece}{(i < row.Way.Steps.Count - 1 && i < 2 ? $" {Columns(s)}" : "")}";
+-        return row.Parked is { } parked && (parked >> i & 1) != 0 ? $"({text})" : text;
+-    }));
++        var (steps, parked) = (row.Way.Steps, (int)(row.Parked ?? 0));
++        var needed = Enumerable.Range(0, steps.Count).Where(i => (parked >> i & 1) == 0).ToList();
++        var text = string.Join(" → ", needed.Select((i, at) => $"{(steps[i].UsesHold ? "H·" : "")}{steps[i].Piece}{(i < steps.Count - 1 && at < 2 ? $" {Columns(steps[i])}" : "")}"));
++        return parked == 0 ? text : $"{text}（ほかに {string.Join("・", Enumerable.Range(0, steps.Count).Where(i => (parked >> i & 1) != 0).Select(i => steps[i].Piece))} を置く）";
++    }
+ 
+     public string Facts { get; } = string.Join("・", new[]
+     {
+@@ -28,9 +32,9 @@ public sealed class TSpinRowItem(TSpinRow row)
+         (row.Find.Facts & ContinuationRuntime.TSpinFacts.Tuck) != 0 ? "もぐり込み" : null,
+     }.OfType<string>());
+ 
+-    /// <summary>All steps in running text: "1. Oを5-6列・上向き → 2. …".</summary>
++    /// <summary>All steps in running text: "1. Oを5-6列・上向き → 2. …". A parked piece is said to be parked here: that it could go elsewhere is not proven.</summary>
+     public static string Detail(TSpinRow row) => string.Join(" → ", row.Way.Steps.Select((s, i) =>
+-        $"{i + 1}. {DecisionAnalysisPresentation.FormatFirstMove(Key(s))}{(s.Lines > 0 ? $"（{s.Lines}列消し）" : "")}".Replace(' ', '\u00A0')));
++        $"{i + 1}. {DecisionAnalysisPresentation.FormatFirstMove(Key(s))}{(s.Lines > 0 ? $"（{s.Lines}列消し）" : "")}{((row.Parked ?? 0) >> i & 1) switch { 0 => "", _ => "（ここに置いておくだけ）" }}".Replace(' ', '\u00A0')));
+ 
+     public static FirstMoveKey FirstMove(TSpinRow row) => Key(row.Way.Steps[0]);
+ 
+diff --git a/src/TetrioParity.Desktop/TSpinSuggestionPresentation.cs b/src/TetrioParity.Desktop/TSpinSuggestionPresentation.cs
+index 444db88..a7c9cac 100644
+--- a/src/TetrioParity.Desktop/TSpinSuggestionPresentation.cs
++++ b/src/TetrioParity.Desktop/TSpinSuggestionPresentation.cs
+@@ -36,6 +36,20 @@ internal sealed class TSpinSuggestionPresentation
+         _ => s.CompleteTo > 0 ? $"{s.CompleteTo}手まで全部 · 続きを探索中" : s.Complete ? "探索完了" : "探索中",
+     };
+ 
++    /// <summary>In place of the state of the decision search while it rests. ways: null = switched off, and with TETRIO_DECISION_SEARCH=off nothing searches.</summary>
++    public static string RestingState(TSpinSuggestions? ways) => ways is null ? "停止中" : ways.Items.Count > 0 ? "候補あり" : HasEnded(ways) ? "候補なし" : "探索中";
++
++    /// <summary>In place of the candidates while there are none.</summary>
++    public static string RestingText(TSpinSuggestions? ways) => ways switch
++    {
++        null => "探索は設定で止めています",
++        { End: TSpinSearchEnd.Everything } => "見えているミノでの候補はありません",
++        { End: TSpinSearchEnd.Memory } => $"{ways.CompleteTo}手までの候補はありません",
++        _ => HasEnded(ways) ? "候補なし" : "候補を探索中",
++    };
++
++    private static bool HasEnded(TSpinSuggestions s) => s.Complete || s.End != TSpinSearchEnd.None;
++
+     /// <summary>decision: DecisionAnalysisPresentation.Create of the same snapshot, null without one.</summary>
+     public static TSpinSuggestionPresentation? Create(TSpinSuggestions? suggestions, DecisionAnalysisPresentation? decision)
+     {
+diff --git a/src/TetrioParity.Engine/Models/TSpinRows.cs b/src/TetrioParity.Engine/Models/TSpinRows.cs
+index 8d12cb6..a77d0fe 100644
+--- a/src/TetrioParity.Engine/Models/TSpinRows.cs
++++ b/src/TetrioParity.Engine/Models/TSpinRows.cs
+@@ -8,10 +8,13 @@ public enum TSpinKinds { None = 0, Single = 1, Double = 2, Triple = 4, Mini = 8,
+ 
+ public enum TSpinHoldUse { Any, Without, With }
+ 
+-/// <summary>What the long list shows. It is applied to every find, so a way that fits is never hidden behind one that does not.</summary>
++/// <summary>What the long list shows. It is applied to every find, so a way that fits is never hidden behind one that does not. EachStart: a row for every first placement of a T-spin, not one for each T-spin.</summary>
+ public sealed record TSpinRowFilter(TSpinKinds Kinds = TSpinKinds.Full, int MostPlacements = TSpinWay.Most, TSpinHoldUse Hold = TSpinHoldUse.Any,
+-    bool WithoutSetupClear = false, bool WithoutTuck = false, bool WithoutSetupT = false)
++    bool WithoutSetupClear = false, bool WithoutTuck = false, bool WithoutSetupT = false, bool EachStart = false)
+ {
++    /// <summary>Finds with the same number share a row.</summary>
++    public ulong RowOf(in TSpinFind f) => EachStart ? TSpinRow.KeyOf(f) : TSpinRow.SpinOf(f);
++
+     public bool Wants(in TSpinFind f) =>
+         f.Placements <= MostPlacements && (Kinds & KindOf(f)) != 0 &&
+         (Hold == TSpinHoldUse.Any || (f.Facts & TSpinFacts.Hold) != 0 == (Hold == TSpinHoldUse.With)) &&
+@@ -21,8 +24,9 @@ public sealed record TSpinRowFilter(TSpinKinds Kinds = TSpinKinds.Full, int Most
+ }
+ 
+ /// <summary>
+-/// One line of the long list: a first placement with its HOLD and a slot of the T, with kind and lines; Way: the best one of it that passes the filter, checked by the app's own
+-/// rules. Parked: bit i = placement i of the way has nothing to do with the T-spin and can go elsewhere; null while no search can prove that.
++/// One line of the long list: a slot of the T with kind and lines (with TSpinRowFilter.EachStart also a first placement with its HOLD); Way: the best one of it that passes the filter, checked by the app's own
++/// rules. Parked: bit i = the T-spin is there without placement i of the way as well, so that piece is only parked where the way puts it. It is not proven that it can go anywhere
++/// else. Null: not known.
+ /// </summary>
+ public sealed record TSpinRow(ulong Key, TSpinFind Find, TSpinSuggestion Way, byte? Parked = null)
+ {
+@@ -33,6 +37,9 @@ public sealed record TSpinRow(ulong Key, TSpinFind Find, TSpinSuggestion Way, by
+         return f.Way.Low & 0x7FFF | last << 15 | (ulong)(f.Kind & 3) << 29 | (ulong)(f.Lines & 3) << 31;
+     }
+ 
++    /// <summary>The T-spin alone: slot, kind, lines.</summary>
++    public static ulong SpinOf(in TSpinFind f) => KeyOf(f) >> 15;
++
+     /// <summary>The present order (ContinuationRoute.Compare), then more lines, then the key: it does not depend on what else was found, so that rows only come in between.</summary>
+     public static int Compare(in TSpinFind a, in TSpinFind b)
+     {
+diff --git a/src/TetrioParity.Engine/Realtime/TSpinRowTable.cs b/src/TetrioParity.Engine/Realtime/TSpinRowTable.cs
+index 214e1df..c2007df 100644
+--- a/src/TetrioParity.Engine/Realtime/TSpinRowTable.cs
++++ b/src/TetrioParity.Engine/Realtime/TSpinRowTable.cs
+@@ -15,7 +15,8 @@ public sealed class TSpinRowTable
+     private readonly List<TSpinFind> _rows = [];
+     private readonly Dictionary<ulong, TSpinFind> _chosen = []; // by row, of the filter
+     private readonly Dictionary<ulong, TSpinRow> _checked = [];
+-    private readonly HashSet<ulong> _refused = [];
++    private readonly HashSet<TSpinFind> _refused = [];
++    private readonly TSpinPatternSearch _parts = new(); // which pieces of a way matter; of the filling thread
+     private readonly List<TSpinFind> _news = [], _toCheck = []; // of the filling thread
+     private TSpinPosition? _position;
+     private TSpinFindStore? _store;
+@@ -74,20 +75,23 @@ public sealed class TSpinRowTable
+         _toCheck.Clear();
+         lock (_gate)
+             for (var i = Math.Max(0, _lookAt - margin); i < Math.Min(_rows.Count, _lookAt + _lookCount + margin); i++)
+-                if (!(_checked.TryGetValue(TSpinRow.KeyOf(_rows[i]), out var row) && row.Find == _rows[i])) _toCheck.Add(_rows[i]);
++                if (!(_checked.TryGetValue(_filter.RowOf(_rows[i]), out var row) && row.Find == _rows[i])) _toCheck.Add(_rows[i]);
+         foreach (var f in _toCheck)
+         {
+             if (token.IsCancellationRequested) break;
+             var way = verifier.Verify(_position!, f);
++            var parked = way is null ? (byte)0 : (byte)(~_parts.Describe(_store!.Root, f).Essential & (1 << f.Placements) - 1);
+             lock (_gate)
+             {
+-                var key = TSpinRow.KeyOf(f);
+-                if (way is not null) _checked[key] = new(key, f, way);
++                var key = _filter.RowOf(f);
++                if (way is not null) _checked[key] = new(key, f, way, parked);
+                 else
+                 {
+                     Refused++;
+-                    _refused.Add(key);
++                    _refused.Add(f);
+                     if (Find(f) is >= 0 and var at) _rows.RemoveAt(at);
++                    _chosen.Remove(key);
++                    _read = 0; // Take looks for another way of this row
+                 }
+             }
+         }
+@@ -108,7 +112,7 @@ public sealed class TSpinRowTable
+         {
+             if (contextId != ContextId) return 0;
+             for (var i = 0; i < lines.Length && offset + i < _rows.Count; i++)
+-                if (offset + i >= 0 && _checked.TryGetValue(TSpinRow.KeyOf(_rows[offset + i]), out var row)) lines[i] = row; // an older way of the row is right as well
++                if (offset + i >= 0 && _checked.TryGetValue(_filter.RowOf(_rows[offset + i]), out var row)) lines[i] = row; // an older way of the row is right as well
+             return _rows.Count;
+         }
+     }
+@@ -122,7 +126,7 @@ public sealed class TSpinRowTable
+     /// <summary>The row at an index, also one that is not checked.</summary>
+     public ulong? KeyAt(long contextId, int index)
+     {
+-        lock (_gate) return contextId == ContextId && index >= 0 && index < _rows.Count ? TSpinRow.KeyOf(_rows[index]) : null;
++        lock (_gate) return contextId == ContextId && index >= 0 && index < _rows.Count ? _filter.RowOf(_rows[index]) : null;
+     }
+ 
+     /// <summary>What the view shows now. True: it has moved, and rows may have to be checked.</summary>
+@@ -139,8 +143,8 @@ public sealed class TSpinRowTable
+     private void Choose(in TSpinFind f)
+     {
+         if (!_filter.Wants(f)) return;
+-        var key = TSpinRow.KeyOf(f);
+-        if (_refused.Contains(key)) return;
++        var key = _filter.RowOf(f);
++        if (_refused.Contains(f)) return;
+         if (_chosen.TryGetValue(key, out var old))
+         {
+             if (!TSpinRow.IsBetter(f, old)) return;
+diff --git a/src/TetrioParity.Engine/Realtime/TSpinSuggestionCoordinator.cs b/src/TetrioParity.Engine/Realtime/TSpinSuggestionCoordinator.cs
+index 2c1df1c..84be6fa 100644
+--- a/src/TetrioParity.Engine/Realtime/TSpinSuggestionCoordinator.cs
++++ b/src/TetrioParity.Engine/Realtime/TSpinSuggestionCoordinator.cs
+@@ -28,6 +28,7 @@ public sealed class TSpinSuggestionCoordinator : IAsyncDisposable
+         public volatile TSpinSearchEnd End;
+         public (int Count, int Complete, bool Ended) Told = (0, 0, false);
+         public bool Listed, RowsChanged, EndShown; // of the thread of the rows
++        public bool PatternsAsked; // of the publisher
+     }
+ 
+     /// <summary>All threads this long for a new position (5 placements are complete by then in 97% of them), then LastingThreads until the next one.</summary>
+@@ -52,8 +53,9 @@ public sealed class TSpinSuggestionCoordinator : IAsyncDisposable
+     private volatile bool _coreFailed; // from then on ContinuationRouteFinder searches
+     private readonly ConcurrentQueue<Work> _offers = []; // with a core: its Run keeps the worker busy as long as the position stays
+     private readonly TSpinBudget? _coreBudget;
+-    private readonly Thread? _publisher, _rowMaker;
+-    private readonly AutoResetEvent _news = new(false), _rowNews = new(false);
++    private readonly Thread? _publisher, _rowMaker, _patternFinder;
++    private readonly AutoResetEvent _news = new(false), _rowNews = new(false), _patternNews = new(false);
++    private volatile Search? _patterns; // the position that TSpinPatternSearch is asked for
+     private readonly object _order = new(); // two threads publish: what was made later is told later
+     private volatile Search? _search;
+     private volatile ContinuationQueueRootSearch? _net;
+@@ -68,7 +70,7 @@ public sealed class TSpinSuggestionCoordinator : IAsyncDisposable
+     private long _latest;
+ 
+     /// <summary>search: only orders ways that are equal otherwise. core: owned from now on.</summary>
+-    public TSpinSuggestionCoordinator(ContinuationQueueRootSearch? search = null, double budgetMilliseconds = BudgetMilliseconds, ITSpinCore? core = null, TSpinBudget? coreBudget = null)
++    public TSpinSuggestionCoordinator(ContinuationQueueRootSearch? search = null, double budgetMilliseconds = BudgetMilliseconds, ITSpinCore? core = null, TSpinBudget? coreBudget = null, bool longPatterns = false)
+     {
+         (_core, _coreBudget, _net) = (core, coreBudget ?? (core is null ? null : new TSpinBudget(1, 1)), search);
+         if (core is not null)
+@@ -77,6 +79,11 @@ public sealed class TSpinSuggestionCoordinator : IAsyncDisposable
+             _publisher.Start();
+             _rowMaker = new Thread(MakeRows) { IsBackground = true, Name = "tspin-rows", Priority = ThreadPriority.Lowest };
+             _rowMaker.Start();
++            if (longPatterns)
++            {
++                _patternFinder = new Thread(FindPatterns) { IsBackground = true, Name = "tspin-patterns", Priority = ThreadPriority.BelowNormal };
++                _patternFinder.Start();
++            }
+         }
+         _finder = new ContinuationRouteFinder(search);
+         _budget = budgetMilliseconds;
+@@ -89,14 +96,15 @@ public sealed class TSpinSuggestionCoordinator : IAsyncDisposable
+     /// can not run it, or threads is 0.
+     /// </summary>
+     /// <param name="burst">All threads this long for a new position, null = 1 s; after it `lasting` threads (null = 2) until the next one. It never ends the search.</param>
++    /// <param name="longPatterns">Look for ways of 6 and 7 placements at once where no short one exists (FindPatterns).</param>
+     /// <param name="megabytes">Limit of the memory for the boards of the core, null = by the free memory (Megabytes).</param>
+     public static TSpinSuggestionCoordinator Create(int? threads, Action<Exception>? failed = null, Action<TSpinPosition, int>? refused = null, TimeSpan? burst = null, int? lasting = null, int? megabytes = null,
+-        Action<TSpinPlayed, int, TimeSpan>? played = null)
++        Action<TSpinPlayed, int, TimeSpan>? played = null, bool longPatterns = true)
+     {
+         var count = Math.Clamp(threads ?? Math.Clamp(Environment.ProcessorCount / 4, 1, 4), 0, Environment.ProcessorCount);
+         return count == 0 || !TSpinCompleteCoreA1.IsSupported
+             ? new() { Failed = failed, Refused = refused }
+-            : new(core: new TSpinCompleteCoreA1(count) { MaxBytes = (long)(megabytes ?? Megabytes(GC.GetGCMemoryInfo())) << 20 }, coreBudget: new TSpinBudget(count, 1, lasting ?? LastingThreads, burst ?? Burst)) { Failed = failed, Refused = refused, Played = played };
++            : new(core: new TSpinCompleteCoreA1(count) { MaxBytes = (long)(megabytes ?? Megabytes(GC.GetGCMemoryInfo())) << 20 }, coreBudget: new TSpinBudget(count, 1, lasting ?? LastingThreads, burst ?? Burst), longPatterns: longPatterns) { Failed = failed, Refused = refused, Played = played };
+     }
+ 
+     /// <summary>
+@@ -169,6 +177,9 @@ public sealed class TSpinSuggestionCoordinator : IAsyncDisposable
+         }
+     }
+ 
++    /// <summary>For a test: the search without a core fails from now on.</summary>
++    internal void BreakFinder() => _finder = null!;
++
+     /// <summary>The net that orders equal ways, once it is loaded.</summary>
+     public void Use(ContinuationQueueRootSearch search)
+     {
+@@ -262,7 +273,13 @@ public sealed class TSpinSuggestionCoordinator : IAsyncDisposable
+                     Publish(work, routes, work.Offered is null);
+                 }
+                 catch (OperationCanceledException) when (!_life.IsCancellationRequested) { }
+-                catch (Exception error) when (error is not OperationCanceledException) { Failed?.Invoke(error); }
++                catch (Exception error) when (error is not OperationCanceledException)
++                {
++                    Failed?.Invoke(error);
++                    // no more will come: who waits for the ways must not wait for ever
++                    try { Publish(work, [], true); }
++                    catch (Exception again) { Failed?.Invoke(again); }
++                }
+             }
+         }
+         catch (OperationCanceledException) { }
+@@ -375,6 +392,15 @@ public sealed class TSpinSuggestionCoordinator : IAsyncDisposable
+                     if (chosen) Publish(search.Work, TSpinFindSelection.Shown(search.Store, search.Work.Root, _net, search.Work.Position.MinimumLines, search.Token), state.Item3, search.Store, state.Item2);
+                     if (state.Item3 && !_listWanted) PublishRows(search, null); // how the search has ended
+                 }
++                if (_patternFinder is not null && !search.PatternsAsked && state.Item2 >= PatternsAfter)
++                {
++                    search.PatternsAsked = true;
++                    if (!HasFull(search))
++                    {
++                        _patterns = search;
++                        _patternNews.Set();
++                    }
++                }
+                 pending = (search.Store.Count, search.Store.CompleteTo, search.Ended) != search.Told;
+             }
+             catch (OperationCanceledException) { }
+@@ -382,6 +408,45 @@ public sealed class TSpinSuggestionCoordinator : IAsyncDisposable
+         }
+     }
+ 
++    private static bool HasFull(Search search)
++    {
++        foreach (var f in search.Store.ToArray()) if (f.Kind > 1 && f.Lines >= search.Work.Position.MinimumLines) return true;
++        return false;
++    }
++
++    /// <summary>
++    /// Where no short way to a full T-spin exists: ways of 6 and 7 placements in which at most two pieces matter and the others are only parked. In 10 of 35 such positions there
++    /// is one, after 49 ms (median) instead of 200 or more by the core, which goes on beside it and stays the one that says what is complete. Not in other positions: there the
++    /// core is as fast, and a run makes 6 MB of garbage.
++    /// </summary>
++    private void FindPatterns()
++    {
++        var finder = new TSpinPatternSearch();
++        while (!_life.IsCancellationRequested)
++        {
++            _patternNews.WaitOne();
++            if (_life.IsCancellationRequested || _patterns is not { } search || search.Token.IsCancellationRequested) continue;
++            try { finder.Run(search.Store.Root, MostPlacements, PatternPieces, new PatternSink(search), search.Token); }
++            catch (OperationCanceledException) { }
++            catch (Exception error) { Failed?.Invoke(error); }
++        }
++    }
++
++    private const int PatternsAfter = 4, PatternPieces = 2;
++
++    /// <summary>The ways go where the core tells its own; what is complete is not told.</summary>
++    private sealed class PatternSink(Search search) : ITSpinPatternSink
++    {
++        public void Found(ReadOnlySpan<TSpinPattern> patterns)
++        {
++            var finds = new TSpinFind[patterns.Length];
++            for (var i = 0; i < finds.Length; i++) finds[i] = new(patterns[i].Way, patterns[i].Placements, patterns[i].Kind, patterns[i].Lines, patterns[i].Facts);
++            if (!search.Token.IsCancellationRequested) search.Store.Found(finds);
++        }
++
++        public void Complete(int placements) { }
++    }
++
+     /// <summary>The long list, while somebody looks at it: on the lowest priority, and only after the short ways are out, so that these come no later.</summary>
+     private void MakeRows()
+     {
+@@ -415,8 +480,12 @@ public sealed class TSpinSuggestionCoordinator : IAsyncDisposable
+                     if (first) PublishRows(search, _table.Snapshot());
+                     var refused = _table.Refused;
+                     _table.Check(_listVerifier, look == 2, search.Token);
+-                    if (_table.Refused > refused) Refused?.Invoke(search.Work.Position, _table.Refused - refused);
+                     PublishRows(search, _table.Snapshot());
++                    if (_table.Refused > refused)
++                    {
++                        Refused?.Invoke(search.Work.Position, _table.Refused - refused);
++                        search.RowsChanged = true; // the next best way of the row
++                    }
+                     last = Stopwatch.GetTimestamp();
+                 }
+                 busy = search.RowsChanged;
+@@ -496,8 +565,9 @@ public sealed class TSpinSuggestionCoordinator : IAsyncDisposable
+             _work.CompleteAdding();
+         }
+         News();
++        _patternNews.Set();
+         // the core must not be used any more when it is given back; its Run ends within a few milliseconds of the cancel
+-        if (_core is not null && _thread.Join(2000) && _publisher!.Join(2000) && _rowMaker!.Join(2000))
++        if (_core is not null && _thread.Join(2000) && _publisher!.Join(2000) && _rowMaker!.Join(2000) && _patternFinder?.Join(2000) != false)
+         {
+             _core.Dispose();
+             _coreBudget!.Dispose();
+diff --git a/tests/TetrioParity.Continuation.Tests/DecisionGateTests.cs b/tests/TetrioParity.Continuation.Tests/DecisionGateTests.cs
+index f2b4fc9..1cc8333 100644
+--- a/tests/TetrioParity.Continuation.Tests/DecisionGateTests.cs
++++ b/tests/TetrioParity.Continuation.Tests/DecisionGateTests.cs
+@@ -66,6 +66,57 @@ internal static class DecisionGateTests
+         finally { ways.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
+     }
+ 
++    /// <summary>After the end of a session no ways come back, and the core does not go on with the board that is over.</summary>
++    public static void SessionEnds()
++    {
++        var ways = TSpinSuggestionCoordinator.Create(2);
++        using var fixture = new Fixture(null, ways);
++        try
++        {
++            var played = 0;
++            fixture.Play(RecordedFlowTests.Read(), () => played++);
++            var told = 0;
++            ways.Updated += (_, _) => Interlocked.Increment(ref told);
++            var context = ways.LatestContextId;
++            fixture.Controller.Recovery.FinishSession();
++            Check(ways.LatestContextId > context, "the search is told that the position is gone");
++            Thread.Sleep(50); // what was on its way
++            var before = Volatile.Read(ref told);
++            Thread.Sleep(400);
++            Equal(before, Volatile.Read(ref told));
++            fixture.PumpUntil(() => true);
++            Check(played > 10 && fixture.Runtime.Snapshot is { SyncState: SyncState.Suspended, CurrentTSpinSuggestions: null, CurrentDecisionAnalysis: null }, "nothing comes back");
++        }
++        finally { ways.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
++    }
++
++    /// <summary>When the core and the search that replaces it both fail, that counts as "no way known": the decision search runs. And what is said while nothing searches.</summary>
++    public static void FailuresAndTexts()
++    {
++        var ways = new TSpinSuggestionCoordinator(core: new Broken(), coreBudget: new TetrioParity.ContinuationRuntime.TSpinBudget(1, 1)) { Failed = _ => { } };
++        TSpinSuggestions? last = null;
++        ways.Updated += (_, s) => last = s;
++        ways.BreakFinder();
++        ways.Submit(SuggestionTests.Positions(1, 5).First());
++        Check(SpinWait.SpinUntil(() => last is { Complete: true }, 3000), "the end is told");
++        Check(last!.Items.Count == 0 && new DecisionSearchGate(DecisionSearchGate.Mode.Auto).Wants(last), "the decision search runs");
++        ways.DisposeAsync().AsTask().GetAwaiter().GetResult();
++        Equal("候補を探索中", TSpinSuggestionPresentation.RestingText(Of(0, 3)));
++        Equal("候補なし", TSpinSuggestionPresentation.RestingText(Of(0, 0, complete: true)));
++        Equal("6手までの候補はありません", TSpinSuggestionPresentation.RestingText(Of(0, 6, complete: true) with { End = TSpinSearchEnd.Memory }));
++        Equal("見えているミノでの候補はありません", TSpinSuggestionPresentation.RestingText(Of(0, 7, complete: true) with { End = TSpinSearchEnd.Everything }));
++        Equal("停止中", TSpinSuggestionPresentation.RestingState(null));
++        Equal("候補あり", TSpinSuggestionPresentation.RestingState(Of(1, 4)));
++    }
++
++    private sealed class Broken : TetrioParity.ContinuationRuntime.ITSpinCore
++    {
++        public int Run(TetrioParity.ContinuationRuntime.TSpinRoot root, int most, TetrioParity.ContinuationRuntime.ITSpinSink sink, TetrioParity.ContinuationRuntime.ITSpinBudget budget, CancellationToken token) => throw new InvalidOperationException("test");
++        public long MaxBytes { get; set; }
++        public void Trim(long bytes) { }
++        public void Dispose() { }
++    }
++
+     /// <summary>The rating beside a way is the one that the decision search gives the same way.</summary>
+     public static void QualityOfAWay()
+     {
+diff --git a/tests/TetrioParity.Continuation.Tests/Program.cs b/tests/TetrioParity.Continuation.Tests/Program.cs
+index 0e70ed5..868c084 100644
+--- a/tests/TetrioParity.Continuation.Tests/Program.cs
++++ b/tests/TetrioParity.Continuation.Tests/Program.cs
+@@ -86,6 +86,11 @@ internal static class Program
+             ("decision search: when it runs", DecisionGateTests.Rules),
+             ("decision search: rests beside a way, in the live wiring", DecisionGateTests.ThroughTheLiveWiring),
+             ("decision search: the rating of a way without it", DecisionGateTests.QualityOfAWay),
++            ("decision search: failures count as no way, texts", DecisionGateTests.FailuresAndTexts),
++            ("suggestions: a session ends", DecisionGateTests.SessionEnds),
++            ("suggestions: longer ways where no short one exists", SuggestionTests.LongPatterns),
++            ("suggestions: reused after a cancel", SuggestionTests.ReusedAfterACancel),
++            ("suggestions: the pieces that matter", SuggestionTests.PartsThatMatter),
+             ("texts: columns are those of the cells", SuggestionTests.ColumnTexts),
+             ("refiner: settings, off by default", RefinerTests.Settings),
+             ("refiner: an unexpected error at the start leaves the first values", RefinerTests.BrokenStart),
+diff --git a/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs b/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs
+index 8583c91..01bf095 100644
+--- a/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs
++++ b/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs
+@@ -358,6 +358,7 @@ internal static class SuggestionTests
+             c.Updated += (_, u) => { if (u.CompleteTo >= 3 && u.Items is not [{ Pieces: 3, Lines: 2 }, ..]) problems.Enqueue($"complete to {u.CompleteTo} with {(u.Items.Count > 0 ? u.Items[0].ToString() : "nothing")}"); };
+             c.Submit(p);
+             Check(SpinWait.SpinUntil(() => last is { CompleteTo: >= 4 }, 20000) && last!.Rows is null && last.All!.Count > 0, "no rows while nobody looks");
++            c.Filter = new(EachStart: true);
+             c.ListWanted = true;
+             Check(SpinWait.SpinUntil(() => last is { Rows.CompleteTo: >= 5 }, 60000), $"five placements complete: {last?.CompleteTo}");
+             var s = last!;
+@@ -368,7 +369,7 @@ internal static class SuggestionTests
+             Check(s.Items[0] is { Pieces: 3, Lines: 2, IsProper: true } && s.Items[0].Steps[0] is { Piece: CellKind.O, OriginX: 3, OriginY: 3 }, "the first way");
+             // every find under the filter has its row, in order; what can be seen is checked, the rest says that it is not
+             TSpinRow?[] Rows(TSpinSuggestions of, int from, int count) { var lines = new TSpinRow?[count]; of.Rows!.Table.Read(of.ContextId, from, lines); return lines; }
+-            var filter = new TSpinRowFilter();
++            var filter = new TSpinRowFilter(EachStart: true);
+             var table = s.Rows!.Table;
+             List<ulong> Keys() => [.. Enumerable.Range(0, table.Read(s.ContextId, 0, [])).Select(i => table.KeyAt(s.ContextId, i)).OfType<ulong>()];
+             // the search goes on and the list follows it
+@@ -390,11 +391,33 @@ internal static class SuggestionTests
+             Check(Rows(s, 0, keys.Count).Count(r => r is not null) < keys.Count, "not everything is checked");
+             // a filter works at once on what is known
+             var before = s.Rows.Count;
+-            c.Filter = new(TSpinKinds.Double, MostPlacements: 4);
++            c.Filter = new(TSpinKinds.Double, MostPlacements: 4, EachStart: true);
+             Check(SpinWait.SpinUntil(() => last is { Rows.Filter.Kinds: TSpinKinds.Double } && Rows(last, 0, 1)[0] is not null, 5000), "filter");
+             Check(Rows(last!, 0, last!.Rows!.Count).Where(r => r is not null).All(r => r!.Find.Lines == 2 && r.Find.Placements <= 4) && last.Rows.Count < before, "only TSD up to 4");
+             c.Filter = filter with { Hold = TSpinHoldUse.Without };
+             Check(SpinWait.SpinUntil(() => last is { Rows.Filter.Hold: TSpinHoldUse.Without }, 5000) && Rows(last!, 0, last!.Rows!.Count).Where(r => r is not null).All(r => r!.Way.Steps.All(x => !x.UsesHold)), "without HOLD");
++            // one row for each T-spin: the shortest way of it, and which pieces matter
++            c.Filter = new();
++            Check(SpinWait.SpinUntil(() => last is { Rows.Filter.EachStart: false }, 5000), "one per T-spin");
++            table.Look(0, 400);
++            c.CheckRows();
++            var spins = all.Where(f => c.Filter.Wants(f)).GroupBy(f => TSpinRow.SpinOf(f)).ToDictionary(g => g.Key, g => g.Min(f => f.Placements));
++            Check(SpinWait.SpinUntil(() => Keys() is var now && now.Distinct().Count() == now.Count && spins.Keys.All(now.Contains) && Rows(s, 0, now.Count).All(r => r is not null), 20000), "a T-spin without a row");
++            var folded = Rows(s, 0, Keys().Count).OfType<TSpinRow>().ToList();
++            Check(folded.Where(r => spins.ContainsKey(r.Key)).All(r => r.Find.Placements <= spins[r.Key]), "not the shortest way");
++            var parts = 0;
++            foreach (var r in folded)
++            {
++                // the T matters always; without the parked pieces the same T-spin is there, by the rules of the app
++                Check(r.Parked is { } bits && (bits >> r.Find.Placements - 1) == 0, "the T is never parked");
++                if (r.Parked == 0) continue;
++                parts++;
++                Check(WithoutParked(p, r) is { } less && less.Lines == r.Way.Lines && less.Classification == r.Way.Classification, $"needs a piece that is said to be parked: {new TSpinRowItem(r).Way}");
++                var item = new TSpinRowItem(r);
++                Check(item.Way.Contains("（ほかに ") && TSpinRowItem.Detail(r).Contains("ここに置いておくだけ"), item.Way);
++            }
++            Check(folded.Count < before && parts > 0, $"{folded.Count} rows, {parts} with parked pieces");
++            Console.WriteLine($"     {folded.Count} T-spins in {before} rows, {parts} with parked pieces, like: {new TSpinRowItem(folded.First(r => r.Parked > 0)).Way}");
+             c.ListWanted = false;
+             Check(last!.All!.CompleteTo >= 5, "goes on");
+             Check(problems.IsEmpty, string.Join(" | ", problems.Take(2)));
+@@ -406,6 +429,175 @@ internal static class SuggestionTests
+         finally { c.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
+     }
+ 
++    /// <summary>The way with only the pieces that matter, as if just these came: by the app's own rules, null when it is not possible.</summary>
++    private static TSpinSuggestion? WithoutParked(TSpinPosition p, TSpinRow row)
++    {
++        var kept = Enumerable.Range(0, row.Find.Placements).Where(i => ((row.Parked ?? 0) >> i & 1) == 0).ToList();
++        var way = default(TSpinWay);
++        for (var i = 0; i < kept.Count; i++)
++        {
++            var (piece, rotation, x, y, _, clears) = row.Find.Way[kept[i]];
++            way = way.With(i, piece, rotation, x, y, false, clears);
++        }
++        var pieces = kept.Select(i => row.Way.Steps[i].Piece).ToList();
++        CellKind[] next = [.. pieces.Skip(1).Concat(Enumerable.Repeat(CellKind.O, 7)).Take(Math.Max(5, pieces.Count - 1))];
++        return new TSpinRouteVerifier().Verify(new(p.Board, pieces[0], null, false, next), row.Find with { Way = way, Placements = (byte)kept.Count, Facts = row.Find.Facts & ~TSpinFacts.Hold });
++    }
++
++    /// <summary>The pieces that are said to be parked are not needed: on many boards, for the shortest way of every T-spin up to 4 placements.</summary>
++    public static void PartsThatMatter()
++    {
++        if (!TSpinCompleteCore.IsSupported) return;
++        using var core = new TSpinCompleteCoreA1(4) { MaxBytes = 128L << 20 };
++        var (parts, verifier) = (new TSpinPatternSearch(), new TSpinRouteVerifier());
++        var (ways, parked, wrong, needless) = (0, 0, 0, 0);
++        foreach (var p in Positions(250, 31))
++        {
++            if (p.ToRoot() is not { } r) continue;
++            var root = new TSpinRoot(r.Rows, (byte)r.Current, (byte)r.Hold, r.HoldUsed, true, r.Next.Select(n => (byte)n).ToArray());
++            var store = new TSpinFindStore(root);
++            core.Run(root, 4, store, new TSpinBudget(4, 1), CancellationToken.None);
++            foreach (var f in store.ToArray().GroupBy(f => TSpinRow.SpinOf(f)).Select(g => g.Aggregate((a, b) => TSpinRow.IsBetter(b, a) ? b : a)))
++            {
++                ways++;
++                var bits = (byte)(~parts.Describe(root, f).Essential & (1 << f.Placements) - 1);
++                var row = new TSpinRow(0, f, verifier.Verify(p, f)!, bits);
++                bool Works(byte b) => WithoutParked(p, row with { Parked = b }) is { } less && less.Lines == row.Way.Lines && less.Classification == row.Way.Classification;
++                if (bits != 0) { parked++; if (!Works(bits)) wrong++; }
++                // nothing more can be left out
++                for (var i = 0; i < f.Placements - 1; i++) if ((bits >> i & 1) == 0 && Works((byte)(bits | 1 << i))) needless++;
++            }
++        }
++        Console.WriteLine($"     {ways} ways, {parked} with parked pieces, {wrong} wrong, {needless} pieces named that could be left out too");
++        Check(parked > 30 && wrong == 0, "a piece that matters is said to be parked");
++    }
++
++    /// <summary>Longer ways where no short one exists: they are right by the app's rules, are told before the core is that far, and do not claim that anything is complete.</summary>
++    public static void LongPatterns()
++    {
++        if (!TSpinCompleteCore.IsSupported) return;
++        var problems = new ConcurrentQueue<string>();
++        var (without, told, invalid) = (0, 0, 0);
++        var finder = new TSpinPatternSearch();
++        using var core = new TSpinCompleteCoreA1(4) { MaxBytes = 128L << 20 };
++        var verifier = new TSpinRouteVerifier();
++        TSpinPosition? example = null;
++        foreach (var p in Positions(400, 77))
++        {
++            if (p.ToRoot() is not { } r) continue;
++            var root = new TSpinRoot(r.Rows, (byte)r.Current, (byte)r.Hold, r.HoldUsed, true, r.Next.Select(n => (byte)n).ToArray());
++            var store = new TSpinFindStore(root);
++            core.Run(root, 4, store, new TSpinBudget(4, 1), CancellationToken.None);
++            if (store.ToArray().Any(f => f.Kind > 1)) continue;
++            without++;
++            var sink = new Patterns();
++            finder.Run(root, 7, 2, sink, CancellationToken.None);
++            foreach (var x in sink.All)
++            {
++                var find = new TSpinFind(x.Way, x.Placements, x.Kind, x.Lines, x.Facts);
++                told++;
++                if (verifier.Verify(p, find) is not { } way || way.Lines != x.Lines || way.Steps.Count != x.Placements || way.Classification != (x.Kind > 1 ? TSpinClassification.Full : TSpinClassification.Mini)) invalid++;
++                if (x.Kind > 1 && x.Placements >= 6) example ??= p;
++            }
++            if (without >= 25 && example is not null) break;
++        }
++        Console.WriteLine($"     {without} positions without a full T-spin up to 4: {told} ways told, {invalid} refused");
++        Check(told > 10 && invalid == 0 && example is not null, "ways");
++        // through the coordinator, with a core that stops at 4: what comes after it is from the patterns
++        var c = new TSpinSuggestionCoordinator(core: new UpTo(4), coreBudget: new TSpinBudget(1, 1), longPatterns: true) { Failed = e => problems.Enqueue(e.ToString()), Refused = (_, n) => problems.Enqueue($"refused {n}") };
++        TSpinSuggestions? last = null;
++        c.Updated += (_, s) => last = s;
++        try
++        {
++            c.Submit(example!);
++            Check(SpinWait.SpinUntil(() => last is { Items: [{ IsProper: true, Pieces: >= 5 }, ..] }, 5000), "told");
++            Check(last!.CompleteTo == 4 && last.End != TSpinSearchEnd.Everything, $"nothing is claimed: {last.CompleteTo} {last.End}");
++            c.Clear();
++            var context = c.LatestContextId;
++            Thread.Sleep(150);
++            Check(c.LatestContextId == context && problems.IsEmpty, string.Join(" | ", problems.Take(2)));
++        }
++        finally { c.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
++    }
++
++    /// <summary>
++    /// The app interrupts its searches at every new position and goes on with the same objects. Each one is interrupted at a random moment here and then has to give for another
++    /// position exactly what a new object gives: the pattern search with its Describe, the core, the search without a core, the check by the rules.
++    /// </summary>
++    public static void ReusedAfterACancel()
++    {
++        if (!TSpinCompleteCore.IsSupported) return;
++        using var core = new TSpinCompleteCoreA1(4) { MaxBytes = 128L << 20 };
++        var (finder, routes, verifier, random) = (new TSpinPatternSearch(), new ContinuationRouteFinder(), new TSpinRouteVerifier(), new Random(9));
++        var positions = Positions(240, 55).Where(p => p.ToRoot() is not null).ToList();
++        static TSpinRoot Root(TSpinPosition p) { var r = p.ToRoot()!; return new(r.Rows, (byte)r.Current, (byte)r.Hold, r.HoldUsed, true, r.Next.Select(n => (byte)n).ToArray()); }
++        static List<(ulong, byte)> Units(ITSpinCore core, TSpinRoot root)
++        {
++            var store = new TSpinFindStore(root);
++            core.Run(root, 4, store, new TSpinBudget(4, 1), CancellationToken.None);
++            return [.. store.ToArray().Select(f => (TSpinFindStore.Unit(f), f.Placements)).Order()];
++        }
++
++        CancellationTokenSource Soon(double most) => new(TimeSpan.FromMilliseconds(random.NextDouble() * most));
++        var (cancelled, coreCancelled, told, units) = (0, 0, 0, 0);
++        for (var i = 0; i + 1 < positions.Count; i += 2)
++        {
++            var (before, now, position) = (Root(positions[i]), Root(positions[i + 1]), positions[i + 1]);
++            using (var stop = Soon(12)) if (finder.Run(before, 7, 2, new Patterns(), stop.Token) < 7) cancelled++;
++            var (reused, fresh) = (new Patterns(), new Patterns());
++            finder.Run(now, 6, 2, reused, CancellationToken.None);
++            var other = new TSpinPatternSearch();
++            other.Run(now, 6, 2, fresh, CancellationToken.None);
++            Check(reused.All.SequenceEqual(fresh.All), $"pattern search: {reused.All.Count} ways, a new one tells {fresh.All.Count}");
++            told += reused.All.Count;
++            foreach (var x in reused.All)
++            {
++                var find = new TSpinFind(x.Way, x.Placements, x.Kind, x.Lines, x.Facts);
++                Check(verifier.Verify(position, find) is { } way && way.Lines == x.Lines, "refused by the rules");
++            }
++
++            using (var stop = Soon(12)) finder.Run(before, 7, 2, new Patterns(), stop.Token);
++            foreach (var x in fresh.All.Take(20))
++            {
++                var find = new TSpinFind(x.Way, x.Placements, x.Kind, x.Lines, x.Facts);
++                Check(finder.Describe(now, find) == other.Describe(now, find), "which pieces matter");
++            }
++
++            using (var stop = Soon(20)) if (core.Run(before, 7, new TSpinFindStore(before), new TSpinBudget(4, 1), stop.Token) < 7) coreCancelled++;
++            using var newCore = new TSpinCompleteCoreA1(4) { MaxBytes = 128L << 20 };
++            var (a, b) = (Units(core, now), Units(newCore, now));
++            Check(a.SequenceEqual(b), $"core: {a.Count} units, a new one {b.Count}");
++            units += a.Count;
++
++            if (i % 8 != 0) continue;
++            using (var stop = Soon(6))
++                try { routes.Find(positions[i].ToRoot()!, 5, 400, null, stop.Token); }
++                catch (OperationCanceledException) { }
++            string Text(ContinuationRouteFinder f) => string.Join(" | ", f.Find(position.ToRoot()!, 3, 5000, null, CancellationToken.None).Select(r => string.Join('>', r.Steps)));
++            Equal(Text(new ContinuationRouteFinder()), Text(routes));
++        }
++
++        Console.WriteLine($"     pattern search: {cancelled} interrupted, {told} ways; core: {coreCancelled} interrupted, {units} units; all as from new objects");
++        Check(cancelled > 10 && coreCancelled > 10 && told > 1000 && units > 1000, "enough cases");
++    }
++
++    private sealed class Patterns : ITSpinPatternSink
++    {
++        public List<TSpinPattern> All { get; } = [];
++        public void Found(ReadOnlySpan<TSpinPattern> patterns) => All.AddRange(patterns.ToArray());
++        public void Complete(int placements) { }
++    }
++
++    /// <summary>The real core, but never further than `end` placements.</summary>
++    private sealed class UpTo(int end) : ITSpinCore
++    {
++        private readonly TSpinCompleteCoreA1 _core = new(1) { MaxBytes = 128L << 20 };
++        public int Run(TSpinRoot root, int most, ITSpinSink sink, ITSpinBudget budget, CancellationToken token) => _core.Run(root, Math.Min(end, most), sink, budget, token);
++        public long MaxBytes { get => _core.MaxBytes; set => _core.MaxBytes = value; }
++        public void Trim(long bytes) => _core.Trim(bytes);
++        public void Dispose() => _core.Dispose();
++    }
++
+     /// <summary>The list on the screen: rows only come in between, a line that stays is the same object, the line that is read is found again.</summary>
+     public static void RowListIsStable()
+     {
+@@ -415,7 +607,7 @@ internal static class SuggestionTests
+         var store = new TSpinFindStore(tspin);
+         new TetrioParity.ContinuationRuntime.Tests.ReferenceCore().Run(tspin, 3, store, new TSpinBudget(1, 1), CancellationToken.None);
+         var finds = store.ToArray();
+-        TSpinRowFilter everything = new(TSpinKinds.Full | TSpinKinds.Mini);
++        TSpinRowFilter everything = new(TSpinKinds.Full | TSpinKinds.Mini, EachStart: true);
+         var rows = finds.GroupBy(f => TSpinRow.KeyOf(f)).Select(g => g.Aggregate((a, b) => TSpinRow.IsBetter(b, a) ? b : a)).ToList();
+         rows.Sort((a, b) => TSpinRow.Compare(a, b));
+         Check(rows.Count > 10, $"rows {rows.Count}");
+@@ -466,7 +658,7 @@ internal static class SuggestionTests
+             list.Update(Now() with { End = TSpinSearchEnd.Memory }, false, out _);
+             Check(list.Status.Contains("メモリーの上限"), list.Status);
+             var item = new TSpinRowItem(read with { Parked = 1 });
+-            Check(item.Way.StartsWith('(') && !new TSpinRowItem(read).Way.Contains('('), item.Way);
++            Check(item.Way.EndsWith($"（ほかに {read.Way.Steps[0].Piece} を置く）") && !new TSpinRowItem(read with { Parked = 0 }).Way.Contains("ほかに") && !new TSpinRowItem(read with { Parked = null }).Way.Contains("ほかに"), item.Way);
+         }
+     }
+ 
+diff --git a/tools/ContinuationRuntime/TSpinPatternSearch.cs b/tools/ContinuationRuntime/TSpinPatternSearch.cs
+new file mode 100644
+index 0000000..3a00186
+--- /dev/null
++++ b/tools/ContinuationRuntime/TSpinPatternSearch.cs
+@@ -0,0 +1,430 @@
++// Stage 1 of the T-spin search: the T-spins that need only a few of the pieces before the T (the essential ones). The other pieces
++// only have to be put somewhere, so the size of the search grows with the essential pieces, not with the number of placements:
++// at most 2 essential pieces up to 7 placements take some tens of milliseconds on one thread.
++//
++// A pattern = slot (T rotation, origin, lines, kind) + its essential placements. The relaxed search places at most `essential`
++// pieces and lets every other piece pass in HOLD order without touching the board. A pattern is kept when no other pattern of
++// the same slot uses only a part of its placements. Then it is made real: every passed piece gets a concrete place that keeps away
++// from what is still to come and clears no line, and the whole way is replayed with the full rules. Only ways that replay are
++// told, each pattern once, with the fewest placements.
++//
++// By design not here (the complete enumeration finds them): a T as a setup piece, a parked piece that clears a line, more
++// essential pieces than asked. So this stage is not complete; it is the quick first answer.
++using System.Numerics;
++
++namespace TetrioParity.ContinuationRuntime;
++
++/// <summary>
++/// One pattern with a real way. Essential: bit i = placement i of the way is essential (the T always is). What it proves: the
++/// T-spin is still there, by the full rules, when the other pieces stand where Way puts them - so for each parked piece there is
++/// at least this one harmless place. It does NOT prove that a parked piece can go anywhere. Group: patterns with the same number here differ only in the exact place of an essential piece that
++/// does the same job (same slot, same piece types, same rows of the slot filled, same corners of the T covered): one of them
++/// is enough to show.
++/// </summary>
++public readonly record struct TSpinPattern(TSpinWay Way, byte Placements, byte Kind, byte Lines, byte Essential, TSpinFacts Facts, uint Group);
++
++public interface ITSpinPatternSink
++{
++    void Found(ReadOnlySpan<TSpinPattern> patterns);
++
++    /// <summary>Every pattern with at most this many placements (and at most the asked essential pieces) was told.</summary>
++    void Complete(int placements);
++}
++
++public sealed class TSpinPatternSearch
++{
++    private const int T = TSpinPlanes.T, O = TSpinPlanes.O;
++    private const ushort None = 0xFFFF;
++
++    /// <summary>Patterns made real per slot and number of placements.</summary>
++    public int MostPerSlot { get; set; } = 12;
++
++    private readonly record struct Flow(byte Cur, byte Hold, byte Qi, bool Can)
++    {
++        public int Options(byte[] next, bool holdKnown, Span<(byte Piece, Flow After, bool Held)> o)
++        {
++            var n = 0;
++            byte At(int i) => i < next.Length ? next[i] : (byte)8;
++            if (Cur < 7) o[n++] = (Cur, new Flow(At(Qi), Hold, (byte)Math.Min(Qi + 1, 15), true), false);
++            if (Can && holdKnown)
++            {
++                if (Hold < 7) { if (Hold != Cur) o[n++] = (Hold, new Flow(At(Qi), Cur, (byte)Math.Min(Qi + 1, 15), true), true); }
++                else if (At(Qi) < 7 && At(Qi) != Cur) o[n++] = (At(Qi), new Flow(At(Qi + 1), Cur, (byte)Math.Min(Qi + 2, 15), true), true);
++            }
++            return n;
++        }
++
++        public int UntilT(byte[] next, bool holdKnown)
++        {
++            if (Cur == T) return 1;
++            if (holdKnown && Hold == T) return Can ? 1 : 2;
++            for (var i = Qi; i < next.Length; i++)
++                if (next[i] == T)
++                {
++                    var ahead = i - Qi;
++                    return holdKnown && Hold == 7 && Can && Cur < 7 ? Math.Max(1, ahead + 1) : ahead + 2;
++                }
++            return 99;
++        }
++
++        public uint Code => (uint)(Cur | Hold << 4 | Qi << 8 | (Can ? 1 << 12 : 0));
++    }
++
++    private readonly record struct Board(ulong A, ulong B, ulong C, ulong D)
++    {
++        public static Board Pack(ReadOnlySpan<uint> c) => new(c[0] | (ulong)c[1] << 20 | (ulong)c[2] << 40, c[3] | (ulong)c[4] << 20 | (ulong)c[5] << 40,
++            c[6] | (ulong)c[7] << 20 | (ulong)c[8] << 40, c[9]);
++
++        public void Unpack(Span<uint> c)
++        {
++            c[0] = (uint)A & 0xFFFFF; c[1] = (uint)(A >> 20) & 0xFFFFF; c[2] = (uint)(A >> 40) & 0xFFFFF;
++            c[3] = (uint)B & 0xFFFFF; c[4] = (uint)(B >> 20) & 0xFFFFF; c[5] = (uint)(B >> 40) & 0xFFFFF;
++            c[6] = (uint)C & 0xFFFFF; c[7] = (uint)(C >> 20) & 0xFFFFF; c[8] = (uint)(C >> 40) & 0xFFFFF;
++            c[9] = (uint)D;
++        }
++    }
++
++    /// <summary>A step of a relaxed way: piece (3 bits), rotation (2), x + 3 (4), y + 3 (5), bit 14 = passed (no place yet), bit 15 = HOLD pressed before it.</summary>
++    private static ushort Step(int p, int r, int x, int y, bool passed, bool held) => (ushort)(p | r << 3 | x + 3 << 5 | y + 3 << 9 | (passed ? 1 << 14 : 0) | (held ? 1 << 15 : 0));
++    private static (int P, int R, int X, int Y, bool Passed, bool Held) Read(ushort v) => (v & 7, v >> 3 & 3, (v >> 5 & 15) - 3, (v >> 9 & 31) - 3, (v >> 14 & 1) != 0, v >> 15 != 0);
++
++    private struct Steps
++    {
++        public ushort S0, S1, S2, S3, S4, S5, S6, S7;
++        public ushort this[int i]
++        {
++            readonly get => i switch { 0 => S0, 1 => S1, 2 => S2, 3 => S3, 4 => S4, 5 => S5, 6 => S6, _ => S7 };
++            set { switch (i) { case 0: S0 = value; break; case 1: S1 = value; break; case 2: S2 = value; break; case 3: S3 = value; break; case 4: S4 = value; break; case 5: S5 = value; break; case 6: S6 = value; break; default: S7 = value; break; } }
++        }
++        public static Steps Empty => new() { S0 = None, S1 = None, S2 = None, S3 = None, S4 = None, S5 = None, S6 = None, S7 = None };
++    }
++
++    private readonly record struct Node(Board Board, Flow Flow, byte Placed, Steps Way);
++
++    private sealed record Candidate(int R, int X, int Y, int Lines, int Kind, Steps Way, int K, ushort[] Essential);
++
++    private readonly TSpinPlanes _setup = new(), _spin = new();
++    private readonly List<TSpinPattern> _out = [];
++
++    /// <summary>Counters of the last run: boards of the relaxed search, patterns found, of them minimal, of them real, replays.</summary>
++    public (long Boards, long Found, long Minimal, long Real, long Replays) LastRun { get; private set; }
++
++    /// <returns>Complete (in the sense of this stage) up to this many placements.</returns>
++    public int Run(TSpinRoot root, int most, int essential, ITSpinPatternSink sink, CancellationToken token)
++    {
++        ArgumentNullException.ThrowIfNull(root);
++        ArgumentNullException.ThrowIfNull(sink);
++        most = Math.Clamp(most, 1, TSpinWay.Most);
++        _out.Clear(); // a cancelled run leaves what it had not told yet: that is about another position
++        var next = root.Next;
++        var holdKnown = root.HoldKnown;
++        Span<uint> cols = stackalloc uint[10], child = stackalloc uint[10];
++        var start = new uint[10];
++        for (var y = 0; y < 20; y++) for (var c = 0; c < 10; c++) start[c] |= (uint)(root.Rows[y] >> c & 1) << y;
++        var layer = new List<Node> { new(Board.Pack(start), new Flow(root.Current, holdKnown ? root.Hold : (byte)7, 0, holdKnown && !root.HoldUsed), 0, Steps.Empty) };
++        var told = new Dictionary<(int, int, int, int, int), List<ushort[]>>(); // slot -> essential sets told or shown to be covered
++        Span<(byte Piece, Flow After, bool Held)> options = stackalloc (byte, Flow, bool)[2];
++        long boards = 0, found = 0, minimal = 0, real = 0, replays = 0;
++        var complete = 0;
++        for (var d = 0; d < most; d++)
++        {
++            var nextLayer = new List<Node>();
++            var seen = new HashSet<(Board, uint, byte)>();
++            var candidates = new Dictionary<(int, int, int, int, int), List<Candidate>>();
++            var sets = new HashSet<(int, int, int, int, int, ulong, ulong)>(); // slot + its essential set (at most 4 steps of 14 bits)
++            foreach (var node in layer)
++            {
++                if (token.IsCancellationRequested) return Finish(complete);
++                boards++;
++                node.Board.Unpack(cols);
++                var n = node.Flow.Options(next, holdKnown, options);
++                for (var i = 0; i < n; i++)
++                {
++                    var (p, after, held) = options[i];
++                    if (p == T)
++                    {
++                        // the T ends the way here
++                        if (!_spin.TSlots(cols) || !_spin.KeepArrivable() || !_spin.Flood(cols, T)) continue;
++                        for (var r = 0; r < 4; r++)
++                            for (var xi = 0; xi < 13; xi++)
++                            {
++                                var g = TSpinPlanes.At(_spin._cand, r, xi) & TSpinPlanes.At(_spin._reach, r, xi) & TSpinPlanes.At(_spin._spin, r, xi);
++                                while (g != 0)
++                                {
++                                    var b = BitOperations.TrailingZeroCount(g);
++                                    g &= g - 1;
++                                    var kind = _spin.SpinKind(cols, r, xi, b);
++                                    if (kind == 0) continue;
++                                    var slot = (r, xi - 2, b - 3, _spin.TLines(r, xi, b), kind);
++                                    var set = new List<ushort>();
++                                    for (var j = 0; j < d; j++) if ((node.Way[j] >> 14 & 1) == 0) set.Add((ushort)(node.Way[j] & 0x3FFF));
++                                    set.Sort();
++                                    var way = node.Way;
++                                    way[d] = Step(T, r, xi - 2, b - 3, false, held);
++                                    if (!candidates.TryGetValue(slot, out var list)) candidates[slot] = list = [];
++                                    ulong lowKey = 0, highKey = (ulong)set.Count;
++                                    for (var j = 0; j < set.Count; j++) { if (j < 4) lowKey |= (ulong)set[j] << 16 * j; else highKey |= (ulong)set[j] << 16 * (j - 3); }
++                                    if (sets.Add((slot.Item1, slot.Item2, slot.Item3, slot.Item4, slot.Item5, lowKey, highKey))) { list.Add(new Candidate(r, xi - 2, b - 3, slot.Item4, kind, way, d + 1, [.. set])); found++; }
++                                }
++                            }
++                        continue;
++                    }
++                    if (d + 1 >= most || after.UntilT(next, holdKnown) > most - (d + 1)) continue;
++                    // the piece passes: the board stays
++                    var passed = node.Way;
++                    passed[d] = Step(p, 0, 0, 0, true, held);
++                    if (seen.Add((node.Board, after.Code, node.Placed))) nextLayer.Add(new Node(node.Board, after, node.Placed, passed));
++                    if (node.Placed >= essential) continue;
++                    // or it is one of the essential ones
++                    _setup.Prepare(cols, p);
++                    if (!_setup.Flood(cols, p)) continue;
++                    _setup.Ground(p);
++                    var nr = p == O ? 1 : 4;
++                    for (var r = 0; r < nr; r++)
++                        for (var xi = 0; xi < 13; xi++)
++                        {
++                            var g = TSpinPlanes.At(_setup._ground, r, xi);
++                            while (g != 0)
++                            {
++                                var b = BitOperations.TrailingZeroCount(g);
++                                g &= g - 1;
++                                TSpinPlanes.Apply(cols, p, r, xi - 2, b - 3, child);
++                                var board = Board.Pack(child);
++                                if (!seen.Add((board, after.Code, (byte)(node.Placed + 1)))) continue;
++                                var placed = node.Way;
++                                placed[d] = Step(p, r, xi - 2, b - 3, false, held);
++                                nextLayer.Add(new Node(board, after, (byte)(node.Placed + 1), placed));
++                            }
++                        }
++                }
++            }
++            // the patterns of this number of placements: minimal ones only, made real, told
++            foreach (var (slot, list) in candidates)
++            {
++                if (!told.TryGetValue(slot, out var known)) told[slot] = known = [];
++                // a slot can have very many patterns that differ in the exact place of a piece; at most MostPerSlot are made real per
++                // number of placements (fewest essential pieces first), which keeps the time of this stage bounded
++                var tries = 0;
++                foreach (var c in list.OrderBy(c => c.Essential.Length))
++                {
++                    if (token.IsCancellationRequested) return Finish(complete);
++                    if (tries >= MostPerSlot) break;
++                    // a smaller or equal set for this slot, told before or in this round: this one is that pattern with a parked piece
++                    if (known.Any(k => k.All(e => Array.IndexOf(c.Essential, e) >= 0))) continue;
++                    minimal++;
++                    tries++;
++                    var way = default(TSpinWay);
++                    var budget = 150;
++                    start.AsSpan().CopyTo(cols);
++                    if (!Realise(c, 0, cols, ref way, ref budget, ref replays, out var facts, TSpinFacts.None)) continue;
++                    known.Add(c.Essential);
++                    real++;
++                    // essential placements and group as Describe gives them for this real way, so that a pattern and a find of the
++                    // complete core with the same way always fold together (a piece the relaxed search let pass can be needed
++                    // where it was parked, and the other way round)
++                    var (bits, group) = Describe(root, new TSpinFind(way, (byte)c.K, (byte)c.Kind, (byte)c.Lines, facts));
++                    _out.Add(new TSpinPattern(way, (byte)c.K, (byte)c.Kind, (byte)c.Lines, bits, facts, group));
++                }
++            }
++            if (_out.Count > 0) { sink.Found(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_out)); _out.Clear(); }
++            complete = d + 1;
++            sink.Complete(complete);
++            layer = nextLayer;
++            if (layer.Count == 0)
++            {
++                for (var j = complete + 1; j <= most; j++) sink.Complete(j);
++                complete = most;
++                break;
++            }
++        }
++        return Finish(complete);
++
++        int Finish(int done)
++        {
++            LastRun = (boards, found, minimal, real, replays);
++            return done;
++        }
++    }
++
++    /// <summary>
++    /// Patterns that do the same job get the same number: same slot, and for every essential piece its type, the rows of the slot
++    /// (the rows the T clears) in which it has cells, and the corners of the T's centre it covers.
++    /// </summary>
++    private static uint Group(int tR, int tX, int tY, int lines, int kind, IEnumerable<(int P, int R, int X, int Y)> essential)
++    {
++        // the rows of the T (at most 3, counted from its lowest) and the four corners of its centre
++        var rowLow = tY + ContinuationMoveGenerator.LocalCells(T, tR).Min(t => t.Y);
++        var (px, py) = (tX + 1, tY + 1);
++        var jobs = new List<uint>();
++        foreach (var (p, r, x, y) in essential)
++        {
++            uint rows = 0, corners = 0;
++            foreach (var (dx, dy) in ContinuationMoveGenerator.LocalCells(p, r))
++            {
++                var (cx, cy) = (x + dx, y + dy);
++                if (cy >= rowLow && cy < rowLow + 3) rows |= 1u << (cy - rowLow);
++                if (Math.Abs(cx - px) == 1 && Math.Abs(cy - py) == 1) corners |= 1u << ((cx > px ? 1 : 0) | (cy > py ? 2 : 0));
++            }
++            jobs.Add((uint)p | rows << 3 | corners << 6);
++        }
++        jobs.Sort();
++        var h = (uint)(tR | tX + 3 << 2 | tY + 3 << 6 | lines << 11 | kind << 13);
++        foreach (var j in jobs) h = (h ^ j) * 16777619u + 0x9E3779B9u;
++        return h;
++    }
++
++    // for piece p in rotation r: the lowest rotation with the same four cells, and how the origin moves
++    private static readonly (int R, int Ox, int Oy)[][] Same = Enumerable.Range(0, 7).Select(p => Enumerable.Range(0, 4).Select(r =>
++    {
++        var a = ContinuationMoveGenerator.LocalCells(p, r).OrderBy(c => c).ToArray();
++        for (var other = 0; other < r; other++)
++        {
++            var b = ContinuationMoveGenerator.LocalCells(p, other).OrderBy(c => c).ToArray();
++            var (ox, oy) = (a[0].X - b[0].X, a[0].Y - b[0].Y);
++            if (Enumerable.Range(0, 4).All(i => a[i].X - b[i].X == ox && a[i].Y - b[i].Y == oy)) return (other, ox, oy);
++        }
++        return (r, 0, 0);
++    }).ToArray()).ToArray();
++
++    /// <summary>After _setup.Ground(p): does the piece rest on these cells (whatever rotation it is named by)?</summary>
++    private bool Rests(int p, int r, int x, int y)
++    {
++        var (cr, ox, oy) = Same[p][r];
++        var (lane, bit) = (x + 2 + ox, y + 3 + oy);
++        return (uint)lane < 13 && (uint)bit < 32 && (TSpinPlanes.At(_setup._ground, cr, lane) >> bit & 1) != 0;
++    }
++
++    /// <summary>
++    /// For a find of the complete core: which of its placements are essential, and its Group, so that it folds into the same row as
++    /// the patterns of this search. A setup placement is not essential when the same T-spin (slot, lines, kind) is still there,
++    /// by the full rules, after that piece is left out of the way (tried one after the other from the last, until nothing more
++    /// goes; what stays is a set from which no single placement can be left out). Bit i = placement i is essential; the T always is.
++    /// </summary>
++    public (byte Essential, uint Group) Describe(TSpinRoot root, in TSpinFind find)
++    {
++        var n = find.Placements;
++        var keep = (1 << n) - 1;
++        // from the last to the first, and again while something still goes: a parked piece often stands on another parked piece
++        for (var changed = true; changed;)
++        {
++            changed = false;
++            for (var i = n - 2; i >= 0; i--)
++                if ((keep >> i & 1) != 0 && Replays(root, find, keep & ~(1 << i))) { keep &= ~(1 << i); changed = true; }
++        }
++        var t = find.Way[n - 1];
++        var way = find.Way;
++        return ((byte)keep, Group(t.Rotation, t.X, t.Y, find.Lines, find.Kind, Enumerable.Range(0, n - 1).Where(i => (keep >> i & 1) != 0).Select(i => { var s = way[i]; return (s.Piece, s.Rotation, s.X, s.Y); })));
++    }
++
++    /// <summary>The way of the find with only the placements of `keep`: every kept setup rests where it did and clears as it did, and the T-spin is the same.</summary>
++    private bool Replays(TSpinRoot root, in TSpinFind find, int keep)
++    {
++        Span<uint> cols = stackalloc uint[10], after = stackalloc uint[10];
++        cols.Clear();
++        for (var y = 0; y < 20; y++) for (var c = 0; c < 10; c++) cols[c] |= (uint)(root.Rows[y] >> c & 1) << y;
++        for (var i = 0; i < find.Placements - 1; i++)
++        {
++            if ((keep >> i & 1) == 0) continue;
++            var (p, r, x, y, _, clears) = find.Way[i];
++            _setup.Prepare(cols, p);
++            if (!_setup.Flood(cols, p)) return false;
++            _setup.Ground(p);
++            if (!Rests(p, r, x, y)) return false;
++            if (TSpinPlanes.Apply(cols, p, r, x, y, after) > 0 != clears) return false;
++            after.CopyTo(cols);
++        }
++        var t = find.Way[find.Placements - 1];
++        var (xi, b) = (t.X + 2, t.Y + 3);
++        if ((uint)xi >= 13 || (uint)b >= 31 || !_spin.TSlots(cols) || !_spin.Flood(cols, T)) return false;
++        if (((TSpinPlanes.At(_spin._cand, t.Rotation, xi) & TSpinPlanes.At(_spin._reach, t.Rotation, xi) & TSpinPlanes.At(_spin._spin, t.Rotation, xi)) >> b & 1) == 0) return false;
++        return _spin.SpinKind(cols, t.Rotation, xi, b) == find.Kind && _spin.TLines(t.Rotation, xi, b) == find.Lines;
++    }
++
++    /// <summary>
++    /// The way of the pattern from step `at` on the real board: essential placements as they are, passed pieces at a concrete place
++    /// that keeps away from what is still to come. True = the T-spin is there at the end, by the full rules.
++    /// </summary>
++    private bool Realise(Candidate c, int at, Span<uint> cols, ref TSpinWay way, ref int budget, ref long replays, out TSpinFacts facts, TSpinFacts sofar)
++    {
++        facts = sofar;
++        if (budget-- <= 0) return false;
++        replays++;
++        var (p, r, x, y, passed, held) = Read(c.Way[at]);
++        if (held) sofar |= TSpinFacts.Hold;
++        if (at + 1 == c.K)
++        {
++            if (!_spin.TSlots(cols) || !_spin.Flood(cols, T)) return false;
++            var (xi, b) = (x + 2, y + 3);
++            if (((TSpinPlanes.At(_spin._cand, r, xi) & TSpinPlanes.At(_spin._reach, r, xi) & TSpinPlanes.At(_spin._spin, r, xi)) >> b & 1) == 0) return false;
++            if (_spin.SpinKind(cols, r, xi, b) != c.Kind || _spin.TLines(r, xi, b) != c.Lines) return false;
++            way = way.With(at, T, r, x, y, held, true);
++            facts = sofar;
++            return true;
++        }
++        _setup.Prepare(cols, p);
++        if (!_setup.Flood(cols, p)) return false;
++        _setup.Ground(p);
++        Span<uint> after = stackalloc uint[10];
++        if (!passed)
++        {
++            var (xi, b) = (x + 2, y + 3);
++            if ((TSpinPlanes.At(_setup._ground, r, xi) >> b & 1) == 0) return false;
++            var tuck = !_setup.Straight(r, xi, b);
++            var (nameR, nameX, nameY) = _setup.Name(p, r, xi, b);
++            var lines = TSpinPlanes.Apply(cols, p, r, x, y, after);
++            way = way.With(at, p, nameR, nameX, nameY, held, lines > 0);
++            return Realise(c, at + 1, after, ref way, ref budget, ref replays, out facts, sofar | (lines > 0 ? TSpinFacts.SetupClear : 0) | (tuck ? TSpinFacts.Tuck : 0));
++        }
++        // cells that are still needed: of the essential placements to come and of the T; one cell around them is kept free when there is a choice
++        Span<uint> need = stackalloc uint[10], near = stackalloc uint[10];
++        need.Clear();
++        for (var later = at + 1; later < c.K; later++)
++        {
++            var (lp, lr, lx, ly, lpassed, _) = Read(c.Way[later]);
++            if (lpassed) continue;
++            foreach (var (dx, dy) in ContinuationMoveGenerator.LocalCells(lp, lr))
++                if ((uint)(lx + dx) < 10 && (uint)(ly + dy) < 32) need[lx + dx] |= 1u << (ly + dy);
++        }
++        for (var col = 0; col < 10; col++) near[col] = need[col] | need[col] << 1 | need[col] >> 1 | (col > 0 ? need[col - 1] : 0) | (col < 9 ? need[col + 1] : 0);
++        var places = new List<(int Cost, int R, int Xi, int B)>();
++        var nr = p == O ? 1 : 4;
++        for (var rr = 0; rr < nr; rr++)
++            for (var xi = 0; xi < 13; xi++)
++            {
++                var g = TSpinPlanes.At(_setup._ground, rr, xi);
++                while (g != 0)
++                {
++                    var b = BitOperations.TrailingZeroCount(g);
++                    g &= g - 1;
++                    var (hit, close, top) = (false, 0, 0);
++                    foreach (var (dx, dy) in ContinuationMoveGenerator.LocalCells(p, rr))
++                    {
++                        var (cx, cy) = (xi - 2 + dx, b - 3 + dy);
++                        hit |= (need[cx] >> cy & 1) != 0;
++                        close += (int)(near[cx] >> cy & 1);
++                        top = Math.Max(top, cy);
++                    }
++                    if (hit) continue;
++                    places.Add((close * 100 + top, rr, xi, b));
++                }
++            }
++        places.Sort();
++        // what is needed of each choice is taken now: the planes of _setup are used again further down
++        var count = Math.Min(places.Count, 8);
++        Span<(int R, int Xi, int B, bool Tuck, int NameR, int NameX, int NameY)> choice = stackalloc (int, int, int, bool, int, int, int)[8];
++        for (var j = 0; j < count; j++)
++        {
++            var (_, rr, xi, b) = places[j];
++            var (nameR, nameX, nameY) = _setup.Name(p, rr, xi, b);
++            choice[j] = (rr, xi, b, !_setup.Straight(rr, xi, b), nameR, nameX, nameY);
++        }
++        for (var j = 0; j < count; j++)
++        {
++            var ch = choice[j];
++            if (TSpinPlanes.Apply(cols, p, ch.R, ch.Xi - 2, ch.B - 3, after) > 0) continue; // a parked piece does not clear a line
++            way = way.With(at, p, ch.NameR, ch.NameX, ch.NameY, held, false);
++            if (Realise(c, at + 1, after, ref way, ref budget, ref replays, out facts, sofar | (ch.Tuck ? TSpinFacts.Tuck : 0))) return true;
++        }
++        return false;
++    }
++}

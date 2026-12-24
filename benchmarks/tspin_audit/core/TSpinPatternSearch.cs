@@ -115,6 +115,7 @@ public sealed class TSpinPatternSearch
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(sink);
         most = Math.Clamp(most, 1, TSpinWay.Most);
+        _out.Clear(); // a cancelled run leaves what it had not told yet: that is about another position
         var next = root.Next;
         var holdKnown = root.HoldKnown;
         Span<uint> cols = stackalloc uint[10], child = stackalloc uint[10];
