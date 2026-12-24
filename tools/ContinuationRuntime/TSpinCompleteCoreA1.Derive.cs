@@ -25,7 +25,7 @@ namespace TetrioParity.ContinuationRuntime;
 public sealed partial class TSpinCompleteCoreA1
 {
     /// <summary>TSPIN_CORE_A1=0: every placement is made (as TSpinCompleteCoreNext), to compare.</summary>
-    public static bool UseA1 = Environment.GetEnvironmentVariable("TSPIN_CORE_A1") != "0";
+    internal static bool UseA1 = Environment.GetEnvironmentVariable("TSPIN_CORE_A1") != "0";
 
     /// <summary>
     /// For the tests only (command "rules" of the check program): each bit switches one rule off, and units get lost.
@@ -34,7 +34,7 @@ public sealed partial class TSpinCompleteCoreA1
     /// no further ones; 32 = no turns into candidates that the T reaches by a move only; 64 = a candidate of the parent is taken as
     /// final (a piece on its second front corner is not looked at); 128 = no place becomes a slot by having no way out.
     /// </summary>
-    public static int TestOff;
+    internal static int TestOff;
 
     /// <summary>Last run: placements of the last setup piece, boards made of them, of these in the witness round, T searches on parents, ms of the derivation (profile on).</summary>
     public (long Placements, long Made, long WitnessMade, long ParentFloods, double DeriveMs) LastA1 { get; private set; }

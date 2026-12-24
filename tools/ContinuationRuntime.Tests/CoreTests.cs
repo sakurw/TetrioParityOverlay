@@ -195,6 +195,25 @@ internal static class CoreTests
         Program.Info($"{changes} changes of the number of threads");
     }
 
+    /// <summary>In a pause the core gives its memory back, also after deep searches, and works on afterwards.</summary>
+    public static void GivesMemoryBack(string starts)
+    {
+        var without = GC.GetTotalMemory(true);
+        using var core = new TSpinCompleteCoreA1(4) { MaxBytes = 256L << 20 };
+        var roots = Roots(starts, 40).ToList();
+        foreach (var root in roots)
+        {
+            using var stop = new CancellationTokenSource(400);
+            foreach (var most in new[] { 5, 6, 7 }) core.Run(root, most, new TSpinFindStore(root), new Free(), stop.Token);
+        }
+        var busy = GC.GetTotalMemory(true) - without;
+        core.Trim(32L << 20);
+        var idle = GC.GetTotalMemory(true) - without;
+        Program.Info($"{busy / 1e6:F0} MB held while playing, {idle / 1e6:F0} MB in a pause");
+        Assert.True(idle < 45e6, "memory in a pause");
+        Assert.True(Run(core, roots[0], 4).Count >= 0, "works on");
+    }
+
     private sealed class Jumping : ITSpinBudget
     {
         public volatile int Now;

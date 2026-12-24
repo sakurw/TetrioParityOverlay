@@ -20,7 +20,7 @@ public readonly record struct TSpinPlayed(TSpinPlayedAs As, int Rank, int Rows, 
     /// <summary>row, compare: identity and order of the rows of the list (the store does not know them). For a side thread: it looks at every find.</summary>
     public static TSpinPlayed Judge(TSpinFindStore store, TSpinRoot now, Func<TSpinFind, ulong> row, Comparison<TSpinFind> compare)
     {
-        var (complete, finds, fits) = (store.CompleteTo, store.ToArray(), new Dictionary<ulong, bool>());
+        var (complete, finds, fits, doubtful) = (store.CompleteTo, store.ToArray(), new Dictionary<ulong, bool>(), false);
         var rows = new Dictionary<ulong, TSpinFind>();
         TSpinFind? best = null, bestMini = null, spin = null;
         foreach (var f in finds)
@@ -31,7 +31,12 @@ public readonly record struct TSpinPlayed(TSpinPlayedAs As, int Rank, int Rows, 
                 if (!rows.TryGetValue(key, out var old) || compare(f, old) < 0) rows[key] = f;
             }
             var first = f.Way.Low & 0xFFFF;
-            if (!fits.TryGetValue(first, out var fit)) fits[first] = fit = TSpinWays.Play(store.Root, f.Way, 1) is { } after && after.Rows.AsSpan().SequenceEqual(now.Rows) && TSpinWays.Same(after, now);
+            if (!fits.TryGetValue(first, out var fit))
+            {
+                var board = TSpinWays.Play(store.Root, f.Way, 1) is { } after && after.Rows.AsSpan().SequenceEqual(now.Rows) ? after : null;
+                fits[first] = fit = board is not null && TSpinWays.Same(board, now);
+                doubtful |= board is not null && !fit; // the board of a way, but the pieces are not known well enough (HOLD was lost from sight)
+            }
             if (!fit) continue;
             if (f.Placements == 1 && (spin is not { } s || compare(f, s) < 0)) spin = f;
             if (f.Kind > 1) { if (best is not { } b || compare(f, b) < 0) best = f; }
@@ -39,7 +44,7 @@ public readonly record struct TSpinPlayed(TSpinPlayedAs As, int Rank, int Rows, 
         }
         if ((best ?? bestMini) is { } way)
             return new(TSpinPlayedAs.Way, best is { } b ? 1 + rows.Values.Count(r => compare(r, b) < 0) : 0, rows.Count, way.Placements, way.Lines, way.Kind == 1, spin is not null, complete, finds.Length);
-        return new(IsPlacement(store.Root, now) ? TSpinPlayedAs.Other : TSpinPlayedAs.Unknown, 0, rows.Count, 0, 0, false, false, complete, finds.Length);
+        return new(!doubtful && IsPlacement(store.Root, now) ? TSpinPlayedAs.Other : TSpinPlayedAs.Unknown, 0, rows.Count, 0, 0, false, false, complete, finds.Length);
     }
 
     /// <summary>Can one placement of the visible pieces make this board?</summary>

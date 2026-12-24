@@ -1,0 +1,684 @@
+diff --git a/src/TetrioParity.Desktop/DecisionAnalysisPresentation.cs b/src/TetrioParity.Desktop/DecisionAnalysisPresentation.cs
+index 9e51433..aef4a52 100644
+--- a/src/TetrioParity.Desktop/DecisionAnalysisPresentation.cs
++++ b/src/TetrioParity.Desktop/DecisionAnalysisPresentation.cs
+@@ -526,7 +526,7 @@ internal sealed class DecisionAnalysisPresentation
+             $"DISPLAY {metrics.Candidates.DisplayedFirstMoves}";
+     }
+ 
+-    private static string FormatQualityTransition(TerrainQuality before, TerrainQuality after)
++    internal static string FormatQualityTransition(TerrainQuality before, TerrainQuality after)
+     {
+         var direction = before == TerrainQuality.Unknown || after == TerrainQuality.Unknown
+             ? "判定保留"
+diff --git a/src/TetrioParity.Desktop/Live/DecisionSearchGate.cs b/src/TetrioParity.Desktop/Live/DecisionSearchGate.cs
+new file mode 100644
+index 0000000..839c418
+--- /dev/null
++++ b/src/TetrioParity.Desktop/Live/DecisionSearchGate.cs
+@@ -0,0 +1,40 @@
++using TetrioParity.Engine.Models;
++
++namespace TetrioParity.Desktop.Live;
++
++/// <summary>
++/// When the decision search runs. It makes nearly all garbage of the app (760 MB/s; all threads stood still for a tenth of the time) and shows no T-spin that the complete core does
++/// not find. So it runs while one of its own tabs is open, and where no way to a T-spin exists: there its parity and terrain hints are what the overlay has to say.
++/// </summary>
++internal sealed class DecisionSearchGate(DecisionSearchGate.Mode mode)
++{
++    internal enum Mode { Auto, Always, Off }
++
++    public const string Variable = "TETRIO_DECISION_SEARCH";
++
++    /// <summary>The core has to be complete up to here before "no way" counts: tens of milliseconds.</summary>
++    internal const int EnoughPlacements = 4;
++
++    internal static Mode Read(Func<string, string?> environment) => environment(Variable)?.Trim().ToLowerInvariant() switch
++    {
++        "always" => Mode.Always,
++        "off" => Mode.Off,
++        _ => Mode.Auto,
++    };
++
++    public Mode Current { get; } = mode;
++
++    /// <summary>One of the tabs that show nothing but this search is on the screen.</summary>
++    public bool TabOpen { get; set; }
++
++    /// <summary>suggestions: of the position that would be searched, null = the ways are switched off.</summary>
++    public bool Wants(TSpinSuggestions? suggestions) => Current switch
++    {
++        Mode.Always => true,
++        Mode.Off => false,
++        _ => TabOpen || suggestions is null || HasNoWay(suggestions),
++    };
++
++    /// <summary>Complete: the search has ended, also one that does not count placements (without the complete core), or could not begin.</summary>
++    internal static bool HasNoWay(TSpinSuggestions s) => s.Items.Count == 0 && (s.CompleteTo >= EnoughPlacements || s.Complete);
++}
+diff --git a/src/TetrioParity.Desktop/Live/LiveAnalysisController.cs b/src/TetrioParity.Desktop/Live/LiveAnalysisController.cs
+index 800028a..94c4d2f 100644
+--- a/src/TetrioParity.Desktop/Live/LiveAnalysisController.cs
++++ b/src/TetrioParity.Desktop/Live/LiveAnalysisController.cs
+@@ -21,6 +21,9 @@ public sealed class LiveAnalysisController
+ 
+     /// <summary>Only the long list of T-spins has changed (Snapshot is up to date): the rest of the view need not be drawn.</summary>
+     internal event Action? TSpinRowsChanged;
++
++    /// <summary>A tab that shows nothing but the decision search was opened or closed.</summary>
++    internal void ShowDecisionTab(bool open) => _applicationSearch?.ShowDecisionTab(open);
+     internal event Action<string>? Logged;
+     private readonly LiveAnalysisStateReducer? _applicationReducer;
+     private readonly LiveRecoveryCoordinator? _applicationRecovery;
+diff --git a/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs b/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
+index 917ad2f..8c93836 100644
+--- a/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
++++ b/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
+@@ -24,6 +24,9 @@ public sealed class LiveDecisionSearchBridge
+     /// <summary>For a change of the long list alone; null = the whole view.</summary>
+     internal Action? PublishTSpinRows { get; init; }
+     private string? _loggedFlowWait;
++    internal DecisionSearchGate Gate { get; init; } = new(DecisionSearchGate.Read(Environment.GetEnvironmentVariable));
++    private DecisionAnalysisRequest? _request; // of the position on the screen, whether it is searched or not
++    private bool _running;
+     private bool _loggedHoldAhead;
+     /// <summary>Searches the state after a HOLD press before the picture confirms it (see HoldAhead).</summary>
+     internal bool HoldAheadEnabled = HoldAhead.Enabled(Environment.GetEnvironmentVariable);
+@@ -92,23 +95,54 @@ public sealed class LiveDecisionSearchBridge
+         }
+ 
+         var request = CreateDecisionAnalysisRequest(committedBoard, tracker);
+-        var pending = coordinator.Submit(request);
++        var suggestions = SubmitSuggestions(committedBoard, flow, request.SourceBoardRevision);
++        _request = request;
++        var pending = RunOrRest(coordinator, suggestions);
+         _state.Snapshot = _state.Snapshot with
+         {
+             CurrentDecisionAnalysis = pending,
+             CurrentHoldIsPredicted = holdIsPredicted,
+             CurrentContinuationProbability = SubmitContinuation(committedBoard, flow, request.SourceBoardRevision,
+                 request.SourceTimestampTicks, _state.LastAcceptedNextForDecisionTicks),
+-            CurrentTSpinSuggestions = SubmitSuggestions(committedBoard, flow, request.SourceBoardRevision),
++            CurrentTSpinSuggestions = suggestions,
+         };
+         _publish();
+         DiagnosticLog.Info(
+-            $"DECISION queued context={pending.ContextId} revision={tracker.Revision} " +
++            $"DECISION {(_running ? "queued" : "resting")} context={pending.ContextId} revision={tracker.Revision} " +
+             $"current={request.CurrentPiece?.ToString() ?? "unknown"} " +
+             $"hold={request.HoldKnowledge} next={string.Concat(request.NextQueue)} " +
+             $"max={_settings().MaxTotalPieces} flowHypotheses={flow?.HypothesisCount.ToString() ?? "legacy"}");
+     }
+ 
++    /// <summary>Starts the decision search for the position, or lets it rest where the ways are enough. Resting keeps what a later position can go on from.</summary>
++    private DecisionAnalysisTelemetry RunOrRest(LatestDecisionAnalysisCoordinator coordinator, TSpinSuggestions? suggestions)
++    {
++        var request = _request!;
++        _running = Gate.Wants(suggestions);
++        if (_running) return coordinator.Submit(request);
++        return coordinator.Invalidate(request.MaxTotalPieces, request.SourceBoardRevision, request.SourceTimestampTicks, "手順の探索が調べています", preserveForReroot: true)
++            with { State = DecisionAnalysisState.Searching, IsResting = true };
++    }
++
++    /// <summary>UI thread: the ways of the position, or the tab, have changed. True: the decision search was started or stopped.</summary>
++    private bool RenewDecisionSearch()
++    {
++        if (_request is null || _state.DecisionCoordinator is not { } coordinator || _state.Snapshot is not { CurrentDecisionAnalysis: { } shown } snapshot ||
++            shown.State is not DecisionAnalysisState.Searching and not DecisionAnalysisState.Completed || Gate.Wants(snapshot.CurrentTSpinSuggestions) == _running) return false;
++        var pending = RunOrRest(coordinator, snapshot.CurrentTSpinSuggestions);
++        _state.Snapshot = snapshot with { CurrentDecisionAnalysis = pending };
++        DiagnosticLog.Info($"DECISION {(_running ? "started" : "stopped")} context={pending.ContextId} tab={Gate.TabOpen} ways={snapshot.CurrentTSpinSuggestions?.Items.Count ?? -1} completeTo={snapshot.CurrentTSpinSuggestions?.CompleteTo ?? -1}");
++        return true;
++    }
++
++    /// <summary>UI thread: a tab that shows nothing but this search was opened or closed.</summary>
++    internal void ShowDecisionTab(bool open)
++    {
++        if (Gate.TabOpen == open) return;
++        Gate.TabOpen = open;
++        if (RenewDecisionSearch()) _publish();
++    }
++
+     /// <summary>The piece flow to search: the confirmed one, or the certain outcome of the one HOLD press that waits for its picture.</summary>
+     private (CausalPieceFlowSnapshot? Flow, bool HoldIsPredicted) SearchFlow()
+     {
+@@ -173,6 +207,7 @@ public sealed class LiveDecisionSearchBridge
+             return;
+         }
+ 
++        _request = null;
+         var revision = Math.Max(0, _state.BoardCommitGate?.CommittedVisualRevision ?? 0);
+         var unavailable = coordinator.Invalidate(
+             _settings().MaxTotalPieces,
+@@ -332,6 +367,7 @@ public sealed class LiveDecisionSearchBridge
+         if (!ReferenceEquals(sender, _state.Suggestions) || suggestions.ContextId != _state.Suggestions!.LatestContextId || _state.Snapshot is null) return;
+         var rowsOnly = _state.Snapshot.CurrentTSpinSuggestions is { } before && before.ContextId == suggestions.ContextId && ReferenceEquals(before.Items, suggestions.Items) && before.End == suggestions.End;
+         _state.Snapshot = _state.Snapshot with { CurrentTSpinSuggestions = suggestions };
++        rowsOnly &= !RenewDecisionSearch();
+         if (rowsOnly && PublishTSpinRows is { } rows)
+         {
+             rows();
+diff --git a/src/TetrioParity.Desktop/MainWindow.xaml b/src/TetrioParity.Desktop/MainWindow.xaml
+index 564f232..4a4e19e 100644
+--- a/src/TetrioParity.Desktop/MainWindow.xaml
++++ b/src/TetrioParity.Desktop/MainWindow.xaml
+@@ -530,7 +530,7 @@
+                             </Grid>
+                         </Border>
+                     </TabItem>
+-                    <TabItem Header="CLEAR TOP 3">
++                    <TabItem x:Name="DecisionTop3Tab" Header="CLEAR TOP 3">
+                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                             <Border x:Name="DecisionRankingPanel" Margin="0" Background="{StaticResource PanelBrush}" BorderBrush="#4D416F" BorderThickness="1" CornerRadius="14" Padding="12">
+                                 <StackPanel>
+@@ -614,7 +614,7 @@
+                             </Border>
+                         </ScrollViewer>
+                     </TabItem>
+-                    <TabItem Header="詳細">
++                    <TabItem x:Name="DecisionDetailTab" Header="詳細">
+                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                             <Expander x:Name="ParityDetailExpander" Margin="0" Header="ParityDetail" IsExpanded="True" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Foreground="#F4F7FB" Padding="12">
+                                 <StackPanel Margin="4,8,4,4">
+diff --git a/src/TetrioParity.Desktop/MainWindow.xaml.cs b/src/TetrioParity.Desktop/MainWindow.xaml.cs
+index 30c97b9..368e091 100644
+--- a/src/TetrioParity.Desktop/MainWindow.xaml.cs
++++ b/src/TetrioParity.Desktop/MainWindow.xaml.cs
+@@ -328,6 +328,7 @@ public partial class MainWindow : Window
+     }
+ 
+     private readonly TSpinRowList _tspinRows = new();
++    private readonly WayQuality _wayQuality = new();
+     private readonly List<(Border Frame, TextBlock Title, TextBlock Facts, TextBlock Way)> _tspinLines = [];
+     private const double TSpinLineHeight = 47;
+     private string? _loggedShown;
+@@ -463,8 +464,12 @@ public partial class MainWindow : Window
+     {
+         base.OnStateChanged(e);
+         WantTSpinRows();
++        ShowDecisionTab();
+     }
+ 
++    private void ShowDecisionTab() =>
++        _liveController?.ShowDecisionTab((DecisionTop3Tab.IsSelected || DecisionDetailTab.IsSelected) && WindowState != WindowState.Minimized);
++
+     private void WantTSpinRows()
+     {
+         if (_liveRuntime?.Suggestions is { } suggestions) suggestions.ListWanted = TSpinRowsTab.IsSelected && WindowState != WindowState.Minimized;
+@@ -474,6 +479,7 @@ public partial class MainWindow : Window
+     {
+         if (!ReferenceEquals(e.OriginalSource, DecisionTabs) || TSpinRowsHost is null) return; // also comes from the lists inside
+         WantTSpinRows();
++        ShowDecisionTab();
+         RenderTSpinRows();
+         RenderBoard();
+     }
+@@ -497,6 +503,7 @@ public partial class MainWindow : Window
+             SpinRecognitionDiagnosticPresentation.CreateEventStatus(_liveRuntime.Snapshot);
+         ShowTSpinLines();
+         var decision = RenderDecisionGuide();
++        var resting = _liveRuntime.Snapshot?.CurrentDecisionAnalysis?.IsResting == true;
+         var shown = TSpinSuggestionPresentation.Create(_liveRuntime.Snapshot?.CurrentTSpinSuggestions, decision);
+         LogShown(shown, decision);
+         var route = shown is { First.IsRoute: true } ? shown.First : null;
+@@ -533,6 +540,13 @@ public partial class MainWindow : Window
+             DecisionMoveText.Text = route.FirstMoveText;
+             DecisionTerminalText.Text = $"{route.Terminal}（手順探索）";
+             DecisionTotalPiecesText.Text = route.PiecesText;
++            DecisionTotalPiecesHeadingText.Text = "総使用ミノ数";
++            // of the way itself, not of what another search may have found
++            if (_liveRuntime.Snapshot?.CurrentTSpinSuggestions is { Position: { } position, Items: [var way, ..] } ways)
++            {
++                DecisionQualityText.Text = _wayQuality.Of(position.Board, way);
++                DecisionCompletenessText.Text = TSpinSuggestionPresentation.Progress(ways);
++            }
+             TransitionSummaryText.Text = $"{route.FirstMoveText} · {route.Terminal} · {route.PiecesText}";
+             TransitionClearText.Text = route.Terminal;
+         }
+@@ -551,7 +565,7 @@ public partial class MainWindow : Window
+             ReferenceRowText.Text = _liveRuntime.Snapshot?.ReferenceRowNumber?.ToString() ?? "—";
+             StateNameText.Text = "—";
+             ConfidenceText.Text = _liveRuntime.Snapshot is null ? "—" : $"{_liveRuntime.Snapshot.Confidence:P1}";
+-            StatusText.Text = decision?.CompletenessText ?? (referenceUnavailable
++            StatusText.Text = (resting ? null : decision?.CompletenessText) ?? (referenceUnavailable
+                 ? "盤面確定 / 基準段なし"
+                 : _liveRuntime.Snapshot?.SyncState == SyncState.Recovering
+                     ? "盤面確定待ち"
+@@ -572,7 +586,7 @@ public partial class MainWindow : Window
+         ReferenceRowText.Text = (_liveRuntime.Snapshot.ReferenceRowNumber ?? (parity.ReferenceRow + 1)).ToString();
+         StateNameText.Text = parity.StateName;
+         ConfidenceText.Text = $"{_liveRuntime.Snapshot.Confidence:P1}";
+-        StatusText.Text = decision?.CompletenessText ?? (_liveRuntime.Snapshot.SyncState switch
++        StatusText.Text = (resting ? null : decision?.CompletenessText) ?? (_liveRuntime.Snapshot.SyncState switch
+         {
+             SyncState.Mock => "MOCK / 同期",
+             SyncState.Tracking => "認識中",
+diff --git a/src/TetrioParity.Desktop/OverlayWindow.xaml.cs b/src/TetrioParity.Desktop/OverlayWindow.xaml.cs
+index e0b729b..8db557c 100644
+--- a/src/TetrioParity.Desktop/OverlayWindow.xaml.cs
++++ b/src/TetrioParity.Desktop/OverlayWindow.xaml.cs
+@@ -114,7 +114,7 @@ public partial class OverlayWindow : Window, IOverlaySink
+         PresentContinuation(snapshot.CurrentContinuationProbability);
+         var suggestions = TSpinSuggestionPresentation.Create(snapshot.CurrentTSpinSuggestions,
+             snapshot.CurrentDecisionAnalysis is { } analysis ? DecisionAnalysisPresentation.Create(analysis) : null);
+-        PresentSupplementalSearch(snapshot.CurrentDecisionAnalysis, suggestions);
++        PresentSupplementalSearch(snapshot.CurrentDecisionAnalysis, suggestions, snapshot.CurrentTSpinSuggestions);
+         OverlaySearchState.Text = HoldAhead.WithMark(OverlaySearchState.Text, snapshot);
+         if (suggestions is { First.IsRoute: true })
+         {
+@@ -255,8 +255,23 @@ public partial class OverlayWindow : Window, IOverlaySink
+         OverlayTransitionCandidate.ToolTip = decision.CountsText;
+     }
+ 
+-    private void PresentSupplementalSearch(DecisionAnalysisTelemetry? telemetry, TSpinSuggestionPresentation? suggestions)
++    private void PresentSupplementalSearch(DecisionAnalysisTelemetry? telemetry, TSpinSuggestionPresentation? suggestions, TSpinSuggestions? ways)
+     {
++        if (telemetry is { IsResting: true } && ways is not null)
++        {
++            // the search of the ways has the position; the other one does not run
++            var progress = TSpinSuggestionPresentation.Progress(ways);
++            OverlaySearchState.Text = $"探索 {(suggestions is null ? "" : "候補あり · ")}{progress}";
++            OverlaySearchState.ToolTip = null;
++            OverlaySearchBudget.Text = "T-spin の手順を全部探しています";
++            OverlaySearchBudget.ToolTip = null;
++            OverlayRankingSummary.Text = progress;
++            OverlayTopCandidates.Text = "候補を探索中";
++            OverlayTopCandidates.ToolTip = null;
++            if (suggestions is not null) RenderSuggestions(suggestions);
++            return;
++        }
++
+         if (telemetry?.ExecutionOptions is { } options)
+         {
+             OverlaySearchBudget.Text =
+diff --git a/src/TetrioParity.Desktop/TSpinSuggestionPresentation.cs b/src/TetrioParity.Desktop/TSpinSuggestionPresentation.cs
+index 6c6666f..444db88 100644
+--- a/src/TetrioParity.Desktop/TSpinSuggestionPresentation.cs
++++ b/src/TetrioParity.Desktop/TSpinSuggestionPresentation.cs
+@@ -28,6 +28,14 @@ internal sealed class TSpinSuggestionPresentation
+     /// <summary>" · 4手まで全部", empty without the complete core.</summary>
+     public string Found { get; }
+ 
++    /// <summary>How far the search of the ways is: "4手まで全部 · 続きを探索中".</summary>
++    public static string Progress(TSpinSuggestions s) => s.End switch
++    {
++        TSpinSearchEnd.Everything => "見えているミノは全部調べました",
++        TSpinSearchEnd.Memory => $"{s.CompleteTo}手まで全部 · メモリーの上限",
++        _ => s.CompleteTo > 0 ? $"{s.CompleteTo}手まで全部 · 続きを探索中" : s.Complete ? "探索完了" : "探索中",
++    };
++
+     /// <summary>decision: DecisionAnalysisPresentation.Create of the same snapshot, null without one.</summary>
+     public static TSpinSuggestionPresentation? Create(TSpinSuggestions? suggestions, DecisionAnalysisPresentation? decision)
+     {
+diff --git a/src/TetrioParity.Desktop/WayQuality.cs b/src/TetrioParity.Desktop/WayQuality.cs
+new file mode 100644
+index 0000000..44f00ae
+--- /dev/null
++++ b/src/TetrioParity.Desktop/WayQuality.cs
+@@ -0,0 +1,39 @@
++using TetrioParity.Core.Domain;
++using TetrioParity.Core.Gameplay;
++using TetrioParity.Engine.Models;
++using TetrioParity.Search.Ranking;
++
++namespace TetrioParity.Desktop;
++
++/// <summary>The rating of the terrain now and after a way to a T-spin, by the same evaluator that the decision search uses. For one way at a time (the last one is kept).</summary>
++internal sealed class WayQuality
++{
++    private readonly DirectTerrainEvaluator _evaluator = new();
++    private TSpinSuggestion? _way;
++    private BoardSnapshot? _board;
++    private string _text = "—";
++
++    public string Of(BoardSnapshot board, TSpinSuggestion way)
++    {
++        if (ReferenceEquals(_way, way) && ReferenceEquals(_board, board)) return _text;
++        (_way, _board) = (way, board);
++        return _text = DecisionAnalysisPresentation.FormatQualityTransition(_evaluator.Evaluate(board).Quality, _evaluator.Evaluate(After(board, way)).Quality);
++    }
++
++    internal static BoardSnapshot After(BoardSnapshot board, TSpinSuggestion way)
++    {
++        if (ContinuationProbabilityRequest.ToRows(board) is not { } rows) return board;
++        rows = (ushort[])rows.Clone();
++        foreach (var step in way.Steps)
++        {
++            foreach (var c in TetrominoGeometry.GetAbsoluteCells(step.Piece, step.Rotation, step.OriginX, step.OriginY)) rows[c.Y] |= (ushort)(1 << c.X);
++            var kept = 0;
++            for (var y = 0; y < rows.Length; y++) if (rows[y] != 0x3FF) rows[kept++] = rows[y];
++            Array.Clear(rows, kept, rows.Length - kept);
++        }
++        var after = new BoardSnapshot();
++        for (var y = 0; y < rows.Length; y++)
++            for (var x = 0; x < 10; x++) if ((rows[y] >> x & 1) != 0) after = after.WithCell(x, y, CellKind.Garbage);
++        return after;
++    }
++}
+diff --git a/src/TetrioParity.Engine/Models/DecisionAnalysisTelemetry.cs b/src/TetrioParity.Engine/Models/DecisionAnalysisTelemetry.cs
+index 463536e..e877f86 100644
+--- a/src/TetrioParity.Engine/Models/DecisionAnalysisTelemetry.cs
++++ b/src/TetrioParity.Engine/Models/DecisionAnalysisTelemetry.cs
+@@ -224,6 +224,9 @@ public sealed record DecisionAnalysisTelemetry(
+ {
+     public SearchRerootStatus RerootStatus { get; init; } = SearchRerootStatus.None;
+ 
++    /// <summary>This search does not run for the position, because the search of the ways has it (DecisionSearchGate). State is Searching then, without a result.</summary>
++    public bool IsResting { get; init; }
++
+     public bool HasRecommendation =>
+         State is DecisionAnalysisState.Searching or DecisionAnalysisState.Completed &&
+         Result?.RecommendationCandidates.Count > 0;
+diff --git a/src/TetrioParity.Engine/Realtime/TSpinRowTable.cs b/src/TetrioParity.Engine/Realtime/TSpinRowTable.cs
+index 70aebf3..214e1df 100644
+--- a/src/TetrioParity.Engine/Realtime/TSpinRowTable.cs
++++ b/src/TetrioParity.Engine/Realtime/TSpinRowTable.cs
+@@ -4,7 +4,7 @@ using TetrioParity.Engine.Models;
+ namespace TetrioParity.Engine.Realtime;
+ 
+ /// <summary>
+-/// The rows of the long list: plain values in order, in buffers that are used again for every position. Only rows that can be on the screen (Look) are checked by the app's rules
++/// The rows of the long list: plain values in order, in buffers that are used again for every position (a few MB; they stay in a pause, when the list is read). Only rows that can be on the screen (Look) are checked by the app's rules
+ /// and become objects; a row that was not checked yet is told as null and must be shown as such. Filled by one thread, read by the view.
+ /// </summary>
+ public sealed class TSpinRowTable
+@@ -93,23 +93,6 @@ public sealed class TSpinRowTable
+         }
+     }
+ 
+-    /// <summary>Gives back what large positions have taken; for a pause.</summary>
+-    internal void Trim()
+-    {
+-        lock (_gate)
+-        {
+-            (ContextId, _store, _position) = (-1, null, null);
+-            _rows.Clear();
+-            _chosen.Clear();
+-            _checked.Clear();
+-            _refused.Clear();
+-            _news.Clear();
+-            _rows.TrimExcess();
+-            _chosen.TrimExcess();
+-            _news.TrimExcess();
+-        }
+-    }
+-
+     internal TSpinRows Snapshot()
+     {
+         lock (_gate) return new(this, _rows.Count, _store!.Count, _filter, _complete);
+diff --git a/src/TetrioParity.Engine/Realtime/TSpinSuggestionCoordinator.cs b/src/TetrioParity.Engine/Realtime/TSpinSuggestionCoordinator.cs
+index e1029df..2c1df1c 100644
+--- a/src/TetrioParity.Engine/Realtime/TSpinSuggestionCoordinator.cs
++++ b/src/TetrioParity.Engine/Realtime/TSpinSuggestionCoordinator.cs
+@@ -226,7 +226,7 @@ public sealed class TSpinSuggestionCoordinator : IAsyncDisposable
+         var now = new TSpinRoot(r.Rows, (byte)r.Current, (byte)r.Hold, r.HoldUsed, !x.Now.HoldUnknown, r.Next.Select(n => (byte)n).ToArray());
+         var played = TSpinPlayed.Judge(x.Search.Store, now, f => TSpinRow.KeyOf(f), (a, b) => TSpinRow.Compare(a, b));
+         var shown = 0;
+-        for (var i = 0; i < x.Shown.Count && shown == 0; i++) if (played.As != TSpinPlayedAs.Unknown && TSpinRouteVerifier.Leads(x.Shown[i], x.Search.Work.Position, x.Now)) shown = i + 1;
++        for (var i = 0; i < x.Shown.Count && shown == 0; i++) if (played.As == TSpinPlayedAs.Way && TSpinRouteVerifier.Leads(x.Shown[i], x.Search.Work.Position, x.Now)) shown = i + 1;
+         Played!(played, shown, x.Stood);
+     }
+ 
+diff --git a/tests/TetrioParity.Continuation.Tests/DecisionGateTests.cs b/tests/TetrioParity.Continuation.Tests/DecisionGateTests.cs
+new file mode 100644
+index 0000000..f2b4fc9
+--- /dev/null
++++ b/tests/TetrioParity.Continuation.Tests/DecisionGateTests.cs
+@@ -0,0 +1,95 @@
++using TetrioParity.Core.Domain;
++using TetrioParity.Core.Gameplay;
++using TetrioParity.Desktop;
++using TetrioParity.Desktop.Live;
++using TetrioParity.Engine.Models;
++using TetrioParity.Engine.Realtime;
++using TetrioParity.Search.Planning;
++using static TetrioParity.Continuation.Tests.Program;
++
++namespace TetrioParity.Continuation.Tests;
++
++/// <summary>When the decision search runs beside the ways to a T-spin, and what stays on the screen without it. No window.</summary>
++internal static class DecisionGateTests
++{
++    private static TSpinSuggestions Of(int ways, int completeTo, bool complete = false) => new(1, null,
++        [.. Enumerable.Range(0, ways).Select(i => new TSpinSuggestion([new(CellKind.T, RotationState.Reverse, i, 0, false, 1)], TSpinClassification.Full, 1, 1, 0))], complete, TimeSpan.Zero) { CompleteTo = completeTo };
++
++    public static void Rules()
++    {
++        var auto = new DecisionSearchGate(DecisionSearchGate.Mode.Auto);
++        Check(!auto.Wants(Of(0, 0)) && !auto.Wants(Of(0, 3)), "the ways are not that far yet");
++        Check(auto.Wants(Of(0, 4)) && auto.Wants(Of(0, 6)), "no way up to 4: its hints are wanted");
++        Check(!auto.Wants(Of(1, 1)) && !auto.Wants(Of(3, 5, complete: true)), "there is a way");
++        Check(auto.Wants(null) && auto.Wants(Of(0, 0, complete: true)) && auto.Wants(TSpinSuggestions.None), "without the ways, or without a search of them");
++        auto.TabOpen = true;
++        Check(auto.Wants(Of(3, 5)) && auto.Wants(Of(0, 0)), "its tab is open");
++        var (always, off) = (new DecisionSearchGate(DecisionSearchGate.Mode.Always), new DecisionSearchGate(DecisionSearchGate.Mode.Off) { TabOpen = true });
++        Check(always.Wants(Of(3, 5)) && always.Wants(Of(0, 0)) && !off.Wants(Of(0, 6)) && !off.Wants(null), "always, off");
++        Equal(DecisionSearchGate.Mode.Auto, DecisionSearchGate.Read(_ => null));
++        Equal(DecisionSearchGate.Mode.Auto, DecisionSearchGate.Read(_ => "something"));
++        Equal(DecisionSearchGate.Mode.Always, DecisionSearchGate.Read(n => n == "TETRIO_DECISION_SEARCH" ? " Always " : null));
++        Equal(DecisionSearchGate.Mode.Off, DecisionSearchGate.Read(_ => "off"));
++    }
++
++    /// <summary>A recorded game through the live wiring: it rests where there is a way, runs where there is none, follows the tab, and nothing of an old position is left.</summary>
++    public static void ThroughTheLiveWiring()
++    {
++        var ways = TSpinSuggestionCoordinator.Create(4);
++        using var fixture = new Fixture(null, ways);
++        try
++        {
++            var (rested, ran, tabs) = (0, 0, 0);
++            AnalysisSnapshot Now() => fixture.Runtime.Snapshot!;
++            fixture.Play(RecordedFlowTests.Read(), () =>
++            {
++                var s = Now().CurrentTSpinSuggestions!;
++                if (s.Position is null) return;
++                var context = s.ContextId;
++                Check(Now().CurrentDecisionAnalysis is { IsResting: true, State: DecisionAnalysisState.Searching, Result: null } || s.Items.Count == 0 && s.Complete, "at first the ways are asked");
++                fixture.PumpUntil(() => Now().CurrentTSpinSuggestions is { } t && (t.Items.Count > 0 || t.CompleteTo >= 4 || t.Complete));
++                Equal(context, Now().CurrentTSpinSuggestions!.ContextId);
++                var none = Now().CurrentTSpinSuggestions!.Items.Count == 0;
++                Equal(!none, Now().CurrentDecisionAnalysis!.IsResting);
++                if (none) ran++; else rested++;
++                if (none) return;
++                // the tab starts it, and closed again it stops
++                fixture.Controller.ShowDecisionTab(true);
++                Check(!Now().CurrentDecisionAnalysis!.IsResting, "the tab starts it");
++                fixture.Controller.ShowDecisionTab(false);
++                Check(Now().CurrentDecisionAnalysis is { IsResting: true, Result: null }, "and stops it");
++                tabs++;
++            });
++            Console.WriteLine($"     {rested} positions with a way, {ran} without one, {tabs} times the tab");
++            Check(rested > 10 && tabs > 10, "enough cases");
++        }
++        finally { ways.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
++    }
++
++    /// <summary>The rating beside a way is the one that the decision search gives the same way.</summary>
++    public static void QualityOfAWay()
++    {
++        var options = PersistentSearchOptions.ForProfile(SearchExecutionProfile.ReviewUnlimited).Validate();
++        var (compared, changed) = (0, 0);
++        var finder = new TetrioParity.ContinuationRuntime.ContinuationRouteFinder();
++        foreach (var p in SuggestionTests.Positions(900, 21).Where(p => p.ToRoot() is { } r && finder.Find(r, 2, 2000, null, CancellationToken.None, minimumLines: 1).Any(w => w.IsProper)).Take(16))
++        {
++            DecisionAnalysisTelemetry? last = null;
++            var search = new LatestDecisionAnalysisCoordinator();
++            search.Updated += (_, t) => last = t;
++            search.Submit(new DecisionAnalysisRequest(p.Board, p.Current, p.Next, p.Held is null ? DecisionHoldKnowledge.KnownEmpty : DecisionHoldKnowledge.KnownPiece, p.Held, !p.HoldUsed, 7, 1, 1,
++                persistentSearchOptions: options, sourceSessionId: 1));
++            SpinWait.SpinUntil(() => last?.HasRecommendation == true, 1500);
++            search.DisposeAsync().AsTask().GetAwaiter().GetResult();
++            if (last is not { HasRecommendation: true }) continue;
++            var shown = DecisionAnalysisPresentation.Create(last);
++            var c = shown.Candidates[0].Source.BestPath.Construction;
++            var way = new TSpinSuggestion([.. c.Steps.Select(s => new TSpinSuggestionStep(s.Pose.Piece, s.Pose.Rotation, s.Pose.OriginX, s.Pose.OriginY, false, 0))], c.BestClassification, c.ActualClearCount, c.Steps.Count, 0);
++            Equal(shown.QualityText, new WayQuality().Of(p.Board, way));
++            compared++;
++            if (!shown.QualityText.Contains("維持")) changed++;
++        }
++        Console.WriteLine($"     {compared} ways compared, {changed} of them change the rating");
++        Check(compared > 5, "enough cases");
++    }
++}
+diff --git a/tests/TetrioParity.Continuation.Tests/Program.cs b/tests/TetrioParity.Continuation.Tests/Program.cs
+index 8b78dc9..0e70ed5 100644
+--- a/tests/TetrioParity.Continuation.Tests/Program.cs
++++ b/tests/TetrioParity.Continuation.Tests/Program.cs
+@@ -83,6 +83,9 @@ internal static class Program
+             ("suggestions: the long list is stable", SuggestionTests.RowListIsStable),
+             ("suggestions: the open list makes little garbage", SuggestionTests.ListMakesLittleGarbage),
+             ("suggestions: the log of what was played", SuggestionTests.PlayedPlacement),
++            ("decision search: when it runs", DecisionGateTests.Rules),
++            ("decision search: rests beside a way, in the live wiring", DecisionGateTests.ThroughTheLiveWiring),
++            ("decision search: the rating of a way without it", DecisionGateTests.QualityOfAWay),
+             ("texts: columns are those of the cells", SuggestionTests.ColumnTexts),
+             ("refiner: settings, off by default", RefinerTests.Settings),
+             ("refiner: an unexpected error at the start leaves the first values", RefinerTests.BrokenStart),
+@@ -846,6 +849,9 @@ internal static class Program
+             Controller.Recovery.Initialize(_vision, _decisions);
+         }
+ 
++        /// <summary>Runs what the workers have sent to the UI thread until it is done.</summary>
++        internal void PumpUntil(Func<bool> done) => Pump(_ui, done);
++
+         internal void LoadModel()
+         {
+             Runtime.Continuation!.EnsureLoading();
+diff --git a/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs b/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs
+index 8930451..8583c91 100644
+--- a/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs
++++ b/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs
+@@ -15,7 +15,7 @@ internal static class SuggestionTests
+ {
+     private static readonly CellKind[] Kinds = [CellKind.I, CellKind.J, CellKind.L, CellKind.O, CellKind.S, CellKind.T, CellKind.Z];
+ 
+-    private static IEnumerable<TSpinPosition> Positions(int count, int seed)
++    internal static IEnumerable<TSpinPosition> Positions(int count, int seed)
+     {
+         var random = new Random(seed);
+         for (var i = 0; i < count; i++)
+@@ -540,6 +540,9 @@ internal static class SuggestionTests
+             Check(done.Played is { As: TSpinPlayedAs.Way, Spin: true, Placements: 1 }, $"{done}");
+             var garbage = After(p, _ => p with { Board = Board([.. new ushort[] { 0x3FE }, .. ContinuationProbabilityRequest.ToRows(p.Board)!.Take(39)]) });
+             Check(garbage is { Shown: 0, Played.As: TSpinPlayedAs.Unknown }, $"{garbage}");
++            // the first placement of a way, but HOLD has gone out of sight: not counted as another placement
++            var lost = After(p, s => { var q = Play(p, s.Items[0].Steps[0], CellKind.L); return new(q.Board, q.Current, null, false, q.Next, HoldUnknown: true); });
++            Check(lost is { Shown: 0, Played.As: TSpinPlayedAs.Unknown }, $"{lost}");
+             // only HOLD pressed: nothing was placed, nothing is told
+             c.Submit(p);
+             c.Submit(p with { Current = CellKind.T, Held = CellKind.O, HoldUsed = true });
+diff --git a/tools/ContinuationRuntime.Tests/CoreTests.cs b/tools/ContinuationRuntime.Tests/CoreTests.cs
+index b30afff..c4d2a2e 100644
+--- a/tools/ContinuationRuntime.Tests/CoreTests.cs
++++ b/tools/ContinuationRuntime.Tests/CoreTests.cs
+@@ -195,6 +195,25 @@ internal static class CoreTests
+         Program.Info($"{changes} changes of the number of threads");
+     }
+ 
++    /// <summary>In a pause the core gives its memory back, also after deep searches, and works on afterwards.</summary>
++    public static void GivesMemoryBack(string starts)
++    {
++        var without = GC.GetTotalMemory(true);
++        using var core = new TSpinCompleteCoreA1(4) { MaxBytes = 256L << 20 };
++        var roots = Roots(starts, 40).ToList();
++        foreach (var root in roots)
++        {
++            using var stop = new CancellationTokenSource(400);
++            foreach (var most in new[] { 5, 6, 7 }) core.Run(root, most, new TSpinFindStore(root), new Free(), stop.Token);
++        }
++        var busy = GC.GetTotalMemory(true) - without;
++        core.Trim(32L << 20);
++        var idle = GC.GetTotalMemory(true) - without;
++        Program.Info($"{busy / 1e6:F0} MB held while playing, {idle / 1e6:F0} MB in a pause");
++        Assert.True(idle < 45e6, "memory in a pause");
++        Assert.True(Run(core, roots[0], 4).Count >= 0, "works on");
++    }
++
+     private sealed class Jumping : ITSpinBudget
+     {
+         public volatile int Now;
+diff --git a/tools/ContinuationRuntime.Tests/Program.cs b/tools/ContinuationRuntime.Tests/Program.cs
+index db7e3a2..3651fdc 100644
+--- a/tools/ContinuationRuntime.Tests/Program.cs
++++ b/tools/ContinuationRuntime.Tests/Program.cs
+@@ -122,6 +122,7 @@ internal static class Program
+             using var core = new TSpinCompleteCoreA1(4);
+             CoreTests.JumpingBudget(core, Path.Combine(fixtures, "e1-states.bin"), 4);
+         });
++        Run("core C9 TSpinCompleteCoreA1 gives its memory back", () => CoreTests.GivesMemoryBack(Path.Combine(fixtures, "e1-states.bin")));
+         Run("queue R8 routes: poses with ordinary clears vs both generators", () => RouteTests.Poses(Path.Combine(fixtures, "e1-states.bin")));
+         Run("queue R8b routes with a least number of lines", () => RouteTests.LeastLines(Path.Combine(fixtures, "e1-states.bin")));
+         Run("queue R9 routes to the first T-spin, replayed", () => RouteTests.Replayed(look, Path.Combine(fixtures, "e1-states.bin")));
+diff --git a/tools/ContinuationRuntime/TSpinCompleteCoreA1.Derive.cs b/tools/ContinuationRuntime/TSpinCompleteCoreA1.Derive.cs
+index 5cc6f3c..da3e2da 100644
+--- a/tools/ContinuationRuntime/TSpinCompleteCoreA1.Derive.cs
++++ b/tools/ContinuationRuntime/TSpinCompleteCoreA1.Derive.cs
+@@ -25,7 +25,7 @@ namespace TetrioParity.ContinuationRuntime;
+ public sealed partial class TSpinCompleteCoreA1
+ {
+     /// <summary>TSPIN_CORE_A1=0: every placement is made (as TSpinCompleteCoreNext), to compare.</summary>
+-    public static bool UseA1 = Environment.GetEnvironmentVariable("TSPIN_CORE_A1") != "0";
++    internal static bool UseA1 = Environment.GetEnvironmentVariable("TSPIN_CORE_A1") != "0";
+ 
+     /// <summary>
+     /// For the tests only (command "rules" of the check program): each bit switches one rule off, and units get lost.
+@@ -34,7 +34,7 @@ public sealed partial class TSpinCompleteCoreA1
+     /// no further ones; 32 = no turns into candidates that the T reaches by a move only; 64 = a candidate of the parent is taken as
+     /// final (a piece on its second front corner is not looked at); 128 = no place becomes a slot by having no way out.
+     /// </summary>
+-    public static int TestOff;
++    internal static int TestOff;
+ 
+     /// <summary>Last run: placements of the last setup piece, boards made of them, of these in the witness round, T searches on parents, ms of the derivation (profile on).</summary>
+     public (long Placements, long Made, long WitnessMade, long ParentFloods, double DeriveMs) LastA1 { get; private set; }
+diff --git a/tools/ContinuationRuntime/TSpinCompleteCoreA1.cs b/tools/ContinuationRuntime/TSpinCompleteCoreA1.cs
+index 0b940ca..848ccc6 100644
+--- a/tools/ContinuationRuntime/TSpinCompleteCoreA1.cs
++++ b/tools/ContinuationRuntime/TSpinCompleteCoreA1.cs
+@@ -208,7 +208,8 @@ public sealed partial class TSpinCompleteCoreA1 : ITSpinCore
+         var keep = Math.Max(0, bytes) / (PieceSize * NodeBytes);
+         lock (_pool)
+             while (_pieces > keep && _pool.TryPop(out _)) _pieces--;
+-        foreach (var w in _workers) { w.Told.Clear(); w.Told.TrimExcess(); w.Seen.Clear(); w.Seen.TrimExcess(); w.Finds.TrimExcess(); }
++        foreach (var w in _workers) { w.Told.Clear(); w.Told.TrimExcess(); w.Seen.Clear(); w.Seen.TrimExcess(); w.Finds.TrimExcess(); w.Later = new Deferred[1024]; w.LaterCount = 0; }
++        _later = [];
+         foreach (var s in _told) { s.Clear(); s.TrimExcess(); }
+         _known = [];
+     }
+diff --git a/tools/ContinuationRuntime/TSpinPlayed.cs b/tools/ContinuationRuntime/TSpinPlayed.cs
+index 9142826..96b5c46 100644
+--- a/tools/ContinuationRuntime/TSpinPlayed.cs
++++ b/tools/ContinuationRuntime/TSpinPlayed.cs
+@@ -20,7 +20,7 @@ public readonly record struct TSpinPlayed(TSpinPlayedAs As, int Rank, int Rows,
+     /// <summary>row, compare: identity and order of the rows of the list (the store does not know them). For a side thread: it looks at every find.</summary>
+     public static TSpinPlayed Judge(TSpinFindStore store, TSpinRoot now, Func<TSpinFind, ulong> row, Comparison<TSpinFind> compare)
+     {
+-        var (complete, finds, fits) = (store.CompleteTo, store.ToArray(), new Dictionary<ulong, bool>());
++        var (complete, finds, fits, doubtful) = (store.CompleteTo, store.ToArray(), new Dictionary<ulong, bool>(), false);
+         var rows = new Dictionary<ulong, TSpinFind>();
+         TSpinFind? best = null, bestMini = null, spin = null;
+         foreach (var f in finds)
+@@ -31,7 +31,12 @@ public readonly record struct TSpinPlayed(TSpinPlayedAs As, int Rank, int Rows,
+                 if (!rows.TryGetValue(key, out var old) || compare(f, old) < 0) rows[key] = f;
+             }
+             var first = f.Way.Low & 0xFFFF;
+-            if (!fits.TryGetValue(first, out var fit)) fits[first] = fit = TSpinWays.Play(store.Root, f.Way, 1) is { } after && after.Rows.AsSpan().SequenceEqual(now.Rows) && TSpinWays.Same(after, now);
++            if (!fits.TryGetValue(first, out var fit))
++            {
++                var board = TSpinWays.Play(store.Root, f.Way, 1) is { } after && after.Rows.AsSpan().SequenceEqual(now.Rows) ? after : null;
++                fits[first] = fit = board is not null && TSpinWays.Same(board, now);
++                doubtful |= board is not null && !fit; // the board of a way, but the pieces are not known well enough (HOLD was lost from sight)
++            }
+             if (!fit) continue;
+             if (f.Placements == 1 && (spin is not { } s || compare(f, s) < 0)) spin = f;
+             if (f.Kind > 1) { if (best is not { } b || compare(f, b) < 0) best = f; }
+@@ -39,7 +44,7 @@ public readonly record struct TSpinPlayed(TSpinPlayedAs As, int Rank, int Rows,
+         }
+         if ((best ?? bestMini) is { } way)
+             return new(TSpinPlayedAs.Way, best is { } b ? 1 + rows.Values.Count(r => compare(r, b) < 0) : 0, rows.Count, way.Placements, way.Lines, way.Kind == 1, spin is not null, complete, finds.Length);
+-        return new(IsPlacement(store.Root, now) ? TSpinPlayedAs.Other : TSpinPlayedAs.Unknown, 0, rows.Count, 0, 0, false, false, complete, finds.Length);
++        return new(!doubtful && IsPlacement(store.Root, now) ? TSpinPlayedAs.Other : TSpinPlayedAs.Unknown, 0, rows.Count, 0, 0, false, false, complete, finds.Length);
+     }
+ 
+     /// <summary>Can one placement of the visible pieces make this board?</summary>

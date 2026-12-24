@@ -122,6 +122,7 @@ internal static class Program
             using var core = new TSpinCompleteCoreA1(4);
             CoreTests.JumpingBudget(core, Path.Combine(fixtures, "e1-states.bin"), 4);
         });
+        Run("core C9 TSpinCompleteCoreA1 gives its memory back", () => CoreTests.GivesMemoryBack(Path.Combine(fixtures, "e1-states.bin")));
         Run("queue R8 routes: poses with ordinary clears vs both generators", () => RouteTests.Poses(Path.Combine(fixtures, "e1-states.bin")));
         Run("queue R8b routes with a least number of lines", () => RouteTests.LeastLines(Path.Combine(fixtures, "e1-states.bin")));
         Run("queue R9 routes to the first T-spin, replayed", () => RouteTests.Replayed(look, Path.Combine(fixtures, "e1-states.bin")));

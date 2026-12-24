@@ -208,7 +208,8 @@ public sealed partial class TSpinCompleteCoreA1 : ITSpinCore
         var keep = Math.Max(0, bytes) / (PieceSize * NodeBytes);
         lock (_pool)
             while (_pieces > keep && _pool.TryPop(out _)) _pieces--;
-        foreach (var w in _workers) { w.Told.Clear(); w.Told.TrimExcess(); w.Seen.Clear(); w.Seen.TrimExcess(); w.Finds.TrimExcess(); }
+        foreach (var w in _workers) { w.Told.Clear(); w.Told.TrimExcess(); w.Seen.Clear(); w.Seen.TrimExcess(); w.Finds.TrimExcess(); w.Later = new Deferred[1024]; w.LaterCount = 0; }
+        _later = [];
         foreach (var s in _told) { s.Clear(); s.TrimExcess(); }
         _known = [];
     }
