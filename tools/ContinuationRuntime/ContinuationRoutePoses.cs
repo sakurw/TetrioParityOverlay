@@ -185,9 +185,9 @@ internal sealed class ContinuationExactRoutes
 
     /// <summary>
     /// T-spins by the number of pieces, until a full double or triple is among them, or any T-spin and all lines of ContinuationRoute.Near placements are done; nothing after
-    /// `most` pieces. found: after each length with a new one. Stops early when cancelled: Complete is false then, and what was found so far is right.
+    /// `most` pieces. T-spins with fewer than minimumLines lines count as none. found: after each length with a new one. Stops early when cancelled: Complete is false then, and what was found so far is right.
     /// </summary>
-    public (List<End> Ends, bool Complete) Find(ContinuationRootRequest request, int most, CancellationToken token, Action<List<End>>? found = null, bool withoutHold = false)
+    public (List<End> Ends, bool Complete) Find(ContinuationRootRequest request, int most, CancellationToken token, Action<List<End>>? found = null, bool withoutHold = false, int minimumLines = 0)
     {
         const int t = ContinuationValueConstants.TIndex, empty = 7;
         var ends = new List<End>();
@@ -215,7 +215,7 @@ internal sealed class ContinuationExactRoutes
             foreach (var (_, n, swap) in _spins.OrderByDescending(q => q.Rank).Take(CloserLook)) // stable: the first ones found stay in front
             {
                 ProverBoard.ToRows(_nodes[n].Board, rows);
-                foreach (var pose in ContinuationRoutePoses.All(rows, t)) if (pose.Kind != 0) ends.Add(new(k + 1, n, swap, pose));
+                foreach (var pose in ContinuationRoutePoses.All(rows, t)) if (pose.Kind != 0 && pose.Lines >= minimumLines) ends.Add(new(k + 1, n, swap, pose));
             }
             if (ends.Any(e => ContinuationRoute.Rank(e.Pose.Kind > 1, e.Pose.Lines) == 3) || k == most - 1 || ends.Count > 0 && k + 1 >= near) return (ends, true);
             if (ends.Count > told) found?.Invoke(ends);
@@ -259,6 +259,18 @@ internal sealed class ContinuationExactRoutes
                 (ulong)s[9] | (ulong)node.Hold << 20 | (node.Locked ? 1UL << 24 : 0));
             if (_known.Add(key)) _nodes.Add(node);
         }
+    }
+
+    /// <summary>
+    /// Gives back what large positions have taken. Only when nothing is searched for a while: after every position the buffers would be made anew each time, which costs far more
+    /// memory than they hold. The ends of the last Find can not be read any more.
+    /// </summary>
+    public void Trim()
+    {
+        _nodes.Clear();
+        _nodes.TrimExcess();
+        _known.Clear();
+        _known.TrimExcess();
     }
 
     /// <summary>Placements up to and including the T-spin.</summary>

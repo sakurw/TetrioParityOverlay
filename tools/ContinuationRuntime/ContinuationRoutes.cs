@@ -58,16 +58,20 @@ public sealed class ContinuationRouteFinder(ContinuationQueueRootSearch? search 
 
     /// <summary>
     /// Lines of at most `most` pieces, for at most budgetMilliseconds: shorter ones are complete before longer ones are begun. Ends with a full double or triple, or with any
-    /// T-spin after ContinuationRoute.Near placements. found: called after each length with a new T-spin while longer lines are still searched. The result can hold more. withoutHold: no line uses HOLD (its piece is not known).
+    /// T-spin after ContinuationRoute.Near placements. found: called after each length with a new T-spin while longer lines are still searched. The result can hold more. withoutHold: no line uses HOLD (its piece is not known). minimumLines:
+    /// T-spins that clear fewer lines are not looked at.
     /// </summary>
-    public IReadOnlyList<ContinuationRoute> Find(ContinuationRootRequest request, int most, double budgetMilliseconds, Action<IReadOnlyList<ContinuationRoute>>? found, CancellationToken token, bool withoutHold = false)
+    public IReadOnlyList<ContinuationRoute> Find(ContinuationRootRequest request, int most, double budgetMilliseconds, Action<IReadOnlyList<ContinuationRoute>>? found, CancellationToken token, bool withoutHold = false, int minimumLines = 0)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(TimeSpan.FromMilliseconds(budgetMilliseconds));
-        var (ends, _) = _exact.Find(request, most, limit.Token, found is null ? null : some => found(Routes(request, some, token)), withoutHold);
+        var (ends, _) = _exact.Find(request, most, limit.Token, found is null ? null : some => found(Routes(request, some, token)), withoutHold, minimumLines);
         token.ThrowIfCancellationRequested();
         return Routes(request, ends, token);
     }
+
+    /// <summary>Gives the buffers back (up to about 190 MB after large positions). For a pause of the game, not between positions; not while Find runs.</summary>
+    public void Trim() => _exact.Trim();
 
     private IReadOnlyList<ContinuationRoute> Routes(ContinuationRootRequest request, List<ContinuationExactRoutes.End> ends, CancellationToken token)
     {

@@ -1,0 +1,305 @@
+diff --git a/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs b/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
+index 2f4f298..ca8d4fd 100644
+--- a/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
++++ b/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
+@@ -315,23 +315,20 @@ public sealed class LiveDecisionSearchBridge
+         if (flow is not { Current: { } current }) return coordinator.Clear();
+         var before = coordinator.LatestContextId;
+         var unknown = flow.HoldUnknown || !flow.HoldAvailabilityKnown;
+-        _suggestionPosition = (new TSpinPosition(committedBoard, current, unknown ? null : flow.Held, !unknown && !flow.HoldAvailable, flow.Next.ToArray(), unknown), boardRevision);
++        _suggestionPosition = (new TSpinPosition(committedBoard, current, unknown ? null : flow.Held, !unknown && !flow.HoldAvailable, flow.Next.ToArray(), unknown,
++            _settings().MinimumLineClearCount), boardRevision);
+         var suggestions = coordinator.Submit(_suggestionPosition.Value.Position);
+         if (suggestions.ContextId != before) Log("queued", suggestions);
+-        return Wanted(suggestions);
++        return suggestions;
+     }
+ 
+-    /// <summary>With the filter of the main window (fewest cleared lines).</summary>
+-    private TSpinSuggestions Wanted(TSpinSuggestions s) =>
+-        _settings().MinimumLineClearCount is > 1 and var least && s.Items.Any(i => i.Lines < least) ? s with { Items = s.Items.Where(i => i.Lines >= least).ToArray() } : s;
+-
+     private (TSpinPosition Position, long BoardRevision)? _suggestionPosition;
+ 
+     /// <summary>UI thread: a publication of TSpinSuggestionCoordinator that is still about the latest position.</summary>
+     internal void ApplySuggestions(object? sender, TSpinSuggestions suggestions)
+     {
+         if (!ReferenceEquals(sender, _state.Suggestions) || suggestions.ContextId != _state.Suggestions!.LatestContextId || _state.Snapshot is null) return;
+-        _state.Snapshot = _state.Snapshot with { CurrentTSpinSuggestions = Wanted(suggestions) };
++        _state.Snapshot = _state.Snapshot with { CurrentTSpinSuggestions = suggestions };
+         Log("published", suggestions);
+         _publish();
+     }
+diff --git a/src/TetrioParity.Engine/Models/TSpinSuggestions.cs b/src/TetrioParity.Engine/Models/TSpinSuggestions.cs
+index cb20b87..60f876a 100644
+--- a/src/TetrioParity.Engine/Models/TSpinSuggestions.cs
++++ b/src/TetrioParity.Engine/Models/TSpinSuggestions.cs
+@@ -30,12 +30,12 @@ public sealed record TSpinSuggestion(IReadOnlyList<TSpinSuggestionStep> Steps, T
+ 
+ /// <summary>
+ /// What a suggestion is for: the committed board and the pieces in play. The bag is not needed. HoldUnknown: nobody knows what is in HOLD, so no way may use it. Next: as far
+-/// as it is known, also none.
++/// as it is known, also none. MinimumLines: T-spins that clear fewer are not wanted.
+ /// </summary>
+-public sealed record TSpinPosition(BoardSnapshot Board, CellKind Current, CellKind? Held, bool HoldUsed, IReadOnlyList<CellKind> Next, bool HoldUnknown = false)
++public sealed record TSpinPosition(BoardSnapshot Board, CellKind Current, CellKind? Held, bool HoldUsed, IReadOnlyList<CellKind> Next, bool HoldUnknown = false, int MinimumLines = 0)
+ {
+-    /// <summary>Equal for the same position.</summary>
+-    public string Key { get; } = $"{(ContinuationProbabilityRequest.ToRows(Board) is { } rows ? string.Join(',', rows) : "?")}|{Current}|{(HoldUnknown ? "?" : Held)}|{HoldUsed}|{string.Concat(Next)}";
++    /// <summary>Equal for the same position. Not stored: a copy made by `with` would keep the old one.</summary>
++    public string Key => $"{(ContinuationProbabilityRequest.ToRows(Board) is { } rows ? string.Join(',', rows) : "?")}|{Current}|{(HoldUnknown ? "?" : Held)}|{HoldUsed}|{string.Concat(Next)}|{MinimumLines}";
+ 
+     /// <summary>Null when the runtime can not search it (unknown pieces, cells above row 20).</summary>
+     public ContinuationRootRequest? ToRoot()
+diff --git a/src/TetrioParity.Engine/Realtime/TSpinSuggestionCoordinator.cs b/src/TetrioParity.Engine/Realtime/TSpinSuggestionCoordinator.cs
+index a199afa..b0de077 100644
+--- a/src/TetrioParity.Engine/Realtime/TSpinSuggestionCoordinator.cs
++++ b/src/TetrioParity.Engine/Realtime/TSpinSuggestionCoordinator.cs
+@@ -16,6 +16,9 @@ public sealed class TSpinSuggestionCoordinator : IAsyncDisposable
+     /// <summary>Shorter ways are told as soon as they are known; this is the end for the longest ones.</summary>
+     public const double BudgetMilliseconds = 400;
+ 
++    /// <summary>After this long without a position the memory of the search is given back.</summary>
++    private static readonly TimeSpan Idle = TimeSpan.FromSeconds(5);
++
+     private sealed record Work(long Id, TSpinPosition Position, ContinuationRootRequest Root, IReadOnlyList<ContinuationRoute>? Offered, long Started);
+ 
+     private volatile ContinuationRouteFinder _finder;
+@@ -55,9 +58,9 @@ public sealed class TSpinSuggestionCoordinator : IAsyncDisposable
+             var kept = new List<TSpinSuggestion>();
+             if (_shown.Position is { } before)
+                 foreach (var s in _shown.Items)
+-                    if (_rerooter.Reroot(s, before, position) is { } rest && kept.All(k => !k.StartsAs(rest))) kept.Add(rest);
++                    if (_rerooter.Reroot(s, before, position) is { } rest && rest.Lines >= position.MinimumLines && kept.All(k => !k.StartsAs(rest))) kept.Add(rest);
+             _active?.Cancel();
+-            _active = CancellationTokenSource.CreateLinkedTokenSource(_life.Token);
++            _active = new CancellationTokenSource(); // not linked: a link would stay until the end of the program
+             var id = Interlocked.Increment(ref _latest);
+             var root = position.ToRoot();
+             _shown = new(id, position, Combine(kept, []), root is null, TimeSpan.Zero);
+@@ -93,8 +96,17 @@ public sealed class TSpinSuggestionCoordinator : IAsyncDisposable
+     {
+         try
+         {
+-            foreach (var work in _work.GetConsumingEnumerable(_life.Token))
++            var trimmed = true;
++            while (!_work.IsCompleted)
+             {
++                if (!_work.TryTake(out var work, (int)Idle.TotalMilliseconds, _life.Token))
++                {
++                    // nobody plays: the buffers of the search are not needed
++                    if (!trimmed) _finder.Trim();
++                    trimmed = true;
++                    continue;
++                }
++                trimmed = false;
+                 CancellationToken token;
+                 lock (_gate)
+                 {
+@@ -103,7 +115,7 @@ public sealed class TSpinSuggestionCoordinator : IAsyncDisposable
+                 }
+                 try
+                 {
+-                    var routes = work.Offered ?? _finder.Find(work.Root, MostPieces, _budget, early => Publish(work, early, false), token, work.Position.HoldUnknown);
++                    var routes = work.Offered ?? _finder.Find(work.Root, MostPieces, _budget, early => Publish(work, early, false), token, work.Position.HoldUnknown, work.Position.MinimumLines);
+                     Publish(work, routes, work.Offered is null);
+                 }
+                 catch (OperationCanceledException) when (!_life.IsCancellationRequested) { }
+@@ -118,8 +130,8 @@ public sealed class TSpinSuggestionCoordinator : IAsyncDisposable
+ 
+     private void Publish(Work work, IReadOnlyList<ContinuationRoute> routes, bool complete)
+     {
+-        var fresh = routes.Select(r => _verifier.Verify(work.Position, r)).OfType<TSpinSuggestion>().ToList();
+-        if (fresh.Count < routes.Count) Refused?.Invoke(work.Position, routes.Count - fresh.Count);
++        var fresh = routes.Where(r => r.Lines >= work.Position.MinimumLines).Select(r => _verifier.Verify(work.Position, r)).OfType<TSpinSuggestion>().ToList();
++        if (routes.Count(r => r.Lines >= work.Position.MinimumLines) - fresh.Count is > 0 and var refused) Refused?.Invoke(work.Position, refused);
+         TSpinSuggestions next;
+         lock (_gate)
+         {
+@@ -159,6 +171,7 @@ public sealed class TSpinSuggestionCoordinator : IAsyncDisposable
+         {
+             if (_life.IsCancellationRequested) return ValueTask.CompletedTask;
+             _life.Cancel();
++            _active?.Cancel();
+             _work.CompleteAdding();
+         }
+         return ValueTask.CompletedTask;
+diff --git a/tests/TetrioParity.Continuation.Tests/Program.cs b/tests/TetrioParity.Continuation.Tests/Program.cs
+index 83ceece..38627fe 100644
+--- a/tests/TetrioParity.Continuation.Tests/Program.cs
++++ b/tests/TetrioParity.Continuation.Tests/Program.cs
+@@ -75,6 +75,8 @@ internal static class Program
+             ("suggestions: the rest of a plan stays", SuggestionTests.FollowsThePlan),
+             ("suggestions: only better ones replace, text", SuggestionTests.OnlyBetterOnesReplace),
+             ("suggestions: worker", SuggestionTests.Worker),
++            ("suggestions: least number of lines", SuggestionTests.LeastLines),
++            ("suggestions: memory", SuggestionTests.Memory),
+             ("refiner: settings, off by default", RefinerTests.Settings),
+             ("refiner: an unexpected error at the start leaves the first values", RefinerTests.BrokenStart),
+             ("refiner: better values keep bounds, order and metrics", RefinerTests.BetterValuesFit),
+diff --git a/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs b/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs
+index b9510f1..9c8496c 100644
+--- a/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs
++++ b/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs
+@@ -219,4 +219,46 @@ internal static class SuggestionTests
+         }
+         finally { c.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
+     }
++
++    /// <summary>With a least number of lines: nothing below it is shown, neither kept nor found. (What is found: RouteTests.LeastLines of the runtime.)</summary>
++    public static void LeastLines()
++    {
++        var c = new TSpinSuggestionCoordinator();
++        try
++        {
++            foreach (var p in Positions(40, 8))
++            {
++                TSpinSuggestions? last = null;
++                void Keep(object? _, TSpinSuggestions s) => last = s;
++                c.Updated += Keep;
++                c.Submit(p);
++                SpinWait.SpinUntil(() => last is { Complete: true }, 3000);
++                last = null;
++                var filtered = c.Submit(p with { MinimumLines = 2 });
++                Check(filtered.Items.All(s => s.Lines >= 2), "kept ways obey the filter at once");
++                SpinWait.SpinUntil(() => last is { Complete: true }, 3000);
++                Check(last is not null && last.Items.All(s => s.Lines >= 2), "found ways too");
++                c.Updated -= Keep;
++            }
++        }
++        finally { c.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
++    }
++
++    /// <summary>Many positions make little garbage, because the buffers stay; a pause gives them back.</summary>
++    public static void Memory()
++    {
++        var without = GC.GetTotalMemory(true); // the other tests hold models
++        var finder = new ContinuationRouteFinder();
++        foreach (var p in Positions(60, 9)) finder.Find(p.ToRoot()!, 5, 400, null, CancellationToken.None); // buffers grow to their size
++        var (made, collections) = (GC.GetTotalAllocatedBytes(true), GC.CollectionCount(2));
++        foreach (var p in Positions(180, 10)) finder.Find(p.ToRoot()!, 5, 400, null, CancellationToken.None);
++        made = GC.GetTotalAllocatedBytes(true) - made;
++        collections = GC.CollectionCount(2) - collections;
++        var held = GC.GetTotalMemory(true) - without;
++        finder.Trim();
++        var idle = GC.GetTotalMemory(true) - without;
++        Console.WriteLine($"     180 positions: {made / 1e6:F0} MB made, {collections} full collections; {held / 1e6:F0} MB held while playing, {idle / 1e6:F0} MB after a pause");
++        Check(made < 1200e6 && held < 300e6 && idle < 10e6, "memory");
++        GC.KeepAlive(finder);
++    }
+ }
+diff --git a/tools/ContinuationRuntime.Tests/Program.cs b/tools/ContinuationRuntime.Tests/Program.cs
+index 78b6241..970965b 100644
+--- a/tools/ContinuationRuntime.Tests/Program.cs
++++ b/tools/ContinuationRuntime.Tests/Program.cs
+@@ -94,6 +94,7 @@ internal static class Program
+         Run("queue V6 shift: entries that are refused, same numbers", () => ValueShiftTests.Entries());
+         Run("queue V6b shift of refined values by the number of moves", ValueShiftTests.Refined);
+         Run("queue R8 routes: poses with ordinary clears vs both generators", () => RouteTests.Poses(Path.Combine(fixtures, "e1-states.bin")));
++        Run("queue R8b routes with a least number of lines", () => RouteTests.LeastLines(Path.Combine(fixtures, "e1-states.bin")));
+         Run("queue R9 routes to the first T-spin, replayed", () => RouteTests.Replayed(look, Path.Combine(fixtures, "e1-states.bin")));
+         Run("queue V7a shift: bounds and order", () => ValueShiftTests.Bounds(look, Path.Combine(fixtures, "e1-states.bin")));
+         Run("queue V7 shift with search and proof", () => ValueShiftTests.InTheSearch(look, Path.Combine(fixtures, "e1-states.bin")));
+diff --git a/tools/ContinuationRuntime.Tests/RouteTests.cs b/tools/ContinuationRuntime.Tests/RouteTests.cs
+index 7d3846e..8858df2 100644
+--- a/tools/ContinuationRuntime.Tests/RouteTests.cs
++++ b/tools/ContinuationRuntime.Tests/RouteTests.cs
+@@ -100,4 +100,25 @@ internal static class RouteTests
+         Program.Info($"{compared} boards and pieces, {clears} ordinary clears");
+         Assert.True(clears > 500, "clears");
+     }
++
++    /// <summary>With minimumLines a double is found whenever there is one, also when the search without it ends before with a single or a mini.</summary>
++    public static void LeastLines(string starts)
++    {
++        var finder = new ContinuationRouteFinder();
++        var (with, behind) = (0, 0);
++        foreach (var r in GoldenTests.ReadStarts(starts).Where((_, i) => i % 2 == 0).Select(s => GoldenTests.ToRequest(s)))
++        {
++            var free = finder.Find(r, 4, 10000, null, CancellationToken.None);
++            var two = finder.Find(r, 4, 10000, null, CancellationToken.None, minimumLines: 2);
++            Assert.True(two.All(q => q.Lines >= 2), "at least two lines");
++            Assert.True(two.Count > 0 || !free.Any(q => q.Lines >= 2), "a double of the free search is missing");
++            if (two.Count == 0) continue;
++            with++;
++            if (free.All(q => q.Lines < 2)) behind++;
++            var sooner = free.Where(q => q.Lines >= 2).ToList();
++            Assert.True(sooner.Count == 0 || !sooner[0].IsBetterThan(two[0]), "a better double without the filter");
++        }
++        Program.Info($"{with} positions with two lines or more, {behind} where only the filtered search tells one");
++        Assert.True(with > 40 && behind > 5, "enough cases");
++    }
+ }
+diff --git a/tools/ContinuationRuntime/ContinuationRoutePoses.cs b/tools/ContinuationRuntime/ContinuationRoutePoses.cs
+index 8d771fa..129567b 100644
+--- a/tools/ContinuationRuntime/ContinuationRoutePoses.cs
++++ b/tools/ContinuationRuntime/ContinuationRoutePoses.cs
+@@ -185,9 +185,9 @@ internal sealed class ContinuationExactRoutes
+ 
+     /// <summary>
+     /// T-spins by the number of pieces, until a full double or triple is among them, or any T-spin and all lines of ContinuationRoute.Near placements are done; nothing after
+-    /// `most` pieces. found: after each length with a new one. Stops early when cancelled: Complete is false then, and what was found so far is right.
++    /// `most` pieces. T-spins with fewer than minimumLines lines count as none. found: after each length with a new one. Stops early when cancelled: Complete is false then, and what was found so far is right.
+     /// </summary>
+-    public (List<End> Ends, bool Complete) Find(ContinuationRootRequest request, int most, CancellationToken token, Action<List<End>>? found = null, bool withoutHold = false)
++    public (List<End> Ends, bool Complete) Find(ContinuationRootRequest request, int most, CancellationToken token, Action<List<End>>? found = null, bool withoutHold = false, int minimumLines = 0)
+     {
+         const int t = ContinuationValueConstants.TIndex, empty = 7;
+         var ends = new List<End>();
+@@ -215,7 +215,7 @@ internal sealed class ContinuationExactRoutes
+             foreach (var (_, n, swap) in _spins.OrderByDescending(q => q.Rank).Take(CloserLook)) // stable: the first ones found stay in front
+             {
+                 ProverBoard.ToRows(_nodes[n].Board, rows);
+-                foreach (var pose in ContinuationRoutePoses.All(rows, t)) if (pose.Kind != 0) ends.Add(new(k + 1, n, swap, pose));
++                foreach (var pose in ContinuationRoutePoses.All(rows, t)) if (pose.Kind != 0 && pose.Lines >= minimumLines) ends.Add(new(k + 1, n, swap, pose));
+             }
+             if (ends.Any(e => ContinuationRoute.Rank(e.Pose.Kind > 1, e.Pose.Lines) == 3) || k == most - 1 || ends.Count > 0 && k + 1 >= near) return (ends, true);
+             if (ends.Count > told) found?.Invoke(ends);
+@@ -261,6 +261,18 @@ internal sealed class ContinuationExactRoutes
+         }
+     }
+ 
++    /// <summary>
++    /// Gives back what large positions have taken. Only when nothing is searched for a while: after every position the buffers would be made anew each time, which costs far more
++    /// memory than they hold. The ends of the last Find can not be read any more.
++    /// </summary>
++    public void Trim()
++    {
++        _nodes.Clear();
++        _nodes.TrimExcess();
++        _known.Clear();
++        _known.TrimExcess();
++    }
++
+     /// <summary>Placements up to and including the T-spin.</summary>
+     public int Placements(End end)
+     {
+diff --git a/tools/ContinuationRuntime/ContinuationRoutes.cs b/tools/ContinuationRuntime/ContinuationRoutes.cs
+index 9b77ae0..e80f246 100644
+--- a/tools/ContinuationRuntime/ContinuationRoutes.cs
++++ b/tools/ContinuationRuntime/ContinuationRoutes.cs
+@@ -58,17 +58,21 @@ public sealed class ContinuationRouteFinder(ContinuationQueueRootSearch? search
+ 
+     /// <summary>
+     /// Lines of at most `most` pieces, for at most budgetMilliseconds: shorter ones are complete before longer ones are begun. Ends with a full double or triple, or with any
+-    /// T-spin after ContinuationRoute.Near placements. found: called after each length with a new T-spin while longer lines are still searched. The result can hold more. withoutHold: no line uses HOLD (its piece is not known).
++    /// T-spin after ContinuationRoute.Near placements. found: called after each length with a new T-spin while longer lines are still searched. The result can hold more. withoutHold: no line uses HOLD (its piece is not known). minimumLines:
++    /// T-spins that clear fewer lines are not looked at.
+     /// </summary>
+-    public IReadOnlyList<ContinuationRoute> Find(ContinuationRootRequest request, int most, double budgetMilliseconds, Action<IReadOnlyList<ContinuationRoute>>? found, CancellationToken token, bool withoutHold = false)
++    public IReadOnlyList<ContinuationRoute> Find(ContinuationRootRequest request, int most, double budgetMilliseconds, Action<IReadOnlyList<ContinuationRoute>>? found, CancellationToken token, bool withoutHold = false, int minimumLines = 0)
+     {
+         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+         limit.CancelAfter(TimeSpan.FromMilliseconds(budgetMilliseconds));
+-        var (ends, _) = _exact.Find(request, most, limit.Token, found is null ? null : some => found(Routes(request, some, token)), withoutHold);
++        var (ends, _) = _exact.Find(request, most, limit.Token, found is null ? null : some => found(Routes(request, some, token)), withoutHold, minimumLines);
+         token.ThrowIfCancellationRequested();
+         return Routes(request, ends, token);
+     }
+ 
++    /// <summary>Gives the buffers back (up to about 190 MB after large positions). For a pause of the game, not between positions; not while Find runs.</summary>
++    public void Trim() => _exact.Trim();
++
+     private IReadOnlyList<ContinuationRoute> Routes(ContinuationRootRequest request, List<ContinuationExactRoutes.End> ends, CancellationToken token)
+     {
+         if (ends.Count == 0) return [];

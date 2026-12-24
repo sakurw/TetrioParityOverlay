@@ -100,4 +100,25 @@ internal static class RouteTests
         Program.Info($"{compared} boards and pieces, {clears} ordinary clears");
         Assert.True(clears > 500, "clears");
     }
+
+    /// <summary>With minimumLines a double is found whenever there is one, also when the search without it ends before with a single or a mini.</summary>
+    public static void LeastLines(string starts)
+    {
+        var finder = new ContinuationRouteFinder();
+        var (with, behind) = (0, 0);
+        foreach (var r in GoldenTests.ReadStarts(starts).Where((_, i) => i % 2 == 0).Select(s => GoldenTests.ToRequest(s)))
+        {
+            var free = finder.Find(r, 4, 10000, null, CancellationToken.None);
+            var two = finder.Find(r, 4, 10000, null, CancellationToken.None, minimumLines: 2);
+            Assert.True(two.All(q => q.Lines >= 2), "at least two lines");
+            Assert.True(two.Count > 0 || !free.Any(q => q.Lines >= 2), "a double of the free search is missing");
+            if (two.Count == 0) continue;
+            with++;
+            if (free.All(q => q.Lines < 2)) behind++;
+            var sooner = free.Where(q => q.Lines >= 2).ToList();
+            Assert.True(sooner.Count == 0 || !sooner[0].IsBetterThan(two[0]), "a better double without the filter");
+        }
+        Program.Info($"{with} positions with two lines or more, {behind} where only the filtered search tells one");
+        Assert.True(with > 40 && behind > 5, "enough cases");
+    }
 }
