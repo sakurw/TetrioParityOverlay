@@ -1,0 +1,1966 @@
+diff --git a/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs b/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
+index 3ec8e00..d6b6f63 100644
+--- a/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
++++ b/src/TetrioParity.Desktop/Live/ContinuationProbabilityFeature.cs
+@@ -190,6 +190,9 @@ internal sealed class ContinuationProbabilityFeature : IAsyncDisposable
+     /// <summary>Japanese reason shown while there is no coordinator ("モデル読み込み中", "モデルなし").</summary>
+     public string Status { get; private set; }
+ 
++    /// <summary>The search of the loaded net (set before Ready), null for another kind.</summary>
++    public ContinuationQueueRootSearch? QueueSearch { get; private set; }
++
+     public ContinuationProbabilityCoordinator? Coordinator => Volatile.Read(ref _coordinator);
+ 
+     /// <summary>UI thread, once, when the coordinator exists (subscribe Updated here).</summary>
+@@ -213,6 +216,7 @@ internal sealed class ContinuationProbabilityFeature : IAsyncDisposable
+             try
+             {
+                 var evaluator = _loadEvaluator(Settings);
++                QueueSearch = (evaluator as QueueNetContinuationEvaluator)?.QueueSearch;
+                 created = new ContinuationProbabilityCoordinator(evaluator, CreateRefiner(evaluator), Settings.Refiner?.Moves);
+                 Volatile.Write(ref _owned, created);
+                 DiagnosticLog.Info($"CONTINUATION model loaded dir={Settings.ModelDirectory} model={evaluator.ModelId} " +
+diff --git a/src/TetrioParity.Desktop/Live/LiveAnalysisController.cs b/src/TetrioParity.Desktop/Live/LiveAnalysisController.cs
+index c0dc866..90ae307 100644
+--- a/src/TetrioParity.Desktop/Live/LiveAnalysisController.cs
++++ b/src/TetrioParity.Desktop/Live/LiveAnalysisController.cs
+@@ -13,6 +13,7 @@ public sealed class LiveAnalysisController
+     private readonly Func<Action, Task> _applyState;
+     private readonly LiveAnalysisRuntime? _runtime;
+     private readonly ContinuationProbabilityFeature? _continuation;
++    private readonly TSpinSuggestionCoordinator? _suggestions;
+     public LiveObservationCoordinator Observations { get; }
+     public LiveAnalysisState State { get; private set; } = new(LiveSessionPhase.Stopped, "none");
+     public event Action<LiveAnalysisState>? Changed;
+@@ -42,19 +43,27 @@ public sealed class LiveAnalysisController
+     internal LiveAnalysisController(Func<LiveObservationContext> context, Action<Action> dispatch,
+         LiveAnalysisRuntime runtime, Func<LiveSearchConfiguration> settings, Func<Action, Task>? applyState = null,
+         ContinuationProbabilitySettings? continuation = null,
+-        Func<ContinuationProbabilitySettings, IContinuationProbabilityEvaluator>? loadContinuationEvaluator = null)
++        Func<ContinuationProbabilitySettings, IContinuationProbabilityEvaluator>? loadContinuationEvaluator = null,
++        TSpinSuggestionCoordinator? suggestions = null)
+         : this(context, dispatch, applyState)
+     {
+         _runtime = runtime;
+         void Publish() => ViewChanged?.Invoke(LiveViewState.From(runtime));
+         void Log(string message) => Logged?.Invoke(message);
+         _applicationSearch = new(runtime, settings, Publish);
++        if (suggestions is not null)
++        {
++            var bridge = _applicationSearch;
++            runtime.Suggestions = _suggestions = suggestions;
++            suggestions.Updated += (sender, update) => dispatch(() => bridge.ApplySuggestions(sender, update));
++        }
+         if (continuation is { Enabled: true })
+         {
+             var search = _applicationSearch;
+             _continuation = new(continuation, dispatch, Log, loadContinuationEvaluator);
+             _continuation.Ready += coordinator =>
+                 coordinator.Updated += (sender, telemetry) => dispatch(() => search.ApplyContinuationUpdate(sender, telemetry));
++            _continuation.Ready += _ => { if (_continuation.QueueSearch is { } net) suggestions?.Use(net); };
+             _continuation.LoadFinished += search.ResubmitContinuation;
+             runtime.Continuation = _continuation;
+         }
+@@ -118,6 +127,7 @@ public sealed class LiveAnalysisController
+             clearPendingViewPublication?.Invoke();
+         }).ConfigureAwait(false);
+         if (detached is not null) await detached.DisposeAsync().ConfigureAwait(false);
++        if (_suggestions is not null) await _suggestions.DisposeAsync().ConfigureAwait(false);
+         if (_continuation is not null) await _continuation.DisposeAsync().ConfigureAwait(false);
+     }
+ 
+diff --git a/src/TetrioParity.Desktop/Live/LiveAnalysisRuntime.cs b/src/TetrioParity.Desktop/Live/LiveAnalysisRuntime.cs
+index 1898528..a642a41 100644
+--- a/src/TetrioParity.Desktop/Live/LiveAnalysisRuntime.cs
++++ b/src/TetrioParity.Desktop/Live/LiveAnalysisRuntime.cs
+@@ -37,6 +37,8 @@ internal sealed class LiveAnalysisRuntime
+     internal AuthoritativeSearchLock? LastDecisionLockBoundary;
+     /// <summary>D1: P_1..P_5 display (null or disabled = off). Lives for the controller, not the session.</summary>
+     internal ContinuationProbabilityFeature? Continuation;
++    /// <summary>Ways to a T-spin inside the visible pieces, the first source of suggestions (null = off). Lives for the controller.</summary>
++    internal TSpinSuggestionCoordinator? Suggestions;
+     /// <summary>D1: 7-bag position from the accepted NEXT stream (spec 4.2). Null while the display is off.</summary>
+     internal SevenBagRemainderTracker? BagTracker;
+     /// <summary>D1: piece-flow epoch whose first turn may seed the bag (game start / retry only); 0 = none.</summary>
+diff --git a/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs b/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
+index 1562bf7..db0e61b 100644
+--- a/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
++++ b/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
+@@ -21,6 +21,7 @@ public sealed class LiveDecisionSearchBridge
+     private readonly LiveAnalysisRuntime _state;
+     private readonly Func<LiveSearchConfiguration> _settings;
+     private readonly Action _publish;
++    private string? _loggedFlowWait;
+ 
+     internal LiveDecisionSearchBridge(LiveAnalysisRuntime state, Func<LiveSearchConfiguration> settings, Action publish)
+     { _state = state; _settings = settings; _publish = publish; }
+@@ -46,9 +47,15 @@ public sealed class LiveDecisionSearchBridge
+         var flow = _state.PieceFlowHistory?.Snapshot;
+         if (GetFlowWaitReason(flow) is { } flowReason)
+         {
+-            InvalidateDecisionAnalysis(flowReason, flow!.TimestampTicks, preserveForReroot: !_state.HistoryReseedPending);
++            // Once per reason: this gate empties the display, and without the line the log does not show it.
++            var waiting = $"{flowReason} current={flow!.Current?.ToString() ?? "unknown"} awaitingNext={flow.AwaitingNext} pendingLock={flow.HasPendingLockIntent} " +
++                $"openHold={flow.UnresolvedHoldTransactions.Count} phase={flow.EpochPhase} next={string.Concat(flow.Next)}";
++            if (_loggedFlowWait != waiting) DiagnosticLog.Info($"DECISION waiting piece-flow reason={waiting} hypotheses={flow.HypothesisCount}");
++            _loggedFlowWait = waiting;
++            InvalidateDecisionAnalysis(flowReason, flow.TimestampTicks, preserveForReroot: !_state.HistoryReseedPending);
+             return;
+         }
++        _loggedFlowWait = null;
+         _state.LastDecisionLockBoundary = ReconcileLockAction(_state.LastDecisionLockBoundary, flow);
+         var gate = _state.BoardCommitGate;
+         var waitReason = GetBoardSynchronizationWaitReason(
+@@ -83,6 +90,7 @@ public sealed class LiveDecisionSearchBridge
+             CurrentDecisionAnalysis = pending,
+             CurrentContinuationProbability = SubmitContinuation(committedBoard, flow, request.SourceBoardRevision,
+                 request.SourceTimestampTicks, _state.LastAcceptedNextForDecisionTicks),
++            CurrentTSpinSuggestions = SubmitSuggestions(committedBoard, flow, request.SourceBoardRevision),
+         };
+         _publish();
+         DiagnosticLog.Info(
+@@ -157,6 +165,7 @@ public sealed class LiveDecisionSearchBridge
+         {
+             CurrentDecisionAnalysis = unavailable,
+             CurrentContinuationProbability = InvalidateContinuation(revision, timestampTicks, reason),
++            CurrentTSpinSuggestions = _state.Suggestions?.Clear(),
+         };
+         _publish();
+     }
+@@ -278,6 +287,41 @@ public sealed class LiveDecisionSearchBridge
+         return null;
+     }
+ 
++    /// <summary>
++    /// The position for the ways to a T-spin, from the same committed facts as the decision search. The bag is not needed. While HOLD is not known, ways without it are
++    /// looked for; NEXT is used as far as it is known. Facts that are still in doubt (GetFlowWaitReason) are waited for, as before.
++    /// </summary>
++    private TSpinSuggestions? SubmitSuggestions(BoardSnapshot committedBoard, CausalPieceFlowSnapshot? flow, long boardRevision)
++    {
++        if (_state.Suggestions is not { } coordinator) return null;
++        if (flow is not { Current: { } current }) return coordinator.Clear();
++        var before = coordinator.LatestContextId;
++        var unknown = flow.HoldUnknown || !flow.HoldAvailabilityKnown;
++        _suggestionPosition = (new TSpinPosition(committedBoard, current, unknown ? null : flow.Held, !unknown && !flow.HoldAvailable, flow.Next.ToArray(), unknown), boardRevision);
++        var suggestions = coordinator.Submit(_suggestionPosition.Value.Position);
++        if (suggestions.ContextId != before) Log("queued", suggestions);
++        return Wanted(suggestions);
++    }
++
++    /// <summary>With the filter of the main window (fewest cleared lines).</summary>
++    private TSpinSuggestions Wanted(TSpinSuggestions s) =>
++        _settings().MinimumLineClearCount is > 1 and var least && s.Items.Any(i => i.Lines < least) ? s with { Items = s.Items.Where(i => i.Lines >= least).ToArray() } : s;
++
++    private (TSpinPosition Position, long BoardRevision)? _suggestionPosition;
++
++    /// <summary>UI thread: a publication of TSpinSuggestionCoordinator that is still about the latest position.</summary>
++    internal void ApplySuggestions(object? sender, TSpinSuggestions suggestions)
++    {
++        if (!ReferenceEquals(sender, _state.Suggestions) || suggestions.ContextId != _state.Suggestions!.LatestContextId || _state.Snapshot is null) return;
++        _state.Snapshot = _state.Snapshot with { CurrentTSpinSuggestions = Wanted(suggestions) };
++        Log("published", suggestions);
++        _publish();
++    }
++
++    private static void Log(string what, TSpinSuggestions s) => DiagnosticLog.Info($"TSPIN {what} context={s.ContextId} ways={s.Items.Count} complete={s.Complete} elapsed={s.Elapsed.TotalMilliseconds:F1}ms" +
++        (s.Items.Count == 0 ? "" : $" first={s.Items[0].Classification}{s.Items[0].Lines} pieces={s.Items[0].Pieces} kept={s.Items[0].IsRerooted} clears={s.Items[0].OrdinaryClears} " +
++            string.Join('>', s.Items[0].Steps.Select(x => $"{(x.UsesHold ? "H" : "")}{x.Piece}{(int)x.Rotation}@{x.OriginX},{x.OriginY}"))));
++
+     /// <summary>UI thread: applies a worker publication when it is still the coordinator's latest context.</summary>
+     internal void ApplyContinuationUpdate(object? sender, ContinuationProbabilityTelemetry telemetry)
+     {
+@@ -285,6 +329,7 @@ public sealed class LiveDecisionSearchBridge
+             telemetry.ContextId != coordinator.LatestContextId || _state.Snapshot is null)
+             return;
+         _state.Snapshot = _state.Snapshot with { CurrentContinuationProbability = telemetry };
++        if (telemetry.Routes.Count > 0 && _suggestionPosition is { } at && at.BoardRevision == telemetry.SourceBoardRevision) _state.Suggestions?.Offer(at.Position, telemetry.Routes);
+         if (telemetry is { State: ContinuationProbabilityState.Completed, P: { } p })
+             DiagnosticLog.Info($"CONTINUATION published context={telemetry.ContextId} " +
+                 $"P={p.P1:F3}/{p.P2:F3}/{p.P3:F3}/{p.P4:F3}/{p.P5:F3} bags={telemetry.BagHypotheses} " +
+diff --git a/src/TetrioParity.Desktop/Live/LiveRecoveryCoordinator.cs b/src/TetrioParity.Desktop/Live/LiveRecoveryCoordinator.cs
+index 9bc9142..e0f5634 100644
+--- a/src/TetrioParity.Desktop/Live/LiveRecoveryCoordinator.cs
++++ b/src/TetrioParity.Desktop/Live/LiveRecoveryCoordinator.cs
+@@ -346,6 +346,7 @@ internal sealed class LiveRecoveryCoordinator(LiveAnalysisRuntime _state, LiveAn
+             CurrentSpinRecognition = null,
+             CurrentDecisionAnalysis = null,
+             CurrentContinuationProbability = null,
++            CurrentTSpinSuggestions = null,
+         };
+ 
+     /// <summary>
+diff --git a/src/TetrioParity.Desktop/MainWindow.xaml.cs b/src/TetrioParity.Desktop/MainWindow.xaml.cs
+index 0ab1081..a4c61e8 100644
+--- a/src/TetrioParity.Desktop/MainWindow.xaml.cs
++++ b/src/TetrioParity.Desktop/MainWindow.xaml.cs
+@@ -98,7 +98,12 @@ public partial class MainWindow : Window
+                     catch (OperationCanceledException) when (_viewClosed || Dispatcher.HasShutdownStarted) { action(); }
+                 }
+             },
+-            ContinuationProbabilitySettings.FromEnvironment());
++            ContinuationProbabilitySettings.FromEnvironment(),
++            suggestions: Environment.GetEnvironmentVariable("TETRIO_TSPIN_ROUTES")?.Trim() == "0" ? null : new TSpinSuggestionCoordinator
++            {
++                Failed = error => DiagnosticLog.Error("TSPIN search", error),
++                Refused = (_, count) => DiagnosticLog.Info($"TSPIN refused ways={count}"),
++            });
+         _liveController.ViewChanged += ApplyLiveView;
+         _liveController.Logged += AddEvent;
+ 
+@@ -244,9 +249,12 @@ public partial class MainWindow : Window
+             _liveRuntime.Snapshot?.CommittedTerrainTransition?.CanonicalFrame?.AxisColumn ??
+             _liveRuntime.Snapshot?.AxisColumn ??
+             -1;
+-        var selectedMoves = _liveRuntime.Snapshot?.CurrentDecisionAnalysis is { } decision
+-            ? DecisionAnalysisPresentation.Create(decision).SelectedFirstMoves
+-            : Array.Empty<FirstMoveKey>();
++        var decisionPresentation = _liveRuntime.Snapshot?.CurrentDecisionAnalysis is { } decision
++            ? DecisionAnalysisPresentation.Create(decision)
++            : null;
++        var selectedMoves = TSpinSuggestionPresentation.Create(_liveRuntime.Snapshot?.CurrentTSpinSuggestions, decisionPresentation) is { } suggestions
++            ? [suggestions.First.FirstMove]
++            : decisionPresentation?.SelectedFirstMoves ?? Array.Empty<FirstMoveKey>();
+         var selectedCells = new Dictionary<(int X, int Y), CellKind>();
+         foreach (var move in selectedMoves)
+         {
+@@ -317,7 +325,8 @@ public partial class MainWindow : Window
+         SpinEventStatusText.Text =
+             SpinRecognitionDiagnosticPresentation.CreateEventStatus(_liveRuntime.Snapshot);
+         var decision = RenderDecisionGuide();
+-        if (decision?.HasRecommendation == true)
++        var route = TSpinSuggestionPresentation.Create(_liveRuntime.Snapshot?.CurrentTSpinSuggestions, decision) is { First.IsRoute: true } suggestions ? suggestions.First : null;
++        if (route is null && decision?.HasRecommendation == true)
+         {
+             RenderDecisionPrimary(decision);
+             _overlay?.Present(_liveRuntime.Snapshot!);
+@@ -344,6 +353,16 @@ public partial class MainWindow : Window
+         TransitionResultText.Text = "—";
+         TransitionFrameText.Text = "—";
+         TransitionCandidateText.Text = "—";
++        if (route is not null)
++        {
++            DecisionSearchStateText.Text = "候補あり";
++            DecisionMoveText.Text = route.FirstMoveText;
++            DecisionTerminalText.Text = $"{route.Terminal}（手順探索）";
++            DecisionTotalPiecesText.Text = route.PiecesText;
++            TransitionSummaryText.Text = $"{route.FirstMoveText} · {route.Terminal} · {route.PiecesText}";
++            TransitionClearText.Text = route.Terminal;
++        }
++
+         if (_liveRuntime.Snapshot?.Parity is not { } parity)
+         {
+             var referenceUnavailable =
+diff --git a/src/TetrioParity.Desktop/OverlayWindow.xaml.cs b/src/TetrioParity.Desktop/OverlayWindow.xaml.cs
+index b964cf0..8c3c907 100644
+--- a/src/TetrioParity.Desktop/OverlayWindow.xaml.cs
++++ b/src/TetrioParity.Desktop/OverlayWindow.xaml.cs
+@@ -111,7 +111,20 @@ public partial class OverlayWindow : Window, IOverlaySink
+         OverlayDetectionDetail.Text = eventParts.Length == 2 ? eventParts[1] : string.Empty;
+         OverlayDetectionDetail.ToolTip = eventStatus;
+         PresentContinuation(snapshot.CurrentContinuationProbability);
+-        PresentSupplementalSearch(snapshot.CurrentDecisionAnalysis);
++        var suggestions = TSpinSuggestionPresentation.Create(snapshot.CurrentTSpinSuggestions,
++            snapshot.CurrentDecisionAnalysis is { } analysis ? DecisionAnalysisPresentation.Create(analysis) : null);
++        PresentSupplementalSearch(snapshot.CurrentDecisionAnalysis, suggestions);
++        if (suggestions is { First.IsRoute: true })
++        {
++            // The roof of the board as it is; below it the T-spin the first way leads to.
++            PresentCurrentParity(snapshot, decision: null);
++            OverlayTransitionClearHeading.Text = "CLEAR / 予測";
++            OverlayTransitionClear.Text = suggestions.First.Terminal;
++            OverlayTransitionCandidate.Text = $"TOP {suggestions.Lines.Count}";
++            OverlayTransitionCandidate.ToolTip = suggestions.Detail;
++            return;
++        }
++
+         if (snapshot.CurrentDecisionAnalysis is { } decision)
+         {
+             var presentation = DecisionAnalysisPresentation.Create(decision);
+@@ -240,7 +253,7 @@ public partial class OverlayWindow : Window, IOverlaySink
+         OverlayTransitionCandidate.ToolTip = decision.CountsText;
+     }
+ 
+-    private void PresentSupplementalSearch(DecisionAnalysisTelemetry? telemetry)
++    private void PresentSupplementalSearch(DecisionAnalysisTelemetry? telemetry, TSpinSuggestionPresentation? suggestions)
+     {
+         if (telemetry?.ExecutionOptions is { } options)
+         {
+@@ -275,6 +288,7 @@ public partial class OverlayWindow : Window, IOverlaySink
+             OverlayRankingSummary.Text = "候補待機";
+             OverlayTopCandidates.Text = "候補 —";
+             OverlayTopCandidates.ToolTip = null;
++            if (suggestions is not null) RenderSuggestions(suggestions);
+             return;
+         }
+ 
+@@ -282,6 +296,7 @@ public partial class OverlayWindow : Window, IOverlaySink
+         var state = telemetry.State switch
+         {
+             DecisionAnalysisState.Searching => "探索中",
++            _ when suggestions is not null => "候補あり",
+             DecisionAnalysisState.Completed when presentation.HasRecommendation => "候補あり",
+             DecisionAnalysisState.Completed when telemetry.Result?.CurrentTSpinTerrain?.HasConstructibleTerrain == true => "地形あり",
+             DecisionAnalysisState.Completed => "候補なし",
+@@ -307,6 +322,26 @@ public partial class OverlayWindow : Window, IOverlaySink
+                 presentation.Candidates.Take(3).Select(candidate => candidate.DetailSummary))}" +
+               $"{Environment.NewLine}{Environment.NewLine}{presentation.DetailText}"
+             : $"{presentation.MoveText} · {presentation.CompletenessText}";
++        if (suggestions is not null) RenderSuggestions(suggestions);
++    }
++
++    /// <summary>The list with ways to a T-spin in it: same place, same sizes as RenderCandidateRanking.</summary>
++    private void RenderSuggestions(TSpinSuggestionPresentation suggestions)
++    {
++        OverlayRankingSummary.Text = suggestions.First.IsRoute ? "見えているミノでの最短" : OverlayRankingSummary.Text;
++        OverlayTopCandidates.Inlines.Clear();
++        foreach (var line in suggestions.Lines)
++        {
++            if (line.Rank > 1) OverlayTopCandidates.Inlines.Add(new LineBreak());
++            OverlayTopCandidates.Inlines.Add(new Run(line.Main)
++            {
++                FontSize = line.Rank == 1 ? 26 : 15,
++                FontWeight = line.Rank == 1 ? FontWeights.Bold : FontWeights.Normal,
++            });
++            OverlayTopCandidates.Inlines.Add(new Run(line.Small) { FontSize = 15, FontWeight = FontWeights.Normal });
++        }
++
++        OverlayTopCandidates.ToolTip = suggestions.Detail;
+     }
+ 
+     private static void RenderCandidateRanking(
+diff --git a/src/TetrioParity.Desktop/TSpinSuggestionPresentation.cs b/src/TetrioParity.Desktop/TSpinSuggestionPresentation.cs
+new file mode 100644
+index 0000000..5011dfc
+--- /dev/null
++++ b/src/TetrioParity.Desktop/TSpinSuggestionPresentation.cs
+@@ -0,0 +1,83 @@
++using TetrioParity.ContinuationRuntime;
++using TetrioParity.Core.Domain;
++using TetrioParity.Core.Gameplay;
++using TetrioParity.Engine.Models;
++using TetrioParity.Search.Ordering;
++
++namespace TetrioParity.Desktop;
++
++/// <summary>One line of the suggestion list. Main: the placement and the T-spin; Small: how it goes on, and which search it is from.</summary>
++internal sealed record TSpinSuggestionLine(int Rank, string Main, string Small, string FirstMoveText, string Terminal, string PiecesText, FirstMoveKey FirstMove, bool IsRoute);
++
++/// <summary>
++/// The suggestion list of the overlay and the main window: the ways to a T-spin (TSpinSuggestionCoordinator) first. A candidate of the decision search goes in front of them
++/// only when it is better (ContinuationRoute.Compare) and no plan is being played, or when it is the rest of a plan itself and the way is new and no better. So the drawn
++/// placement does not change without need.
++/// Without such ways: null, and the candidates of the decision search are shown as before.
++/// </summary>
++internal sealed class TSpinSuggestionPresentation
++{
++    private const int MostLines = 3;
++
++    private TSpinSuggestionPresentation(IReadOnlyList<TSpinSuggestionLine> lines, string detail) => (Lines, Detail) = (lines, detail);
++
++    public IReadOnlyList<TSpinSuggestionLine> Lines { get; }
++    public TSpinSuggestionLine First => Lines[0];
++    public string Detail { get; }
++
++    /// <summary>decision: DecisionAnalysisPresentation.Create of the same snapshot, null without one.</summary>
++    public static TSpinSuggestionPresentation? Create(TSpinSuggestions? suggestions, DecisionAnalysisPresentation? decision)
++    {
++        var routes = suggestions?.Items ?? [];
++        if (routes.Count == 0) return null;
++        var lines = new List<TSpinSuggestionLine>();
++        var taken = new HashSet<string>();
++        var candidates = decision?.Candidates ?? [];
++        var better = routes[0].IsRerooted ? null : candidates.Where(c => IsBetter(c, routes[0])).Aggregate((DecisionCandidatePresentation?)null, (best, c) => best is null || ContinuationRoute.Compare(Pieces(c), Rank(c), Pieces(best), Rank(best)) < 0 ? c : best);
++        // a plan of the decision search that is being played stays in front of a way that is no better, too
++        if (better is null && decision is { IsRerooted: true } && !routes[0].IsRerooted && candidates.Count > 0 && Compare(candidates[0], routes[0]) <= 0) better = candidates[0];
++        if (better is not null) Add(better);
++        foreach (var r in routes) AddRoute(r);
++        foreach (var c in candidates) Add(c);
++        return new(lines, string.Join(Environment.NewLine, routes.Select(Describe)));
++
++        void Add(DecisionCandidatePresentation c)
++        {
++            if (lines.Count == MostLines || !taken.Add(Cells(c.Source.Key))) return;
++            lines.Add(new(lines.Count + 1, $"{lines.Count + 1}. {c.FirstMove} · {c.Terminal} · {c.TotalPieces}", $" · {c.Continuation}", c.FirstMove, c.Terminal, c.TotalPieces, c.Source.Key, false));
++        }
++
++        void AddRoute(TSpinSuggestion s)
++        {
++            var key = Key(s.Steps[0]);
++            // a sooner way, or one to another kind, is told even when it begins the same
++            if (lines.Count == MostLines || !taken.Add(Cells(key)) && !(s.Pieces < routes[0].Pieces || s.IsProper && lines.All(l => l.Terminal != Terminal(s)))) return;
++            var (move, pieces) = (DecisionAnalysisPresentation.FormatFirstMove(key), $"{(s.IsRerooted ? "残り" : "合計")}{s.Pieces}ミノ");
++            lines.Add(new(lines.Count + 1, $"{lines.Count + 1}. {move} · {Terminal(s)} · {pieces}", $" · {Rest(s)}{(s.Pieces < routes[0].Pieces ? "先にできる · " : "")}{(s.OrdinaryClears > 0 ? "途中で列消し · " : "")}手順探索", move, Terminal(s), pieces, key, true));
++        }
++    }
++
++    private static FirstMoveKey Key(TSpinSuggestionStep s) => new(s.UsesHold, s.Piece, s.Rotation, s.OriginX, s.OriginY);
++
++    private static string Cells(FirstMoveKey k) => $"{k.UsesHoldBeforePlacement}{k.Piece}" +
++        string.Concat(TetrominoGeometry.GetAbsoluteCells(k.Piece, k.Rotation, k.OriginX, k.OriginY).OrderBy(c => c.Y).ThenBy(c => c.X).Select(c => $" {c.X},{c.Y}"));
++
++    private static string Terminal(TSpinSuggestion s) => DecisionAnalysisPresentation.FormatTerminal(s.Lines, s.Classification);
++
++    /// <summary>The pieces after the first one, with H where HOLD is pressed: "→S→H·T · ".</summary>
++    private static string Rest(TSpinSuggestion s) =>
++        s.Steps.Count == 1 ? "" : string.Concat(s.Steps.Skip(1).Select(x => $"→{(x.UsesHold ? "H·" : "")}{x.Piece}")) + " · ";
++
++    private static string Describe(TSpinSuggestion s) =>
++        $"{Terminal(s)} {s.Pieces}ミノ（手順探索）: " + string.Join(" → ", s.Steps.Select(x => DecisionAnalysisPresentation.FormatFirstMove(Key(x))));
++
++    private static bool IsBetter(DecisionCandidatePresentation c, TSpinSuggestion s) => Compare(c, s) < 0;
++    private static int Compare(DecisionCandidatePresentation c, TSpinSuggestion s) => ContinuationRoute.Compare(Pieces(c), Rank(c), s.Pieces, s.Rank);
++    private static int Pieces(DecisionCandidatePresentation c) => c.Source.BestPath.Construction.ActualTotalPieceCount;
++
++    private static int Rank(DecisionCandidatePresentation c)
++    {
++        var p = c.Source.BestPath.Construction;
++        return ContinuationRoute.Rank(p.BestClassification == TSpinClassification.Full, p.ActualClearCount);
++    }
++}
+diff --git a/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs b/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
+index de30339..d49c923 100644
+--- a/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
++++ b/src/TetrioParity.Engine/Models/ContinuationProbabilityTelemetry.cs
+@@ -105,6 +105,8 @@ public sealed record ContinuationProbabilityTelemetry(
+     public string? MetricsNote { get; init; }
+     /// <summary>ContinuationEvaluation.Proven and IsProvisional.</summary>
+     public IReadOnlyList<int>? Proven { get; init; }
++    /// <summary>Ways to a T-spin that the search has met (for TSpinSuggestionCoordinator.Offer).</summary>
++    public IReadOnlyList<ContinuationRoute> Routes { get; init; } = [];
+     public bool IsProvisional { get; init; }
+     public ContinuationRefinement Refinement { get; init; }
+     /// <summary>ContinuationEvaluation.IsCut.</summary>
+@@ -147,6 +149,7 @@ public sealed record ContinuationProbabilityTelemetry(
+             ExtraMetrics = result.ExtraMetrics,
+             MetricsNote = result.MetricsNote,
+             Proven = result.Proven,
++            Routes = result.Routes,
+             IsProvisional = result.IsProvisional,
+             IsCut = result.IsCut,
+             Reliability = result.Reliability,
+diff --git a/src/TetrioParity.Engine/Models/Observations.cs b/src/TetrioParity.Engine/Models/Observations.cs
+index d124f66..5ae8979 100644
+--- a/src/TetrioParity.Engine/Models/Observations.cs
++++ b/src/TetrioParity.Engine/Models/Observations.cs
+@@ -145,6 +145,9 @@ public sealed record AnalysisSnapshot(
+     /// </summary>
+     public ContinuationProbabilityTelemetry? CurrentContinuationProbability { get; init; }
+ 
++    /// <summary>Ways to a T-spin inside the visible pieces for the current decision point. Null when they are switched off.</summary>
++    public TSpinSuggestions? CurrentTSpinSuggestions { get; init; }
++
+     /// <summary>
+     /// Axis derived from the latest authoritative board. It remains available
+     /// while a board commit is pending or a confirmed board has no detected reference row.
+diff --git a/src/TetrioParity.Engine/Models/TSpinSuggestions.cs b/src/TetrioParity.Engine/Models/TSpinSuggestions.cs
+new file mode 100644
+index 0000000..cb20b87
+--- /dev/null
++++ b/src/TetrioParity.Engine/Models/TSpinSuggestions.cs
+@@ -0,0 +1,57 @@
++using TetrioParity.ContinuationRuntime;
++using TetrioParity.Core.Domain;
++using TetrioParity.Core.Gameplay;
++
++namespace TetrioParity.Engine.Models;
++
++/// <summary>One placement of a suggestion; the pose as in TetrominoGeometry. UsesHold: HOLD is pressed before it.</summary>
++public sealed record TSpinSuggestionStep(CellKind Piece, RotationState Rotation, int OriginX, int OriginY, bool UsesHold, int Lines);
++
++/// <summary>
++/// A way to a T-spin inside the visible pieces, every step checked with the app's own move and spin rules. Pieces: placed until the T-spin, that one included
++/// (as the decision search counts them). OrdinaryClears: placements before it that clear lines. IsRerooted: the rest of a way that was shown for an earlier position.
++/// </summary>
++public sealed record TSpinSuggestion(IReadOnlyList<TSpinSuggestionStep> Steps, TSpinClassification Classification, int Lines, int Pieces, int OrdinaryClears, float Score = 0)
++{
++    public bool IsRerooted { get; init; }
++    public bool IsProper => Classification == TSpinClassification.Full;
++
++    /// <summary>ContinuationRoute.Compare: within 3 placements first, then the better kind (full double or triple, full single, mini), then fewer placements.</summary>
++    public bool IsBetterThan(TSpinSuggestion other) => Compare(this, other) < 0;
++
++    public static int Compare(TSpinSuggestion a, TSpinSuggestion b) => ContinuationRoute.Compare(a.Pieces, a.Rank, b.Pieces, b.Rank);
++    public int Rank => ContinuationRoute.Rank(IsProper, Lines);
++
++    /// <summary>Same first placement (the cells, and HOLD).</summary>
++    public bool StartsAs(TSpinSuggestion other) => Steps[0].UsesHold == other.Steps[0].UsesHold && Steps[0].Piece == other.Steps[0].Piece && Cells(Steps[0]).SetEquals(Cells(other.Steps[0]));
++
++    private static HashSet<GameplayGridPoint> Cells(TSpinSuggestionStep s) => [.. TetrominoGeometry.GetAbsoluteCells(s.Piece, s.Rotation, s.OriginX, s.OriginY)];
++}
++
++/// <summary>
++/// What a suggestion is for: the committed board and the pieces in play. The bag is not needed. HoldUnknown: nobody knows what is in HOLD, so no way may use it. Next: as far
++/// as it is known, also none.
++/// </summary>
++public sealed record TSpinPosition(BoardSnapshot Board, CellKind Current, CellKind? Held, bool HoldUsed, IReadOnlyList<CellKind> Next, bool HoldUnknown = false)
++{
++    /// <summary>Equal for the same position.</summary>
++    public string Key { get; } = $"{(ContinuationProbabilityRequest.ToRows(Board) is { } rows ? string.Join(',', rows) : "?")}|{Current}|{(HoldUnknown ? "?" : Held)}|{HoldUsed}|{string.Concat(Next)}";
++
++    /// <summary>Null when the runtime can not search it (unknown pieces, cells above row 20).</summary>
++    public ContinuationRootRequest? ToRoot()
++    {
++        var next = Next.Take(ContinuationValueConstants.MaxN).Select(ContinuationProbabilityRequest.PieceIndex).ToArray();
++        var (current, held) = (ContinuationProbabilityRequest.PieceIndex(Current), Held is { } h ? ContinuationProbabilityRequest.PieceIndex(h) : 7);
++        if (current < 0 || held < 0 || next.Any(p => p < 0) || ContinuationProbabilityRequest.ToRows(Board) is not { Length: ContinuationValueConstants.RowCount } rows
++            || rows.AsSpan(ContinuationValueConstants.Ceiling).IndexOfAnyExcept((ushort)0) >= 0 || rows.Any(r => r == 0x3FF)) return null;
++        // any bag that fits: it only orders ways that are equal otherwise
++        for (var bag = 127; bag > 0; bag--) if (ContinuationRootRequest.IsConsistent(bag, next)) return new(rows, current, held, HoldUsed, next, [bag]);
++        return new(rows, current, held, HoldUsed, next, [127]);
++    }
++}
++
++/// <summary>Items: at most 3, the first one is drawn. Complete: nothing more is searched for this position.</summary>
++public sealed record TSpinSuggestions(long ContextId, TSpinPosition? Position, IReadOnlyList<TSpinSuggestion> Items, bool Complete, TimeSpan Elapsed)
++{
++    public static TSpinSuggestions None { get; } = new(0, null, [], true, TimeSpan.Zero);
++}
+diff --git a/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs b/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
+index 46457a9..36d4542 100644
+--- a/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
++++ b/src/TetrioParity.Engine/Ports/IContinuationProbabilityEvaluator.cs
+@@ -54,6 +54,9 @@ public sealed record ContinuationEvaluation(
+     /// <summary>The n of the P_n whose value is proven (see ContinuationProver). Null: nothing was tried or the proof is not ready.</summary>
+     public IReadOnlyList<int>? Proven { get; init; }
+ 
++    /// <summary>ContinuationRootResult.Routes.</summary>
++    public IReadOnlyList<ContinuationRoute> Routes { get; init; } = [];
++
+     /// <summary>[n - 1]: how far P_n can be trusted. Null: the source has no estimate for it.</summary>
+     public IReadOnlyList<ContinuationReliability>? Reliability { get; init; }
+ 
+diff --git a/src/TetrioParity.Engine/Realtime/LatestDecisionAnalysisCoordinator.cs b/src/TetrioParity.Engine/Realtime/LatestDecisionAnalysisCoordinator.cs
+index 0b7ac22..fdfca95 100644
+--- a/src/TetrioParity.Engine/Realtime/LatestDecisionAnalysisCoordinator.cs
++++ b/src/TetrioParity.Engine/Realtime/LatestDecisionAnalysisCoordinator.cs
+@@ -22,6 +22,15 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
+     // the measured seven-piece corpus. Two workers reduced root structural and
+     // ordered work, while definitive negatives are allowed to refine later.
+     private const int ContinuationWorkerParallelism = 1;
++    /// <summary>
++    /// A slice publishes only when it ends. Until the first candidate, or FirstSlicesEnd after the start, slices are this short: a plan that was carried over
++    /// from the last lock, or a T-spin that is found at once, is on the screen about 80 ms earlier. Afterwards the slices of the profile are used.
++    /// </summary>
++    private static readonly TimeSpan FirstSlice = TimeSpan.FromMilliseconds(20), FirstSlicesEnd = TimeSpan.FromMilliseconds(100);
++
++    private static SearchSliceBudget SliceFor(SearchSliceBudget profile, bool hasCandidate, TimeSpan sinceStart) =>
++        hasCandidate || sinceStart >= FirstSlicesEnd || profile.TimeQuantum <= FirstSlice ? profile : profile with { TimeQuantum = FirstSlice };
++
+     private readonly IGoalDirectedTSpinSearch _search;
+     private readonly Func<GoalDirectedSearchRequest, PersistentSearchOptions, IPersistentTSpinSearchSession>? _sessionFactory;
+     private readonly bool _usesDefaultPersistentSessions;
+@@ -273,10 +282,12 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
+                         var session = CreatePersistentSession(item.Request, request, options, item.PendingRerootSince);
+                         try
+                         {
++                            var hasCandidate = false;
+                             do
+                             {
+                                 searchCancellation.Token.ThrowIfCancellationRequested();
+-                                var snapshot = session.Advance(options.Slice, searchCancellation.Token);
++                                var snapshot = session.Advance(SliceFor(options.Slice, hasCandidate, Stopwatch.GetElapsedTime(started)), searchCancellation.Token);
++                                hasCandidate = snapshot.Result.RecommendationCandidates.Count > 0;
+                                 if (searchCancellation.IsCancellationRequested || item.ContextId != LatestContextId) break;
+                                 var update = new DecisionAnalysisTelemetry(item.ContextId,
+                                     snapshot.CanContinue ? DecisionAnalysisState.Searching : DecisionAnalysisState.Completed,
+diff --git a/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs b/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
+index 89831e0..a375edf 100644
+--- a/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
++++ b/src/TetrioParity.Engine/Realtime/QueueNetContinuationEvaluator.cs
+@@ -141,6 +141,7 @@ public sealed class QueueNetContinuationEvaluator(IContinuationRootEvaluator sea
+         return new ContinuationEvaluation(result.Mean, result.Min, result.Max, result.Elapsed)
+         {
+             IsDeadEnd = result.IsDeadEnd,
++            Routes = result.Routes,
+             IsCut = result.IsCut,
+             Reliability = reliability?.Estimate(root, result, proof),
+             SearchDeadEnds = Lost(result, []),
+diff --git a/src/TetrioParity.Engine/Realtime/TSpinRouteVerifier.cs b/src/TetrioParity.Engine/Realtime/TSpinRouteVerifier.cs
+new file mode 100644
+index 0000000..bc577ec
+--- /dev/null
++++ b/src/TetrioParity.Engine/Realtime/TSpinRouteVerifier.cs
+@@ -0,0 +1,118 @@
++using TetrioParity.ContinuationRuntime;
++using TetrioParity.Core.Domain;
++using TetrioParity.Core.Gameplay;
++using TetrioParity.Engine.Models;
++
++namespace TetrioParity.Engine.Realtime;
++
++/// <summary>
++/// Plays a way to a T-spin with the app's own rules (ReachableLockEnumerator with SRS+ and 180, TSpinRuleEvaluator, the HOLD state). Whatever does not fit is
++/// refused, so nothing is shown only because another program says so. One caller at a time.
++/// </summary>
++public sealed class TSpinRouteVerifier(MovementRuleProfile? movement = null, SpinRuleProfile? spins = null)
++{
++    private readonly MovementRuleProfile _movement = movement ?? MovementRuleProfile.TetrioSrsPlus;
++    private readonly SpinRuleProfile _spins = spins ?? SpinRuleProfile.TetrioAllMiniPlus;
++    private readonly ReachableLockEnumerator _locks = new(reuseLocalGeometry: true, captureNonTRotationEndEdges: false, compactResultCollections: true, preallocateCollections: true);
++    private readonly TSpinRuleEvaluator _rules = new();
++    // the routes of one position share their first boards
++    private readonly Dictionary<(string Rows, CellKind Piece), ReachabilityEnumeration> _reached = [];
++
++    private static readonly CellKind[] Pieces = [CellKind.I, CellKind.J, CellKind.L, CellKind.O, CellKind.S, CellKind.T, CellKind.Z];
++
++    public TSpinSuggestion? Verify(TSpinPosition position, ContinuationRoute route) =>
++        Verify(position, route.Steps.Select(s => new TSpinSuggestionStep(Pieces[s.Piece], (RotationState)s.Rotation, s.X, s.Y, s.UsesHold, s.Lines)).ToArray(), route.Score);
++
++    /// <summary>The way as the rules see it (kind, lines and number of pieces are counted here), or null.</summary>
++    public TSpinSuggestion? Verify(TSpinPosition position, IReadOnlyList<TSpinSuggestionStep> steps, float score)
++    {
++        if (steps.Count == 0 || ContinuationProbabilityRequest.ToRows(position.Board) is not { } rows) return null;
++        rows = (ushort[])rows.Clone();
++        var (hold, locked, drawn, clears) = (position.Held, position.HoldUsed || position.HoldUnknown, 0, 0);
++        if (_reached.Count > 200) _reached.Clear();
++        CellKind? Draw() => drawn++ == 0 ? position.Current : drawn - 2 < position.Next.Count ? position.Next[drawn - 2] : null;
++        for (var k = 0; k < steps.Count; k++)
++        {
++            var step = steps[k];
++            if (Draw() is not { } piece) return null;
++            if (step.UsesHold)
++            {
++                if (locked) return null;
++                var stored = piece;
++                if (hold is { } held) piece = held;
++                else if (Draw() is { } following) piece = following;
++                else return null;
++                hold = stored;
++            }
++            locked = position.HoldUnknown;
++            if (piece != step.Piece) return null;
++            var key = (string.Join(',', rows), piece);
++            if (!_reached.TryGetValue(key, out var reached)) _reached[key] = reached = _locks.Enumerate(Board(rows), piece, _movement);
++            var cells = TetrominoGeometry.GetAbsoluteCells(piece, step.Rotation, step.OriginX, step.OriginY).ToHashSet();
++            var last = k == steps.Count - 1;
++            var classification = TSpinClassification.NotSpin;
++            var found = false;
++            foreach (var pose in reached.Locks)
++            {
++                // the same cells; a T has to stand as it is told, the others may be turned the other way round
++                if (piece == CellKind.T && pose.Pose.Rotation != step.Rotation || !cells.SetEquals(TetrominoGeometry.GetAbsoluteCells(piece, pose.Pose.Rotation, pose.Pose.OriginX, pose.Pose.OriginY))) continue;
++                found = true;
++                if (!last) break;
++                var board = Board(rows);
++                foreach (var edge in pose.RotationEndEdges)
++                {
++                    var c = _rules.Evaluate(board, pose.Pose, true, _spins, edge.KickEvidence).Classification;
++                    if (c > classification) classification = c;
++                }
++            }
++            if (!found) return null;
++            foreach (var c in cells) rows[c.Y] |= (ushort)(1 << c.X);
++            var kept = rows.Where(r => r != 0x3FF).ToArray();
++            var lines = rows.Length - kept.Length;
++            rows = [.. kept, .. new ushort[lines]];
++            if (last) return piece == CellKind.T && lines > 0 && classification != TSpinClassification.NotSpin
++                ? new([.. steps.Take(k), step with { Lines = lines }], classification, lines, steps.Count, clears, score) : null;
++            if (lines > 0) clears++;
++        }
++        return null;
++    }
++
++    /// <summary>
++    /// What is left of a way that was shown for `before` at the position `now`: all of it when nothing was placed, its first step without HOLD when only HOLD was pressed
++    /// for it, the steps after the first when that was locked as told. Null when the player went another way.
++    /// </summary>
++    public TSpinSuggestion? Reroot(TSpinSuggestion shown, TSpinPosition before, TSpinPosition now)
++    {
++        if (before.Key == now.Key) return shown;
++        var first = shown.Steps[0];
++        if (ContinuationProbabilityRequest.ToRows(before.Board) is not { } old || ContinuationProbabilityRequest.ToRows(now.Board) is not { } rows) return null;
++        IReadOnlyList<TSpinSuggestionStep>? rest = null;
++        if (old.AsSpan().SequenceEqual(rows))
++        {
++            // nothing was placed: HOLD or NEXT has become known, and the way is as right as before
++            if (now.Current == before.Current && now.HoldUsed == before.HoldUsed && Verify(now, shown.Steps, shown.Score) is { } same) return same with { IsRerooted = shown.IsRerooted };
++            rest = first.UsesHold && now.HoldUsed ? [first with { UsesHold = false }, .. shown.Steps.Skip(1)] : null;
++        }
++        else if (shown.Steps.Count > 1)
++        {
++            var after = (ushort[])old.Clone();
++            foreach (var c in TetrominoGeometry.GetAbsoluteCells(first.Piece, first.Rotation, first.OriginX, first.OriginY)) after[c.Y] |= (ushort)(1 << c.X);
++            var kept = after.Where(r => r != 0x3FF).ToArray();
++            after = [.. kept, .. new ushort[after.Length - kept.Length]];
++            if (after.AsSpan().SequenceEqual(rows))
++            {
++                rest = shown.Steps.Skip(1).ToArray();
++                // HOLD can have been pressed for the next step already
++                if (now.HoldUsed) rest = rest[0].UsesHold ? [rest[0] with { UsesHold = false }, .. rest.Skip(1)] : null;
++            }
++        }
++        return rest is not null && Verify(now, rest, shown.Score) is { } verified ? verified with { IsRerooted = true } : null;
++    }
++
++    private static BoardSnapshot Board(ushort[] rows)
++    {
++        var top = rows.Length;
++        while (top > 0 && rows[top - 1] == 0) top--;
++        return BoardSnapshot.FromBottomRows(Enumerable.Range(0, top).Select(y => string.Create(10, rows[y], static (s, r) => { for (var x = 0; x < 10; x++) s[x] = (r >> x & 1) != 0 ? 'G' : '.'; })).ToArray());
++    }
++}
+diff --git a/src/TetrioParity.Engine/Realtime/TSpinSuggestionCoordinator.cs b/src/TetrioParity.Engine/Realtime/TSpinSuggestionCoordinator.cs
+new file mode 100644
+index 0000000..a199afa
+--- /dev/null
++++ b/src/TetrioParity.Engine/Realtime/TSpinSuggestionCoordinator.cs
+@@ -0,0 +1,166 @@
++using System.Collections.Concurrent;
++using System.Diagnostics;
++using TetrioParity.ContinuationRuntime;
++using TetrioParity.Engine.Models;
++
++namespace TetrioParity.Engine.Realtime;
++
++/// <summary>
++/// Ways to a T-spin for the latest position: every line of the first pieces (ContinuationRouteFinder), at once and usually within a few milliseconds, then what the P_n
++/// search has met with more pieces (Offer). What is on the screen stays while the position stays, unless a better way is found (TSpinSuggestion.IsBetterThan). The rest of a
++/// plan stays in front as long as it is played. One worker thread, below normal priority.
++/// </summary>
++public sealed class TSpinSuggestionCoordinator : IAsyncDisposable
++{
++    public const int MostPieces = 5;
++    /// <summary>Shorter ways are told as soon as they are known; this is the end for the longest ones.</summary>
++    public const double BudgetMilliseconds = 400;
++
++    private sealed record Work(long Id, TSpinPosition Position, ContinuationRootRequest Root, IReadOnlyList<ContinuationRoute>? Offered, long Started);
++
++    private volatile ContinuationRouteFinder _finder;
++    private readonly TSpinRouteVerifier _verifier = new(), _rerooter = new(); // worker / caller of Submit
++    private readonly double _budget;
++    private readonly BlockingCollection<Work> _work = [];
++    private readonly object _gate = new();
++    private readonly Thread _thread;
++    private readonly CancellationTokenSource _life = new();
++    private CancellationTokenSource? _active;
++    private TSpinSuggestions _shown = TSpinSuggestions.None; // of the latest position, or of the one before while there is none (Clear)
++    private bool _cleared = true;
++    private long _latest;
++
++    /// <summary>search: only orders ways that are equal otherwise.</summary>
++    public TSpinSuggestionCoordinator(ContinuationQueueRootSearch? search = null, double budgetMilliseconds = BudgetMilliseconds)
++    {
++        _finder = new ContinuationRouteFinder(search);
++        _budget = budgetMilliseconds;
++        _thread = new Thread(Run) { IsBackground = true, Name = "tspin-routes", Priority = ThreadPriority.BelowNormal };
++        _thread.Start();
++    }
++
++    /// <summary>On the worker thread; never for an old position. Only when the list has changed or is complete.</summary>
++    public event EventHandler<TSpinSuggestions>? Updated;
++
++    public long LatestContextId => Interlocked.Read(ref _latest);
++
++    /// <summary>A new position: returns at once what is still right of the last one. The same position again changes nothing.</summary>
++    public TSpinSuggestions Submit(TSpinPosition position)
++    {
++        ArgumentNullException.ThrowIfNull(position);
++        lock (_gate)
++        {
++            if (_life.IsCancellationRequested) return TSpinSuggestions.None;
++            if (!_cleared && _shown.Position?.Key == position.Key) return _shown;
++            var kept = new List<TSpinSuggestion>();
++            if (_shown.Position is { } before)
++                foreach (var s in _shown.Items)
++                    if (_rerooter.Reroot(s, before, position) is { } rest && kept.All(k => !k.StartsAs(rest))) kept.Add(rest);
++            _active?.Cancel();
++            _active = CancellationTokenSource.CreateLinkedTokenSource(_life.Token);
++            var id = Interlocked.Increment(ref _latest);
++            var root = position.ToRoot();
++            _shown = new(id, position, Combine(kept, []), root is null, TimeSpan.Zero);
++            _cleared = false;
++            if (root is not null) _work.Add(new(id, position, root, null, Stopwatch.GetTimestamp()));
++            return _shown;
++        }
++    }
++
++    /// <summary>Ways that another search has met for this position (ContinuationRootResult.Routes).</summary>
++    public void Offer(TSpinPosition position, IReadOnlyList<ContinuationRoute> routes)
++    {
++        lock (_gate)
++            if (routes.Count > 0 && !_cleared && !_life.IsCancellationRequested && _shown.Position?.Key == position.Key && position.ToRoot() is { } root)
++                _work.Add(new(_latest, position, root, routes, Stopwatch.GetTimestamp()));
++    }
++
++    /// <summary>No position is known now (a piece was locked, the board is read again). The rest of a shown way is still found when the next position comes.</summary>
++    public TSpinSuggestions Clear()
++    {
++        lock (_gate)
++        {
++            _active?.Cancel();
++            _cleared = true;
++            return TSpinSuggestions.None with { ContextId = Interlocked.Increment(ref _latest) };
++        }
++    }
++
++    /// <summary>The net that orders equal ways, once it is loaded.</summary>
++    public void Use(ContinuationQueueRootSearch search) => _finder = new ContinuationRouteFinder(search);
++
++    private void Run()
++    {
++        try
++        {
++            foreach (var work in _work.GetConsumingEnumerable(_life.Token))
++            {
++                CancellationToken token;
++                lock (_gate)
++                {
++                    if (work.Id != _latest || _active is null) continue;
++                    token = _active.Token;
++                }
++                try
++                {
++                    var routes = work.Offered ?? _finder.Find(work.Root, MostPieces, _budget, early => Publish(work, early, false), token, work.Position.HoldUnknown);
++                    Publish(work, routes, work.Offered is null);
++                }
++                catch (OperationCanceledException) when (!_life.IsCancellationRequested) { }
++                catch (Exception error) when (error is not OperationCanceledException) { Failed?.Invoke(error); }
++            }
++        }
++        catch (OperationCanceledException) { }
++    }
++
++    /// <summary>An unexpected error of the search (log only); the list stays as it is.</summary>
++    public Action<Exception>? Failed { get; init; }
++
++    private void Publish(Work work, IReadOnlyList<ContinuationRoute> routes, bool complete)
++    {
++        var fresh = routes.Select(r => _verifier.Verify(work.Position, r)).OfType<TSpinSuggestion>().ToList();
++        if (fresh.Count < routes.Count) Refused?.Invoke(work.Position, routes.Count - fresh.Count);
++        TSpinSuggestions next;
++        lock (_gate)
++        {
++            if (work.Id != _latest) return;
++            var items = Combine(_shown.Items, fresh);
++            if (items.SequenceEqual(_shown.Items) && !(complete && !_shown.Complete)) return;
++            next = _shown = _shown with { Items = items, Complete = _shown.Complete || complete, Elapsed = Stopwatch.GetElapsedTime(work.Started) };
++        }
++        Updated?.Invoke(this, next);
++    }
++
++    /// <summary>Ways the app's rules refused, for the log: the two rule sets should agree.</summary>
++    public Action<TSpinPosition, int>? Refused { get; init; }
++
++    /// <summary>
++    /// shown: what is on the screen, its first one drawn. First: a plan that is being played (IsRerooted) stays; else the best one, the shown one unless a fresh one is
++    /// better (IsBetterThan). Then the best one if the plan is not it; then the soonest one if it is sooner than the first; then those that begin differently, one of a
++    /// better kind than the first before the others. At most 3.
++    /// </summary>
++    public static IReadOnlyList<TSpinSuggestion> Combine(IReadOnlyList<TSpinSuggestion> shown, IReadOnlyList<TSpinSuggestion> fresh)
++    {
++        var all = shown.Concat(fresh).OrderBy(s => s, Comparer<TSpinSuggestion>.Create(TSpinSuggestion.Compare)).ToList(); // stable: the shown one before an equal one
++        if (all.Count == 0) return [];
++        var first = shown.Count > 0 && (shown[0].IsRerooted || !all[0].IsBetterThan(shown[0])) ? shown[0] : all[0];
++        var items = new List<TSpinSuggestion> { first };
++        if (all[0].IsBetterThan(first)) items.Add(all[0]);
++        if (all.MinBy(s => s.Pieces) is { } soonest && soonest.Pieces < items.Min(s => s.Pieces)) items.Add(soonest);
++        bool Other(TSpinSuggestion s) => items.All(i => !i.StartsAs(s));
++        if (items.Count < 3 && all.FirstOrDefault(s => s.Rank > first.Rank && Other(s)) is { } kind) items.Add(kind);
++        if (items.Count < 3 && all.FirstOrDefault(Other) is { } other) items.Add(other);
++        return items;
++    }
++
++    public ValueTask DisposeAsync()
++    {
++        lock (_gate)
++        {
++            if (_life.IsCancellationRequested) return ValueTask.CompletedTask;
++            _life.Cancel();
++            _work.CompleteAdding();
++        }
++        return ValueTask.CompletedTask;
++    }
++}
+diff --git a/tests/TetrioParity.Continuation.Tests/DecisionSliceTests.cs b/tests/TetrioParity.Continuation.Tests/DecisionSliceTests.cs
+new file mode 100644
+index 0000000..44002b0
+--- /dev/null
++++ b/tests/TetrioParity.Continuation.Tests/DecisionSliceTests.cs
+@@ -0,0 +1,59 @@
++using System.Collections.Concurrent;
++using TetrioParity.Core.Domain;
++using TetrioParity.Engine.Models;
++using TetrioParity.Engine.Realtime;
++using TetrioParity.Search.Planning;
++
++namespace TetrioParity.Continuation.Tests;
++
++/// <summary>The decision search publishes at the end of a slice, so the first slices are short (LatestDecisionAnalysisCoordinator.FirstSlice). No window.</summary>
++internal static class DecisionSliceTests
++{
++    private sealed class Recorded(IPersistentTSpinSearchSession inner, ConcurrentQueue<(double Quantum, int Candidates)> slices) : IPersistentTSpinSearchSession
++    {
++        public PersistentSearchOptions Options => inner.Options;
++        public bool CanContinue => inner.CanContinue;
++        public PersistentSearchSnapshot Advance(SearchSliceBudget budget, CancellationToken cancellationToken = default)
++        {
++            var snapshot = inner.Advance(budget, cancellationToken);
++            slices.Enqueue((budget.TimeQuantum.TotalMilliseconds, snapshot.Result.RecommendationCandidates.Count));
++            return snapshot;
++        }
++        public void Dispose() => inner.Dispose();
++    }
++
++    public static void FirstSlicesAreShort()
++    {
++        Run([], CellKind.T, [CellKind.I]); // code that has never run takes longer than a slice
++        // a T-spin double for the T in play: found at once
++        var found = Run(["XXXX.XXXXX", "XXX...XXXX", "XXX......."], CellKind.T, [CellKind.I, CellKind.O, CellKind.J, CellKind.L, CellKind.S]);
++        Check(found[0].Quantum == 20, "the first slice is short");
++        var at = Array.FindIndex(found, s => s.Candidates > 0);
++        Check(at >= 0, "the T-spin is found");
++        Check(found.SkipWhile(s => s.Quantum == 20).All(s => s.Quantum == 100), "short slices only at the start");
++        Check(found.Skip(at + 1).All(s => s.Quantum == 100), "the slices of the profile after it");
++        // nothing on an empty board for a long time: the profile takes over after 100 ms
++        var none = Run([], CellKind.O, [CellKind.I, CellKind.O, CellKind.J, CellKind.L, CellKind.S]);
++        Check(none[0].Quantum == 20 && none.Count(s => s.Quantum == 20) <= 6 && none.SkipWhile(s => s.Quantum == 20).All(s => s.Quantum == 100), "at most 100 ms of short slices");
++    }
++
++    private static (double Quantum, int Candidates)[] Run(string[] rowsFromBelow, CellKind current, CellKind[] next)
++    {
++        var board = new BoardSnapshot();
++        for (var y = 0; y < rowsFromBelow.Length; y++)
++            for (var x = 0; x < 10; x++)
++                if (rowsFromBelow[y][x] == 'X') board = board.WithCell(x, y, CellKind.Garbage);
++        var slices = new ConcurrentQueue<(double, int)>();
++        var coordinator = new LatestDecisionAnalysisCoordinator(sessionFactory: (request, options) => new Recorded(new PersistentTSpinSearchSession(request, options), slices));
++        var options = PersistentSearchOptions.ForProfile(SearchExecutionProfile.ReviewUnlimited);
++        coordinator.Submit(new DecisionAnalysisRequest(board, current, next, DecisionHoldKnowledge.KnownEmpty, null, true, 7, 1, 1, persistentSearchOptions: options, sourceSessionId: 1));
++        for (var i = 0; i < 100 && slices.Count(s => s.Item1 == 100) < 2 && (i < 40 || slices.IsEmpty); i++) Thread.Sleep(50);
++        coordinator.DisposeAsync().AsTask().GetAwaiter().GetResult();
++        return [.. slices];
++    }
++
++    private static void Check(bool ok, string what)
++    {
++        if (!ok) throw new InvalidOperationException(what);
++    }
++}
+diff --git a/tests/TetrioParity.Continuation.Tests/Program.cs b/tests/TetrioParity.Continuation.Tests/Program.cs
+index c172327..3ac6907 100644
+--- a/tests/TetrioParity.Continuation.Tests/Program.cs
++++ b/tests/TetrioParity.Continuation.Tests/Program.cs
+@@ -70,6 +70,10 @@ internal static class Program
+             ("several bags: proven only when all agree; a failed proof keeps the net value", ProvenForAllBags),
+             ("two-stage publications under fast play and dispose", TwoStagesUnderFastPlay),
+             ("a net with queue inputs waits for three NEXT pieces", MinNext),
++            ("suggestions: ways of the runtime by the app's rules", SuggestionTests.RulesAgree),
++            ("suggestions: the rest of a plan stays", SuggestionTests.FollowsThePlan),
++            ("suggestions: only better ones replace, text", SuggestionTests.OnlyBetterOnesReplace),
++            ("suggestions: worker", SuggestionTests.Worker),
+             ("refiner: settings, off by default", RefinerTests.Settings),
+             ("refiner: an unexpected error at the start leaves the first values", RefinerTests.BrokenStart),
+             ("refiner: better values keep bounds, order and metrics", RefinerTests.BetterValuesFit),
+@@ -85,6 +89,7 @@ internal static class Program
+             ("refiner process: out of order", RefinerTests.OutOfOrder),
+             ("refiner process: crash, restart limit, stuck", RefinerTests.CrashAndRestart),
+             ("refiner process under fast play", RefinerTests.FastPlayWithProcess),
++            ("decision search: short first slices", DecisionSliceTests.FirstSlicesAreShort),
+             ("recorded game through the live wiring vs Python", RecordedFlowTests.ThroughTheLiveWiring),
+             ("recorded game, all bags vs Python", RecordedFlowTests.AllBags),
+         };
+diff --git a/tests/TetrioParity.Continuation.Tests/RefinerTests.cs b/tests/TetrioParity.Continuation.Tests/RefinerTests.cs
+index 933609e..5387814 100644
+--- a/tests/TetrioParity.Continuation.Tests/RefinerTests.cs
++++ b/tests/TetrioParity.Continuation.Tests/RefinerTests.cs
+@@ -670,7 +670,11 @@ internal static class RefinerTests
+                     for (var y = 0; y < height; y++) rows[y] = (ushort)(0x3FF & ~(1 << random.Next(5)));
+                     var lowest = Enumerable.Range(0, 10).Min(x => Enumerable.Range(0, 20).Where(y => (rows[y] >> x & 1) != 0).Select(y => y + 1).DefaultIfEmpty(0).Max());
+                     var root = Root with { Rows = rows };
+-                    var (a, b) = (old.Evaluate(root, CancellationToken.None), made.Evaluate(root, CancellationToken.None));
++                    static ContinuationEvaluation Whole(IContinuationProbabilityEvaluator e, ContinuationRootRequest r) // on a busy PC the time of the display can end a search early
++                    {
++                        for (var i = 0; ; i++) if (e.Evaluate(r, CancellationToken.None) is var v && (!v.IsCut || i == 50)) return v;
++                    }
++                    var (a, b) = (Whole(old, root), Whole(made, root));
+                     Check(a.Mean.P1 == b.Mean.P1 && a.Mean.P2 == b.Mean.P2 && a.Mean.P3 == b.Mean.P3 && b.Mean.P4 >= a.Mean.P4 && b.Mean.P5 >= a.Mean.P5, "P_1 to P_3 stay");
+                     if (lowest < 6) Check(a.Mean == b.Mean, "low board");
+                     if (b.Mean.P4 > a.Mean.P4) moved++;
+diff --git a/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs b/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs
+new file mode 100644
+index 0000000..b9510f1
+--- /dev/null
++++ b/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs
+@@ -0,0 +1,222 @@
++using System.Collections.Concurrent;
++using System.Diagnostics;
++using TetrioParity.ContinuationRuntime;
++using TetrioParity.Core.Domain;
++using TetrioParity.Core.Gameplay;
++using TetrioParity.Desktop;
++using TetrioParity.Engine.Models;
++using TetrioParity.Engine.Realtime;
++using static TetrioParity.Continuation.Tests.Program;
++
++namespace TetrioParity.Continuation.Tests;
++
++/// <summary>Ways to a T-spin as suggestions: the app's own rules, what stays on the screen, the text. No window.</summary>
++internal static class SuggestionTests
++{
++    private static readonly CellKind[] Kinds = [CellKind.I, CellKind.J, CellKind.L, CellKind.O, CellKind.S, CellKind.T, CellKind.Z];
++
++    private static IEnumerable<TSpinPosition> Positions(int count, int seed)
++    {
++        var random = new Random(seed);
++        for (var i = 0; i < count; i++)
++        {
++            var height = random.Next(2, 12);
++            var well = random.Next(1, 9);
++            var rows = Enumerable.Range(0, height).Select(y =>
++            {
++                var gaps = y >= height - 3 ? new HashSet<int> { well, random.Next(10), random.Next(10), well + (y == height - 2 ? 1 : 0) } : [y % 2 == 0 ? well : random.Next(10)];
++                return string.Concat(Enumerable.Range(0, 10).Select(x => gaps.Contains(x) ? '.' : 'G'));
++            }).ToArray();
++            var bag = Kinds.Concat(Kinds.OrderBy(_ => random.Next())).ToArray();
++            random.Shuffle(bag.AsSpan(0, 7));
++            var held = random.Next(4) == 0 ? (CellKind?)null : Kinds[random.Next(7)];
++            yield return new(BoardSnapshot.FromBottomRows(rows), bag[0], held, held is not null && random.Next(6) == 0, bag[1..6]);
++        }
++    }
++
++    private static ushort[] After(ushort[] rows, TSpinSuggestionStep step)
++    {
++        var after = (ushort[])rows.Clone();
++        foreach (var c in TetrominoGeometry.GetAbsoluteCells(step.Piece, step.Rotation, step.OriginX, step.OriginY)) after[c.Y] |= (ushort)(1 << c.X);
++        var kept = after.Where(r => r != 0x3FF).ToArray();
++        return [.. kept, .. new ushort[after.Length - kept.Length]];
++    }
++
++    private static BoardSnapshot Board(ushort[] rows) => BoardSnapshot.FromBottomRows(rows.Take(20).Select(r => string.Concat(Enumerable.Range(0, 10).Select(x => (r >> x & 1) != 0 ? 'G' : '.'))).ToArray());
++
++    /// <summary>The position after the first step, with one more NEXT piece.</summary>
++    private static TSpinPosition Play(TSpinPosition p, TSpinSuggestionStep step, CellKind drawn)
++    {
++        var (queue, held, current) = (new List<CellKind>(p.Next) { drawn }, p.Held, p.Current);
++        if (step.UsesHold)
++        {
++            if (held is null) queue.RemoveAt(0);
++            held = current;
++        }
++        return new(Board(After(ContinuationProbabilityRequest.ToRows(p.Board)!, step)), queue[0], held, false, queue.Skip(1).Take(5).ToArray());
++    }
++
++    /// <summary>Every way of the runtime is legal by the app's rules, with the same kind and lines; and a wrong one is refused.</summary>
++    public static void RulesAgree()
++    {
++        var (finder, verifier) = (new ContinuationRouteFinder(), new TSpinRouteVerifier());
++        var (ways, holds, clears, minis, longest) = (0, 0, 0, 0, 0.0);
++        foreach (var p in Positions(400, 1))
++        {
++            if (p.ToRoot() is not { } root) continue;
++            foreach (var route in finder.Find(root, 4, 5000, null, CancellationToken.None))
++            {
++                var t = Stopwatch.GetTimestamp();
++                var s = verifier.Verify(p, route);
++                longest = Math.Max(longest, Stopwatch.GetElapsedTime(t).TotalMilliseconds);
++                Check(s is not null, $"refused: {p.Key} {string.Join(" > ", route.Steps)}");
++                Check(s!.IsProper == route.IsProper && s.Lines == route.Lines && s.Pieces == route.Placements && s.OrdinaryClears == route.OrdinaryClears, $"{s} against {route}");
++                ways++;
++                holds += s.Steps.Count(x => x.UsesHold);
++                clears += s.OrdinaryClears;
++                if (!s.IsProper) minis++;
++                var last = route.Steps[^1];
++                Check(verifier.Verify(p, route with { Steps = [.. route.Steps.SkipLast(1), last with { Y = last.Y + 1 }] }) is null, "a pose in the air");
++                Check(verifier.Verify(p, route with { Steps = [route.Steps[0] with { UsesHold = !route.Steps[0].UsesHold }, .. route.Steps.Skip(1)] }) is null || p.Held == p.Current, "HOLD the other way");
++                if (route.Steps.Any(x => x.UsesHold) && route.Steps[0].UsesHold) Check(verifier.Verify(p with { HoldUsed = true }, route) is null, "HOLD is used");
++            }
++        }
++        // HOLD not known: ways without it only; without NEXT: what the current piece can do now
++        var (alone, now) = (0, 0);
++        foreach (var p in Positions(400, 5))
++        {
++            var unknown = new TSpinPosition(p.Board, p.Current, null, false, p.Next, HoldUnknown: true);
++            foreach (var route in finder.Find(unknown.ToRoot()!, 4, 5000, null, CancellationToken.None, withoutHold: true))
++            {
++                var s = verifier.Verify(unknown, route);
++                Check(s is not null && s.Steps.All(x => !x.UsesHold), "without HOLD");
++                Check(verifier.Verify(p, route) is not null, "right whatever HOLD holds");
++                if (!p.HoldUsed) Check(verifier.Reroot(s!, unknown, p) is { IsRerooted: false } kept && kept.Steps.SequenceEqual(s!.Steps), "stays when HOLD becomes known");
++                alone++;
++            }
++        }
++        foreach (var p in Positions(2000, 6))
++        {
++            var single = new TSpinPosition(p.Board, CellKind.T, null, false, [], HoldUnknown: true);
++            foreach (var route in finder.Find(single.ToRoot()!, 5, 5000, null, CancellationToken.None, withoutHold: true)) { now++; Check(route.Pieces == 1 && verifier.Verify(single, route) is not null, "now"); }
++        }
++        Check(alone > 100 && now > 40, $"without HOLD {alone}, now {now}");
++        Console.WriteLine($"     {ways} ways, {holds} uses of HOLD, {clears} ordinary clears, {minis} minis; longest check {longest:F1} ms");
++        Check(ways > 200 && holds > 50 && clears > 5 && minis > 20 && minis < ways, "enough cases");
++    }
++
++    /// <summary>After the first step the rest stays, also when only HOLD was pressed; after another move it goes.</summary>
++    public static void FollowsThePlan()
++    {
++        var (finder, verifier) = (new ContinuationRouteFinder(), new TSpinRouteVerifier());
++        var (followed, held, dropped) = (0, 0, 0);
++        foreach (var p in Positions(400, 2))
++        {
++            if (p.ToRoot() is not { } root) continue;
++            foreach (var s in finder.Find(root, 4, 5000, null, CancellationToken.None).Select(r => verifier.Verify(p, r)!))
++            {
++                Check(ReferenceEquals(verifier.Reroot(s, p, p), s), "same position");
++                if (s.Steps[0].UsesHold && p.Held is { } h)
++                {
++                    var pressed = p with { Current = h, Held = p.Current, HoldUsed = true };
++                    var rest = verifier.Reroot(s, p, new(pressed.Board, pressed.Current, pressed.Held, true, pressed.Next));
++                    Check(rest is { IsRerooted: true } && rest.Pieces == s.Pieces && !rest.Steps[0].UsesHold && rest.Steps.Count == s.Steps.Count, "HOLD pressed");
++                    held++;
++                }
++                if (s.Steps.Count < 2) continue;
++                var next = Play(p, s.Steps[0], CellKind.O);
++                var after = verifier.Reroot(s, p, next);
++                Check(after is not null && after.Steps.Count == s.Steps.Count - 1 && after.Pieces < s.Pieces && after.IsProper == s.IsProper && after.Lines == s.Lines && after.Steps[0] with { Lines = 0 } == s.Steps[1] with { Lines = 0 }, $"followed: {after}");
++                followed++;
++                var other = Board([.. ContinuationProbabilityRequest.ToRows(p.Board)!.Select((r, y) => y == 0 ? (ushort)(r ^ 1) : r)]);
++                Check(verifier.Reroot(s, p, new(other, next.Current, next.Held, false, next.Next)) is null, "another board");
++                dropped++;
++            }
++        }
++        Console.WriteLine($"     {followed} followed, {held} with HOLD pressed first, {dropped} dropped");
++        Check(followed > 100 && held > 40, "enough cases");
++    }
++
++    private static TSpinSuggestion Way(int pieces, bool full, int lines, int x, float score = 0, bool hold = false) =>
++        new([new(CellKind.S, RotationState.Spawn, x, 0, hold, 0)], full ? TSpinClassification.Full : TSpinClassification.Mini, lines, pieces, 0, score);
++
++    /// <summary>What is shown gives way to a better one only.</summary>
++    public static void OnlyBetterOnesReplace()
++    {
++        var shown = Way(3, true, 1, 0);
++        IReadOnlyList<TSpinSuggestion> List(TSpinSuggestion[] s, params TSpinSuggestion[] fresh) => TSpinSuggestionCoordinator.Combine(s, fresh);
++        TSpinSuggestion First(TSpinSuggestion s, params TSpinSuggestion[] fresh) => List([s], fresh)[0];
++        Check(First(shown, Way(3, true, 1, 4, 99)) == shown, "an equal one, whatever its value");
++        Check(First(shown, Way(4, true, 3, 4)) == shown, "a better kind that needs more than 3");
++        Check(First(shown, Way(1, false, 2, 4)) == shown, "a sooner mini");
++        Check(First(Way(3, true, 2, 0), Way(3, true, 3, 4)).Lines == 2, "a triple instead of a double");
++        Check(First(shown, Way(2, true, 1, 4)).Pieces == 2 && First(shown, Way(3, true, 2, 4)).Lines == 2 && First(Way(1, false, 1, 0), Way(3, true, 1, 4)).IsProper, "fewer pieces, a better kind");
++        Check(First(Way(5, true, 2, 0), Way(3, false, 1, 4)).Pieces == 3 && First(Way(4, true, 1, 0), Way(6, true, 2, 4)).Lines == 2, "within 3 first; longer ones by the kind");
++        // best, soonest, another beginning
++        var (best, sooner, other) = (Way(3, true, 2, 3), Way(1, false, 1, 0), Way(3, true, 1, 5));
++        Check(List([], other, sooner, best).SequenceEqual([best, sooner, other]), "the three");
++        Check(List([sooner], other, best).SequenceEqual([best, sooner, other]), "a mini that was there first stays as the second");
++        Check(List([best, sooner], Way(3, true, 2, 7), Way(1, false, 1, 8)).Take(2).SequenceEqual([best, sooner]), "equal ones change nothing");
++        var (mini, proper) = (Way(2, false, 1, 0), Way(4, true, 2, 3));
++        var second = Way(2, false, 1, 5);
++        Check(List([], mini, second, proper).SequenceEqual([mini, proper, second]), "a mini, the way to a full one, another mini");
++        // a plan that is being played
++        var plan = shown with { IsRerooted = true };
++        Check(List([plan], best, sooner).SequenceEqual([plan, best, sooner]), "a plan stays in front, the better one behind it");
++        Check(List([]).Count == 0, "nothing");
++        // the text
++        var soon = TSpinSuggestionPresentation.Create(new(1, null, [best, sooner], true, TimeSpan.Zero), null)!;
++        Check(!soon.First.Small.Contains("先にできる") && soon.Lines[1].Small.Contains("先にできる") && soon.Lines[1].PiecesText == "合計1ミノ", soon.Lines[1].Small);
++        var text = TSpinSuggestionPresentation.Create(new(1, null, [mini with { Steps = [mini.Steps[0], new(CellKind.T, RotationState.Reverse, 2, 1, true, 1)] }, proper], true, TimeSpan.Zero), null)!;
++        Check(text.Lines.Count == 2 && text.First is { IsRoute: true, Terminal: "TSM", PiecesText: "合計2ミノ" } && text.First.Main == "1. Sを1列・上向き · TSM · 合計2ミノ" && text.First.Small == " · →H·T · 手順探索", text.First.Main + text.First.Small);
++        Check(text.Lines[1].Terminal == "TSD" && TSpinSuggestionPresentation.Create(null, null) is null && TSpinSuggestionPresentation.Create(TSpinSuggestions.None, null) is null, "second line; nothing");
++    }
++
++    /// <summary>The worker: quick first answer, one list per position without going back, nothing of an old position, following a plan.</summary>
++    public static void Worker()
++    {
++        var updates = new ConcurrentQueue<(TSpinSuggestions List, long Latest, long Ticks)>();
++        var problems = new ConcurrentQueue<string>();
++        var c = new TSpinSuggestionCoordinator { Failed = e => problems.Enqueue(e.ToString()), Refused = (p, n) => problems.Enqueue($"refused {n}: {p.Key}") };
++        c.Updated += (_, s) => updates.Enqueue((s, c.LatestContextId, Stopwatch.GetTimestamp()));
++        try
++        {
++            var (found, first, kept, plans) = (0, new List<double>(), 0, 0);
++            foreach (var p in Positions(150, 3))
++            {
++                updates.Clear();
++                var start = Stopwatch.GetTimestamp();
++                var now = c.Submit(p);
++                Check(now.Items.Count == 0 || now.Items.All(i => i.IsRerooted), "nothing is known at once");
++                Check(SpinWait.SpinUntil(() => updates.Any(u => u.List.Complete), 3000) || p.ToRoot() is null, "complete");
++                var mine = updates.ToArray();
++                Check(mine.All(u => u.List.ContextId == now.ContextId), "another position");
++                var tops = mine.Where(u => u.List.Items.Count > 0).ToArray();
++                if (tops.Length == 0) continue;
++                found++;
++                first.Add(Stopwatch.GetElapsedTime(start, tops[0].Ticks).TotalMilliseconds);
++                for (var i = 1; i < tops.Length; i++) Check(ReferenceEquals(tops[i].List.Items[0], tops[i - 1].List.Items[0]) || tops[i].List.Items[0].IsBetterThan(tops[i - 1].List.Items[0]), "changed without need");
++                var top = tops[^1].List.Items[0];
++                Check(ReferenceEquals(c.Submit(p).Items[0], top), "the same position again");
++                c.Clear();
++                Check(ReferenceEquals(c.Submit(p).Items[0], top), "the same position after a wait");
++                if (top.Steps.Count < 2) continue;
++                plans++;
++                c.Clear();
++                var next = c.Submit(Play(p, top.Steps[0], CellKind.O));
++                Check(next.Items.Count > 0 && next.Items[0].IsRerooted && next.Items[0].Steps[0] with { Lines = 0 } == top.Steps[1] with { Lines = 0 }, "the next step is there at once");
++                kept++;
++            }
++            // fast play: nothing of an old position
++            updates.Clear();
++            foreach (var p in Positions(300, 4)) { c.Submit(p); if (p.Current == CellKind.T) c.Clear(); Thread.Sleep(3); }
++            Thread.Sleep(200);
++            Check(updates.Zip(updates.Skip(1)).All(u => u.First.List.ContextId <= u.Second.List.ContextId), "order");
++            first.Sort();
++            Console.WriteLine($"     {found} with a way, first one after {first[first.Count / 2]:F1} ms (median), {first[^1]:F0} ms (longest); {kept} plans kept of {plans}; {updates.Count} lists in fast play");
++            Check(problems.IsEmpty, string.Join(" | ", problems.Take(3)));
++            Check(found > 60 && plans > 30 && first[first.Count / 2] < 50, "enough, and quick");
++        }
++        finally { c.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
++    }
++}
+diff --git a/tools/ContinuationRuntime.Tests/Program.cs b/tools/ContinuationRuntime.Tests/Program.cs
+index 14d0c53..78b6241 100644
+--- a/tools/ContinuationRuntime.Tests/Program.cs
++++ b/tools/ContinuationRuntime.Tests/Program.cs
+@@ -93,6 +93,8 @@ internal static class Program
+         Run("queue V5 shift of the shown value vs Python", () => ValueShiftTests.Function(Path.Combine(fixtures, "queue", "value-shift.json")));
+         Run("queue V6 shift: entries that are refused, same numbers", () => ValueShiftTests.Entries());
+         Run("queue V6b shift of refined values by the number of moves", ValueShiftTests.Refined);
++        Run("queue R8 routes: poses with ordinary clears vs both generators", () => RouteTests.Poses(Path.Combine(fixtures, "e1-states.bin")));
++        Run("queue R9 routes to the first T-spin, replayed", () => RouteTests.Replayed(look, Path.Combine(fixtures, "e1-states.bin")));
+         Run("queue V7a shift: bounds and order", () => ValueShiftTests.Bounds(look, Path.Combine(fixtures, "e1-states.bin")));
+         Run("queue V7 shift with search and proof", () => ValueShiftTests.InTheSearch(look, Path.Combine(fixtures, "e1-states.bin")));
+         Run("queue V4 wider last step for undecided positions", () => ShownValueTests.WideStep(look, Path.Combine(fixtures, "e1-states.bin")));
+diff --git a/tools/ContinuationRuntime.Tests/RouteTests.cs b/tools/ContinuationRuntime.Tests/RouteTests.cs
+new file mode 100644
+index 0000000..7d3846e
+--- /dev/null
++++ b/tools/ContinuationRuntime.Tests/RouteTests.cs
+@@ -0,0 +1,103 @@
++using TetrioParity.ContinuationRuntime;
++
++namespace TetrioParity.ContinuationRuntime.Tests;
++
++/// <summary>ContinuationRootResult.Routes: replayed move by move with the ordinary move generator; the values do not depend on them.</summary>
++internal static class RouteTests
++{
++    public static void Replayed(string model, string starts)
++    {
++        var search = ContinuationQueueRootSearch.Load(model);
++        var o = search.DisplayFor(1) with { Threads = 2, BudgetMilliseconds = 60_000 };
++        var finder = new ContinuationRouteFinder(search);
++        var moves = new ContinuationMoveGenerator(ContinuationRulesTable.TetrioCorrected);
++        var (routes, found, holds, positions, both, proper, cleared) = (0, 0, 0, 0, 0, 0, 0);
++        foreach (var s in GoldenTests.ReadStarts(starts))
++        {
++            var r = GoldenTests.ToRequest(s);
++            var result = search.Evaluate(r, o, CancellationToken.None);
++            Assert.True(result.Mean.P1 < 1 || result.Routes.Count > 0, "P_1 = 1 from the visible pieces without a route");
++            var early = new List<IReadOnlyList<ContinuationRoute>>();
++            var own = finder.Find(r, 4, 5000, early.Add, CancellationToken.None);
++            Assert.True(early.All(e => e.Count > 0 && own.Count > 0 && !e[0].IsBetterThan(own[0]) && own.Min(q => q.Placements) <= e.Min(q => q.Placements)), "later lists are no worse, and the soonest way stays");
++            if (own.Count == 0) Assert.True(result.Routes.Count == 0 || result.Routes[0].Pieces > 4, "the exact search misses what the beam has");
++            else if (result.Routes.Count > 0) Assert.True(!result.Routes[0].IsBetterThan(own[0]) || own[0].Placements > ContinuationRoute.Near, $"the beam is better than the exact search: position {positions}, beam {result.Routes[0].Pieces}/{result.Routes[0].Kind}/{result.Routes[0].Lines}, exact {own[0].Pieces}/{own[0].Kind}/{own[0].Lines}, all {string.Join(" ", own.Select(q => $"{q.Pieces}/{q.Kind}"))}");
++            result = result with { Routes = ContinuationRouteFinder.Merge([.. own, .. result.Routes]) };
++            positions++;
++            if (result.Routes.Count > 0) found++;
++            Assert.True(result.Routes.Count <= 3 && result.Routes.All(q => !q.IsBetterThan(result.Routes[0])), "best first");
++            if (result.Routes.Any(q => q.Placements < result.Routes[0].Placements)) { both++; Assert.True(result.Routes[1].Placements == result.Routes.Min(q => q.Placements) && result.Routes[1].Placements < result.Routes[0].Placements, "second: the soonest"); }
++            if (result.Routes.Count > 0 && result.Routes[0].IsProper) proper++;
++            foreach (var route in result.Routes)
++            {
++                routes++;
++                var (rows, hold, drawn, locked) = ((ushort[])r.Rows.Clone(), r.Hold, 0, r.HoldUsed);
++                int Draw() => drawn++ == 0 ? r.Current : r.Next[drawn - 2];
++                for (var k = 0; k < route.Steps.Count; k++)
++                {
++                    var step = route.Steps[k];
++                    var piece = Draw();
++                    if (step.UsesHold)
++                    {
++                        Assert.True(!locked, "HOLD was used already");
++                        holds++;
++                        (piece, hold) = hold == 7 ? (Draw(), piece) : (hold, piece);
++                    }
++                    Assert.True(piece == step.Piece, $"piece {piece}, step {step.Piece}");
++                    var last = k == route.Steps.Count - 1;
++                    Assert.True(step.Cells.Count == 4 && step.Cells.All(c => (rows[c.Y] >> c.X & 1) == 0), "cells are free");
++                    var poses = ContinuationRoutePoses.All(rows, piece);
++                    Assert.True(poses.Any(p => p.Rotation == step.Rotation && p.X == step.X && p.Y == step.Y && p.Kind == (last ? route.Kind : 0)), $"step {k} can not be reached");
++                    var list = new List<ContinuationMove>();
++                    moves.Generate(rows, piece, list);
++                    foreach (var (x, y) in step.Cells) rows[y] |= (ushort)(1 << x);
++                    var left = rows.Where(v => v != 0x3FF).ToArray();
++                    var lines = 40 - left.Length;
++                    rows = [.. left, .. new ushort[lines]];
++                    var after = ContinuationStateKey.Make(rows, 0, 0);
++                    if (last || lines == 0 && piece != 5) Assert.True(list.Any(m => m.After.Equals(after) && m.Kind == (last ? route.Kind : 0)), $"step {k} is no move of the ordinary generator");
++                    if (!last && lines > 0) cleared++;
++                    Assert.True(lines == step.Lines && (!last || lines == route.Lines), "lines");
++                    locked = false;
++                }
++                Assert.True(drawn == route.Pieces && route.Kind > 0 && drawn <= 6, "pieces");
++            }
++        }
++        Program.Info($"{positions} positions, {found} with a route, {routes} routes, {holds} uses of HOLD, {proper} proper first, {both} with a sooner one second, {cleared} ordinary clears");
++        Assert.True(routes > 300 && holds > 30, "enough cases");
++    }
++
++    /// <summary>The poses against ContinuationMoveGenerator on the same boards: same children without ordinary clears, same kinds.</summary>
++    public static void Poses(string starts)
++    {
++        var moves = new ContinuationMoveGenerator(ContinuationRulesTable.TetrioCorrected);
++        var fast = new ProverMoves();
++        var random = new Random(4);
++        var (compared, clears) = (0, 0);
++        foreach (var s in GoldenTests.ReadStarts(starts))
++        {
++            var rows = (ushort[])GoldenTests.ToRequest(s).Rows.Clone();
++            for (var i = 0; i < 4; i++) rows[random.Next(16)] ^= (ushort)(1 << random.Next(10));
++            for (var y = 0; y < 20; y++) if (rows[y] == 0x3FF) rows[y] = 0x3DF;
++            for (var p = 0; p < 7; p++)
++            {
++                var list = new List<ContinuationMove>();
++                moves.Generate(rows, p, list);
++                var poses = ContinuationRoutePoses.All(rows, p);
++                var want = list.Select(m => (m.After, m.Kind)).ToHashSet();
++                Assert.True(want.SetEquals(poses.Where(q => p == 5 ? q.Kind != 0 : q.Lines == 0).Select(q => (q.After, q.Kind))), $"piece {p}");
++                // every ordinary placement, clears included, from the fast generator
++                var board = ProverBoard.FromRows(rows);
++                var all = new ProverBoards();
++                fast.ExpandOrdinary(ref board, p, all);
++                var buffer = new ushort[40];
++                var got = Enumerable.Range(0, all.Count).Select(i => { ProverBoard.ToRows(all.Items[i], buffer); return ContinuationStateKey.Make(buffer, 0, 0); }).ToHashSet();
++                Assert.True(got.SetEquals(poses.Select(q => q.After)), $"piece {p} with clears");
++                compared++;
++                clears += poses.Count(q => q.Lines > 0 && q.Kind == 0);
++            }
++        }
++        Program.Info($"{compared} boards and pieces, {clears} ordinary clears");
++        Assert.True(clears > 500, "clears");
++    }
++}
+diff --git a/tools/ContinuationRuntime/ContinuationProverMoves.cs b/tools/ContinuationRuntime/ContinuationProverMoves.cs
+index f200de7..bd514d2 100644
+--- a/tools/ContinuationRuntime/ContinuationProverMoves.cs
++++ b/tools/ContinuationRuntime/ContinuationProverMoves.cs
+@@ -358,7 +358,8 @@ internal sealed partial class ProverMoves
+             for (var d = 1; d < 4; d++) Turn(Kicks[(T * 4 + r) * 3 + d - 1], r, d, ref l0, ref MemoryMarshal.GetArrayDataReference(stops), ref s0, ref t0);
+     }
+ 
+-    private void Placements(ref ProverBoard b, int p, ProverBoards to)
++    /// <summary>clears: also those that complete a row (it stays in the board).</summary>
++    private void Placements(ref ProverBoard b, int p, ProverBoards to, bool clears = false)
+     {
+         // rows complete without the columns lo..hi: pre[lo] & suf[hi + 1] (flipped bits)
+         Span<ulong> pre = stackalloc ulong[11], suf = stackalloc ulong[11];
+@@ -386,7 +387,7 @@ internal sealed partial class ProverMoves
+             {
+                 var m = _lock[r * 10 + c] & (~0UL << (B0 - 19 + yhi));
+                 if (m == 0) continue;
+-                for (var dy = ylo; dy <= yhi; dy++) m &= ~((pre[c + RowMin[s * 4 + dy] - lo] & suf[c + RowMax[s * 4 + dy] - lo + 1]) << dy);
++                if (!clears) for (var dy = ylo; dy <= yhi; dy++) m &= ~((pre[c + RowMin[s * 4 + dy] - lo] & suf[c + RowMax[s * 4 + dy] - lo + 1]) << dy);
+                 while (m != 0)
+                 {
+                     var y = B0 - BitOperations.TrailingZeroCount(m);
+diff --git a/tools/ContinuationRuntime/ContinuationQueueBeam.cs b/tools/ContinuationRuntime/ContinuationQueueBeam.cs
+index cd761a7..7e16674 100644
+--- a/tools/ContinuationRuntime/ContinuationQueueBeam.cs
++++ b/tools/ContinuationRuntime/ContinuationQueueBeam.cs
+@@ -186,7 +186,7 @@ public sealed partial class ContinuationQueueRootSearch
+     /// first move of the best line for P_n; when that beam died, of its last live piece (as m6_common.pick_beam).
+     /// </summary>
+     private long SearchBeam(Session s, ContinuationRootRequest request, int[] known, List<Child> rootChildren, int depth,
+-        ContinuationSearchOptions options, float[][] total, int[][] choice)
++        ContinuationSearchOptions options, float[][] total, int[][] choice, RouteBook book)
+     {
+         var bags = request.RemainingBagHypotheses;
+         var heads = new List<(ContinuationHead Head, int At)>(); // of every output
+@@ -238,6 +238,7 @@ public sealed partial class ContinuationQueueRootSearch
+             var v = Net(s, states, s.Small);
+             var final = s.Small is not null && last.Contains(k) ? Leaves(states, rows, v, k) : null; // null: v is the value
+ 
++            book.Spins(k, from, children, i => rows[0][i] is >= 0 and var r ? v[r * _outputs + Math.Min(3, _outputs - 1)] : 0);
+             var open = false;
+             for (var h = 0; h < bags.Count; h++)
+                 for (var o = 0; o < _outputs; o++)
+@@ -284,6 +285,7 @@ public sealed partial class ContinuationQueueRootSearch
+             var piece = known[k];
+             var kept = new HashSet<(int Board, int Hold)>();
+             foreach (var beam in beams.SelectMany(b => b)) if (beam is not null) foreach (var x in beam) kept.Add((x.Board, x.Hold));
++            book.Next(k, from, children, kept);
+             var need = new HashSet<(int, int)>();
+             foreach (var x in kept)
+             {
+diff --git a/tools/ContinuationRuntime/ContinuationQueueRootSearch.cs b/tools/ContinuationRuntime/ContinuationQueueRootSearch.cs
+index 5970157..59adc73 100644
+--- a/tools/ContinuationRuntime/ContinuationQueueRootSearch.cs
++++ b/tools/ContinuationRuntime/ContinuationQueueRootSearch.cs
+@@ -408,9 +408,10 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
+             var values = Zero();
+             var choice = new int[bags.Count][]; // [bag hypothesis][n - 1] = child chosen for P_n, -1 = none
+             for (var h = 0; h < bags.Count; h++) Array.Fill(choice[h] = new int[MaxN], -1);
+-            var dead = SearchBeam(s, request, known, children, levels, options with { Beam = width }, values, choice);
++            var book = new RouteBook();
++            var dead = SearchBeam(s, request, known, children, levels, options with { Beam = width }, values, choice, book);
+             if (options.Mix && ShownValue is { } mix && mix.Depth == levels && (mix.Beam == width || mix.Wide?.Beam == width)) MixIn(s, mix, request, known, children, values, choice, mix.Beam != width);
+-            return Result(values, choice, levels, width, dead, cut);
++            return Result(values, choice, levels, width, dead, cut) with { Routes = !options.Routes ? [] : ContinuationRouteFinder.Select(book.Ends(s, request, known).ToList()) };
+         }
+ 
+         ContinuationRootResult Result(float[][] total, int[][]? choice, int levels, int width, long deadEnds, bool cut)
+diff --git a/tools/ContinuationRuntime/ContinuationRootSearch.cs b/tools/ContinuationRuntime/ContinuationRootSearch.cs
+index 915bdea..db630ba 100644
+--- a/tools/ContinuationRuntime/ContinuationRootSearch.cs
++++ b/tools/ContinuationRuntime/ContinuationRootSearch.cs
+@@ -221,6 +221,7 @@ public enum ContinuationQueueMethod
+ /// PairDepth (Beam method only; 0 = Depth): NEXT pieces for P_2. Its mean error grows with the depth, because the best of many lines is taken as
+ /// if every later piece were known when it is chosen.
+ /// Mix (Beam method only): ContinuationShownValue, when the model has one. False: the plain search maximum.
++/// Routes (Beam method only): ContinuationRootResult.Routes. The values are the same without them.
+ /// </summary>
+ public sealed record ContinuationSearchOptions(
+     int Beam = 8,
+@@ -236,7 +237,8 @@ public sealed record ContinuationSearchOptions(
+     double BudgetMilliseconds = 0,
+     int WidestBeam = 0,
+     int PairDepth = 0,
+-    bool Mix = true);
++    bool Mix = true,
++    bool Routes = true);
+ 
+ /// <summary>Beam and DepthUsed: of the search that gave the values. BeamDeadEndTargets: (hypothesis, n) pairs that were beam dead ends (see ContinuationSearchCounters).</summary>
+ public sealed record ContinuationRootResult(
+@@ -265,6 +267,12 @@ public sealed record ContinuationRootResult(
+     /// <summary>The time was up before the last step of a search with BudgetMilliseconds: a rougher value (Beam, DepthUsed) that another run may refine.</summary>
+     public bool IsCut { get; init; }
+ 
++    /// <summary>
++    /// Ways to a first T-spin inside the visible pieces, at most 3 (ContinuationQueueRootSearch.SelectRoutes): from every line of the first pieces and from what the
++    /// beam of the last finished step has met. Empty: none was met.
++    /// </summary>
++    public IReadOnlyList<ContinuationRoute> Routes { get; init; } = [];
++
+     /// <summary>Mean values of the finished steps of a search with BudgetMilliseconds, in their order (the last one = Mean before any proof); else empty.</summary>
+     public IReadOnlyList<ContinuationSearchStep> Steps { get; init; } = [];
+ }
+diff --git a/tools/ContinuationRuntime/ContinuationRoutePoses.cs b/tools/ContinuationRuntime/ContinuationRoutePoses.cs
+new file mode 100644
+index 0000000..8d771fa
+--- /dev/null
++++ b/tools/ContinuationRuntime/ContinuationRoutePoses.cs
+@@ -0,0 +1,312 @@
++// Placements with their pose, for routes only: ordinary line clears are allowed here. The probability model drops them (ContinuationMoveGenerator).
++using System.Numerics;
++using System.Runtime.InteropServices;
++
++namespace TetrioParity.ContinuationRuntime;
++
++/// <summary>A reachable resting pose. Kind: 0 no T-spin, 1 mini, 2 / 3 / 4 full with 1 / 2 / 3 lines. MiniLines matter for a mini that clears two.</summary>
++internal readonly record struct ContinuationPose(int Rotation, int X, int Y, byte Kind, int Lines, ContinuationStateKey After);
++
++internal static class ContinuationRoutePoses
++{
++    private const int W = 10, Ceiling = ContinuationValueConstants.Ceiling, Off = 3, XSpan = W + 2 * Off, YSpan = 32;
++    private static readonly (int X, int Y)[][][] Cells = Enumerable.Range(0, 7).Select(p => Enumerable.Range(0, 4).Select(r => ContinuationMoveGenerator.LocalCells(p, r)).ToArray()).ToArray();
++    // [piece][from][turn - 1]: the direct test, then the kicks
++    private static readonly (int X, int Y)[][][][] Kicks = Enumerable.Range(0, 7).Select(p => Enumerable.Range(0, 4).Select(r => Enumerable.Range(1, 3)
++        .Select(d => p == 3 ? [] : ((int X, int Y)[])[(0, 0), .. ContinuationMoveGenerator.KickOffsets(p, r, (r + d) & 3, ContinuationRulesTable.TetrioCorrected)]).ToArray()).ToArray()).ToArray();
++
++    /// <summary>Every resting pose of the piece below the ceiling, T-spins (with at least one line) marked. rows: 40, without full rows, empty from row 20 on.</summary>
++    public static List<ContinuationPose> All(ushort[] rows, int piece)
++    {
++        var list = new List<ContinuationPose>();
++        var spin = new sbyte[4 * XSpan * YSpan]; // -1 = not reached; bit 0: a turn ends here; bit 1: by the kick that makes it full
++        Array.Fill(spin, (sbyte)-1);
++        var queue = new List<int>();
++        bool Free(int r, int x, int y)
++        {
++            foreach (var (dx, dy) in Cells[piece][r])
++            {
++                var (cx, cy) = (x + dx, y + dy);
++                if ((uint)cx >= W || (uint)cy >= rows.Length || (rows[cy] >> cx & 1) != 0) return false;
++            }
++            return true;
++        }
++        static int Index(int r, int x, int y) => (r * XSpan + x + Off) * YSpan + y + Off;
++        void Reach(int r, int x, int y, sbyte mark)
++        {
++            var i = Index(r, x, y);
++            if (spin[i] < 0) { spin[i] = 0; queue.Add(i); }
++            spin[i] |= mark;
++        }
++        if (!Free(0, 3, 20)) return list;
++        Reach(0, 3, 20, 0);
++        for (var q = 0; q < queue.Count; q++)
++        {
++            var (r, x, y) = (queue[q] / YSpan / XSpan, queue[q] / YSpan % XSpan - Off, queue[q] % YSpan - Off);
++            if (Free(r, x - 1, y)) Reach(r, x - 1, y, 0);
++            if (Free(r, x + 1, y)) Reach(r, x + 1, y, 0);
++            if (Free(r, x, y - 1)) Reach(r, x, y - 1, 0);
++            for (var d = 0; d < 3; d++)
++            {
++                var (to, tests) = ((r + d + 1) & 3, Kicks[piece][r][d]);
++                for (var k = 0; k < tests.Length; k++)
++                {
++                    if (!Free(to, x + tests[k].X, y + tests[k].Y)) continue;
++                    // the fourth kick after the direct test, when it is the long one, makes a T-spin full (as ContinuationMoveGenerator)
++                    var full = k == 4 && ContinuationMoveGenerator.UpgradeOffset(r, to) is { } u && u == tests[k];
++                    Reach(to, x + tests[k].X, y + tests[k].Y, (sbyte)(full ? 3 : 1));
++                    break;
++                }
++            }
++        }
++        var after = new ushort[rows.Length];
++        foreach (var i in queue)
++        {
++            var (r, x, y) = (i / YSpan / XSpan, i / YSpan % XSpan - Off, i % YSpan - Off);
++            if (Free(r, x, y - 1) || Cells[piece][r].Max(c => c.Y) + y >= Ceiling) continue;
++            rows.CopyTo(after, 0);
++            foreach (var (dx, dy) in Cells[piece][r]) after[y + dy] |= (ushort)(1 << (x + dx));
++            var kept = 0;
++            for (var row = 0; row < after.Length; row++) if (after[row] != 0x3FF) after[kept++] = after[row];
++            var lines = after.Length - kept;
++            Array.Clear(after, kept, lines);
++            byte kind = 0;
++            if (piece == ContinuationValueConstants.TIndex && lines > 0 && (spin[i] & 1) != 0)
++            {
++                bool Filled(int cx, int cy) => (uint)cx >= W || cy < 0 || (rows[cy] >> cx & 1) != 0;
++                var (px, py) = (x + 1, y + 1);
++                var (tl, tr, bl, br) = (Filled(px - 1, py + 1), Filled(px + 1, py + 1), Filled(px - 1, py - 1), Filled(px + 1, py - 1));
++                var front = r switch { 0 => tl && tr, 1 => tr && br, 2 => bl && br, _ => tl && bl };
++                var corners = (tl ? 1 : 0) + (tr ? 1 : 0) + (bl ? 1 : 0) + (br ? 1 : 0);
++                if (corners >= 3) kind = front || (spin[i] & 2) != 0 ? (byte)(1 + Math.Min(lines, 3)) : (byte)1;
++                else if (!Free(r, x - 1, y) && !Free(r, x + 1, y) && !Free(r, x, y + 1)) kind = 1;
++            }
++            list.Add(new(r, x, y, kind, lines, ContinuationStateKey.Make(after, 0, 0)));
++        }
++        return list;
++    }
++}
++
++internal sealed partial class ProverMoves
++{
++    /// <summary>Every distinct child of an ordinary placement, ordinary line clears included (rows removed); a T too, without its T-spins being marked.</summary>
++    public void ExpandOrdinary(ref ProverBoard b, int p, ProverBoards to)
++    {
++        FreePlanes(ref b);
++        Legal(p);
++        if (!Closure(p, ProverBoard.Top(b), _legal)) return;
++        var from = to.Count;
++        Placements(ref b, p, to, clears: true);
++        for (var i = from; i < to.Count; i++)
++        {
++            ref var o = ref to.Items[i];
++            var full = Full20;
++            for (var x = 0; x < 10; x++) full &= o[x];
++            if (full == 0) continue;
++            for (var x = 0; x < 10; x++) o[x] = System.Runtime.Intrinsics.X86.Bmi2.ParallelBitExtract(o[x], ~full);
++        }
++    }
++}
++
++internal sealed partial class ProverMoves
++{
++    /// <summary>
++    /// 0: no T-spin here. Else the best one: 4 + lines for a full one (both corners in front filled, or reached by the long kick), lines for a mini.
++    /// </summary>
++    public int SpinRank(ref ProverBoard b)
++    {
++        if (!HasSpin(ref b)) return 0; // leaves _turned and _pose
++        Span<uint> pre = stackalloc uint[11], suf = stackalloc uint[11];
++        pre[0] = suf[10] = Full20;
++        for (var c = 0; c < 10; c++) pre[c + 1] = pre[c] & b[c];
++        for (var c = 9; c >= 0; c--) suf[c] = suf[c + 1] & b[c];
++        var best = 0;
++        for (var r = 0; r < 4; r++)
++        {
++            var s = T * 4 + r;
++            var (lo, ylo, yhi) = (MinX[s], MinY[s], MaxY[s]);
++            for (var c = 0; c + MaxX[s] - lo < 10; c++)
++            {
++                var x = c - lo;
++                var m = _turned[r * Nx + x + 4] & _pose[r * Nx + x + 4];
++                while (m != 0)
++                {
++                    var y = B0 - BitOperations.TrailingZeroCount(m);
++                    m &= m - 1;
++                    var lines = 0;
++                    for (var dy = ylo; dy <= yhi; dy++) lines += (int)((pre[c + RowMin[s * 4 + dy] - lo] & suf[c + RowMax[s * 4 + dy] - lo + 1]) >> (y + dy) & 1);
++                    var (tl, tr, bl, br) = (Filled(b, x, y + 2), Filled(b, x + 2, y + 2), Filled(b, x, y), Filled(b, x + 2, y));
++                    var front = r switch { 0 => tl && tr, 1 => tr && br, 2 => bl && br, _ => tl && bl };
++                    var three = (tl ? 1 : 0) + (tr ? 1 : 0) + (bl ? 1 : 0) + (br ? 1 : 0) >= 3;
++                    best = Math.Max(best, (three && (front || LongKick(r, x, y)) ? 4 : 0) + Math.Max(1, lines));
++                }
++            }
++        }
++        return best;
++
++        static bool Filled(in ProverBoard b, int x, int y) => (uint)x >= 10 || y < 0 || y < 32 && (b[x] >> y & 1) != 0;
++    }
++
++    /// <summary>Is there a reachable pose whose turn ends here by the fifth test with the offset that makes a T-spin full?</summary>
++    private bool LongKick(int to, int x, int y)
++    {
++        for (var from = 0; from < 4; from++)
++        {
++            if (from == to || ContinuationMoveGenerator.UpgradeOffset(from, to) is not { } u) continue;
++            var tests = Kicks[(T * 4 + from) * 3 + ((to - from) & 3) - 1];
++            if (tests.Length < 5 || tests[4].X != u.X || tests[4].Down - tests[4].Up != u.Y) continue;
++            var (fx, fy) = (x - u.X, y - u.Y);
++            if (!Is(_seen, from, fx, fy)) continue;
++            var first = 0;
++            while (first < 4 && !Is(_legal, to, fx + tests[first].X, fy + tests[first].Down - tests[first].Up)) first++;
++            if (first == 4) return true;
++        }
++        return false;
++
++        static bool Is(ulong[] plane, int r, int x, int y) => (uint)(x + 4) < Nx && (uint)(B0 - y) < 64 && (plane[r * Nx + x + 4] >> (B0 - y) & 1) != 0;
++    }
++}
++
++/// <summary>Exact search for the first T-spin within a few pieces, ordinary line clears allowed. One thread, no net.</summary>
++internal sealed class ContinuationExactRoutes
++{
++    /// <summary>One position on the way: the board after a placement (or after storing a piece into an empty HOLD: Placed = -1).</summary>
++    private readonly record struct Node(ProverBoard Board, int Hold, bool Locked, int Parent, int Placed, bool UsesHold);
++
++    /// <summary>A T-spin from node Parent. Clears: ordinary line clears on the way.</summary>
++    public sealed record End(int Pieces, int Parent, bool UsesHold, ContinuationPose Pose);
++
++    private readonly ProverMoves _moves = new();
++    private readonly ProverBoards _children = new();
++    private readonly List<Node> _nodes = [];
++    private readonly HashSet<(ulong, ulong, ulong, ulong)> _known = [];
++    private readonly List<(int Rank, int Node, bool Swap)> _spins = [];
++    private const int CloserLook = 160; // positions of one length whose T-spins are told apart, the most promising ones
++
++    /// <summary>
++    /// T-spins by the number of pieces, until a full double or triple is among them, or any T-spin and all lines of ContinuationRoute.Near placements are done; nothing after
++    /// `most` pieces. found: after each length with a new one. Stops early when cancelled: Complete is false then, and what was found so far is right.
++    /// </summary>
++    public (List<End> Ends, bool Complete) Find(ContinuationRootRequest request, int most, CancellationToken token, Action<List<End>>? found = null, bool withoutHold = false)
++    {
++        const int t = ContinuationValueConstants.TIndex, empty = 7;
++        var ends = new List<End>();
++        if (!ProverMoves.IsSupported || request.Rows.AsSpan(ContinuationValueConstants.Ceiling).IndexOfAnyExcept((ushort)0) >= 0) return (ends, false);
++        _nodes.Clear();
++        _nodes.Add(new(ProverBoard.FromRows(request.Rows), request.Hold, request.HoldUsed || withoutHold, -1, -1, false));
++        most = Math.Min(most, 1 + request.Next.Count);
++        var near = ContinuationRoute.Near + (request.Hold == empty && !request.HoldUsed && !withoutHold ? 1 : 0); // one piece can go into an empty HOLD
++        var (first, count, told) = (0, 1, 0);
++        var rows = new ushort[ContinuationValueConstants.RowCount];
++        for (var k = 0; k < most; k++)
++        {
++            int Piece(int i) => i == 0 ? request.Current : request.Next[i - 1];
++            var piece = Piece(k);
++            _spins.Clear();
++            for (var n = first; n < first + count; n++)
++            {
++                if ((n & 63) == 0 && token.IsCancellationRequested) return (ends, false);
++                var node = _nodes[n];
++                var swap = !node.Locked && node.Hold != empty && node.Hold != piece;
++                if (piece != t && !(swap && node.Hold == t)) continue;
++                var board = node.Board;
++                if (_moves.SpinRank(ref board) is > 0 and var rank) _spins.Add((rank, n, piece != t));
++            }
++            foreach (var (_, n, swap) in _spins.OrderByDescending(q => q.Rank).Take(CloserLook)) // stable: the first ones found stay in front
++            {
++                ProverBoard.ToRows(_nodes[n].Board, rows);
++                foreach (var pose in ContinuationRoutePoses.All(rows, t)) if (pose.Kind != 0) ends.Add(new(k + 1, n, swap, pose));
++            }
++            if (ends.Any(e => ContinuationRoute.Rank(e.Pose.Kind > 1, e.Pose.Lines) == 3) || k == most - 1 || ends.Count > 0 && k + 1 >= near) return (ends, true);
++            if (ends.Count > told) found?.Invoke(ends);
++            told = ends.Count;
++            // no T can come any more within `most`: every T of a line is the current piece, a later one, or in HOLD
++            var later = Enumerable.Range(k + 1, most - k - 1).Any(i => Piece(i) == t);
++            _known.Clear();
++            var next = _nodes.Count;
++            for (var n = first; n < first + count; n++)
++            {
++                if ((n & 63) == 0 && token.IsCancellationRequested) return (ends, false);
++                var node = _nodes[n];
++                if (!node.Locked && node.Hold == empty)
++                {
++                    if (later || piece == t) Add(new(node.Board, piece, true, n, -1, true));
++                }
++                if (later || node.Hold == t) Place(n, piece, node.Hold, false);
++                if (!node.Locked && node.Hold != empty && node.Hold != piece && (later || piece == t)) Place(n, node.Hold, piece, true);
++            }
++            (first, count) = (next, _nodes.Count - next);
++            if (count == 0) return (ends, true);
++        }
++        return (ends, true);
++
++        void Place(int n, int piece, int hold, bool swapped)
++        {
++            var node = _nodes[n];
++            var board = node.Board;
++            _children.Count = 0;
++            _moves.ExpandOrdinary(ref board, piece, _children);
++            var usesHold = swapped || node.Placed < 0 && node.Parent >= 0;
++            for (var i = 0; i < _children.Count; i++) Add(new(_children.Items[i], hold, withoutHold, n, piece, usesHold));
++        }
++
++        void Add(in Node node)
++        {
++            var b = node.Board;
++            ref var c = ref System.Runtime.CompilerServices.Unsafe.As<ProverBoard, uint>(ref b);
++            var s = MemoryMarshal.CreateSpan(ref c, 10); // 20 bits each
++            var key = ((ulong)s[0] | (ulong)s[1] << 20 | (ulong)s[2] << 40, (ulong)s[3] | (ulong)s[4] << 20 | (ulong)s[5] << 40, (ulong)s[6] | (ulong)s[7] << 20 | (ulong)s[8] << 40,
++                (ulong)s[9] | (ulong)node.Hold << 20 | (node.Locked ? 1UL << 24 : 0));
++            if (_known.Add(key)) _nodes.Add(node);
++        }
++    }
++
++    /// <summary>Placements up to and including the T-spin.</summary>
++    public int Placements(End end)
++    {
++        var placed = 1;
++        for (var n = end.Parent; _nodes[n].Parent >= 0; n = _nodes[n].Parent) if (_nodes[n].Placed >= 0) placed++;
++        return placed;
++    }
++
++    /// <summary>Ordinary line clears on the way.</summary>
++    public int Clears(End end)
++    {
++        var clears = 0;
++        for (var n = end.Parent; _nodes[n].Parent >= 0; n = _nodes[n].Parent)
++        {
++            var node = _nodes[n];
++            if (node.Placed >= 0 && ProverBoard.Cells(node.Board) != ProverBoard.Cells(_nodes[node.Parent].Board) + 4) clears++;
++        }
++        return clears;
++    }
++
++    /// <summary>The placements of a line, with their poses. Null: a placement was not found again (never seen).</summary>
++    public ContinuationRoute? Route(End end)
++    {
++        var steps = new List<ContinuationRouteStep> { Step(ContinuationValueConstants.TIndex, end.Pose, end.UsesHold || _nodes[end.Parent] is { Placed: < 0, Parent: >= 0 }) };
++        var rows = new ushort[ContinuationValueConstants.RowCount];
++        for (var n = end.Parent; _nodes[n].Parent >= 0; n = _nodes[n].Parent)
++        {
++            var node = _nodes[n];
++            if (node.Placed < 0) continue;
++            ProverBoard.ToRows(_nodes[node.Parent].Board, rows);
++            var from = (ushort[])rows.Clone();
++            ProverBoard.ToRows(node.Board, rows);
++            var after = ContinuationStateKey.Make(rows, 0, 0);
++            var poses = ContinuationRoutePoses.All(from, node.Placed);
++            var at = poses.FindIndex(p => p.Kind == 0 && p.After == after);
++            if (at < 0) at = poses.FindIndex(p => p.After == after);
++            if (at < 0) return null;
++            steps.Add(Step(node.Placed, poses[at], node.UsesHold));
++        }
++        steps.Reverse();
++        return new(steps, end.Pose.Kind, end.Pose.Lines, end.Pieces) { OrdinaryClears = Clears(end) };
++    }
++
++    /// <summary>HOLD after the T-spin.</summary>
++    public int HoldAfter(End end, int piece) => end.UsesHold ? piece : _nodes[end.Parent].Hold;
++
++    internal static ContinuationRouteStep Step(int piece, ContinuationPose pose, bool usesHold) =>
++        new(piece, pose.Rotation, pose.X, pose.Y, usesHold, ContinuationMoveGenerator.LocalCells(piece, pose.Rotation).Select(c => (c.X + pose.X, c.Y + pose.Y)).ToArray()) { Lines = pose.Lines };
++}
+diff --git a/tools/ContinuationRuntime/ContinuationRoutes.cs b/tools/ContinuationRuntime/ContinuationRoutes.cs
+new file mode 100644
+index 0000000..9b77ae0
+--- /dev/null
++++ b/tools/ContinuationRuntime/ContinuationRoutes.cs
+@@ -0,0 +1,210 @@
++// The first T-spin inside the visible pieces and the way to it, for the suggestions of the app. No value changes: the positions the beam has kept anyway are read,
++// and a small exact search next to it covers the first pieces, there with ordinary line clears.
++namespace TetrioParity.ContinuationRuntime;
++
++/// <summary>
++/// One placed piece. X, Y: origin of the box as in ContinuationMoveGenerator.LocalCells; Cells: before lines are cleared, y = 0 at the bottom; Lines: cleared by it.
++/// UsesHold: HOLD is pressed before it.
++/// </summary>
++public sealed record ContinuationRouteStep(int Piece, int Rotation, int X, int Y, bool UsesHold, IReadOnlyList<(int X, int Y)> Cells)
++{
++    public int Lines { get; init; }
++}
++
++/// <summary>
++/// Steps up to and including the T-spin. Kind: 1 mini, 2 / 3 / 4 full single / double / triple. Pieces: drawn until then, the current one included.
++/// OrdinaryClears: placements before it that clear lines; the probability model does not know them.
++/// </summary>
++public sealed record ContinuationRoute(IReadOnlyList<ContinuationRouteStep> Steps, byte Kind, int Lines, int Pieces)
++{
++    public int OrdinaryClears { get; init; }
++
++    /// <summary>Value of the position after it, only to order routes that are equal otherwise.</summary>
++    public float Score { get; init; }
++
++    public bool IsProper => Kind > 1;
++
++    /// <summary>Placements up to and including the T-spin (Pieces without one that only went into an empty HOLD).</summary>
++    public int Placements => Steps.Count;
++
++    /// <summary>A way of at most this many placements goes before every longer one.</summary>
++    public const int Near = 3;
++
++    /// <summary>3: a full double or triple, 2: a full single, 1: a mini.</summary>
++    public static int Rank(bool proper, int lines) => !proper ? 1 : lines >= 2 ? 3 : 2;
++
++    /// <summary>The order of the suggestions: ways within Near placements first; then the better kind; then fewer placements. 0: neither is better, what is shown stays.</summary>
++    public static int Compare(int placements, int rank, int otherPlacements, int otherRank) =>
++        (placements <= Near) != (otherPlacements <= Near) ? (placements <= Near ? -1 : 1) : rank != otherRank ? otherRank.CompareTo(rank) : placements.CompareTo(otherPlacements);
++
++    public bool IsBetterThan(ContinuationRoute other) => Compare(Placements, Rank(IsProper, Lines), other.Placements, Rank(other.IsProper, other.Lines)) < 0;
++}
++
++/// <summary>A T-spin that a search has met; Build: the way to it, null when it can not be told.</summary>
++internal sealed record ContinuationRouteEnd(int Placements, int Kind, int Lines, int Clears, float Score, Func<ContinuationRoute?> Build)
++{
++    public int Rank => ContinuationRoute.Rank(Kind > 1, Lines);
++}
++
++/// <summary>
++/// Every line of the first pieces, with ordinary line clears: finds the first T-spin usually within a few milliseconds and without a net. One thread; one
++/// caller at a time. search: only for the order of equal routes, null = by lines alone.
++/// </summary>
++public sealed class ContinuationRouteFinder(ContinuationQueueRootSearch? search = null)
++{
++    private const int Scored = 32; // of one length and kind
++
++    private readonly ContinuationExactRoutes _exact = new();
++
++    /// <summary>
++    /// Lines of at most `most` pieces, for at most budgetMilliseconds: shorter ones are complete before longer ones are begun. Ends with a full double or triple, or with any
++    /// T-spin after ContinuationRoute.Near placements. found: called after each length with a new T-spin while longer lines are still searched. The result can hold more. withoutHold: no line uses HOLD (its piece is not known).
++    /// </summary>
++    public IReadOnlyList<ContinuationRoute> Find(ContinuationRootRequest request, int most, double budgetMilliseconds, Action<IReadOnlyList<ContinuationRoute>>? found, CancellationToken token, bool withoutHold = false)
++    {
++        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
++        limit.CancelAfter(TimeSpan.FromMilliseconds(budgetMilliseconds));
++        var (ends, _) = _exact.Find(request, most, limit.Token, found is null ? null : some => found(Routes(request, some, token)), withoutHold);
++        token.ThrowIfCancellationRequested();
++        return Routes(request, ends, token);
++    }
++
++    private IReadOnlyList<ContinuationRoute> Routes(ContinuationRootRequest request, List<ContinuationExactRoutes.End> ends, CancellationToken token)
++    {
++        if (ends.Count == 0) return [];
++        var chosen = ends.GroupBy(e => (e.Pieces, ContinuationRoute.Rank(e.Pose.Kind > 1, e.Pose.Lines))).SelectMany(g => g.OrderByDescending(e => e.Pose.Lines).Take(Scored)).ToList();
++        var scores = search?.RouteScores(request, chosen.Select(e => (e.Pose.After, _exact.HoldAfter(e, e.Pieces == 1 ? request.Current : request.Next[e.Pieces - 2]), e.Pieces)).ToList(), token);
++        return Select(chosen.Select((e, i) => new ContinuationRouteEnd(_exact.Placements(e), e.Pose.Kind, e.Pose.Lines, _exact.Clears(e), scores?[i] ?? 0, () => _exact.Route(e))).ToList());
++    }
++
++    /// <summary>The routes of several searches for the same position as one list.</summary>
++    public static IReadOnlyList<ContinuationRoute> Merge(IEnumerable<ContinuationRoute> routes) =>
++        Select(routes.Select(r => new ContinuationRouteEnd(r.Placements, r.Kind, r.Lines, r.OrdinaryClears, r.Score, () => r)).ToList());
++
++    /// <summary>
++    /// First the best one: ContinuationRoute.Compare, then the better position after it, then more lines, then no ordinary line clears on the way. Second the soonest one,
++    /// when it is sooner. Then those that begin differently, one of a better kind than the first before the others.
++    /// </summary>
++    internal static IReadOnlyList<ContinuationRoute> Select(List<ContinuationRouteEnd> all)
++    {
++        if (all.Count == 0) return [];
++        var ordered = all.OrderBy(e => e, Comparer<ContinuationRouteEnd>.Create((a, b) => ContinuationRoute.Compare(a.Placements, a.Rank, b.Placements, b.Rank) is var c and not 0 ? c
++            : a.Score != b.Score ? b.Score.CompareTo(a.Score) : a.Lines != b.Lines ? b.Lines.CompareTo(a.Lines) : (a.Clears > 0).CompareTo(b.Clears > 0))).ToList(); // stable
++        var routes = new List<ContinuationRoute>();
++        bool Take(IEnumerable<ContinuationRouteEnd> list, Func<ContinuationRoute, bool>? good = null)
++        {
++            foreach (var e in list.Take(24))
++                if (e.Build() is { } r && (good is null || good(r))) { routes.Add(r with { Score = e.Score }); return true; }
++            return false;
++        }
++        static string Start(ContinuationRoute r) => string.Join(' ', r.Steps[0].Cells.Order()) + r.Steps[0].UsesHold;
++        bool Other(ContinuationRoute r) => routes.All(q => Start(q) != Start(r));
++        if (!Take(ordered)) return [];
++        var (length, rank) = (routes[0].Placements, ContinuationRoute.Rank(routes[0].IsProper, routes[0].Lines));
++        Take(ordered.Where(e => e.Placements < length).OrderBy(e => e.Placements));
++        if (routes.Count < 3) Take(ordered.Where(e => e.Rank > rank), Other);
++        if (routes.Count < 3) Take(ordered, Other);
++        return routes;
++    }
++}
++
++public sealed partial class ContinuationQueueRootSearch
++{
++    /// <summary>Positions of the beam reached without a T-spin, with the one before; and the first T-spins found from them.</summary>
++    private sealed class RouteBook
++    {
++        private readonly Dictionary<(int Level, int Board, int Hold), (int Board, int Hold)> _before = new() { [(0, -1, 0)] = (-1, 0) };
++        private readonly Dictionary<(int Board, byte Kind), (int Level, int Board, int Hold, Child End, float Score)> _ends = [];
++
++        public void Spins(int level, Dictionary<(int, int), (int First, int Count)> from, List<Child> children, Func<int, float> score)
++        {
++            foreach (var ((board, hold), (first, count)) in from)
++            {
++                if (!_before.ContainsKey((level, board, hold))) continue;
++                for (var i = first; i < first + count; i++)
++                {
++                    if (children[i].Kind == 0) continue;
++                    var s = score(i);
++                    var key = (children[i].Board, children[i].Kind);
++                    if (!_ends.TryGetValue(key, out var old) || level < old.Level || level == old.Level && s > old.Score) _ends[key] = (level, board, hold, children[i], s);
++                }
++            }
++        }
++
++        public void Next(int level, Dictionary<(int, int), (int First, int Count)> from, List<Child> children, HashSet<(int, int)> kept)
++        {
++            foreach (var ((board, hold), (first, count)) in from)
++            {
++                if (!_before.ContainsKey((level, board, hold))) continue;
++                for (var i = first; i < first + count; i++)
++                    if (children[i].Kind == 0 && kept.Contains((children[i].Board, children[i].Hold))) _before.TryAdd((level + 1, children[i].Board, children[i].Hold), (board, hold));
++            }
++        }
++
++        public IEnumerable<ContinuationRouteEnd> Ends(Session s, ContinuationRootRequest request, int[] known)
++        {
++            foreach (var e in _ends.Values)
++            {
++                var lines = Math.Max(1, e.End.Kind == 1 ? Lines(s, e.Board, e.End.Board) : e.End.Kind - 1);
++                // one draw went into an empty HOLD
++                var stored = request.Hold == Empty && e.End.Hold != Empty ? 1 : 0;
++                yield return new(e.Level + 1 - stored, e.End.Kind, lines, 0, e.Score, () => Read(s, request, known, e.Level, e.Board, e.Hold, e.End));
++            }
++
++            static int Lines(Session s, int from, int to)
++            {
++                static int Cells(ContinuationStateKey k) => System.Numerics.BitOperations.PopCount(k.A) + System.Numerics.BitOperations.PopCount(k.B)
++                    + System.Numerics.BitOperations.PopCount(k.C) + System.Numerics.BitOperations.PopCount(k.D & 0xFFFFF);
++                return (Cells(s.Boards[Math.Max(from, 0)]) + 4 - Cells(s.Boards[to])) / 10;
++            }
++        }
++
++        private ContinuationRoute? Read(Session s, ContinuationRootRequest request, int[] known, int last, int board, int holdBefore, Child end)
++        {
++            var nodes = new List<(int Board, int Hold)> { (end.Board, end.Hold) };
++            for (var (level, at) = (last, (Board: board, Hold: holdBefore)); level >= 0; at = _before[(level, at.Board, at.Hold)], level--) nodes.Add(at);
++            nodes.Reverse();
++            var steps = new List<ContinuationRouteStep>();
++            var stored = false;
++            for (var k = 0; k + 1 < nodes.Count; k++)
++            {
++                var piece = k == 0 ? request.Current : known[k - 1];
++                var (from, to) = (Math.Max(nodes[k].Board, 0), nodes[k + 1]);
++                var held = k == 0 ? request.Hold : nodes[k].Hold > Empty ? nodes[k].Hold - ContinuationQueueModel.HoldLocked : nodes[k].Hold;
++                if (held == Empty && to.Hold != Empty) { stored = true; continue; } // stored into an empty HOLD: no placement
++                var swapped = to.Hold != held;
++                var placed = swapped ? held : piece;
++                var kind = k + 2 == nodes.Count ? end.Kind : (byte)0;
++                var rows = new ushort[ContinuationValueConstants.RowCount];
++                s.Boards[from].Rows(rows);
++                var after = s.Boards[to.Board].Board;
++                var poses = ContinuationRoutePoses.All(rows, placed);
++                var i = poses.FindIndex(p => p.Kind == kind && p.After == after);
++                if (i < 0) return null;
++                steps.Add(ContinuationExactRoutes.Step(placed, poses[i], swapped || stored));
++                stored = false;
++            }
++            return new(steps, end.Kind, steps[^1].Lines, last + 1);
++        }
++    }
++
++    /// <summary>
++    /// Value of the positions after the T-spins of a route search (P_4 by the small net, for the order of routes that are equal otherwise). pieces: drawn until then.
++    /// Its own engine: it can run next to Evaluate.
++    /// </summary>
++    internal float[] RouteScores(ContinuationRootRequest request, IReadOnlyList<(ContinuationStateKey After, int Hold, int Pieces)> ends, CancellationToken token) =>
++        Alone(token, (engine, stop) =>
++        {
++            var s = Start(engine, stop, new ContinuationSearchOptions(Threads: 1), false);
++            var known = request.Next;
++            int Next(int i) => i < known.Count ? known[i] : ContinuationQueueModel.Hidden;
++            var states = ends.Select(e =>
++            {
++                var c = new Context(request.RemainingBagHypotheses[0], Next(0), Next(1), Next(2), Next(3), Next(4));
++                for (var k = 1; k < e.Pieces; k++) c = c.Next(ContinuationQueueModel.Hidden);
++                return new State(s.Board(e.After, 0), e.Hold, s.ContextId(c));
++            }).ToList();
++            var v = Net(s, states, s.Small);
++            return Enumerable.Range(0, ends.Count).Select(i => v[i * _outputs + Math.Min(3, _outputs - 1)]).ToArray();
++        });
++}

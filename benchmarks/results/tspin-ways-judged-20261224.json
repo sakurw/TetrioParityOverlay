@@ -1,0 +1,2824 @@
+{
+ "source": "ways-7d5c2354.jsonl",
+ "positions": 800,
+ "positions with a publication": 800,
+ "times_ms": [
+  100,
+  300,
+  1000
+ ],
+ "note": "k = placements; truth exact for k <= 4, beam (lower bound) for 5-6; only ways that pass the replay count as shown",
+ "1 every distinct way replayed with the audit's rules": {
+  "ok": 1242,
+  "ok; step 1: clears 1": 57,
+  "ok; step 2: clears 1": 55,
+  "ok; step 1: clears 2": 25,
+  "ok; step 2: clears 2": 16,
+  "ok; step 3: clears 1": 12,
+  "ok; step 1: clears 3": 11,
+  "ok; step 2: clears 3": 9,
+  "ok; step 1: clears 4": 5,
+  "ok; step 1: clears 1; step 2: clears 1": 4,
+  "ok; step 3: clears 3": 3,
+  "ok; step 1: clears 2; step 2: clears 1": 3,
+  "ok; step 2: clears 4": 3,
+  "ok; step 3: clears 2": 3,
+  "ok; step 1: clears 2; step 4: clears 1": 1,
+  "ok; step 2: clears 1; step 3: clears 1": 1,
+  "ok; step 1: clears 4; step 2: clears 1": 1,
+  "ok; step 1: clears 1; step 2: clears 2": 1,
+  "ok; step 2: clears 1; step 4: clears 1": 1,
+  "ok; step 4: clears 1": 1,
+  "ok; step 1: clears 1; step 4: clears 1": 1,
+  "ok; step 1: clears 4; step 3: clears 3": 1,
+  "ok; step 1: clears 1; step 3: clears 1": 1
+ },
+ "1b ways that fail (illegal, no T-spin, other lines or kind)": {
+  "count": 0,
+  "first": []
+ },
+ "1c legal ways within the exact depth that the truth does not have (must be empty)": [
+  [
+   642,
+   3,
+   3
+  ],
+  [
+   310,
+   3,
+   4
+  ]
+ ],
+ "1d the way's own piece count minus its placements": {
+  "0": 1457
+ },
+ "2a recall, truth = any route, any kind": {
+  "as in play (500)": {
+   "fewest = 1": {
+    "positions": 73,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     69.9
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     69.9
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     69.9
+    ]
+   },
+   "fewest = 2": {
+    "positions": 96,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     56.2
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     56.2
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     56.2
+    ]
+   },
+   "fewest = 3": {
+    "positions": 117,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 65,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     84.6,
+     84.6,
+     72.3
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     98.5,
+     98.5,
+     86.2
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     87.7
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 79,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     17.7,
+     17.7,
+     17.7
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     20.3,
+     20.3,
+     20.3
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     34.2,
+     34.2,
+     30.4
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 286,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     77.6
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     77.6
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     77.6
+    ]
+   }
+  },
+  "0-5": {
+   "fewest = 1": {
+    "positions": 54,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     68.5
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     68.5
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     68.5
+    ]
+   },
+   "fewest = 2": {
+    "positions": 59,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     50.8
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     50.8
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     50.8
+    ]
+   },
+   "fewest = 3": {
+    "positions": 74,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 42,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     88.1,
+     88.1,
+     83.3
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     97.6,
+     97.6,
+     92.9
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     95.2
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 53,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     11.3,
+     11.3,
+     11.3
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     13.2,
+     13.2,
+     13.2
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     22.6,
+     22.6,
+     20.8
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 187,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     75.4
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     75.4
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     75.4
+    ]
+   }
+  },
+  "6-9": {
+   "fewest = 1": {
+    "positions": 34,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     67.6
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     67.6
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     67.6
+    ]
+   },
+   "fewest = 2": {
+    "positions": 51,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     72.5
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     72.5
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     72.5
+    ]
+   },
+   "fewest = 3": {
+    "positions": 65,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 39,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     64.1,
+     64.1,
+     51.3
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     87.2
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     87.2
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 38,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     7.9,
+     7.9,
+     7.9
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     7.9,
+     7.9,
+     7.9
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     23.7,
+     23.7,
+     13.2
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 150,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     83.3
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     83.3
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     83.3
+    ]
+   }
+  },
+  "10+": {
+   "fewest = 1": {
+    "positions": 24,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     79.2
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     79.2
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     79.2
+    ]
+   },
+   "fewest = 2": {
+    "positions": 31,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     58.1
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     58.1
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     58.1
+    ]
+   },
+   "fewest = 3": {
+    "positions": 52,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 28,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     96.4,
+     96.4,
+     78.6
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     82.1
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     82.1
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 37,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     29.7,
+     29.7,
+     29.7
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     51.4,
+     51.4,
+     48.6
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     67.6,
+     67.6,
+     62.2
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 107,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     83.2
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     83.2
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     83.2
+    ]
+   }
+  },
+  "after HOLD": {
+   "fewest = 1": {
+    "positions": 30,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     96.7
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     96.7
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     96.7
+    ]
+   },
+   "fewest = 2": {
+    "positions": 39,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     56.4
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     56.4
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     56.4
+    ]
+   },
+   "fewest = 3": {
+    "positions": 43,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 36,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     86.1,
+     86.1,
+     77.8
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     91.7
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     91.7
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 27,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     22.2,
+     22.2,
+     22.2
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     22.2,
+     22.2,
+     22.2
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     33.3,
+     33.3,
+     29.6
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 112,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     83.9
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     83.9
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     83.9
+    ]
+   }
+  },
+  "start of a piece": {
+   "fewest = 1": {
+    "positions": 82,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     61.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     61.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     61.0
+    ]
+   },
+   "fewest = 2": {
+    "positions": 102,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     61.8
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     61.8
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     61.8
+    ]
+   },
+   "fewest = 3": {
+    "positions": 148,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 73,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     79.5,
+     79.5,
+     67.1
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     98.6,
+     98.6,
+     86.3
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     87.7
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 101,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     13.9,
+     13.9,
+     13.9
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     22.8,
+     22.8,
+     21.8
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     36.6,
+     36.6,
+     30.7
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 332,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     78.6
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     78.6
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     78.6
+    ]
+   }
+  }
+ },
+ "2b recall, truth = clean routes (no setup clear, no T setup), any kind": {
+  "as in play (500)": {
+   "fewest = 1": {
+    "positions": 73,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     69.9
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     69.9
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     69.9
+    ]
+   },
+   "fewest = 2": {
+    "positions": 94,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     56.4
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     56.4
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     56.4
+    ]
+   },
+   "fewest = 3": {
+    "positions": 111,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 68,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     85.3,
+     85.3,
+     73.5
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     98.5,
+     98.5,
+     86.8
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     88.2
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 74,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     14.9,
+     14.9,
+     14.9
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     17.6,
+     17.6,
+     17.6
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     32.4,
+     32.4,
+     28.4
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 278,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     77.3
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     77.3
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     77.3
+    ]
+   }
+  },
+  "0-5": {
+   "fewest = 1": {
+    "positions": 54,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     68.5
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     68.5
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     68.5
+    ]
+   },
+   "fewest = 2": {
+    "positions": 58,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     51.7
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     51.7
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     51.7
+    ]
+   },
+   "fewest = 3": {
+    "positions": 70,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 44,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     88.6,
+     88.6,
+     84.1
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     97.7,
+     97.7,
+     93.2
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     95.5
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 53,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     11.3,
+     11.3,
+     11.3
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     13.2,
+     13.2,
+     13.2
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     22.6,
+     22.6,
+     20.8
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 182,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     75.3
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     75.3
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     75.3
+    ]
+   }
+  },
+  "6-9": {
+   "fewest = 1": {
+    "positions": 34,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     67.6
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     67.6
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     67.6
+    ]
+   },
+   "fewest = 2": {
+    "positions": 50,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     72.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     72.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     72.0
+    ]
+   },
+   "fewest = 3": {
+    "positions": 62,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 39,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     66.7,
+     66.7,
+     53.8
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     87.2
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     87.2
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 36,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     8.3,
+     8.3,
+     8.3
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     8.3,
+     8.3,
+     8.3
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     25.0,
+     25.0,
+     13.9
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 146,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     82.9
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     82.9
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     82.9
+    ]
+   }
+  },
+  "10+": {
+   "fewest = 1": {
+    "positions": 24,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     79.2
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     79.2
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     79.2
+    ]
+   },
+   "fewest = 2": {
+    "positions": 29,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     58.6
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     58.6
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     58.6
+    ]
+   },
+   "fewest = 3": {
+    "positions": 52,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 26,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     96.2,
+     96.2,
+     76.9
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     80.8
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     80.8
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 31,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     22.6,
+     22.6,
+     22.6
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     48.4,
+     48.4,
+     45.2
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     67.7,
+     67.7,
+     61.3
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 105,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     83.8
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     83.8
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     83.8
+    ]
+   }
+  },
+  "after HOLD": {
+   "fewest = 1": {
+    "positions": 30,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     96.7
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     96.7
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     96.7
+    ]
+   },
+   "fewest = 2": {
+    "positions": 38,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     57.9
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     57.9
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     57.9
+    ]
+   },
+   "fewest = 3": {
+    "positions": 40,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 33,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     87.9,
+     87.9,
+     78.8
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     90.9
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     90.9
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 23,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     21.7,
+     21.7,
+     21.7
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     21.7,
+     21.7,
+     21.7
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     34.8,
+     34.8,
+     30.4
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 108,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     84.3
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     84.3
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     84.3
+    ]
+   }
+  },
+  "start of a piece": {
+   "fewest = 1": {
+    "positions": 82,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     61.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     61.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     61.0
+    ]
+   },
+   "fewest = 2": {
+    "positions": 99,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     61.6
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     61.6
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     61.6
+    ]
+   },
+   "fewest = 3": {
+    "positions": 144,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 76,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     80.3,
+     80.3,
+     68.4
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     98.7,
+     98.7,
+     86.8
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     88.2
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 97,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     11.3,
+     11.3,
+     11.3
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     20.6,
+     20.6,
+     19.6
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     35.1,
+     35.1,
+     28.9
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 325,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     78.5
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     78.5
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     78.5
+    ]
+   }
+  }
+ },
+ "2c recall of full T-spins (single / double / triple), any route": {
+  "as in play (500)": {
+   "fewest = 1": {
+    "positions": 55,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     81.8
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     81.8
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     81.8
+    ]
+   },
+   "fewest = 2": {
+    "positions": 61,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     98.4,
+     68.9
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     98.4,
+     68.9
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     98.4,
+     68.9
+    ]
+   },
+   "fewest = 3": {
+    "positions": 98,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 103,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     65.0,
+     55.3,
+     35.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     73.8,
+     64.1,
+     43.7
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     74.8,
+     65.0,
+     44.7
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 107,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     11.2,
+     8.4,
+     8.4
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     13.1,
+     10.3,
+     10.3
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     20.6,
+     15.0,
+     15.0
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 214,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     99.5,
+     86.4
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     99.5,
+     86.4
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     99.5,
+     86.4
+    ]
+   }
+  },
+  "0-5": {
+   "fewest = 1": {
+    "positions": 43,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     79.1
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     79.1
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     79.1
+    ]
+   },
+   "fewest = 2": {
+    "positions": 37,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     97.3,
+     64.9
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     97.3,
+     64.9
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     97.3,
+     64.9
+    ]
+   },
+   "fewest = 3": {
+    "positions": 65,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 66,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     57.6,
+     53.0,
+     37.9
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     63.6,
+     59.1,
+     43.9
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     65.2,
+     60.6,
+     45.5
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 68,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     4.4,
+     4.4,
+     4.4
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     5.9,
+     5.9,
+     5.9
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     10.3,
+     8.8,
+     8.8
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 145,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     99.3,
+     84.8
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     99.3,
+     84.8
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     99.3,
+     84.8
+    ]
+   }
+  },
+  "6-9": {
+   "fewest = 1": {
+    "positions": 20,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     95.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     95.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     95.0
+    ]
+   },
+   "fewest = 2": {
+    "positions": 36,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     94.4,
+     77.8
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     94.4,
+     77.8
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     94.4,
+     77.8
+    ]
+   },
+   "fewest = 3": {
+    "positions": 51,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 61,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     50.8,
+     42.6,
+     31.1
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     73.8,
+     65.6,
+     54.1
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     73.8,
+     65.6,
+     54.1
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 57,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     12.3,
+     10.5,
+     8.8
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     12.3,
+     10.5,
+     8.8
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     22.8,
+     17.5,
+     12.3
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 107,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     98.1,
+     91.6
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     98.1,
+     91.6
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     98.1,
+     91.6
+    ]
+   }
+  },
+  "10+": {
+   "fewest = 1": {
+    "positions": 19,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     89.5
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     89.5
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     89.5
+    ]
+   },
+   "fewest = 2": {
+    "positions": 17,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     64.7
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     64.7
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     64.7
+    ]
+   },
+   "fewest = 3": {
+    "positions": 39,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 47,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     76.6,
+     66.0,
+     42.6
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     78.7,
+     68.1,
+     44.7
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     78.7,
+     68.1,
+     44.7
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 48,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     20.8,
+     16.7,
+     16.7
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     35.4,
+     31.2,
+     29.2
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     45.8,
+     41.7,
+     37.5
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 75,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     89.3
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     89.3
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     89.3
+    ]
+   }
+  },
+  "after HOLD": {
+   "fewest = 1": {
+    "positions": 26,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 2": {
+    "positions": 22,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     68.2
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     68.2
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     68.2
+    ]
+   },
+   "fewest = 3": {
+    "positions": 32,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 54,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     70.4,
+     64.8,
+     46.3
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     79.6,
+     74.1,
+     55.6
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     79.6,
+     74.1,
+     55.6
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 35,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     11.4,
+     11.4,
+     11.4
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     11.4,
+     11.4,
+     11.4
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     20.0,
+     20.0,
+     17.1
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 80,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     91.2
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     91.2
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     91.2
+    ]
+   }
+  },
+  "start of a piece": {
+   "fewest = 1": {
+    "positions": 56,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     78.6
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     78.6
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     78.6
+    ]
+   },
+   "fewest = 2": {
+    "positions": 68,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     95.6,
+     70.6
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     95.6,
+     70.6
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     95.6,
+     70.6
+    ]
+   },
+   "fewest = 3": {
+    "positions": 123,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 120,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     55.8,
+     47.5,
+     32.5
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     67.5,
+     59.2,
+     44.2
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     68.3,
+     60.0,
+     45.0
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 138,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     11.6,
+     9.4,
+     8.7
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     17.4,
+     15.2,
+     13.8
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     25.4,
+     21.0,
+     18.1
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 247,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     98.8,
+     87.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     98.8,
+     87.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     98.8,
+     87.0
+    ]
+   }
+  }
+ },
+ "2d recall of doubles and triples, any route": {
+  "as in play (500)": {
+   "fewest = 1": {
+    "positions": 42,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 2": {
+    "positions": 36,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 3": {
+    "positions": 68,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 79,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     46.8,
+     43.0,
+     30.4
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     58.2,
+     54.4,
+     41.8
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     59.5,
+     55.7,
+     43.0
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 148,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     14.2,
+     10.8,
+     3.4
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     14.9,
+     11.5,
+     4.1
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     16.2,
+     12.8,
+     5.4
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 146,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   }
+  },
+  "0-5": {
+   "fewest = 1": {
+    "positions": 33,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 2": {
+    "positions": 25,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 3": {
+    "positions": 51,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 47,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     42.6,
+     38.3,
+     34.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     51.1,
+     46.8,
+     42.6
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     53.2,
+     48.9,
+     44.7
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 94,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     4.3,
+     3.2,
+     0.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     4.3,
+     3.2,
+     0.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     4.3,
+     3.2,
+     0.0
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 109,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   }
+  },
+  "6-9": {
+   "fewest = 1": {
+    "positions": 16,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 2": {
+    "positions": 21,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 3": {
+    "positions": 26,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 54,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     42.6,
+     38.9,
+     22.2
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     64.8,
+     61.1,
+     44.4
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     64.8,
+     61.1,
+     44.4
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 77,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     14.3,
+     10.4,
+     3.9
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     14.3,
+     10.4,
+     3.9
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     18.2,
+     14.3,
+     7.8
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 63,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   }
+  },
+  "10+": {
+   "fewest = 1": {
+    "positions": 12,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 2": {
+    "positions": 5,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 3": {
+    "positions": 16,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 36,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     61.1,
+     58.3,
+     36.1
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     63.9,
+     61.1,
+     38.9
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     63.9,
+     61.1,
+     38.9
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 70,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     28.6,
+     25.7,
+     8.6
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     35.7,
+     32.9,
+     15.7
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     41.4,
+     37.1,
+     20.0
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 33,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   }
+  },
+  "after HOLD": {
+   "fewest = 1": {
+    "positions": 19,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 2": {
+    "positions": 10,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 3": {
+    "positions": 19,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 40,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     57.5,
+     57.5,
+     45.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     70.0,
+     70.0,
+     57.5
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     70.0,
+     70.0,
+     57.5
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 55,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     14.5,
+     9.1,
+     3.6
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     14.5,
+     9.1,
+     3.6
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     20.0,
+     14.5,
+     9.1
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 48,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   }
+  },
+  "start of a piece": {
+   "fewest = 1": {
+    "positions": 42,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 2": {
+    "positions": 41,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 3": {
+    "positions": 74,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   },
+   "fewest = 4": {
+    "positions": 97,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     43.3,
+     38.1,
+     23.7
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     55.7,
+     50.5,
+     36.1
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     56.7,
+     51.5,
+     37.1
+    ]
+   },
+   "fewest = 5-6": {
+    "positions": 186,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     14.5,
+     12.9,
+     3.8
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     17.2,
+     15.6,
+     6.5
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     19.4,
+     17.2,
+     8.1
+    ]
+   },
+   "fewest <= 3": {
+    "positions": 157,
+    "100 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "300 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ],
+    "1000 ms: any shown / one with k <= truth / the first one has k <= truth, %": [
+     100.0,
+     100.0,
+     100.0
+    ]
+   }
+  }
+ },
+ "2e time to the first way at the truth's k": {
+  "fewest = 1": {
+   "positions": 112,
+   "found": 112,
+   "ms to the first publication with such a way: median, 90%, max": [
+    1.2,
+    1.680000000000001,
+    8.1
+   ]
+  },
+  "fewest = 2": {
+   "positions": 141,
+   "found": 141,
+   "ms to the first publication with such a way: median, 90%, max": [
+    3.3,
+    9.7,
+    18.1
+   ]
+  },
+  "fewest = 3": {
+   "positions": 191,
+   "found": 191,
+   "ms to the first publication with such a way: median, 90%, max": [
+    9.8,
+    24.7,
+    47.3
+   ]
+  },
+  "fewest = 4": {
+   "positions": 109,
+   "found": 109,
+   "ms to the first publication with such a way: median, 90%, max": [
+    58.1,
+    131.20000000000002,
+    327.5
+   ]
+  }
+ },
+ "3 order of what is shown": {
+  "100 ms": {
+   "positions with a legal way shown": 553,
+   "a decision-search candidate stands in front (first = search)": 3,
+   "first way is below the best kind that exists with the same or fewer placements (truth, any route)": 8,
+   "first way is a mini while a full T-spin exists with the same or fewer placements": 2,
+   "first way has more placements than another shown way of the same or a better kind": 0,
+   "first way has more placements than the truth's fewest for its kind or better": 2,
+   "a better kind exists within 3 placements than the best kind shown (truth, any route)": 2,
+   "ways shown per position, mean": 2.25,
+   "the first way: kind and placements": {
+    "single, 3 placements": 92,
+    "double, 3 placements": 92,
+    "mini single, 3 placements": 76,
+    "double, 1 placements": 54,
+    "double, 2 placements": 49,
+    "double, 4 placements": 40,
+    "mini single, 2 placements": 27,
+    "single, 4 placements": 22,
+    "single, 2 placements": 22,
+    "mini single, 4 placements": 15,
+    "double, 6 placements": 10,
+    "mini single, 1 placements": 9
+   }
+  },
+  "300 ms": {
+   "positions with a legal way shown": 581,
+   "a decision-search candidate stands in front (first = search)": 8,
+   "first way is below the best kind that exists with the same or fewer placements (truth, any route)": 9,
+   "first way is a mini while a full T-spin exists with the same or fewer placements": 2,
+   "first way has more placements than another shown way of the same or a better kind": 0,
+   "first way has more placements than the truth's fewest for its kind or better": 2,
+   "a better kind exists within 3 placements than the best kind shown (truth, any route)": 2,
+   "ways shown per position, mean": 2.24,
+   "the first way: kind and placements": {
+    "single, 3 placements": 92,
+    "double, 3 placements": 92,
+    "mini single, 3 placements": 76,
+    "double, 4 placements": 57,
+    "double, 1 placements": 54,
+    "double, 2 placements": 49,
+    "mini single, 2 placements": 27,
+    "single, 4 placements": 24,
+    "single, 2 placements": 22,
+    "mini single, 4 placements": 15,
+    "double, 6 placements": 11,
+    "mini single, 1 placements": 9
+   }
+  },
+  "1000 ms": {
+   "positions with a legal way shown": 599,
+   "a decision-search candidate stands in front (first = search)": 16,
+   "first way is below the best kind that exists with the same or fewer placements (truth, any route)": 16,
+   "first way is a mini while a full T-spin exists with the same or fewer placements": 5,
+   "first way has more placements than another shown way of the same or a better kind": 0,
+   "first way has more placements than the truth's fewest for its kind or better": 6,
+   "a better kind exists within 3 placements than the best kind shown (truth, any route)": 2,
+   "ways shown per position, mean": 2.24,
+   "the first way: kind and placements": {
+    "single, 3 placements": 92,
+    "double, 3 placements": 92,
+    "mini single, 3 placements": 76,
+    "double, 4 placements": 58,
+    "double, 1 placements": 54,
+    "double, 2 placements": 49,
+    "mini single, 2 placements": 27,
+    "single, 4 placements": 24,
+    "single, 2 placements": 22,
+    "double, 5 placements": 15,
+    "mini single, 4 placements": 15,
+    "double, 6 placements": 14
+   }
+  }
+ },
+ "4 misses at 1000 ms with truth k <= 3 (any route)": {
+  "count": 0,
+  "by k": {
+   "1": 0,
+   "2": 0,
+   "3": 0
+  },
+  "first": []
+ }
+}

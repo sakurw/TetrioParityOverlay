@@ -78,7 +78,7 @@ index eaef488..7bad1a8 100644
                      _search.ScheduleDecisionAnalysis();
                      _publish();
 diff --git a/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs b/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
-index eb7fd0c..f95e3b3 100644
+index db0e61b..2f4f298 100644
 --- a/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
 +++ b/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
 @@ -22,6 +22,9 @@ public sealed class LiveDecisionSearchBridge
@@ -117,8 +117,8 @@ index eb7fd0c..f95e3b3 100644
 +            CurrentHoldIsPredicted = holdIsPredicted,
              CurrentContinuationProbability = SubmitContinuation(committedBoard, flow, request.SourceBoardRevision,
                  request.SourceTimestampTicks, _state.LastAcceptedNextForDecisionTicks),
-         };
-@@ -99,6 +106,16 @@ public sealed class LiveDecisionSearchBridge
+             CurrentTSpinSuggestions = SubmitSuggestions(committedBoard, flow, request.SourceBoardRevision),
+@@ -100,6 +107,16 @@ public sealed class LiveDecisionSearchBridge
              $"max={_settings().MaxTotalPieces} flowHypotheses={flow?.HypothesisCount.ToString() ?? "legacy"}");
      }
  
@@ -135,7 +135,7 @@ index eb7fd0c..f95e3b3 100644
      private static string? GetFlowWaitReason(CausalPieceFlowSnapshot? flow) =>
          flow is null ? null :
          flow.UnresolvedHoldTransactions.Count > 0 ? "HOLD確認待ち / 入力意図を画像・ロックと照合中" :
-@@ -140,7 +157,7 @@ public sealed class LiveDecisionSearchBridge
+@@ -141,7 +158,7 @@ public sealed class LiveDecisionSearchBridge
      }
  
      internal DecisionAnalysisRequest CreateDecisionAnalysisRequest(BoardSnapshot committedBoard, BoardTrackerSnapshot tracker) =>
@@ -144,15 +144,15 @@ index eb7fd0c..f95e3b3 100644
              new(_settings().Options, _settings().MaxTotalPieces, _state.BoardCommitGate?.CommittedVisualRevision ?? 0,
                  _state.Snapshot?.CurrentSpinRecognition?.Candidates.Count ?? 0, _state.Snapshot?.AxisColumn,
                  _state.LastAcceptedNextForDecisionTicks, _state.LastDecisionLockBoundary, _state.LiveVisionSessionId,
-@@ -163,6 +180,7 @@ public sealed class LiveDecisionSearchBridge
+@@ -164,6 +181,7 @@ public sealed class LiveDecisionSearchBridge
          _state.Snapshot = _state.Snapshot with
          {
              CurrentDecisionAnalysis = unavailable,
 +            CurrentHoldIsPredicted = false,
              CurrentContinuationProbability = InvalidateContinuation(revision, timestampTicks, reason),
+             CurrentTSpinSuggestions = _state.Suggestions?.Clear(),
          };
-         _publish();
-@@ -204,7 +222,7 @@ public sealed class LiveDecisionSearchBridge
+@@ -206,7 +224,7 @@ public sealed class LiveDecisionSearchBridge
              _state.Snapshot is not { } snapshot)
              return;
          var gate = _state.BoardCommitGate;
@@ -162,7 +162,7 @@ index eb7fd0c..f95e3b3 100644
          ContinuationProbabilityTelemetry? telemetry;
          if (_state.BoardTracker?.Snapshot is not { } tracker || gate?.CommittedBoard is not { } committedBoard)
 diff --git a/src/TetrioParity.Desktop/OverlayWindow.xaml.cs b/src/TetrioParity.Desktop/OverlayWindow.xaml.cs
-index b964cf0..46b39c3 100644
+index 8c3c907..6ca9a8c 100644
 --- a/src/TetrioParity.Desktop/OverlayWindow.xaml.cs
 +++ b/src/TetrioParity.Desktop/OverlayWindow.xaml.cs
 @@ -6,6 +6,7 @@ using System.Windows.Input;
@@ -173,16 +173,16 @@ index b964cf0..46b39c3 100644
  using TetrioParity.Engine.Models;
  using TetrioParity.Engine.Ports;
  
-@@ -112,6 +113,7 @@ public partial class OverlayWindow : Window, IOverlaySink
-         OverlayDetectionDetail.ToolTip = eventStatus;
-         PresentContinuation(snapshot.CurrentContinuationProbability);
-         PresentSupplementalSearch(snapshot.CurrentDecisionAnalysis);
+@@ -114,6 +115,7 @@ public partial class OverlayWindow : Window, IOverlaySink
+         var suggestions = TSpinSuggestionPresentation.Create(snapshot.CurrentTSpinSuggestions,
+             snapshot.CurrentDecisionAnalysis is { } analysis ? DecisionAnalysisPresentation.Create(analysis) : null);
+         PresentSupplementalSearch(snapshot.CurrentDecisionAnalysis, suggestions);
 +        OverlaySearchState.Text = HoldAhead.WithMark(OverlaySearchState.Text, snapshot);
-         if (snapshot.CurrentDecisionAnalysis is { } decision)
+         if (suggestions is { First.IsRoute: true })
          {
-             var presentation = DecisionAnalysisPresentation.Create(decision);
+             // The roof of the board as it is; below it the T-spin the first way leads to.
 diff --git a/src/TetrioParity.Engine/Models/Observations.cs b/src/TetrioParity.Engine/Models/Observations.cs
-index d124f66..91651cc 100644
+index 5ae8979..81ff810 100644
 --- a/src/TetrioParity.Engine/Models/Observations.cs
 +++ b/src/TetrioParity.Engine/Models/Observations.cs
 @@ -139,6 +139,9 @@ public sealed record AnalysisSnapshot(
@@ -1143,10 +1143,10 @@ index 0000000..071a441
 +223446.2 press Hold
 diff --git a/tests/TetrioParity.Continuation.Tests/HoldAheadTests.cs b/tests/TetrioParity.Continuation.Tests/HoldAheadTests.cs
 new file mode 100644
-index 0000000..e4579cf
+index 0000000..0f2a4f2
 --- /dev/null
 +++ b/tests/TetrioParity.Continuation.Tests/HoldAheadTests.cs
-@@ -0,0 +1,279 @@
+@@ -0,0 +1,309 @@
 +using System.Globalization;
 +using TetrioParity.ContinuationRuntime;
 +using TetrioParity.Core.Domain;
@@ -1375,6 +1375,36 @@ index 0000000..e4579cf
 +        Program.Check(ran, "the test ran");
 +    }
 +
++    internal static void WaysAtThePress()
++    {
++        var ways = new TSpinSuggestionCoordinator();
++        using var fixture = new Program.Fixture(null, ways);
++        try
++        {
++            fixture.Controller.Search.HoldAheadEnabled = true;
++            var flow = RecordedFlowTests.Read();
++            long? context = null;
++            var confirmed = 0;
++            fixture.Play(flow, () =>
++            {
++                if (context is not { } c) return;
++                Program.Equal(c, fixture.Runtime.Snapshot!.CurrentTSpinSuggestions!.ContextId); // The picture does not start them again.
++                context = null;
++                confirmed++;
++            }, Turn, (i, _) =>
++            {
++                var s = fixture.Runtime.Snapshot!.CurrentTSpinSuggestions!;
++                Program.Check(s.Position is { HoldUsed: true, HoldUnknown: false } p && p.Held == flow[i].Current && p.Current == (flow[i].Hold ?? flow[i].Next[0]), $"placement {i}: ways for the piece from HOLD");
++                if (flow[i].Hold is not null) context = s.ContextId;
++            });
++            Program.Equal(11, confirmed);
++            // Withdrawn: no ways for a state that is in doubt.
++            fixture.Controller.BoardObservations.ApplyLiveInput(new(new InputSignal(GameAction.HardDrop, KeyTransition.Down, 100 * Turn, 901), IsRetry: false, Accepted: true, 0));
++            Program.Equal(0, fixture.Runtime.Snapshot!.CurrentTSpinSuggestions!.Items.Count);
++        }
++        finally { ways.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
++    }
++
 +    internal static void PictureDisagrees()
 +    {
 +        var (fixture, flow, _) = Game();
@@ -1427,7 +1457,7 @@ index 0000000..e4579cf
 +    }
 +}
 diff --git a/tests/TetrioParity.Continuation.Tests/Program.cs b/tests/TetrioParity.Continuation.Tests/Program.cs
-index fb90e0f..ae6aa13 100644
+index 3ac6907..83ceece 100644
 --- a/tests/TetrioParity.Continuation.Tests/Program.cs
 +++ b/tests/TetrioParity.Continuation.Tests/Program.cs
 @@ -26,6 +26,7 @@ internal static class Program
@@ -1438,20 +1468,36 @@ index fb90e0f..ae6aa13 100644
          if (args is ["--fake-refiner", var mode]) return RefinerTests.Fake(mode);
          var logs = Path.Combine(Path.GetTempPath(), $"tetrio-continuation-tests-{Environment.ProcessId}");
          DiagnosticLog.Initialize(logs);
-@@ -86,6 +87,12 @@ internal static class Program
+@@ -90,6 +91,13 @@ internal static class Program
              ("refiner process: crash, restart limit, stuck", RefinerTests.CrashAndRestart),
              ("refiner process under fast play", RefinerTests.FastPlayWithProcess),
              ("decision search: short first slices", DecisionSliceTests.FirstSlicesAreShort),
 +            ("HOLD ahead: when the outcome is certain", HoldAheadTests.Rules),
 +            ("HOLD ahead: logged games, wrong presses included", HoldAheadTests.LoggedFlows),
 +            ("HOLD ahead: search at the press, only the mark goes with the picture", HoldAheadTests.PictureConfirms),
++            ("HOLD ahead: ways to a T-spin at the press", HoldAheadTests.WaysAtThePress),
 +            ("HOLD ahead: withdrawn when the picture disagrees", HoldAheadTests.PictureDisagrees),
 +            ("HOLD ahead: a drop before the picture ends it", HoldAheadTests.DropBeforeThePicture),
 +            ("HOLD ahead: switched off", HoldAheadTests.SwitchedOff),
              ("recorded game through the live wiring vs Python", RecordedFlowTests.ThroughTheLiveWiring),
              ("recorded game, all bags vs Python", RecordedFlowTests.AllBags),
          };
-@@ -849,9 +856,9 @@ internal static class Program
+@@ -819,12 +827,12 @@ internal static class Program
+         internal LiveAnalysisController Controller { get; }
+         internal CausalPieceFlowSnapshot Flow => Runtime.PieceFlowHistory!.Snapshot;
+ 
+-        internal Fixture(IContinuationProbabilityEvaluator? evaluator)
++        internal Fixture(IContinuationProbabilityEvaluator? evaluator, TSpinSuggestionCoordinator? suggestions = null)
+         {
+             var host = new object();
+             Controller = new(() => new(host, null, _decisions, _vision, Runtime.LiveVisionSessionId, Runtime.LiveResetAtTicks, true),
+                 _ui.Enqueue, Runtime, () => new(7, PersistentSearchOptions.ForProfile(SearchExecutionProfile.LivePreview)),
+-                continuation: evaluator is null ? null : On, loadContinuationEvaluator: _ => evaluator!);
++                continuation: evaluator is null ? null : On, loadContinuationEvaluator: _ => evaluator!, suggestions: suggestions);
+             Controller.Recovery.Initialize(_vision, _decisions);
+         }
+ 
+@@ -853,9 +861,9 @@ internal static class Program
  
          /// <summary>
          /// Plays recorded placements as the recognizer and the keyboard hook report them; check runs after every new root
@@ -1463,7 +1509,7 @@ index fb90e0f..ae6aa13 100644
          {
              Controller.Recovery.BeginScene(GameEpochReason.GameStart, 10, resetVision: false, layoutRevision: 1);
              var session = Runtime.LiveVisionSessionId;
-@@ -871,10 +878,11 @@ internal static class Program
+@@ -875,10 +883,11 @@ internal static class Program
              check();
              for (var i = 0; i < flow.Count; i++)
              {
