@@ -1,0 +1,239 @@
+diff --git a/src/TetrioParity.Desktop/MainWindow.xaml b/src/TetrioParity.Desktop/MainWindow.xaml
+index 6b4424d..533df77 100644
+--- a/src/TetrioParity.Desktop/MainWindow.xaml
++++ b/src/TetrioParity.Desktop/MainWindow.xaml
+@@ -527,7 +527,7 @@
+                                     <primitives:ScrollBar x:Name="TSpinRowsScroll" Grid.Column="1" SmallChange="1" Scroll="TSpinRowsScroll_Scroll" />
+                                 </Grid>
+                                 <!-- Always the same room: selecting a row must not move the list. -->
+-                                <TextBlock x:Name="TSpinRowDetailText" Grid.Row="3" Margin="0,6,0,0" Height="82" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="#B7C2D2" TextWrapping="Wrap" Text="行を選ぶと、最初に置く場所を盤面に出します。" />
++                                <TextBlock x:Name="TSpinRowDetailText" Grid.Row="3" Margin="0,6,0,0" Height="82" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="#B7C2D2" TextWrapping="Wrap" Text="行を選ぶと、置く順番を盤面に出します。" />
+                             </Grid>
+                         </Border>
+                     </TabItem>
+diff --git a/src/TetrioParity.Desktop/MainWindow.xaml.cs b/src/TetrioParity.Desktop/MainWindow.xaml.cs
+index a01e50e..ba28feb 100644
+--- a/src/TetrioParity.Desktop/MainWindow.xaml.cs
++++ b/src/TetrioParity.Desktop/MainWindow.xaml.cs
+@@ -260,8 +260,10 @@ public partial class MainWindow : Window
+         var decisionPresentation = _liveRuntime.Snapshot?.CurrentDecisionAnalysis is { } decision
+             ? DecisionAnalysisPresentation.Create(decision)
+             : null;
+-        var selectedMoves = _tspinRows.Selected is { } row
+-            ? [TSpinRowItem.FirstMove(row)]
++        // a selected row: its whole way; else the first placement only
++        var way = _tspinRows.Selected is { } row ? WayCells.Of(_liveRuntime.Board, row.Way.Steps, row.Parked ?? 0) : WayCells.None;
++        var selectedMoves = _tspinRows.Selected is not null
++            ? []
+             : TSpinSuggestionPresentation.Create(_liveRuntime.Snapshot?.CurrentTSpinSuggestions, decisionPresentation) is { } suggestions
+             ? [suggestions.First.FirstMove]
+             : decisionPresentation?.SelectedFirstMoves ?? Array.Empty<FirstMoveKey>();
+@@ -306,6 +308,14 @@ public partial class MainWindow : Window
+                 baseColor = Mix(baseColor, PieceColors[suggestedPiece], 0.58);
+             }
+ 
++            if (way.Cells.TryGetValue((coordinate.X, coordinate.Y), out var step))
++            {
++                PaintStep(cell, step, baseColor);
++                continue;
++            }
++
++            cell.Child = null;
++
+             cell.Background = new SolidColorBrush(baseColor);
+             cell.BorderBrush = new SolidColorBrush(isSuggested
+                 ? Lighten(PieceColors[suggestedPiece], 0.25)
+@@ -328,6 +338,25 @@ public partial class MainWindow : Window
+         }
+     }
+ 
++    /// <summary>A cell of a way: the number of its step in the colour of the piece, the T of the T-spin strongest, a parked piece faint.</summary>
++    private static void PaintStep(Border cell, WayCell step, Color empty)
++    {
++        var piece = PieceColors[step.Piece];
++        var fill = Mix(empty, piece, step.Last ? 0.95 : step.Parked ? 0.16 : 0.5);
++        cell.Background = new SolidColorBrush(fill);
++        cell.BorderBrush = new SolidColorBrush(step.Last ? Colors.White : Mix(empty, Lighten(piece, 0.25), step.Parked ? 0.45 : 1));
++        cell.Child = new TextBlock
++        {
++            Text = step.Step.ToString(),
++            FontSize = 21, // the board is drawn at about half its size
++            FontWeight = FontWeights.Bold,
++            Foreground = new SolidColorBrush(step.Parked ? Color.FromRgb(150, 162, 182) : Colors.White),
++            HorizontalAlignment = HorizontalAlignment.Center,
++            VerticalAlignment = VerticalAlignment.Center,
++            IsHitTestVisible = false,
++        };
++    }
++
+     private readonly TSpinRowList _tspinRows = new();
+     private readonly WayQuality _wayQuality = new();
+     private readonly List<(Border Frame, TextBlock Title, TextBlock Facts, TextBlock Way)> _tspinLines = [];
+@@ -359,7 +388,7 @@ public partial class MainWindow : Window
+         return gone;
+     }
+ 
+-    private const string NoRowSelected = "行を選ぶと、最初に置く場所を盤面に出します。";
++    private const string NoRowSelected = "行を選ぶと、置く順番を盤面に出します。";
+ 
+     private void ShowTSpinLines()
+     {
+@@ -439,7 +468,9 @@ public partial class MainWindow : Window
+     private void ShowSelectedRow()
+     {
+         TSpinRowDetailText.ToolTip = _tspinRows.Selected is { } shown ? TSpinRowItem.Detail(shown).Replace(" → ", Environment.NewLine) : null;
+-        TSpinRowDetailText.Text = _tspinRows.Selected is { } row ? TSpinRowItem.Detail(row) : NoRowSelected;
++        TSpinRowDetailText.Text = _tspinRows.Selected is { } row
++            ? $"{(WayCells.Of(_liveRuntime.Board, row.Way.Steps, 0).Shifted ? "※列消しの後のミノは、今の段に合わせて出しています。" : "")}{TSpinRowItem.Detail(row)}"
++            : NoRowSelected;
+         RenderBoard();
+     }
+ 
+diff --git a/src/TetrioParity.Desktop/TSpinRowList.cs b/src/TetrioParity.Desktop/TSpinRowList.cs
+index 73ed004..7a7aaed 100644
+--- a/src/TetrioParity.Desktop/TSpinRowList.cs
++++ b/src/TetrioParity.Desktop/TSpinRowList.cs
+@@ -36,8 +36,6 @@ public sealed class TSpinRowItem(TSpinRow row)
+     public static string Detail(TSpinRow row) => string.Join(" → ", row.Way.Steps.Select((s, i) =>
+         $"{i + 1}. {DecisionAnalysisPresentation.FormatFirstMove(Key(s))}{(s.Lines > 0 ? $"（{s.Lines}列消し）" : "")}{((row.Parked ?? 0) >> i & 1) switch { 0 => "", _ => "（ここに置いておくだけ）" }}".Replace(' ', '\u00A0')));
+ 
+-    public static FirstMoveKey FirstMove(TSpinRow row) => Key(row.Way.Steps[0]);
+-
+     private static string Columns(TSpinSuggestionStep s) => CellText.Columns(s.Piece, s.Rotation, s.OriginX, s.OriginY);
+     private static FirstMoveKey Key(TSpinSuggestionStep s) => new(s.UsesHold, s.Piece, s.Rotation, s.OriginX, s.OriginY);
+ }
+diff --git a/src/TetrioParity.Desktop/WayCells.cs b/src/TetrioParity.Desktop/WayCells.cs
+new file mode 100644
+index 0000000..cf77f57
+--- /dev/null
++++ b/src/TetrioParity.Desktop/WayCells.cs
+@@ -0,0 +1,52 @@
++using TetrioParity.Core.Domain;
++using TetrioParity.Core.Gameplay;
++using TetrioParity.Engine.Models;
++
++namespace TetrioParity.Desktop;
++
++/// <summary>Step: from 1. Parked: the T-spin does not need this piece. Last: the T of the T-spin.</summary>
++internal readonly record struct WayCell(CellKind Piece, int Step, bool Parked, bool Last);
++
++/// <summary>
++/// All pieces of a way as cells of the board as it is now. After a line clear everything above has moved down; a cell of a later piece is drawn in the row of the present board
++/// that its row was before. Each row of the later board was exactly one row of the present one, so no two pieces meet in a cell and none covers a filled one. A piece can look
++/// split around a cleared row: Shifted then says that rows were set back.
++/// </summary>
++internal sealed class WayCells
++{
++    public static readonly WayCells None = new(new Dictionary<(int X, int Y), WayCell>(), false);
++
++    private WayCells(IReadOnlyDictionary<(int X, int Y), WayCell> cells, bool shifted) => (Cells, Shifted) = (cells, shifted);
++
++    public IReadOnlyDictionary<(int X, int Y), WayCell> Cells { get; }
++
++    /// <summary>At least one piece is drawn higher than it will lie, because lines go before it comes.</summary>
++    public bool Shifted { get; }
++
++    /// <summary>parked: bit i = step i is only parked. None when a step does not fit the board: then the board is not the one of the way (a piece has just been locked).</summary>
++    public static WayCells Of(BoardSnapshot board, IReadOnlyList<TSpinSuggestionStep> steps, int parked)
++    {
++        if (ContinuationProbabilityRequest.ToRows(board) is not { } known) return None;
++        var rows = (ushort[])known.Clone();
++        var now = Enumerable.Range(0, rows.Length).ToArray(); // of each row of the later board: which one it is on the present one
++        var cells = new Dictionary<(int X, int Y), WayCell>();
++        var shifted = false;
++        for (var i = 0; i < steps.Count; i++)
++        {
++            var step = steps[i];
++            foreach (var c in TetrominoGeometry.GetAbsoluteCells(step.Piece, step.Rotation, step.OriginX, step.OriginY))
++            {
++                if ((uint)c.X >= 10 || (uint)c.Y >= rows.Length || now[c.Y] >= rows.Length || (rows[c.Y] >> c.X & 1) != 0) return None;
++                rows[c.Y] |= (ushort)(1 << c.X);
++                cells.Add((c.X, now[c.Y]), new(step.Piece, i + 1, (parked >> i & 1) != 0, i == steps.Count - 1));
++                shifted |= now[c.Y] != c.Y;
++            }
++
++            var kept = 0;
++            for (var y = 0; y < rows.Length; y++) if (rows[y] != 0x3FF) (rows[kept], now[kept++]) = (rows[y], now[y]);
++            for (; kept < rows.Length; kept++) (rows[kept], now[kept]) = (0, rows.Length); // from above the board: nothing is drawn there
++        }
++
++        return new(cells, shifted);
++    }
++}
+diff --git a/tests/TetrioParity.Continuation.Tests/Program.cs b/tests/TetrioParity.Continuation.Tests/Program.cs
+index 868c084..45151e6 100644
+--- a/tests/TetrioParity.Continuation.Tests/Program.cs
++++ b/tests/TetrioParity.Continuation.Tests/Program.cs
+@@ -91,6 +91,7 @@ internal static class Program
+             ("suggestions: longer ways where no short one exists", SuggestionTests.LongPatterns),
+             ("suggestions: reused after a cancel", SuggestionTests.ReusedAfterACancel),
+             ("suggestions: the pieces that matter", SuggestionTests.PartsThatMatter),
++            ("suggestions: the whole way on the board", SuggestionTests.WholeWayOnTheBoard),
+             ("texts: columns are those of the cells", SuggestionTests.ColumnTexts),
+             ("refiner: settings, off by default", RefinerTests.Settings),
+             ("refiner: an unexpected error at the start leaves the first values", RefinerTests.BrokenStart),
+diff --git a/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs b/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs
+index 01bf095..e9994b9 100644
+--- a/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs
++++ b/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs
+@@ -472,6 +472,60 @@ internal static class SuggestionTests
+         Check(parked > 30 && wrong == 0, "a piece that matters is said to be parked");
+     }
+ 
++    /// <summary>
++    /// The whole way on the board of now, also after line clears. Checked against labels that fall with the lines: every cell of the present board gets its own label, the way is
++    /// played, and what a piece covers has to be the cell that is drawn.
++    /// </summary>
++    public static void WholeWayOnTheBoard()
++    {
++        if (!TSpinCompleteCore.IsSupported) return;
++        using var core = new TSpinCompleteCoreA1(4) { MaxBytes = 128L << 20 };
++        var verifier = new TSpinRouteVerifier();
++        var (ways, shifted, split) = (0, 0, 0);
++        foreach (var p in Positions(150, 12))
++        {
++            if (p.ToRoot() is not { } r) continue;
++            var root = new TSpinRoot(r.Rows, (byte)r.Current, (byte)r.Hold, r.HoldUsed, true, r.Next.Select(n => (byte)n).ToArray());
++            var store = new TSpinFindStore(root);
++            core.Run(root, 4, store, new TSpinBudget(4, 1), CancellationToken.None);
++            foreach (var f in store.ToArray().Take(150))
++            {
++                var steps = verifier.Verify(p, f)!.Steps;
++                var drawn = WayCells.Of(p.Board, steps, 1);
++                Check(drawn.Cells.Count == 4 * steps.Count && drawn.Cells.Keys.All(c => p.Board[c.X, c.Y] == CellKind.Empty), "four cells for each piece, all of them free now");
++                var board = Enumerable.Range(0, 40).Select(y => Enumerable.Range(0, 10).Select(x => (Full: p.Board[x, y] != CellKind.Empty, Label: (X: x, Y: y))).ToArray()).ToList();
++                var higher = false;
++                for (var i = 0; i < steps.Count; i++)
++                {
++                    var s = steps[i];
++                    var labels = new List<(int X, int Y)>();
++                    foreach (var c in TetrominoGeometry.GetAbsoluteCells(s.Piece, s.Rotation, s.OriginX, s.OriginY))
++                    {
++                        var label = board[c.Y][c.X].Label;
++                        labels.Add(label);
++                        higher |= label.Y != c.Y;
++                        board[c.Y][c.X].Full = true;
++                        Check(drawn.Cells[label] == new WayCell(s.Piece, i + 1, i == 0, i == steps.Count - 1), "drawn where it will lie");
++                    }
++                    if (labels.Max(c => c.Y) - labels.Min(c => c.Y) > TetrominoGeometry.GetAbsoluteCells(s.Piece, s.Rotation, 0, 0).Max(c => c.Y) - TetrominoGeometry.GetAbsoluteCells(s.Piece, s.Rotation, 0, 0).Min(c => c.Y)) split++;
++                    board.RemoveAll(row => row.All(c => c.Full));
++                    while (board.Count < 40) board.Add([.. Enumerable.Range(0, 10).Select(x => (false, (x, 1000 + board.Count)))]);
++                }
++                Check(drawn.Shifted == higher, "says that rows were set back");
++                ways++;
++                if (higher) shifted++;
++            }
++            // another board: nothing is drawn
++            var first = store.ToArray().FirstOrDefault();
++            if (first.Placements == 0) continue;
++            var own = verifier.Verify(p, first)!.Steps;
++            var cell = TetrominoGeometry.GetAbsoluteCells(own[0].Piece, own[0].Rotation, own[0].OriginX, own[0].OriginY).First();
++            Check(WayCells.Of(p.Board.WithCell(cell.X, cell.Y, CellKind.Garbage), own, 0).Cells.Count == 0, "a board that the way is not for");
++        }
++        Console.WriteLine($"     {ways} ways, {shifted} with pieces after a line clear, {split} pieces drawn in two parts");
++        Check(ways > 500 && shifted > 50, "enough cases");
++    }
++
+     /// <summary>Longer ways where no short one exists: they are right by the app's rules, are told before the core is that far, and do not claim that anything is complete.</summary>
+     public static void LongPatterns()
+     {
