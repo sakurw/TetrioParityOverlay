@@ -1,0 +1,578 @@
+{
+ "what": "development data since the report of v4",
+ "positions with a wrong value": {
+  "all": 124,
+  "0-5": {
+   "positions": 3,
+   "of": 831,
+   "% there": 0.36,
+   "points of the total": 0.24
+  },
+  "6-9": {
+   "positions": 19,
+   "of": 405,
+   "% there": 4.69,
+   "points of the total": 0.96
+  },
+  "10+": {
+   "positions": 102,
+   "of": 364,
+   "% there": 28.02,
+   "points of the total": 3.41
+  }
+ },
+ "wrong values: count, too high; gap of the too low ones, median, 75%, 90%; share of gaps under .01, .02, .05": {
+  "0-5": {
+   "P1": [
+    0,
+    0
+   ],
+   "P2": [
+    0,
+    0
+   ],
+   "P3": [
+    0,
+    0
+   ],
+   "P4": [
+    1,
+    0,
+    0.002,
+    0.002,
+    0.002,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "P5": [
+    3,
+    0,
+    0.005,
+    0.006,
+    0.006,
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  "6-9": {
+   "P1": [
+    0,
+    0
+   ],
+   "P2": [
+    7,
+    0,
+    0.041,
+    0.123,
+    0.235,
+    0.14,
+    0.14,
+    0.71
+   ],
+   "P3": [
+    5,
+    0,
+    0.084,
+    0.187,
+    0.251,
+    0.2,
+    0.4,
+    0.4
+   ],
+   "P4": [
+    9,
+    0,
+    0.025,
+    0.03,
+    0.14,
+    0.22,
+    0.44,
+    0.78
+   ],
+   "P5": [
+    11,
+    0,
+    0.008,
+    0.04,
+    0.053,
+    0.55,
+    0.55,
+    0.82
+   ]
+  },
+  "10+": {
+   "P1": [
+    2,
+    1,
+    0.005,
+    0.005,
+    0.005,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "P2": [
+    22,
+    2,
+    0.032,
+    0.057,
+    0.084,
+    0.25,
+    0.35,
+    0.65
+   ],
+   "P3": [
+    53,
+    0,
+    0.046,
+    0.113,
+    0.197,
+    0.26,
+    0.3,
+    0.53
+   ],
+   "P4": [
+    55,
+    0,
+    0.03,
+    0.067,
+    0.119,
+    0.27,
+    0.42,
+    0.65
+   ],
+   "P5": [
+    57,
+    0,
+    0.026,
+    0.09,
+    0.179,
+    0.25,
+    0.47,
+    0.63
+   ]
+  }
+ },
+ "which P_n are wrong together": {
+  "P4+P5": 22,
+  "P5": 21,
+  "P3": 19,
+  "P3+P4+P5": 18,
+  "P2": 12,
+  "P2+P3+P4+P5": 10,
+  "P4": 9,
+  "P3+P4": 5,
+  "P2+P3": 5,
+  "P2+P3+P4": 1,
+  "P1": 1,
+  "P1+P2": 1
+ },
+ "positions by the largest gap in them": {
+  "under 0.005": 21,
+  "under 0.01": 34,
+  "under 0.02": 52,
+  "under 0.03": 60,
+  "under 0.05": 77,
+  "under 0.1": 94,
+  "under 1": 121
+ },
+ "shown value of the wrong ones: under .05, .05-.5, .5-.95, .95 and more": {
+  "P1": [
+   0,
+   0,
+   1,
+   1
+  ],
+  "P2": [
+   1,
+   13,
+   6,
+   9
+  ],
+  "P3": [
+   3,
+   15,
+   22,
+   18
+  ],
+  "P4": [
+   4,
+   9,
+   21,
+   31
+  ],
+  "P5": [
+   7,
+   13,
+   24,
+   27
+  ]
+ },
+ "wrong against a proof (below a proven lower bound or above a proven upper one)": [
+  2,
+  13,
+  4,
+  0,
+  0
+ ],
+ "mid values not certified by the app: count, wrong %, not testable %, mean shown - reference, rmse without game noise": {
+  "0-5": {
+   "P1": [
+    0
+   ],
+   "P2": [
+    0
+   ],
+   "P3": [
+    0
+   ],
+   "P4": [
+    1,
+    100.0,
+    0.0,
+    -0.01,
+    0.01
+   ],
+   "P5": [
+    5,
+    60.0,
+    0.0,
+    -0.008,
+    0.011
+   ]
+  },
+  "6-9": {
+   "P1": [
+    1,
+    0.0,
+    100.0,
+    0.046,
+    0.041
+   ],
+   "P2": [
+    9,
+    66.7,
+    33.3,
+    -0.012,
+    0.097
+   ],
+   "P3": [
+    9,
+    55.6,
+    44.4,
+    -0.075,
+    0.131
+   ],
+   "P4": [
+    14,
+    64.3,
+    35.7,
+    -0.039,
+    0.115
+   ],
+   "P5": [
+    20,
+    50.0,
+    30.0,
+    -0.045,
+    0.166
+   ]
+  },
+  "10+": {
+   "P1": [
+    14,
+    14.3,
+    78.6,
+    0.089,
+    0.113
+   ],
+   "P2": [
+    56,
+    39.3,
+    57.1,
+    0.034,
+    0.125
+   ],
+   "P3": [
+    91,
+    57.1,
+    39.6,
+    -0.035,
+    0.1
+   ],
+   "P4": [
+    114,
+    48.2,
+    46.5,
+    0.002,
+    0.114
+   ],
+   "P5": [
+    136,
+    41.2,
+    49.3,
+    0.002,
+    0.116
+   ]
+  }
+ },
+ "positions with any such mid value: count, % of play, share of them with a wrong value": {
+  "0-5": [
+   5,
+   0.6,
+   60.0
+  ],
+  "6-9": [
+   25,
+   6.17,
+   72.0
+  ],
+  "10+": [
+   169,
+   46.43,
+   60.36
+  ]
+ },
+ "undecided positions (any such mid value) against the others": {
+  "undecided": {
+   "positions": 199,
+   "% of play": 7.32,
+   "goal %": 0.46,
+   "some value wrong %": 62.34,
+   "wrong positions": 123
+  },
+  "others": {
+   "positions": 1401,
+   "% of play": 92.68,
+   "goal %": 99.84,
+   "some value wrong %": 0.05,
+   "wrong positions": 1
+  }
+ },
+ "what would change": {
+  "as measured": {
+   "some value wrong %": 4.62,
+   "change, se": [
+    0.0,
+    0.0
+   ],
+   "at 6-9, 10+": [
+    4.69,
+    28.02
+   ],
+   "1a": 95.04,
+   "goal": 92.56,
+   "suspiciously high %": 2.21,
+   "wrong values P1..P5": [
+    2,
+    29,
+    58,
+    65,
+    71
+   ]
+  },
+  "values clipped into the long proofs of the test (ceiling for more proof time)": {
+   "some value wrong %": 4.16,
+   "change, se": [
+    -0.46,
+    0.15
+   ],
+   "at 6-9, 10+": [
+    3.95,
+    25.55
+   ],
+   "1a": 95.48,
+   "goal": 92.56,
+   "suspiciously high %": 2.21,
+   "wrong values P1..P5": [
+    0,
+    16,
+    54,
+    65,
+    71
+   ]
+  },
+  "mid values at 6+ 25% closer to the player's result (what a better net or search would have to do)": {
+   "some value wrong %": 4.25,
+   "change, se": [
+    -0.37,
+    0.12
+   ],
+   "at 6-9, 10+": [
+    4.2,
+    25.82
+   ],
+   "1a": 95.57,
+   "goal": 92.61,
+   "suspiciously high %": 2.01,
+   "wrong values P1..P5": [
+    2,
+    25,
+    51,
+    56,
+    66
+   ]
+  },
+  "mid values at 6+ 50% closer to the player's result (what a better net or search would have to do)": {
+   "some value wrong %": 3.65,
+   "change, se": [
+    -0.97,
+    0.19
+   ],
+   "at 6-9, 10+": [
+    3.7,
+    21.7
+   ],
+   "1a": 96.25,
+   "goal": 92.69,
+   "suspiciously high %": 1.32,
+   "wrong values P1..P5": [
+    2,
+    22,
+    42,
+    44,
+    55
+   ]
+  },
+  "mid values at 6+ 75% closer to the player's result (what a better net or search would have to do)": {
+   "some value wrong %": 2.32,
+   "change, se": [
+    -2.3,
+    0.31
+   ],
+   "at 6-9, 10+": [
+    2.47,
+    12.91
+   ],
+   "1a": 97.59,
+   "goal": 93.09,
+   "suspiciously high %": 0.47,
+   "wrong values P1..P5": [
+    1,
+    16,
+    26,
+    25,
+    28
+   ]
+  },
+  "mid values at 6+ raised by 0.1 logits (only moves errors to the side the test hardly sees)": {
+   "some value wrong %": 4.42,
+   "change, se": [
+    -0.2,
+    0.11
+   ],
+   "at 6-9, 10+": [
+    4.2,
+    27.2
+   ],
+   "1a": 95.21,
+   "goal": 92.57,
+   "suspiciously high %": 2.48,
+   "wrong values P1..P5": [
+    5,
+    28,
+    52,
+    61,
+    66
+   ]
+  },
+  "mid values at 6+ raised by 0.25 logits (only moves errors to the side the test hardly sees)": {
+   "some value wrong %": 4.15,
+   "change, se": [
+    -0.47,
+    0.15
+   ],
+   "at 6-9, 10+": [
+    4.2,
+    25.0
+   ],
+   "1a": 95.4,
+   "goal": 92.57,
+   "suspiciously high %": 2.9,
+   "wrong values P1..P5": [
+    5,
+    26,
+    47,
+    51,
+    63
+   ]
+  },
+  "mid values at 6+ raised by 0.5 logits (only moves errors to the side the test hardly sees)": {
+   "some value wrong %": 3.58,
+   "change, se": [
+    -1.04,
+    0.23
+   ],
+   "at 6-9, 10+": [
+    3.21,
+    21.98
+   ],
+   "1a": 95.72,
+   "goal": 92.61,
+   "suspiciously high %": 3.2,
+   "wrong values P1..P5": [
+    6,
+    20,
+    36,
+    36,
+    48
+   ]
+  },
+  "mid values at 6+ raised by 1.0 logits (only moves errors to the side the test hardly sees)": {
+   "some value wrong %": 2.84,
+   "change, se": [
+    -1.78,
+    0.29
+   ],
+   "at 6-9, 10+": [
+    2.72,
+    16.76
+   ],
+   "1a": 96.32,
+   "goal": 92.83,
+   "suspiciously high %": 3.77,
+   "wrong values P1..P5": [
+    9,
+    19,
+    21,
+    24,
+    29
+   ]
+  },
+  "one more shift per height and P_n, fitted on the other half of the games": {
+   "some value wrong %": 4.48,
+   "change, se": [
+    -0.14,
+    0.14
+   ],
+   "at 6-9, 10+": [
+    4.69,
+    26.92
+   ],
+   "1a": 95.24,
+   "goal": 92.52,
+   "suspiciously high %": 2.34,
+   "wrong values P1..P5": [
+    2,
+    36,
+    45,
+    67,
+    72
+   ]
+  }
+ },
+ "if every wrong value of one P_n were right: some value wrong %": {
+  "P1": 4.58,
+  "P2": 4.13,
+  "P3": 3.96,
+  "P4": 4.3,
+  "P5": 3.75
+ },
+ "if one height had no wrong value: some value wrong %": {
+  "0-5": 4.37,
+  "6-9": 3.66,
+  "10+": 1.2
+ }
+}
