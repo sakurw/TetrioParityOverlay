@@ -1,0 +1,10 @@
+{
+ "S_tree6_full_search_only_pass_for_exp2": 0.75,
+ "S_tree6_component_pass_plus_retrain": 0.5,
+ "S_residual_trigger_retrain": 0.25,
+ "delta_S_multi_cand_over_1cand_min": 0.05,
+ "multi_cand_paired_se_min": 2.0,
+ "aim_mean_gap_protocol_flag": 0.02,
+ "aim_gap_paired_se_min": 2.5,
+ "aim_newly_wrong_states_flag": 3
+}
