@@ -1,0 +1,137 @@
+diff --git a/src/TetrioParity.Desktop/MainWindow.xaml.cs b/src/TetrioParity.Desktop/MainWindow.xaml.cs
+index ba28feb..d346cfd 100644
+--- a/src/TetrioParity.Desktop/MainWindow.xaml.cs
++++ b/src/TetrioParity.Desktop/MainWindow.xaml.cs
+@@ -384,7 +384,7 @@ public partial class MainWindow : Window
+     private bool UpdateTSpinRows()
+     {
+         if (_tspinRows.Update(TSpinRowsTab.IsSelected ? _liveRuntime.Snapshot?.CurrentTSpinSuggestions : null, TSpinRowsHost.IsMouseOver, out var gone)) _liveRuntime.Suggestions?.CheckRows();
+-        if (gone) TSpinRowDetailText.Text = NoRowSelected;
++        if (gone) (TSpinRowDetailText.Text, TSpinRowDetailText.ToolTip, _describedRow) = (NoRowSelected, null, null);
+         return gone;
+     }
+ 
+@@ -393,6 +393,7 @@ public partial class MainWindow : Window
+     private void ShowTSpinLines()
+     {
+         if (!TSpinRowsTab.IsSelected) return;
++        if (!ReferenceEquals(_describedRow, _tspinRows.Selected)) ShowSelectedRow(); // its line has got a better way
+         for (var i = 0; i < _tspinLines.Count; i++)
+         {
+             var (frame, title, facts, way) = _tspinLines[i];
+@@ -465,8 +466,11 @@ public partial class MainWindow : Window
+         ShowTSpinLines();
+     }
+ 
++    private TSpinRow? _describedRow; // that the board and the text below the list show
++
+     private void ShowSelectedRow()
+     {
++        _describedRow = _tspinRows.Selected;
+         TSpinRowDetailText.ToolTip = _tspinRows.Selected is { } shown ? TSpinRowItem.Detail(shown).Replace(" → ", Environment.NewLine) : null;
+         TSpinRowDetailText.Text = _tspinRows.Selected is { } row
+             ? $"{(WayCells.Of(_liveRuntime.Board, row.Way.Steps, 0).Shifted ? "※列消しの後のミノは、今の段に合わせて出しています。" : "")}{TSpinRowItem.Detail(row)}"
+diff --git a/src/TetrioParity.Desktop/TSpinRowList.cs b/src/TetrioParity.Desktop/TSpinRowList.cs
+index 7a7aaed..88f95b9 100644
+--- a/src/TetrioParity.Desktop/TSpinRowList.cs
++++ b/src/TetrioParity.Desktop/TSpinRowList.cs
+@@ -57,6 +57,7 @@ public sealed class TSpinRowList
+     public int Offset { get; private set; }
+     public int Count { get; private set; }
+     public string Status { get; private set; } = "盤面待ち";
++    /// <summary>What its line shows: another object once a better way of the row is known and the line is visible.</summary>
+     public TSpinRow? Selected { get; private set; }
+ 
+     /// <summary>Lines that fit on the screen.</summary>
+@@ -84,6 +85,7 @@ public sealed class TSpinRowList
+         Count = _table?.Read(_context, Offset, _read) ?? 0;
+         for (var i = 0; i < Visible; i++)
+             if (_table is null || !ReferenceEquals(_lines[i]?.Row, _read[i])) _lines[i] = _table is null || _read[i] is not { } row ? null : new(row);
++        for (var i = 0; i < Visible; i++) if (IsSelected(i)) Selected = _lines[i]!.Row;
+         _top = _table?.KeyAt(_context, Offset);
+         var moved = _table?.Look(Offset, Visible) ?? false;
+         for (var i = 0; i < Visible && !moved; i++) moved = IsWaiting(i);
+diff --git a/tests/TetrioParity.Continuation.Tests/Program.cs b/tests/TetrioParity.Continuation.Tests/Program.cs
+index 45151e6..51a719b 100644
+--- a/tests/TetrioParity.Continuation.Tests/Program.cs
++++ b/tests/TetrioParity.Continuation.Tests/Program.cs
+@@ -92,6 +92,7 @@ internal static class Program
+             ("suggestions: reused after a cancel", SuggestionTests.ReusedAfterACancel),
+             ("suggestions: the pieces that matter", SuggestionTests.PartsThatMatter),
+             ("suggestions: the whole way on the board", SuggestionTests.WholeWayOnTheBoard),
++            ("suggestions: the selection follows its line", SuggestionTests.SelectionFollowsItsLine),
+             ("texts: columns are those of the cells", SuggestionTests.ColumnTexts),
+             ("refiner: settings, off by default", RefinerTests.Settings),
+             ("refiner: an unexpected error at the start leaves the first values", RefinerTests.BrokenStart),
+diff --git a/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs b/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs
+index e9994b9..60227bb 100644
+--- a/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs
++++ b/tests/TetrioParity.Continuation.Tests/SuggestionTests.cs
+@@ -472,6 +472,67 @@ internal static class SuggestionTests
+         Check(parked > 30 && wrong == 0, "a piece that matters is said to be parked");
+     }
+ 
++    /// <summary>A better way for the selected row while it is selected: what is selected (board and text) is always what its line shows, also after scrolling away and back.</summary>
++    public static void SelectionFollowsItsLine()
++    {
++        if (!TSpinCompleteCore.IsSupported) return;
++        using var core = new TSpinCompleteCoreA1(4) { MaxBytes = 128L << 20 };
++        var verifier = new TSpinRouteVerifier();
++        var filter = new TSpinRowFilter();
++        var (replaced, away) = (0, 0);
++        foreach (var p in Positions(120, 8))
++        {
++            if (p.ToRoot() is not { } r) continue;
++            var root = new TSpinRoot(r.Rows, (byte)r.Current, (byte)r.Hold, r.HoldUsed, true, r.Next.Select(n => (byte)n).ToArray());
++            var all = new TSpinFindStore(root);
++            core.Run(root, 4, all, new TSpinBudget(4, 1), CancellationToken.None);
++            // of each T-spin the worst way first, the best one while it is selected
++            var ways = all.ToArray().Where(f => filter.Wants(f)).GroupBy(f => TSpinRow.SpinOf(f)).Select(g => g.OrderBy(f => f, Comparer<TSpinFind>.Create((a, b) => TSpinRow.IsBetter(a, b) ? -1 : TSpinRow.IsBetter(b, a) ? 1 : 0)).ToList()).ToList();
++            if (ways.FirstOrDefault(g => TSpinRow.IsBetter(g[0], g[^1])) is not { } two) continue;
++            var (told, table, list) = (new TSpinFindStore(root), new TSpinRowTable(), new TSpinRowList());
++            table.Begin(3, p, told, filter);
++            list.Resize(3);
++            void Tell(params TSpinFind[] finds)
++            {
++                told.Found(finds);
++                table.Take(filter);
++                // as the coordinator and the window do it: what can be seen is checked, then published; when the list has moved for it, once more (CheckRows)
++                var rounds = 0;
++                for (var again = true; again; rounds++)
++                {
++                    table.Check(verifier, false, CancellationToken.None);
++                    again = list.Update(new(3, p, [], false, TimeSpan.Zero) { Rows = table.Snapshot() }, false, out var gone);
++                    Check(!gone && rounds < 4, "gone, or never at rest");
++                }
++            }
++
++            Tell([.. ways.Select(g => g[^1])]);
++            var key = TSpinRow.SpinOf(two[0]);
++            void Show(int offset) { list.MoveTo(offset); table.Check(verifier, false, CancellationToken.None); list.MoveTo(offset); }
++            Show(table.IndexOf(3, key));
++            var line = Enumerable.Range(0, 3).First(i => list.Lines[i]?.Row.Key == key);
++            list.Select(line);
++            var before = list.Selected!;
++            Check(before.Find == two[^1], "the worst way is selected");
++            var scrolled = ways.Count > 8 && replaced % 2 == 1;
++            if (scrolled) Show(table.IndexOf(3, key) > 4 ? 0 : ways.Count - 3);
++            Tell(two[0]);
++            if (scrolled)
++            {
++                Check(ReferenceEquals(list.Selected, before) || list.Selected!.Find == two[0], "another row");
++                Show(table.IndexOf(3, key));
++                away++;
++            }
++
++            Check(list.Selected is { } now && now.Find == two[0], "the selection stays with the old way");
++            Check(Enumerable.Range(0, 3).Single(list.IsSelected) is var at && ReferenceEquals(list.Lines[at]!.Row, list.Selected), "the line and the selection differ");
++            replaced++;
++        }
++
++        Console.WriteLine($"     {replaced} selected rows got a better way, {away} of them out of sight");
++        Check(replaced > 20 && away > 3, "enough cases");
++    }
++
+     /// <summary>
+     /// The whole way on the board of now, also after line clears. Checked against labels that fall with the lines: every cell of the present board gets its own label, the way is
+     /// played, and what a piece covers has to be the cell that is drawn.
