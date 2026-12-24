@@ -1,0 +1,1504 @@
+diff --git a/src/TetrioParity.Desktop/Live/HoldAhead.cs b/src/TetrioParity.Desktop/Live/HoldAhead.cs
+new file mode 100644
+index 0000000..adb139b
+--- /dev/null
++++ b/src/TetrioParity.Desktop/Live/HoldAhead.cs
+@@ -0,0 +1,60 @@
++using System.Diagnostics;
++using TetrioParity.Engine.Models;
++using TetrioParity.Tracking;
++using TetrioParity.Tracking.PieceFlow;
++
++namespace TetrioParity.Desktop.Live;
++
++/// <summary>
++/// The state after a HOLD press that no picture has confirmed yet, for the search only: the piece flow itself never takes it over.
++/// Null whenever the outcome is not certain; the search then waits for the picture as before. Off with TETRIO_HOLD_AHEAD=0.
++/// </summary>
++internal static class HoldAhead
++{
++    public const string EnableVariable = "TETRIO_HOLD_AHEAD";
++    public const string Mark = "HOLD 反映中";
++
++    /// <summary>A HOLD this soon after a lock is often meant for the next piece.</summary>
++    internal static readonly long QuietTicksAfterLock = Stopwatch.Frequency / 20;
++
++    /// <summary>
++    /// A HOLD picture taken this long after the press that still does not confirm it: the game seems not to have taken the press. The piece flow
++    /// leaves that open until the lock, the display must not.
++    /// </summary>
++    internal static readonly long LatestPictureTicks = Stopwatch.Frequency / 5;
++
++    internal static bool Enabled(Func<string, string?> environment) =>
++        environment(EnableVariable)?.Trim().ToLowerInvariant() is not ("0" or "off" or "false");
++
++    internal static CausalPieceFlowSnapshot? Predict(CausalPieceFlowSnapshot? flow)
++    {
++        if (flow is not { EpochPhase: GameEpochPhase.Playing, HasPendingLockIntent: false, UnresolvedHoldTransactions: [{ IsPreSpawn: false } press] } ||
++            press.Before is not { Current: { } current, HoldAvailable: true } before || before.Next.Count == 0 ||
++            flow.LastLockAtTicks != long.MinValue && press.InputTimestampTicks - flow.LastLockAtTicks < QuietTicksAfterLock)
++            return null;
++        if (flow.Freshness.HoldAtTicks != long.MinValue && flow.Freshness.HoldAtTicks - press.InputTimestampTicks >= LatestPictureTicks &&
++            before.Held != before.Current) // The same piece twice: no picture can tell, and nothing but the used HOLD changes.
++            return null;
++        if (!flow.HoldUnknown && flow.Held != before.Held && flow.Held != before.Current)
++            return null; // A picture showed a third piece.
++        var predicted = flow with
++        {
++            Held = current, HoldUnknown = false, HoldKnowledge = PieceFlowHoldKnowledge.Piece,
++            HoldAvailable = false, HoldAvailabilityKnown = true, AwaitingNext = false, UnresolvedHoldTransactions = [],
++        };
++        return before switch
++        {
++            // Another NEXT than at the press: a piece was placed that nobody saw.
++            { HoldKnowledge: PieceFlowHoldKnowledge.Piece, Held: { } held } when flow.Next.Take(before.Next.Count).SequenceEqual(before.Next) =>
++                predicted with { Current = held },
++            // One NEXT piece is missing until the picture comes: the search takes four, P_n waits.
++            { HoldKnowledge: PieceFlowHoldKnowledge.Empty } when before.Next.Count > 1 =>
++                predicted with { Current = before.Next[0], Next = [.. before.Next.Skip(1)] },
++            _ => null,
++        };
++    }
++
++    /// <summary>The status text with the mark in front while the shown search stands on a prediction.</summary>
++    internal static string WithMark(string status, AnalysisSnapshot snapshot) =>
++        snapshot is { CurrentHoldIsPredicted: true, CurrentDecisionAnalysis: not null } ? $"{Mark} · {status}" : status;
++}
+diff --git a/src/TetrioParity.Desktop/Live/LiveBoardObservationCoordinator.cs b/src/TetrioParity.Desktop/Live/LiveBoardObservationCoordinator.cs
+index eaef488..7bad1a8 100644
+--- a/src/TetrioParity.Desktop/Live/LiveBoardObservationCoordinator.cs
++++ b/src/TetrioParity.Desktop/Live/LiveBoardObservationCoordinator.cs
+@@ -74,7 +74,7 @@ internal sealed class LiveBoardObservationCoordinator(LiveAnalysisRuntime _state
+             {
+                 _reducer.PublishKnownCurrentHint();
+                 _reducer.RefreshPredictionFromFlow();
+-                if (LiveAnalysisStateReducer.HasDecisionFlowChanged(beforeHold, _state.PieceFlowHistory.Snapshot))
++                if (LiveAnalysisStateReducer.HasDecisionFlowChanged(beforeHold, _state.PieceFlowHistory.Snapshot) || _search.HoldAheadEnded)
+                 {
+                     _search.ScheduleDecisionAnalysis();
+                     _publish();
+diff --git a/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs b/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
+index eb7fd0c..f95e3b3 100644
+--- a/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
++++ b/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
+@@ -22,6 +22,9 @@ public sealed class LiveDecisionSearchBridge
+     private readonly Func<LiveSearchConfiguration> _settings;
+     private readonly Action _publish;
+     private string? _loggedFlowWait;
++    private bool _loggedHoldAhead;
++    /// <summary>Searches the state after a HOLD press before the picture confirms it (see HoldAhead).</summary>
++    internal bool HoldAheadEnabled = HoldAhead.Enabled(Environment.GetEnvironmentVariable);
+ 
+     internal LiveDecisionSearchBridge(LiveAnalysisRuntime state, Func<LiveSearchConfiguration> settings, Action publish)
+     { _state = state; _settings = settings; _publish = publish; }
+@@ -44,7 +47,7 @@ public sealed class LiveDecisionSearchBridge
+         }
+ 
+         var tracker = _state.BoardTracker.Snapshot;
+-        var flow = _state.PieceFlowHistory?.Snapshot;
++        var (flow, holdIsPredicted) = SearchFlow();
+         if (GetFlowWaitReason(flow) is { } flowReason)
+         {
+             // Once per reason: this gate empties the display, and without the line the log does not show it.
+@@ -56,6 +59,9 @@ public sealed class LiveDecisionSearchBridge
+             return;
+         }
+         _loggedFlowWait = null;
++        if (holdIsPredicted && !_loggedHoldAhead)
++            DiagnosticLog.Info($"DECISION hold-ahead current={flow!.Current} held={flow.Held} next={string.Concat(flow.Next)}");
++        _loggedHoldAhead = holdIsPredicted;
+         _state.LastDecisionLockBoundary = ReconcileLockAction(_state.LastDecisionLockBoundary, flow);
+         var gate = _state.BoardCommitGate;
+         var waitReason = GetBoardSynchronizationWaitReason(
+@@ -88,6 +94,7 @@ public sealed class LiveDecisionSearchBridge
+         _state.Snapshot = _state.Snapshot with
+         {
+             CurrentDecisionAnalysis = pending,
++            CurrentHoldIsPredicted = holdIsPredicted,
+             CurrentContinuationProbability = SubmitContinuation(committedBoard, flow, request.SourceBoardRevision,
+                 request.SourceTimestampTicks, _state.LastAcceptedNextForDecisionTicks),
+         };
+@@ -99,6 +106,16 @@ public sealed class LiveDecisionSearchBridge
+             $"max={_settings().MaxTotalPieces} flowHypotheses={flow?.HypothesisCount.ToString() ?? "legacy"}");
+     }
+ 
++    /// <summary>The piece flow to search: the confirmed one, or the certain outcome of the one HOLD press that waits for its picture.</summary>
++    private (CausalPieceFlowSnapshot? Flow, bool HoldIsPredicted) SearchFlow()
++    {
++        var flow = _state.PieceFlowHistory?.Snapshot;
++        return HoldAheadEnabled && HoldAhead.Predict(flow) is { } predicted ? (predicted, true) : (flow, false);
++    }
++
++    /// <summary>The shown search stands on a prediction that no longer holds, although the piece flow itself did not change.</summary>
++    internal bool HoldAheadEnded => _state.Snapshot?.CurrentHoldIsPredicted == true && !SearchFlow().HoldIsPredicted;
++
+     private static string? GetFlowWaitReason(CausalPieceFlowSnapshot? flow) =>
+         flow is null ? null :
+         flow.UnresolvedHoldTransactions.Count > 0 ? "HOLD確認待ち / 入力意図を画像・ロックと照合中" :
+@@ -140,7 +157,7 @@ public sealed class LiveDecisionSearchBridge
+     }
+ 
+     internal DecisionAnalysisRequest CreateDecisionAnalysisRequest(BoardSnapshot committedBoard, BoardTrackerSnapshot tracker) =>
+-        LiveDecisionSearchBridge.CreateRequest(committedBoard, tracker, _state.PieceFlowHistory?.Snapshot,
++        LiveDecisionSearchBridge.CreateRequest(committedBoard, tracker, SearchFlow().Flow,
+             new(_settings().Options, _settings().MaxTotalPieces, _state.BoardCommitGate?.CommittedVisualRevision ?? 0,
+                 _state.Snapshot?.CurrentSpinRecognition?.Candidates.Count ?? 0, _state.Snapshot?.AxisColumn,
+                 _state.LastAcceptedNextForDecisionTicks, _state.LastDecisionLockBoundary, _state.LiveVisionSessionId,
+@@ -163,6 +180,7 @@ public sealed class LiveDecisionSearchBridge
+         _state.Snapshot = _state.Snapshot with
+         {
+             CurrentDecisionAnalysis = unavailable,
++            CurrentHoldIsPredicted = false,
+             CurrentContinuationProbability = InvalidateContinuation(revision, timestampTicks, reason),
+         };
+         _publish();
+@@ -204,7 +222,7 @@ public sealed class LiveDecisionSearchBridge
+             _state.Snapshot is not { } snapshot)
+             return;
+         var gate = _state.BoardCommitGate;
+-        var flow = _state.PieceFlowHistory?.Snapshot;
++        var (flow, _) = SearchFlow();
+         var revision = Math.Max(0, gate?.CommittedVisualRevision ?? 0);
+         ContinuationProbabilityTelemetry? telemetry;
+         if (_state.BoardTracker?.Snapshot is not { } tracker || gate?.CommittedBoard is not { } committedBoard)
+diff --git a/src/TetrioParity.Desktop/OverlayWindow.xaml.cs b/src/TetrioParity.Desktop/OverlayWindow.xaml.cs
+index b964cf0..46b39c3 100644
+--- a/src/TetrioParity.Desktop/OverlayWindow.xaml.cs
++++ b/src/TetrioParity.Desktop/OverlayWindow.xaml.cs
+@@ -6,6 +6,7 @@ using System.Windows.Input;
+ using System.Windows.Interop;
+ using TetrioParity.Capture.Windows;
+ using TetrioParity.Core.Domain;
++using TetrioParity.Desktop.Live;
+ using TetrioParity.Engine.Models;
+ using TetrioParity.Engine.Ports;
+ 
+@@ -112,6 +113,7 @@ public partial class OverlayWindow : Window, IOverlaySink
+         OverlayDetectionDetail.ToolTip = eventStatus;
+         PresentContinuation(snapshot.CurrentContinuationProbability);
+         PresentSupplementalSearch(snapshot.CurrentDecisionAnalysis);
++        OverlaySearchState.Text = HoldAhead.WithMark(OverlaySearchState.Text, snapshot);
+         if (snapshot.CurrentDecisionAnalysis is { } decision)
+         {
+             var presentation = DecisionAnalysisPresentation.Create(decision);
+diff --git a/src/TetrioParity.Engine/Models/Observations.cs b/src/TetrioParity.Engine/Models/Observations.cs
+index d124f66..91651cc 100644
+--- a/src/TetrioParity.Engine/Models/Observations.cs
++++ b/src/TetrioParity.Engine/Models/Observations.cs
+@@ -139,6 +139,9 @@ public sealed record AnalysisSnapshot(
+     /// </summary>
+     public DecisionAnalysisTelemetry? CurrentDecisionAnalysis { get; init; }
+ 
++    /// <summary>The current search stands on the predicted outcome of a HOLD press that no picture has confirmed yet.</summary>
++    public bool CurrentHoldIsPredicted { get; init; }
++
+     /// <summary>
+     /// D1: P_1..P_5 continuation probabilities of the current decision point (latest context only). Null when the
+     /// experimental display is off.
+diff --git a/tests/TetrioParity.Continuation.Tests/Fixtures/hold-flows.txt b/tests/TetrioParity.Continuation.Tests/Fixtures/hold-flows.txt
+new file mode 100644
+index 0000000..071a441
+--- /dev/null
++++ b/tests/TetrioParity.Continuation.Tests/Fixtures/hold-flows.txt
+@@ -0,0 +1,940 @@
++#
++1000.0 epoch Retry
++1010.2 hold O
++1281.6 next JIOZS
++2117.9 next IOZSL
++8137.9 press HardDrop
++8150.3 next OZSLT
++8160.0 lock 1 J
++9456.2 press HardDrop
++9477.9 next ZSLTL
++9488.3 lock 1 I
++12700.9 press Hold
++12719.6 next SLTLZ
++20229.6 press HardDrop
++20263.5 next LTLZO
++20289.8 lock 1 Z
++24499.3 press Hold
++24549.3 hold S
++27368.2 press HardDrop
++#
++1000.0 epoch Retry
++1021.1 hold I
++1279.0 next JZSIO
++2115.0 next ZSIOL
++2187.8 press HardDrop
++2215.9 next SIOLT
++2259.7 lock 1 J
++2509.0 press HardDrop
++2519.5 next IOLTZ
++2542.8 lock 1 Z
++2700.3 press HardDrop
++2709.7 next OLTZI
++2715.4 lock 1 S
++3322.7 press HardDrop
++3353.3 next LTZIT
++3342.3 lock 1 I
++3377.7 press Hold
++3400.4 next TZITL
++3401.7 hold O
++3471.3 press HardDrop
++3482.0 next ZITLS
++3512.3 lock 1 L
++3744.4 press HardDrop
++3759.2 next ITLSJ
++3763.4 lock 1 T
++#
++1000.0 epoch GameStart
++1027.1 next JSILT
++1031.0 seed
++2157.4 next SILTZ
++2318.3 lost kept
++2341.6 seed
++2375.6 press HardDrop
++2402.9 next ILTZO
++2524.8 lost kept
++2551.8 press HardDrop
++2558.9 next LTZOS
++2730.7 seed
++2859.3 press HardDrop
++2873.4 next TZOSJ
++2905.0 lock 1 I
++3025.7 press HardDrop
++3046.7 next ZOSJI
++3056.6 lock 1 L
++3305.1 press HardDrop
++3334.8 next OSJIT
++3341.0 lock 1 T
++3605.1 press HardDrop
++3624.8 next SJITZ
++3655.2 press Hold
++3648.9 lock 1 Z
++3685.9 next JITZO
++3699.6 hold O
++3864.1 press HardDrop
++#
++1000.0 epoch Retry
++1010.3 hold J
++1270.9 next TOLIS
++2064.2 next OLISJ
++3674.6 press Hold
++3700.7 next LISJZ
++3702.1 hold T
++4194.7 press HardDrop
++4226.4 next ISJZZ
++4230.5 lock 1 O
++5725.0 press HardDrop
++5745.5 next SJZZL
++5759.6 lock 1 L
++#
++1000.0 lost
++1045.5 press HardDrop
++1109.8 press Hold
++1309.0 press HardDrop
++1360.7 press Hold
++1231.8 next TOSZI
++1569.5 press HardDrop
++1506.9 next OSZIL
++1975.8 press HardDrop
++2054.5 press Hold
++1780.2 next SZILZ
++2028.7 next ZILZL
++2375.3 press HardDrop
++2511.2 next ILZLS
++3282.7 seed
++5858.4 press Hold
++6142.1 press HardDrop
++6260.1 press Hold
++6344.7 press HardDrop
++6353.1 next LZLSJ
++6359.9 lock 1 S
++6732.2 press HardDrop
++6566.8 next ZLSJI
++6584.0 lock 1 Z
++6846.9 press Hold
++6981.3 press HardDrop
++6847.3 next LSJIO
++6849.8 hold I
++6829.5 lock 1 L
++7191.0 press HardDrop
++7006.8 next SJIOT
++7090.2 lock 1 I
++7287.8 next JIOTI
++7290.2 hold Z
++7280.4 lock 1 L
++8552.7 press HardDrop
++8646.9 next IOTIJ
++8613.5 lock 1 S
++8999.5 press Hold
++9193.8 press HardDrop
++9267.1 press Hold
++9421.8 press HardDrop
++9490.7 press Hold
++9319.4 next OTIJL
++9342.1 lock 1 Z
++9672.2 press HardDrop
++9536.9 next TIJLS
++9567.6 lock 1 J
++9780.3 next IJLSZ
++9754.6 lock 1 I
++10100.2 press HardDrop
++10019.9 hold O
++10356.7 press Hold
++10216.3 next JLSZO
++10253.6 lock 1 T
++10660.2 press HardDrop
++10841.3 next LSZOT
++10846.2 lock 1 O
++11114.7 hold I
++12198.8 press Hold
++12510.2 press HardDrop
++12563.3 next SZOTL
++12566.5 lock 1 I
++12847.4 press HardDrop
++12803.7 hold J
++12961.7 next ZOTLI
++13036.5 lock 1 L
++13289.8 press Hold
++13449.1 press HardDrop
++13617.2 press HardDrop
++13726.7 press Hold
++13615.1 next OTLIZ
++13575.3 lock 1 J
++13994.0 press HardDrop
++13817.9 next TLIZS
++13789.1 lock 1 Z
++14000.6 hold O
++14402.8 press HardDrop
++14215.4 next LIZST
++14252.3 lock 1 S
++14490.0 press Hold
++14642.9 press HardDrop
++14471.8 next IZSTO
++14474.3 lock 1 T
++14763.6 press Hold
++14635.8 next ZSTOJ
++15054.4 press HardDrop
++14877.5 lock 1 O
++15225.7 next STOJS
++15181.7 lock 1 L
++15450.1 hold I
++15711.8 press HardDrop
++15781.6 press Hold
++15981.5 press HardDrop
++15880.9 next TOJSZ
++15887.5 lock 1 Z
++16092.1 next OJSZI
++16117.3 lock 1 I
++16404.5 hold S
++18605.0 press HardDrop
++18842.6 press HardDrop
++18668.1 next JSZIT
++18670.0 lock 1 T
++18988.7 press HardDrop
++18886.0 next SZITL
++19158.0 press HardDrop
++19098.9 next ZITLJ
++19095.4 lock 2 ?
++19467.1 press Hold
++19318.1 next ITLJO
++19323.0 lock 1 S
++19953.8 press HardDrop
++19808.0 hold Z
++20103.6 press Hold
++20284.4 press HardDrop
++20048.8 next TLJOZ
++20065.6 lock 1 S
++20337.3 press Hold
++20510.3 press HardDrop
++20632.7 press Hold
++20505.6 next LJOZT
++20533.1 lock 1 Z
++20762.6 next JOZTI
++20751.9 lock 1 I
++21060.0 press HardDrop
++20987.2 hold L
++21202.4 next OZTIS
++21225.5 lock 1 T
++21538.3 press Hold
++21732.6 press HardDrop
++21835.7 press Hold
++22016.9 press HardDrop
++21869.8 next ZTISJ
++21935.8 lock 1 L
++22129.2 next TISJL
++22100.3 lock 1 J
++22374.0 hold O
++22722.1 press HardDrop
++22833.2 next ISJLO
++23069.6 press Hold
++22838.4 lock 1 Z
++23237.4 press HardDrop
++23491.0 press HardDrop
++23504.6 next SJLOS
++#
++1000.0 epoch Retry
++1351.2 next TLSJI
++2074.2 next LSJIO
++5217.3 press Hold
++5393.9 press HardDrop
++5162.5 next SJIOZ
++5369.5 next JIOZJ
++5790.6 press HardDrop
++5572.5 lock 1 L
++5763.1 hold T
++6080.7 press HardDrop
++6011.8 next IOZJT
++5996.2 lock 1 S
++6224.4 next OZJTS
++6503.3 press HardDrop
++6249.3 lock 1 J
++6725.6 press HardDrop
++6836.1 press HardDrop
++6671.7 next ZJTSL
++6711.1 lock 1 I
++6967.2 press Hold
++6887.4 lock 2 ?
++7092.6 next TSLZO
++7417.9 press HardDrop
++7530.8 press Hold
++7334.9 hold J
++7724.6 press HardDrop
++7557.5 next SLZOI
++7612.1 lock 1 T
++8000.2 press HardDrop
++7772.5 next LZOIS
++7784.3 lock 1 J
++8205.3 press HardDrop
++7990.3 hold T
++8183.4 next ZOISI
++8233.5 lock 1 S
++8434.6 next OISIO
++8429.6 lock 1 L
++8719.7 press HardDrop
++8924.3 next ISIOZ
++8886.0 lock 1 Z
++9235.8 press HardDrop
++9481.7 press HardDrop
++9574.1 press Hold
++9375.5 next SIOZL
++9396.4 lock 1 O
++9660.0 next IOZLJ
++9633.0 lock 1 I
++9923.9 press HardDrop
++9843.9 hold S
++10074.6 next OZLJT
++10137.7 lock 1 T
++14583.8 press HardDrop
++14584.9 next ZLJTI
++14650.9 lock 1 I
++16850.8 press Hold
++17160.0 press HardDrop
++17071.7 hold O
++17366.4 press HardDrop
++17444.7 press Hold
++17291.1 next LJTIO
++17232.9 lock 1 S
++17654.6 press HardDrop
++17456.1 next JTIOS
++17440.9 lock 1 Z
++17889.4 next TIOSJ
++17919.2 lock 1 O
++18227.1 press HardDrop
++18290.0 press Hold
++18167.3 hold L
++18495.0 press HardDrop
++18593.1 press Hold
++18405.9 next IOSJT
++18410.0 lock 1 J
++18649.0 next OSJTL
++18627.3 lock 1 L
++18912.4 press HardDrop
++19059.6 next SJTLZ
++19120.9 lock 1 T
++19384.7 hold I
++20233.2 press HardDrop
++20280.5 press Hold
++20461.0 press HardDrop
++20462.8 next JTLZI
++20442.6 lock 1 O
++20663.1 next TLZIO
++20666.9 lock 1 I
++20961.0 hold S
++21442.3 press HardDrop
++21537.6 press Hold
++21663.5 press HardDrop
++21702.8 lock 2 ?
++21880.1 next ZIOLT
++21890.9 hold T
++23433.8 press HardDrop
++23532.3 next IOLTZ
++23531.2 lock 1 L
++25447.7 press HardDrop
++25612.3 next OLTZS
++25585.2 lock 1 Z
++27965.8 press HardDrop
++28113.7 press Hold
++28062.2 next LTZSJ
++28098.2 lock 1 I
++28535.7 press HardDrop
++28490.1 hold O
++28672.7 next TZSJL
++28702.6 lock 1 T
++29583.0 press HardDrop
++29643.6 press Hold
++29583.7 next ZSJLZ
++29653.4 lock 1 L
++29828.2 press HardDrop
++29971.6 next SJLZO
++29911.5 lock 1 O
++30134.5 hold T
++36100.1 press HardDrop
++36216.0 next JLZOS
++36449.1 press HardDrop
++36218.5 lock 1 Z
++36706.0 press HardDrop
++36769.8 press Hold
++36599.9 next LZOSI
++36621.8 lock 1 S
++36765.6 next ZOSIJ
++36818.1 lock 1 J
++37046.9 press HardDrop
++36983.5 hold L
++37160.8 next OSIJT
++37148.9 lock 1 T
++40602.7 press HardDrop
++40693.9 press Hold
++40793.6 press HardDrop
++40762.0 next SIJTI
++40747.2 lock 1 Z
++40925.9 next IJTIT
++40934.1 lock 1 L
++41164.8 press HardDrop
++41144.3 hold O
++41383.1 press HardDrop
++41341.2 next JTITJ
++41345.0 lock 1 S
++41534.9 next TITJL
++41536.0 lock 1 I
++41969.1 press HardDrop
++42023.8 next ITJLO
++42026.3 lock 1 J
++42487.6 press HardDrop
++42505.0 next TJLOZ
++42528.8 lock 1 T
++44941.7 press Hold
++45330.8 press HardDrop
++45580.9 next JLOZS
++45561.7 lock 1 O
++45847.0 hold I
++47129.3 press Hold
++47452.6 hold T
++47829.3 press HardDrop
++47930.6 next LOZSO
++47900.1 lock 1 I
++49055.8 press Hold
++49476.4 press HardDrop
++49412.1 hold J
++49611.9 next OZSOI
++49677.9 lock 1 T
++52771.9 press Hold
++53052.1 hold L
++54110.3 press HardDrop
++54155.5 next ZSOIL
++54215.4 lock 1 J
++54727.1 press Hold
++55007.8 press HardDrop
++54947.9 hold O
++55145.4 press Hold
++55135.4 next SOILS
++55095.9 lock 1 L
++55327.6 press HardDrop
++55508.0 press HardDrop
++55462.6 next OILSZ
++55467.3 lock 1 O
++55675.8 next ILSZJ
++55681.8 hold Z
++55655.8 lock 1 S
++56034.2 press HardDrop
++56248.4 press HardDrop
++56066.2 next LSZJT
++56103.3 lock 1 O
++56303.8 next SZJTI
++56305.1 lock 1 I
++58208.3 press Hold
++58380.7 press HardDrop
++58451.0 press Hold
++58395.2 next ZJTIL
++58437.3 lock 1 Z
++58641.9 press HardDrop
++58690.9 press Hold
++58908.7 press HardDrop
++58764.6 next JTILZ
++58741.0 lock 1 L
++58924.5 next TILZT
++59135.4 lock 1 S
++59650.0 press HardDrop
++59999.4 press HardDrop
++59804.5 next ILZTO
++59779.8 lock 1 J
++60216.9 next LZTOS
++60207.6 lock 1 T
++62997.5 press Hold
++64144.7 press HardDrop
++64249.8 press Hold
++64509.0 press HardDrop
++64309.7 next ZTOSJ
++64377.6 lock 1 Z
++64592.4 next TOSJT
++64542.0 lock 1 I
++64798.1 hold L
++68839.9 press HardDrop
++68935.6 next OSJTJ
++68959.1 lock 1 Z
++69727.1 press Hold
++70081.9 hold T
++70824.6 press HardDrop
++71197.9 press HardDrop
++71003.7 next SJTJS
++71009.4 lock 1 L
++71429.1 next JTJSL
++71435.0 lock 1 O
++72696.2 press HardDrop
++72836.7 press Hold
++72881.7 next TJSLZ
++72863.5 lock 1 S
++73485.1 press HardDrop
++73284.8 hold J
++73489.2 next JSLZO
++73528.3 lock 1 T
++74155.1 press Hold
++74419.8 hold T
++75584.4 press HardDrop
++75826.7 press Hold
++75620.1 next SLZOI
++75818.6 lock 1 J
++76198.0 press HardDrop
++76231.5 next LZOIO
++76304.6 lock 1 T
++76522.5 hold J
++86436.5 press HardDrop
++86479.6 next ZOIOZ
++86498.9 lock 1 S
++92878.2 press HardDrop
++92929.5 next OIOZS
++93113.7 lock 1 L
++94190.8 press HardDrop
++94268.1 press Hold
++94240.1 next IOZST
++94241.7 lock 1 Z
++94790.3 press HardDrop
++94932.5 press Hold
++94728.4 hold O
++95138.1 press HardDrop
++94986.1 next OZSTI
++94966.2 lock 1 J
++95383.0 press HardDrop
++95156.6 next ZSTIL
++95205.2 lock 1 O
++95527.6 press HardDrop
++95391.5 hold I
++95592.5 lock 2 ?
++96010.2 press HardDrop
++95821.6 next TILJL
++96100.7 press Hold
++96065.9 next ILJLO
++96076.2 lock 1 S
++96646.6 press HardDrop
++96778.6 next LJLOT
++96789.1 lock 1 I
++97059.8 hold T
++102695.0 press HardDrop
++102835.3 next JLOTI
++102861.6 lock 1 I
++106504.1 press HardDrop
++106546.8 next LOTIS
++106552.5 lock 1 L
++107755.0 press Hold
++108061.8 hold J
++108837.7 next OTISJ
++110698.3 lost kept
++111863.3 press Hold
++112269.6 press HardDrop
++112288.6 next TISJZ
++112505.5 hold L
++114438.8 press Hold
++115079.3 press HardDrop
++114874.8 hold O
++115337.3 next ISJZS
++115973.2 press Hold
++116269.2 press HardDrop
++116381.3 press Hold
++116344.3 next SJZSJ
++116713.0 press HardDrop
++117020.8 press HardDrop
++116833.2 next JZSJT
++117138.7 press HardDrop
++117263.9 press Hold
++117038.1 next ZSJTI
++117470.7 press HardDrop
++117280.6 next SJTIZ
++117285.5 hold I
++117712.3 next JTIZL
++117913.3 hold Z
++119745.0 press HardDrop
++120003.0 press HardDrop
++120085.2 press Hold
++119930.9 next TIZLO
++120282.8 press HardDrop
++120145.1 next IZLOS
++120326.0 next ZLOSI
++120510.9 hold T
++121006.9 press HardDrop
++121076.2 next LOSIZ
++123656.1 press HardDrop
++123815.4 next OSIZL
++124645.1 seed
++128571.3 press HardDrop
++128724.4 next SIZLJ
++128707.5 lock 1 L
++#
++1000.0 epoch Retry
++1021.1 hold I
++1279.0 next JZSIO
++2115.0 next ZSIOL
++2187.8 press HardDrop
++2215.9 next SIOLT
++2259.7 lock 1 J
++2509.0 press HardDrop
++2519.5 next IOLTZ
++2542.8 lock 1 Z
++2700.3 press HardDrop
++2709.7 next OLTZI
++2715.4 lock 1 S
++3322.7 press HardDrop
++3353.3 next LTZIT
++3342.3 lock 1 I
++3377.7 press Hold
++3400.4 next TZITL
++3401.7 hold O
++3471.3 press HardDrop
++3482.0 next ZITLS
++3512.3 lock 1 L
++3744.4 press HardDrop
++3759.2 next ITLSJ
++3763.4 lock 1 T
++4058.4 press HardDrop
++4094.9 next TLSJO
++4091.0 lock 1 Z
++4130.0 press Hold
++4318.4 press HardDrop
++4354.9 next LSJOT
++4354.0 lock 1 O
++4357.0 hold I
++4393.5 press Hold
++4413.8 hold T
++4605.5 press HardDrop
++4614.1 next SJOTI
++4635.7 lock 1 I
++5069.0 press HardDrop
++5071.0 lock 1 L
++5093.1 next JOTIL
++5312.2 press HardDrop
++5321.7 next OTILJ
++5337.3 lock 1 S
++5538.2 press HardDrop
++5583.6 next TILJZ
++5572.5 lock 1 J
++6323.8 press HardDrop
++6332.4 next ILJZO
++6347.8 lock 1 O
++6947.3 press HardDrop
++6965.3 next LJZOS
++6960.8 lock 1 T
++7013.8 press Hold
++7503.3 press HardDrop
++7526.3 next JZOSI
++7534.7 lock 1 T
++7571.0 hold I
++9696.2 press Hold
++9728.6 hold L
++10536.8 press HardDrop
++10552.0 next ZOSIL
++10585.6 lock 1 I
++10881.3 press HardDrop
++10905.0 next OSILT
++10916.1 lock 1 J
++10953.8 press Hold
++11004.8 hold Z
++11161.0 press HardDrop
++11181.5 next SILTJ
++11188.4 lock 1 L
++11329.9 press HardDrop
++11341.2 next ILTJO
++11348.4 lock 1 O
++11743.2 press HardDrop
++11756.6 next LTJOZ
++11769.2 lock 1 S
++15154.3 press HardDrop
++15181.9 next TJOZS
++15177.7 lock 1 I
++15233.3 press Hold
++15283.2 hold L
++15433.0 press HardDrop
++15475.4 next JOZST
++15499.3 lock 1 Z
++16103.0 press HardDrop
++16148.8 next OZSTO
++16143.1 lock 1 T
++16511.2 press HardDrop
++16515.5 next ZSTOJ
++16546.5 lock 1 J
++16817.5 press HardDrop
++16831.4 next STOJL
++16858.7 lock 1 O
++16888.2 press Hold
++16938.9 hold Z
++17094.3 press HardDrop
++17108.4 next TOJLI
++17124.2 lock 1 L
++17192.1 press Hold
++17228.1 hold S
++17549.3 press HardDrop
++17556.5 lock 1 Z
++17568.5 next OJLIZ
++18162.7 press Hold
++18195.4 hold T
++18415.6 press HardDrop
++18440.9 next JLIZS
++18446.9 lock 1 S
++19269.2 press HardDrop
++19298.6 next LIZSJ
++19314.6 lock 1 O
++19489.5 press HardDrop
++19518.4 next IZSJZ
++19518.1 lock 1 J
++19651.2 press HardDrop
++19681.7 next ZSJZL
++19674.7 lock 1 L
++20048.0 press HardDrop
++20073.1 next SJZLI
++20079.9 lock 1 I
++20273.5 press HardDrop
++20304.4 next JZLIS
++20319.7 lock 1 Z
++21151.0 press HardDrop
++21184.2 next ZLIST
++21183.9 lock 1 S
++21327.0 press Hold
++21353.2 hold J
++21735.8 press HardDrop
++21758.5 next LISTO
++21760.4 lock 1 T
++22197.1 press HardDrop
++22215.1 next ISTOO
++22230.2 lock 1 Z
++22573.2 press HardDrop
++22590.5 next STOOT
++22604.4 lock 1 L
++23275.5 press Hold
++23581.6 press HardDrop
++23637.0 next TOOTS
++23626.5 lock 1 J
++23627.2 hold I
++23900.0 press HardDrop
++23924.7 next OOTSI
++23932.4 lock 1 ?
++24328.6 press HardDrop
++24340.8 next OTSIJ
++24349.8 lock 1 T
++31829.0 press HardDrop
++31853.7 next TSIJL
++31854.1 lock 1 O
++32135.8 press HardDrop
++32174.8 next SIJLZ
++32181.3 lock 1 O
++32703.6 press Hold
++32737.8 hold T
++33022.1 press HardDrop
++33032.9 next IJLZZ
++33055.4 lock 1 I
++35309.2 press HardDrop
++35324.3 next JLZZJ
++35344.0 lock 1 S
++35489.3 press HardDrop
++35511.1 next LZZJT
++35518.3 lock 1 I
++35803.3 press HardDrop
++35828.3 next ZZJTS
++35852.5 lock 1 J
++36273.6 press HardDrop
++36281.8 lock 1 L
++36293.4 next ZJTSO
++36764.2 press HardDrop
++36788.0 next JTSOL
++36799.8 lock 1 Z
++36844.8 press Hold
++36877.2 hold Z
++37199.6 press HardDrop
++37224.3 next TSOLI
++37219.3 lock 1 T
++37332.9 press HardDrop
++37354.5 next SOLIT
++37359.2 lock 1 J
++38128.7 press Hold
++38153.4 hold T
++38306.0 press HardDrop
++38336.9 next OLITI
++38359.6 lock 1 Z
++38685.5 press HardDrop
++38702.0 lock 1 S
++38728.4 next LITIJ
++38968.3 press HardDrop
++39015.1 next ITIJL
++39013.5 lock 1 O
++39347.7 press HardDrop
++39371.7 next TIJLZ
++39383.8 lock 1 L
++39618.0 press HardDrop
++39652.9 next IJLZO
++39644.1 lock 1 I
++46775.5 press HardDrop
++46812.2 next JLZOS
++46826.9 lock 1 T
++47273.5 press Hold
++49422.1 press HardDrop
++49440.8 lock 1 T
++49462.9 next LZOSI
++49479.8 hold I
++49585.1 press HardDrop
++49612.4 next ZOSIJ
++49643.0 lock 1 J
++49685.5 press Hold
++49740.3 hold L
++50836.2 next OSIJZ
++50854.8 lock 1 I
++50909.4 press Hold
++50962.5 hold Z
++51261.7 press HardDrop
++51289.5 next SIJZS
++51292.7 lock 1 L
++52213.6 press Hold
++52255.7 hold O
++52413.5 press HardDrop
++52432.9 next IJZSO
++52461.4 lock 1 Z
++52633.2 press HardDrop
++52672.4 next JZSOL
++52680.0 lock 1 S
++52910.2 press HardDrop
++52930.2 next ZSOLT
++52944.2 lock 1 I
++52963.1 press Hold
++52999.1 hold J
++53155.3 press HardDrop
++53174.0 next SOLTJ
++53193.9 lock 1 O
++53242.0 press Hold
++53309.8 hold Z
++53491.2 press HardDrop
++53530.3 next OLTJO
++53522.6 lock 1 J
++54267.3 press Hold
++54293.5 hold S
++54813.5 press HardDrop
++54823.5 next LTJOL
++54859.9 lock 1 Z
++55047.5 press HardDrop
++55064.8 next TJOLI
++55094.5 lock 1 O
++55517.9 press HardDrop
++55522.4 next JOLIZ
++55530.6 lock 1 L
++55790.6 press HardDrop
++55812.9 next OLIZS
++55814.3 lock 1 T
++56036.6 press HardDrop
++56058.8 next LIZST
++56060.0 lock 1 J
++57597.9 press HardDrop
++57642.3 next IZSTI
++57640.7 lock 1 O
++57849.5 press HardDrop
++57866.7 next ZSTIZ
++57874.8 lock 1 L
++57960.2 press Hold
++58171.9 press HardDrop
++58221.0 next STIZS
++58219.5 lock 1 S
++58220.8 hold I
++58519.1 press HardDrop
++58536.0 next TIZSL
++58573.1 lock 1 Z
++59531.6 press HardDrop
++59555.0 next IZSLJ
++59569.7 lock 1 S
++60958.4 press Hold
++60987.7 hold T
++61195.0 press HardDrop
++61211.4 next ZSLJO
++61211.5 lock 1 I
++61449.3 press HardDrop
++61474.0 next SLJOT
++61478.0 lock 1 I
++#
++1000.0 epoch Retry
++1271.7 next TLOJS
++2105.0 next LOJSZ
++5030.6 press Hold
++5062.0 next OJSZI
++6012.2 press HardDrop
++6036.8 next JSZIO
++6041.2 lock 1 L
++6072.8 hold T
++8473.3 press HardDrop
++8518.7 next SZIOS
++8523.3 lock 1 O
++24587.1 press HardDrop
++24632.9 next ZIOSJ
++24639.2 lock 1 J
++38183.3 press HardDrop
++38218.8 next IOSJT
++38239.2 lock 1 S
++40471.0 press HardDrop
++40498.0 next OSJTI
++40544.7 lock 1 Z
++41856.1 press HardDrop
++41889.4 next SJTIZ
++41888.3 lock 1 I
++43527.4 press HardDrop
++43551.7 next JTIZL
++43561.6 lock 1 O
++45493.4 press HardDrop
++45522.4 next TIZLT
++45522.5 lock 1 S
++47007.3 press Hold
++48130.0 press HardDrop
++48144.9 next IZLTL
++48145.8 lock 1 T
++48175.6 hold J
++49687.4 press Hold
++50564.3 press HardDrop
++50570.4 next ZLTLO
++50607.4 hold T
++50607.8 lock 1 J
++55676.7 press Hold
++56711.2 press HardDrop
++56726.5 next LTLOS
++56732.8 lock 1 T
++56748.4 hold I
++58433.6 press Hold
++59202.6 press HardDrop
++59238.1 next TLOSI
++59250.7 lock 1 I
++59251.5 hold Z
++62128.3 press HardDrop
++62145.6 next LOSIZ
++62156.4 lock 1 L
++63090.6 press Hold
++63680.6 press HardDrop
++63693.6 next OSIZJ
++63704.7 hold T
++63726.8 lock 1 Z
++65206.7 press HardDrop
++65228.9 next SIZJZ
++65239.3 lock 1 L
++65977.1 press Hold
++66604.6 press HardDrop
++66629.9 next IZJZS
++66633.8 lock 1 T
++66634.7 hold O
++71455.1 press HardDrop
++71480.2 next ZJZSI
++71490.4 lock 1 S
++76548.0 press Hold
++78380.6 press HardDrop
++78390.8 next JZSIO
++78415.2 hold I
++78416.6 lock 1 O
++90236.2 lost kept
++153610.2 next ITJOT
++153972.7 next ZITJO
++154199.6 seed
++221555.3 press Hold
++221659.6 press Hold
++221821.6 press Hold
++221960.0 press Hold
++221962.4 hold Empty
++222040.7 next LOITS
++222074.3 press Hold
++222197.3 press Hold
++222333.2 press Hold
++222467.5 press Hold
++222616.5 press Hold
++222763.0 press Hold
++222903.1 press Hold
++223043.2 press Hold
++223167.9 press Hold
++223254.8 next ITSJZ
++223314.2 press Hold
++223446.2 press Hold
+diff --git a/tests/TetrioParity.Continuation.Tests/HoldAheadTests.cs b/tests/TetrioParity.Continuation.Tests/HoldAheadTests.cs
+new file mode 100644
+index 0000000..e4579cf
+--- /dev/null
++++ b/tests/TetrioParity.Continuation.Tests/HoldAheadTests.cs
+@@ -0,0 +1,279 @@
++using System.Globalization;
++using TetrioParity.ContinuationRuntime;
++using TetrioParity.Core.Domain;
++using TetrioParity.Desktop.Live;
++using TetrioParity.Engine.Models;
++using TetrioParity.Engine.Ports;
++using TetrioParity.Engine.Realtime;
++using TetrioParity.Tracking;
++using TetrioParity.Tracking.PieceFlow;
++
++namespace TetrioParity.Continuation.Tests;
++
++/// <summary>HOLD ahead of its picture (HoldAhead). hold-flows.txt: piece letters and times of logged games, nothing else.</summary>
++internal static class HoldAheadTests
++{
++    private const long Ms = 10_000;
++
++    /// <summary>One HOLD press of a replayed log. Shown: the CURRENT the search last stood on before the drop. Locked: the piece the board showed next.</summary>
++    internal sealed class Press
++    {
++        internal int File; internal double At; internal string Before = ""; internal CellKind? Predicted, Shown, Locked, DroppedOn;
++        internal bool Withdrawn, Dropped, Clean; internal double? ConfirmedAfter;
++        /// <summary>Until the search has a state: with and without the prediction. Until the drop when there was none.</summary>
++        internal double Ahead, Normal, UntilDrop;
++        public override string ToString() => $"{File}\t{At:F1}\t{Before}\tpredicted={Predicted?.ToString() ?? "-"} shown={DroppedOn?.ToString() ?? "-"} locked={Locked?.ToString() ?? "?"} withdrawn={Withdrawn} confirmed={ConfirmedAfter:F0} drop={UntilDrop:F0}";
++    }
++
++    internal static List<Press> Replay(IEnumerable<string> lines)
++    {
++        var result = new List<Press>();
++        var h = new CausalPieceFlowHistory();
++        Press? open = null;
++        long press = 0, revision = 0;
++        var file = 0;
++        static CellKind Kind(char c) => Enum.Parse<CellKind>(c.ToString());
++        static bool Ready(CausalPieceFlowSnapshot f) => f.UnresolvedHoldTransactions.Count == 0 && f.Current is not null && !f.AwaitingNext &&
++            f.EpochPhase == GameEpochPhase.Playing;
++        foreach (var line in lines)
++        {
++            if (line.StartsWith('#'))
++            {
++                file++; h = new(); h.BeginEpoch(GameEpochReason.InitialConnection, 1); open = null; revision = 0;
++                continue;
++            }
++            var p = line.Split(' ');
++            var ms = double.Parse(p[0], CultureInfo.InvariantCulture);
++            var at = (long)(ms * Ms);
++            var before = h.Snapshot;
++            switch (p[1])
++            {
++                case "epoch": h.BeginEpoch(Enum.Parse<GameEpochReason>(p[2]), at, knownEmptyHold: p[2] is "GameStart" or "Retry"); revision = 0; open = null; break;
++                case "lost": h.BeginEpoch(GameEpochReason.HistoryLost, at, policy: p.Length > 2 ? PieceFlowEpochPolicy.PreserveConfirmedFacts : PieceFlowEpochPolicy.ResetAll); revision = 0; open = null; break;
++                case "seed": h.ConfirmInitialVisualState(at); break;
++                case "next": h.ObserveNext(new NextObservation(p[2].Select(Kind).ToArray(), .8, at, "x")); break;
++                case "hold":
++                    var state = p[2].Length == 1 ? HoldVisualState.Piece : Enum.Parse<HoldVisualState>(p[2]);
++                    h.ObserveHold(new HoldObservation(state, state == HoldVisualState.Piece ? Kind(p[2][0]) : null, .9, at, "x", 0, 0));
++                    break;
++                case "garbage": open = null; break;
++                case "lock":
++                    var count = int.Parse(p[2]);
++                    CellKind? piece = p[3] == "?" ? null : Kind(p[3][0]);
++                    h.ObserveLock(new PieceFlowLockObservation(at, 0, 0, revision += count, piece, count));
++                    if (open is not null) { open.Locked = piece; open.Clean = count == 1 && piece is not null; open = null; }
++                    break;
++                case "press":
++                    var action = Enum.Parse<GameAction>(p[2]);
++                    h.ObserveInput(new InputSignal(action, KeyTransition.Down, at, ++press));
++                    h.ObserveInput(new InputSignal(action, KeyTransition.Up, at + 1, press));
++                    if (action == GameAction.HardDrop && open is { Dropped: false }) { open.Dropped = true; open.UntilDrop = ms - open.At; open.DroppedOn = open.Shown; }
++                    if (action != GameAction.Hold) break;
++                    open = new() { File = file, At = ms, Before = $"{before.Current?.ToString() ?? "?"},{(before.HoldUnknown ? "?" : before.Held?.ToString() ?? "0")},{(before.HoldAvailable ? 1 : 0)},{string.Concat(before.Next)}", Ahead = double.NaN, Normal = double.NaN };
++                    open.Predicted = HoldAhead.Predict(h.Snapshot)?.Current;
++                    result.Add(open);
++                    break;
++            }
++            if (open is not { Dropped: false }) continue;
++            var flow = h.Snapshot;
++            var ready = Ready(flow);
++            var ahead = HoldAhead.Predict(flow);
++            var shown = ready ? flow.Current : ahead?.Current;
++            if (ready && double.IsNaN(open.Normal)) { open.Normal = ms - open.At; open.ConfirmedAfter = open.Normal; if (open.Predicted is { } q && flow.Current != q) open.Withdrawn = true; }
++            if (shown is not null && double.IsNaN(open.Ahead)) open.Ahead = ms - open.At;
++            open.Shown = shown;
++        }
++        return result;
++    }
++
++    /// <summary>--hold-flows &lt;file&gt;: the same replay over every log.</summary>
++    internal static int Run(string path)
++    {
++        var all = Replay(File.ReadLines(path));
++        Console.WriteLine($"HOLD presses {all.Count}, predicted {all.Count(p => p.Predicted is not null)}, single clean lock after {all.Count(p => p.Clean)}");
++        var used = all.Where(p => p.Predicted is not null && p.Clean && p.Dropped).ToList();
++        Console.WriteLine($"predicted, dropped, clean {used.Count}: shown piece = locked {used.Count(p => p.DroppedOn == p.Locked)}, other {used.Count(p => p.DroppedOn is { } d && d != p.Locked)}, nothing shown {used.Count(p => p.DroppedOn is null)}, withdrawn before the drop {used.Count(p => p.Withdrawn)}");
++        var dropped = all.Where(p => p.Dropped).ToList();
++        double Sum(Func<Press, double> f) => dropped.Sum(p => Math.Min(double.IsNaN(f(p)) ? p.UntilDrop : f(p), 20_000)) / 1000;
++        Console.WriteLine($"press to drop {dropped.Sum(p => Math.Min(p.UntilDrop, 20_000)) / 1000:F0} s in {dropped.Count}; without a state to search {Sum(p => p.Normal):F0} s, with the prediction {Sum(p => p.Ahead):F0} s; no state at all {dropped.Count(p => double.IsNaN(p.Normal))} -> {dropped.Count(p => double.IsNaN(p.Ahead))}");
++        foreach (var p in all.Where(p => p.Withdrawn || p.Predicted is not null && p.Clean && p.Predicted != p.Locked)) Console.WriteLine(p);
++        Console.WriteLine("not predicted:");
++        foreach (var g in all.Where(p => p.Predicted is null).GroupBy(p => (Unknown: p.Before.Contains('?'), Avail: p.Before.Contains(",1,"), Next: !p.Before.EndsWith(',')))) Console.WriteLine($"  {g.Key} {g.Count()}");
++        return 0;
++    }
++
++    private static HoldTransactionBefore Before(CellKind? current, CellKind? held, bool available, string next, PieceFlowHoldKnowledge? knowledge = null) =>
++        new(current, held, knowledge ?? (held is null ? PieceFlowHoldKnowledge.Empty : PieceFlowHoldKnowledge.Piece), available, 3) { Next = next.Select(c => Enum.Parse<CellKind>(c.ToString())).ToArray() };
++
++    private static CausalPieceFlowSnapshot Flow(HoldTransactionBefore before, long sinceLock = 100 * Ms, int presses = 1, bool pendingLock = false, bool preSpawn = false,
++        GameEpochPhase phase = GameEpochPhase.Playing)
++    {
++        const long pressed = 1000 * Ms;
++        var press = new PendingHoldTransaction(1, 1, pressed, 1, 3, before, preSpawn, HoldTransactionStatus.StillPending, HoldTransactionEvidence.None, pressed);
++        return new(null, null, true, false, before.Held is null ? [] : before.Next, true, 900 * Ms, pressed - sinceLock, 2, 0, pressed)
++        { EpochPhase = phase, HasPendingLockIntent = pendingLock, UnresolvedHoldTransactions = Enumerable.Repeat(press, presses).ToArray(), GameEpoch = 1, TurnId = 3 };
++    }
++
++    internal static void Rules()
++    {
++        var swap = Before(CellKind.S, CellKind.T, true, "LJIOZ");
++        var f = HoldAhead.Predict(Flow(swap))!;
++        Program.Check(f is { Current: CellKind.T, Held: CellKind.S, HoldUnknown: false, HoldAvailable: false, HoldAvailabilityKnown: true, AwaitingNext: false, UnresolvedHoldTransactions.Count: 0 } &&
++            string.Concat(f.Next) == "LJIOZ", "HOLD with a piece: swapped, NEXT as before");
++        f = HoldAhead.Predict(Flow(Before(CellKind.S, null, true, "LJIOZ")))!;
++        Program.Check(f is { Current: CellKind.L, Held: CellKind.S, HoldAvailable: false } && string.Concat(f.Next) == "JIOZ", "empty HOLD: NEXT moves up");
++        CausalPieceFlowSnapshot Seen(HoldTransactionBefore before, long after) => Flow(before) with { Freshness = new(HoldAtTicks: (1000 + after) * Ms) };
++        Program.Check(HoldAhead.Predict(Seen(swap, 60)) is not null && HoldAhead.Predict(Seen(swap, 200)) is null, "a late picture without the new HOLD");
++        Program.Check(HoldAhead.Predict(Seen(Before(CellKind.S, CellKind.S, true, "LJIOZ"), 500)) is not null, "the same piece twice: no picture can tell");
++        void No(string why, CausalPieceFlowSnapshot? flow) => Program.Check(HoldAhead.Predict(flow) is null, why);
++        No("no flow", null);
++        No("no press", Flow(swap, presses: 0));
++        No("two presses", Flow(swap, presses: 2));
++        No("CURRENT not known", Flow(Before(null, CellKind.T, true, "LJIOZ")));
++        No("HOLD not known", Flow(Before(CellKind.S, null, true, "LJIOZ", PieceFlowHoldKnowledge.Unknown)));
++        No("HOLD used", Flow(Before(CellKind.S, CellKind.T, false, "LJIOZ")));
++        No("NEXT not known", Flow(Before(CellKind.S, CellKind.T, true, "")));
++        No("a drop without its board", Flow(swap, pendingLock: true));
++        No("30 ms after a lock", Flow(swap, sinceLock: 30 * Ms));
++        No("before a lock", Flow(swap, sinceLock: -1));
++        No("before the piece appears", Flow(swap, preSpawn: true));
++        No("NEXT moved on", Flow(swap) with { Next = Before(null, null, true, "JIOZT").Next });
++        No("not playing", Flow(swap, phase: GameEpochPhase.Recovering));
++        Program.Check(HoldAhead.Predict(Flow(swap) with { LastLockAtTicks = long.MinValue }) is not null, "first piece of a game");
++        Program.Check(HoldAhead.Enabled(_ => null) && HoldAhead.Enabled(_ => "1") && !HoldAhead.Enabled(_ => "0") && !HoldAhead.Enabled(_ => " Off "), "switch");
++    }
++
++    /// <summary>
++    /// The six presses of the logs after which another piece than the predicted one was locked (four in September, two on 24 December), each from the last
++    /// full restart of the piece flow on, and two stretches of ordinary play.
++    /// </summary>
++    internal static void LoggedFlows()
++    {
++        var all = Replay(File.ReadLines(Path.Combine(RecordedFlowTests.Fixtures, "hold-flows.txt")));
++        Press Last(int file, string before) => all.Last(p => p.File == file && p.Before == before);
++        // The picture took the prediction back within 26 ms; what stood there at the drop was right.
++        foreach (var (file, before) in new[] { (1, "O,O,1,ZSLTL"), (4, "T,J,1,OLISJ") })
++        {
++            var p = Last(file, before);
++            Program.Check(p is { Predicted: not null, Withdrawn: true, ConfirmedAfter: < 30 } && p.DroppedOn == p.Locked && p.Predicted != p.Locked, p.ToString());
++        }
++        // Not predicted, within 50 ms of a lock.
++        Program.Check(Last(2, "O,I,1,LTZIT").Predicted is null && Last(3, "O,0,1,SJITZ").Predicted is null, "HOLD for the next piece");
++        // The board of the lock came 10 ms after the press and ended the prediction.
++        Program.Check(Last(5, "T,O,1,ISJLO") is { Predicted: CellKind.O, Locked: CellKind.Z, Dropped: false }, "HOLD just before the board of a lock");
++        // Not wrong after all: O was dropped 296 ms later, but no board was read until a later piece.
++        Program.Check(Last(6, "T,O,1,ISJZS") is { Predicted: CellKind.O, DroppedOn: CellKind.O, UntilDrop: < 300 }, "drop without a board");
++        var play = all.Where(p => p is { Predicted: not null, Clean: true, Dropped: true }).ToList();
++        Program.Check(play.Count >= 30 && play.All(p => p.DroppedOn == p.Locked), $"{play.Count} presses: the piece shown at the drop is the piece locked");
++        Program.Check(play.All(p => p.Ahead == 0), "the search has its state at the press");
++    }
++
++    private static (Program.Fixture Fixture, List<RecordedFlowTests.Placement> Flow, List<ContinuationRootRequest> Asked) Game()
++    {
++        var asked = new List<ContinuationRootRequest>();
++        var fixture = new Program.Fixture(new RecordedFlowTests.Recorder(RecordedFlowTests.Exact(Path.Combine(RecordedFlowTests.Fixtures, "queue", "tiny-row")), asked));
++        fixture.Controller.Search.HoldAheadEnabled = true; // Whatever the environment says.
++        fixture.LoadModel();
++        return (fixture, RecordedFlowTests.Read(), asked);
++    }
++
++    private const long Turn = 1000 * Ms;
++    private static bool Running(AnalysisSnapshot s) => s.CurrentDecisionAnalysis?.State is DecisionAnalysisState.Searching or DecisionAnalysisState.Completed;
++
++    internal static void PictureConfirms()
++    {
++        var (fixture, flow, asked) = Game();
++        using var _ = fixture;
++        long? context = null;
++        var evaluations = 0;
++        int swaps = 0, stores = 0;
++        fixture.Play(flow, () =>
++        {
++            fixture.AwaitCompleted();
++            var s = fixture.Runtime.Snapshot!;
++            Program.Check(Running(s) && !s.CurrentHoldIsPredicted && HoldAhead.WithMark("x", s) == "x", "confirmed: no mark");
++            if (context is { } c)
++            {
++                Program.Equal(c, s.CurrentDecisionAnalysis!.ContextId);
++                Program.Equal(evaluations, asked.Count);
++            }
++            context = null;
++        }, Turn, (i, _) =>
++        {
++            var s = fixture.Runtime.Snapshot!;
++            Program.Check(Running(s) && s.CurrentHoldIsPredicted && HoldAhead.WithMark("x", s) == "HOLD 反映中 · x", $"placement {i}: search at the press, with the mark");
++            Program.Check(fixture.Flow.UnresolvedHoldTransactions.Count == 1, "the piece flow itself still waits for the picture");
++            if (flow[i].Hold is not { } held)
++            {
++                stores++; // NEXT has four pieces until the picture; then the search starts again with five.
++                Program.Equal(ContinuationProbabilityState.Unavailable, s.CurrentContinuationProbability!.State);
++                return;
++            }
++            swaps++;
++            fixture.AwaitCompleted();
++            Program.Check(asked[^1].HoldUsed && asked[^1].Current == ContinuationProbabilityRequest.PieceIndex(held), "P_n of the piece from HOLD");
++            (context, evaluations) = (fixture.Runtime.Snapshot!.CurrentDecisionAnalysis!.ContextId, asked.Count);
++        });
++        Program.Check((swaps, stores) == (11, 1), $"{swaps} swaps, {stores} into the empty HOLD");
++    }
++
++    /// <summary>Plays up to the first HOLD that swaps two different pieces and runs the test between the press and the picture.</summary>
++    private static void AtFirstSwap(Program.Fixture fixture, List<RecordedFlowTests.Placement> flow, Action<RecordedFlowTests.Placement, long> test)
++    {
++        var at = flow.FindIndex(p => p is { HoldUsed: true, Hold: not null } && p.Hold != p.Current);
++        var ran = false;
++        fixture.Play(flow.Take(at + 1).ToList(), () => { }, Turn, (i, time) => { if (i == at) { test(flow[i], time); ran = true; } });
++        Program.Check(ran, "the test ran");
++    }
++
++    internal static void PictureDisagrees()
++    {
++        var (fixture, flow, _) = Game();
++        using var ___ = fixture;
++        AtFirstSwap(fixture, flow, (p, at) =>
++        {
++            Program.Check(fixture.Runtime.Snapshot!.CurrentHoldIsPredicted, "predicted");
++            fixture.ObserveHold(p.Hold, at + 50 * Ms); // The old HOLD: perhaps the picture is only late.
++            Program.Check(fixture.Runtime.Snapshot!.CurrentHoldIsPredicted, "still predicted after 50 ms");
++            fixture.ObserveHold(p.Hold, at + 210 * Ms); // The game did not take the press.
++            var s = fixture.Runtime.Snapshot!;
++            Program.Check(!s.CurrentHoldIsPredicted && s.CurrentDecisionAnalysis is { State: DecisionAnalysisState.Unavailable, Reason: { } reason } && reason.StartsWith("HOLD確認待ち"), "withdrawn");
++            Program.Equal(ContinuationProbabilityState.Unavailable, s.CurrentContinuationProbability!.State);
++        });
++        // The picture shows a third piece: CURRENT is not known any more.
++        var (other, _, _) = Game();
++        using var __ = other;
++        AtFirstSwap(other, flow, (p, at) =>
++        {
++            Program.Check(other.Runtime.Snapshot!.CurrentHoldIsPredicted, "predicted");
++            other.ObserveHold(new[] { CellKind.I, CellKind.O, CellKind.Z }.First(k => k != p.Hold && k != p.Current), at + 20 * Ms);
++            var s = other.Runtime.Snapshot!;
++            Program.Check(!s.CurrentHoldIsPredicted && !Running(s), "withdrawn at once");
++        });
++    }
++
++    internal static void DropBeforeThePicture()
++    {
++        var (fixture, flow, _) = Game();
++        using var __ = fixture;
++        AtFirstSwap(fixture, flow, (_, at) =>
++        {
++            Program.Check(fixture.Runtime.Snapshot!.CurrentHoldIsPredicted, "predicted");
++            fixture.Controller.BoardObservations.ApplyLiveInput(new(new InputSignal(GameAction.HardDrop, KeyTransition.Down, at + 5 * Ms, 900), IsRetry: false, Accepted: true, 0));
++            var s = fixture.Runtime.Snapshot!;
++            Program.Check(!s.CurrentHoldIsPredicted && !Running(s), "nothing is suggested between the drop and its board");
++        });
++    }
++
++    internal static void SwitchedOff()
++    {
++        var (fixture, flow, _) = Game();
++        using var __ = fixture;
++        fixture.Controller.Search.HoldAheadEnabled = false;
++        AtFirstSwap(fixture, flow, (_, _) =>
++        {
++            var s = fixture.Runtime.Snapshot!;
++            Program.Check(!s.CurrentHoldIsPredicted && s.CurrentDecisionAnalysis is { State: DecisionAnalysisState.Unavailable, Reason: { } reason } && reason.StartsWith("HOLD確認待ち"), "waits as before");
++        });
++    }
++}
+diff --git a/tests/TetrioParity.Continuation.Tests/Program.cs b/tests/TetrioParity.Continuation.Tests/Program.cs
+index fb90e0f..ae6aa13 100644
+--- a/tests/TetrioParity.Continuation.Tests/Program.cs
++++ b/tests/TetrioParity.Continuation.Tests/Program.cs
+@@ -26,6 +26,7 @@ internal static class Program
+ 
+     private static int Main(string[] args)
+     {
++        if (args is ["--hold-flows", var flows]) return HoldAheadTests.Run(flows);
+         if (args is ["--fake-refiner", var mode]) return RefinerTests.Fake(mode);
+         var logs = Path.Combine(Path.GetTempPath(), $"tetrio-continuation-tests-{Environment.ProcessId}");
+         DiagnosticLog.Initialize(logs);
+@@ -86,6 +87,12 @@ internal static class Program
+             ("refiner process: crash, restart limit, stuck", RefinerTests.CrashAndRestart),
+             ("refiner process under fast play", RefinerTests.FastPlayWithProcess),
+             ("decision search: short first slices", DecisionSliceTests.FirstSlicesAreShort),
++            ("HOLD ahead: when the outcome is certain", HoldAheadTests.Rules),
++            ("HOLD ahead: logged games, wrong presses included", HoldAheadTests.LoggedFlows),
++            ("HOLD ahead: search at the press, only the mark goes with the picture", HoldAheadTests.PictureConfirms),
++            ("HOLD ahead: withdrawn when the picture disagrees", HoldAheadTests.PictureDisagrees),
++            ("HOLD ahead: a drop before the picture ends it", HoldAheadTests.DropBeforeThePicture),
++            ("HOLD ahead: switched off", HoldAheadTests.SwitchedOff),
+             ("recorded game through the live wiring vs Python", RecordedFlowTests.ThroughTheLiveWiring),
+             ("recorded game, all bags vs Python", RecordedFlowTests.AllBags),
+         };
+@@ -849,9 +856,9 @@ internal static class Program
+ 
+         /// <summary>
+         /// Plays recorded placements as the recognizer and the keyboard hook report them; check runs after every new root
+-        /// (a new piece, and again after HOLD).
++        /// (a new piece, and again after HOLD). step: ticks from one placement to the next; holdPressed runs before the picture of a HOLD.
+         /// </summary>
+-        internal void Play(List<RecordedFlowTests.Placement> flow, Action check)
++        internal void Play(List<RecordedFlowTests.Placement> flow, Action check, long step = 100, Action<int, long>? holdPressed = null)
+         {
+             Controller.Recovery.BeginScene(GameEpochReason.GameStart, 10, resetVision: false, layoutRevision: 1);
+             var session = Runtime.LiveVisionSessionId;
+@@ -871,10 +878,11 @@ internal static class Program
+             check();
+             for (var i = 0; i < flow.Count; i++)
+             {
+-                var at = 100 * (i + 1);
++                var at = step * (i + 1);
+                 if (flow[i].HoldUsed)
+                 {
+                     Press(GameAction.Hold, at);
++                    holdPressed?.Invoke(i, at);
+                     if (flow[i].Hold is null) Apply(null, Next(RecordedFlowTests.NextAfterStore(flow, i), at + 10), null, at + 10);
+                     ObserveHold(flow[i].HoldAfter, at + 11);
+                     check();
+diff --git a/tests/TetrioParity.Continuation.Tests/RecordedFlowTests.cs b/tests/TetrioParity.Continuation.Tests/RecordedFlowTests.cs
+index bba541e..458c36c 100644
+--- a/tests/TetrioParity.Continuation.Tests/RecordedFlowTests.cs
++++ b/tests/TetrioParity.Continuation.Tests/RecordedFlowTests.cs
+@@ -176,7 +176,7 @@ internal static class RecordedFlowTests
+         Enumerable.Range(1, 5).Max(n => Math.Abs((double)value[n] - expected[n - 1]));
+ 
+     /// <summary>Keeps what the live wiring asked for.</summary>
+-    private sealed class Recorder(IContinuationProbabilityEvaluator inner, List<ContinuationRootRequest> asked) : IContinuationProbabilityEvaluator
++    internal sealed class Recorder(IContinuationProbabilityEvaluator inner, List<ContinuationRootRequest> asked) : IContinuationProbabilityEvaluator
+     {
+         public string ModelId => inner.ModelId;
+         public string RulesId => inner.RulesId;
+diff --git a/tests/TetrioParity.Continuation.Tests/TetrioParity.Continuation.Tests.csproj b/tests/TetrioParity.Continuation.Tests/TetrioParity.Continuation.Tests.csproj
+index 3463fee..58b8a95 100644
+--- a/tests/TetrioParity.Continuation.Tests/TetrioParity.Continuation.Tests.csproj
++++ b/tests/TetrioParity.Continuation.Tests/TetrioParity.Continuation.Tests.csproj
+@@ -8,7 +8,7 @@
+     <LangVersion>latest</LangVersion>
+   </PropertyGroup>
+   <ItemGroup>
+-    <None Update="Fixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
++    <None Update="Fixtures\*.json;Fixtures\*.txt" CopyToOutputDirectory="PreserveNewest" />
+     <None Include="..\..\tools\ContinuationRuntime.Tests\Fixtures\queue\tiny-res\*" LinkBase="Fixtures\queue\tiny-res" CopyToOutputDirectory="PreserveNewest" />
+     <None Include="..\..\tools\ContinuationRuntime.Tests\Fixtures\queue\tiny-row\*" LinkBase="Fixtures\queue\tiny-row" CopyToOutputDirectory="PreserveNewest" />
+     <None Include="..\..\tools\ContinuationRuntime.Tests\Fixtures\queue\tiny-look\*" LinkBase="Fixtures\queue\tiny-look" CopyToOutputDirectory="PreserveNewest" />
