@@ -1,0 +1,111 @@
+diff --git a/src/TetrioParity.Engine/Realtime/LatestDecisionAnalysisCoordinator.cs b/src/TetrioParity.Engine/Realtime/LatestDecisionAnalysisCoordinator.cs
+index 0b7ac22..fdfca95 100644
+--- a/src/TetrioParity.Engine/Realtime/LatestDecisionAnalysisCoordinator.cs
++++ b/src/TetrioParity.Engine/Realtime/LatestDecisionAnalysisCoordinator.cs
+@@ -22,6 +22,15 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
+     // the measured seven-piece corpus. Two workers reduced root structural and
+     // ordered work, while definitive negatives are allowed to refine later.
+     private const int ContinuationWorkerParallelism = 1;
++    /// <summary>
++    /// A slice publishes only when it ends. Until the first candidate, or FirstSlicesEnd after the start, slices are this short: a plan that was carried over
++    /// from the last lock, or a T-spin that is found at once, is on the screen about 80 ms earlier. Afterwards the slices of the profile are used.
++    /// </summary>
++    private static readonly TimeSpan FirstSlice = TimeSpan.FromMilliseconds(20), FirstSlicesEnd = TimeSpan.FromMilliseconds(100);
++
++    private static SearchSliceBudget SliceFor(SearchSliceBudget profile, bool hasCandidate, TimeSpan sinceStart) =>
++        hasCandidate || sinceStart >= FirstSlicesEnd || profile.TimeQuantum <= FirstSlice ? profile : profile with { TimeQuantum = FirstSlice };
++
+     private readonly IGoalDirectedTSpinSearch _search;
+     private readonly Func<GoalDirectedSearchRequest, PersistentSearchOptions, IPersistentTSpinSearchSession>? _sessionFactory;
+     private readonly bool _usesDefaultPersistentSessions;
+@@ -273,10 +282,12 @@ public sealed class LatestDecisionAnalysisCoordinator : IAsyncDisposable
+                         var session = CreatePersistentSession(item.Request, request, options, item.PendingRerootSince);
+                         try
+                         {
++                            var hasCandidate = false;
+                             do
+                             {
+                                 searchCancellation.Token.ThrowIfCancellationRequested();
+-                                var snapshot = session.Advance(options.Slice, searchCancellation.Token);
++                                var snapshot = session.Advance(SliceFor(options.Slice, hasCandidate, Stopwatch.GetElapsedTime(started)), searchCancellation.Token);
++                                hasCandidate = snapshot.Result.RecommendationCandidates.Count > 0;
+                                 if (searchCancellation.IsCancellationRequested || item.ContextId != LatestContextId) break;
+                                 var update = new DecisionAnalysisTelemetry(item.ContextId,
+                                     snapshot.CanContinue ? DecisionAnalysisState.Searching : DecisionAnalysisState.Completed,
+diff --git a/tests/TetrioParity.Continuation.Tests/DecisionSliceTests.cs b/tests/TetrioParity.Continuation.Tests/DecisionSliceTests.cs
+new file mode 100644
+index 0000000..44002b0
+--- /dev/null
++++ b/tests/TetrioParity.Continuation.Tests/DecisionSliceTests.cs
+@@ -0,0 +1,59 @@
++using System.Collections.Concurrent;
++using TetrioParity.Core.Domain;
++using TetrioParity.Engine.Models;
++using TetrioParity.Engine.Realtime;
++using TetrioParity.Search.Planning;
++
++namespace TetrioParity.Continuation.Tests;
++
++/// <summary>The decision search publishes at the end of a slice, so the first slices are short (LatestDecisionAnalysisCoordinator.FirstSlice). No window.</summary>
++internal static class DecisionSliceTests
++{
++    private sealed class Recorded(IPersistentTSpinSearchSession inner, ConcurrentQueue<(double Quantum, int Candidates)> slices) : IPersistentTSpinSearchSession
++    {
++        public PersistentSearchOptions Options => inner.Options;
++        public bool CanContinue => inner.CanContinue;
++        public PersistentSearchSnapshot Advance(SearchSliceBudget budget, CancellationToken cancellationToken = default)
++        {
++            var snapshot = inner.Advance(budget, cancellationToken);
++            slices.Enqueue((budget.TimeQuantum.TotalMilliseconds, snapshot.Result.RecommendationCandidates.Count));
++            return snapshot;
++        }
++        public void Dispose() => inner.Dispose();
++    }
++
++    public static void FirstSlicesAreShort()
++    {
++        Run([], CellKind.T, [CellKind.I]); // code that has never run takes longer than a slice
++        // a T-spin double for the T in play: found at once
++        var found = Run(["XXXX.XXXXX", "XXX...XXXX", "XXX......."], CellKind.T, [CellKind.I, CellKind.O, CellKind.J, CellKind.L, CellKind.S]);
++        Check(found[0].Quantum == 20, "the first slice is short");
++        var at = Array.FindIndex(found, s => s.Candidates > 0);
++        Check(at >= 0, "the T-spin is found");
++        Check(found.SkipWhile(s => s.Quantum == 20).All(s => s.Quantum == 100), "short slices only at the start");
++        Check(found.Skip(at + 1).All(s => s.Quantum == 100), "the slices of the profile after it");
++        // nothing on an empty board for a long time: the profile takes over after 100 ms
++        var none = Run([], CellKind.O, [CellKind.I, CellKind.O, CellKind.J, CellKind.L, CellKind.S]);
++        Check(none[0].Quantum == 20 && none.Count(s => s.Quantum == 20) <= 6 && none.SkipWhile(s => s.Quantum == 20).All(s => s.Quantum == 100), "at most 100 ms of short slices");
++    }
++
++    private static (double Quantum, int Candidates)[] Run(string[] rowsFromBelow, CellKind current, CellKind[] next)
++    {
++        var board = new BoardSnapshot();
++        for (var y = 0; y < rowsFromBelow.Length; y++)
++            for (var x = 0; x < 10; x++)
++                if (rowsFromBelow[y][x] == 'X') board = board.WithCell(x, y, CellKind.Garbage);
++        var slices = new ConcurrentQueue<(double, int)>();
++        var coordinator = new LatestDecisionAnalysisCoordinator(sessionFactory: (request, options) => new Recorded(new PersistentTSpinSearchSession(request, options), slices));
++        var options = PersistentSearchOptions.ForProfile(SearchExecutionProfile.ReviewUnlimited);
++        coordinator.Submit(new DecisionAnalysisRequest(board, current, next, DecisionHoldKnowledge.KnownEmpty, null, true, 7, 1, 1, persistentSearchOptions: options, sourceSessionId: 1));
++        for (var i = 0; i < 100 && slices.Count(s => s.Item1 == 100) < 2 && (i < 40 || slices.IsEmpty); i++) Thread.Sleep(50);
++        coordinator.DisposeAsync().AsTask().GetAwaiter().GetResult();
++        return [.. slices];
++    }
++
++    private static void Check(bool ok, string what)
++    {
++        if (!ok) throw new InvalidOperationException(what);
++    }
++}
+diff --git a/tests/TetrioParity.Continuation.Tests/Program.cs b/tests/TetrioParity.Continuation.Tests/Program.cs
+index c172327..fb90e0f 100644
+--- a/tests/TetrioParity.Continuation.Tests/Program.cs
++++ b/tests/TetrioParity.Continuation.Tests/Program.cs
+@@ -85,6 +85,7 @@ internal static class Program
+             ("refiner process: out of order", RefinerTests.OutOfOrder),
+             ("refiner process: crash, restart limit, stuck", RefinerTests.CrashAndRestart),
+             ("refiner process under fast play", RefinerTests.FastPlayWithProcess),
++            ("decision search: short first slices", DecisionSliceTests.FirstSlicesAreShort),
+             ("recorded game through the live wiring vs Python", RecordedFlowTests.ThroughTheLiveWiring),
+             ("recorded game, all bags vs Python", RecordedFlowTests.AllBags),
+         };

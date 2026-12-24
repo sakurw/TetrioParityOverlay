@@ -1,0 +1,29 @@
+diff --git a/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs b/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
+index 1562bf7..eb7fd0c 100644
+--- a/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
++++ b/src/TetrioParity.Desktop/Live/LiveDecisionSearchBridge.cs
+@@ -21,6 +21,7 @@ public sealed class LiveDecisionSearchBridge
+     private readonly LiveAnalysisRuntime _state;
+     private readonly Func<LiveSearchConfiguration> _settings;
+     private readonly Action _publish;
++    private string? _loggedFlowWait;
+ 
+     internal LiveDecisionSearchBridge(LiveAnalysisRuntime state, Func<LiveSearchConfiguration> settings, Action publish)
+     { _state = state; _settings = settings; _publish = publish; }
+@@ -46,9 +47,15 @@ public sealed class LiveDecisionSearchBridge
+         var flow = _state.PieceFlowHistory?.Snapshot;
+         if (GetFlowWaitReason(flow) is { } flowReason)
+         {
+-            InvalidateDecisionAnalysis(flowReason, flow!.TimestampTicks, preserveForReroot: !_state.HistoryReseedPending);
++            // Once per reason: this gate empties the display, and without the line the log does not show it.
++            var waiting = $"{flowReason} current={flow!.Current?.ToString() ?? "unknown"} awaitingNext={flow.AwaitingNext} pendingLock={flow.HasPendingLockIntent} " +
++                $"openHold={flow.UnresolvedHoldTransactions.Count} phase={flow.EpochPhase} next={string.Concat(flow.Next)}";
++            if (_loggedFlowWait != waiting) DiagnosticLog.Info($"DECISION waiting piece-flow reason={waiting} hypotheses={flow.HypothesisCount}");
++            _loggedFlowWait = waiting;
++            InvalidateDecisionAnalysis(flowReason, flow.TimestampTicks, preserveForReroot: !_state.HistoryReseedPending);
+             return;
+         }
++        _loggedFlowWait = null;
+         _state.LastDecisionLockBoundary = ReconcileLockAction(_state.LastDecisionLockBoundary, flow);
+         var gate = _state.BoardCommitGate;
+         var waitReason = GetBoardSynchronizationWaitReason(

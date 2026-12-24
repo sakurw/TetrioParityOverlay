@@ -1,0 +1,980 @@
+{
+ "what": "what the overlay shows while a piece is in play, from the application logs (suggestion_pipeline.py); Debug against Release on the same inputs",
+ "today, Debug build": {
+  "sessions": [
+   {
+    "day": "20261224",
+    "minutes": 1.86,
+    "suggestion %": 28.8,
+    "drops": 129
+   },
+   {
+    "day": "20261224",
+    "minutes": 2.16,
+    "suggestion %": 26.0,
+    "drops": 88
+   },
+   {
+    "day": "20261224",
+    "minutes": 1.78,
+    "suggestion %": 19.9,
+    "drops": 50
+   },
+   {
+    "day": "20261224",
+    "minutes": 1.18,
+    "suggestion %": 33.5,
+    "drops": 39
+   },
+   {
+    "day": "20261224",
+    "minutes": 1.02,
+    "suggestion %": 12.5,
+    "drops": 109
+   },
+   {
+    "day": "20261224",
+    "minutes": 1.23,
+    "suggestion %": 31.3,
+    "drops": 82
+   },
+   {
+    "day": "20261224",
+    "minutes": 1.71,
+    "suggestion %": 7.6,
+    "drops": 153
+   }
+  ],
+  "play minutes": 10.9,
+  "share of play time %": {
+   "suggestion": 22.7,
+   "waiting: board after the lock": 18.1,
+   "searching, no candidate yet": 15.8,
+   "waiting: next piece already dropped (play faster than recognition)": 11.3,
+   "waiting: piece flow, NEXT or CURRENT not confirmed": 9.4,
+   "waiting: piece flow, HOLD not confirmed": 8.5,
+   "game start": 4.9,
+   "finished: no candidate": 4.5,
+   "waiting: board sync, 確定ロックに対応する盤面更新待ち": 2.9,
+   "waiting: history lost, new board": 1.8
+  },
+  "pieces": {
+   "no suggestion: waiting: next piece already dropped (play faster than recognition)": 192,
+   "no suggestion: waiting: piece flow, HOLD not confirmed": 126,
+   "no suggestion: waiting: board after the lock": 104,
+   "suggestion before the next drop": 89,
+   "no suggestion: searching, no candidate yet": 78,
+   "no suggestion: waiting: piece flow, NEXT or CURRENT not confirmed": 25,
+   "no suggestion: finished: no candidate": 15,
+   "no suggestion: waiting: history lost, new board": 4,
+   "no suggestion: waiting: board sync, 確定ロックに対応する盤面更新待ち": 1
+  },
+  "drop to drop": {
+   "n": 634,
+   "median ms": 360,
+   "10%-90% ms": [
+    179,
+    2047
+   ]
+  },
+  "drops within ms %": {
+   "200": 15.0,
+   "300": 42.7,
+   "400": 53.5,
+   "600": 66.7,
+   "1000": 75.9
+  },
+  "delays of the pieces that got a suggestion": {
+   "1 lock to board accepted": {
+    "n": 92,
+    "median ms": 358,
+    "10%-90% ms": [
+     104,
+     505
+    ]
+   },
+   "2 board accepted to search queued": {
+    "n": 92,
+    "median ms": -1,
+    "10%-90% ms": [
+     -2,
+     -1
+    ]
+   },
+   "3 search queued to first candidate, search itself": {
+    "n": 92,
+    "median ms": 105,
+    "10%-90% ms": [
+     101,
+     534
+    ]
+   },
+   "4 first candidate to screen": {
+    "n": 92,
+    "median ms": 1,
+    "10%-90% ms": [
+     0,
+     5
+    ]
+   },
+   "all: lock to first suggestion": {
+    "n": 92,
+    "median ms": 542,
+    "10%-90% ms": [
+     311,
+     971
+    ]
+   },
+   "suggestion visible until the drop": {
+    "n": 72,
+    "median ms": 1219,
+    "10%-90% ms": [
+     106,
+     4296
+    ]
+   }
+  },
+  "length of the waits: total s, median ms, share of the time in waits over 1 s": {
+   "game start": [
+    17,
+    750,
+    60
+   ],
+   "waiting: piece flow, NEXT or CURRENT not confirmed": [
+    60,
+    3,
+    72
+   ],
+   "waiting: board sync, 確定ロックに対応する盤面更新待ち": [
+    18,
+    0,
+    86
+   ],
+   "waiting: board after the lock": [
+    57,
+    58,
+    8
+   ],
+   "waiting: piece flow, HOLD not confirmed": [
+    54,
+    153,
+    5
+   ],
+   "waiting: next piece already dropped (play faster than recognition)": [
+    62,
+    126,
+    13
+   ],
+   "searching, no candidate yet": [
+    73,
+    43,
+    46
+   ],
+   "suggestion": [
+    67,
+    144,
+    54
+   ],
+   "waiting: history lost, new board": [
+    12,
+    0,
+    73
+   ],
+   "finished: no candidate": [
+    29,
+    35,
+    69
+   ]
+  },
+  "share of the time left after a fixed delay from every drop % (upper limit for a suggestion on screen)": {
+   "0": 100.0,
+   "80": 90.9,
+   "155": 82.5,
+   "250": 73.5,
+   "400": 64.0,
+   "550": 57.1
+  },
+  "share of the pieces that last longer than a delay %": {
+   "80": 99.8,
+   "155": 92.3,
+   "250": 70.2,
+   "400": 46.5,
+   "550": 36.4
+  },
+  "first candidate, search time": {
+   "n": 94,
+   "median ms": 106,
+   "10%-90% ms": [
+    101,
+    591
+   ]
+  },
+  "silent blankings": {
+   "waiting: next piece already dropped (play faster than recognition)": 664,
+   "waiting: piece flow, NEXT or CURRENT not confirmed": 179,
+   "waiting: piece flow, HOLD not confirmed": 52
+  },
+  "blocked lines": {
+   "配置後の盤面確定待ち": 237,
+   "確定ロックに対応する盤面更新待ち": 176
+  },
+  "completion of publications": {
+   "TimeLimitReached": 815,
+   "UnknownQueueSuffix": 60,
+   "UnknownHold": 2
+  },
+  "history lost": 28,
+  "length of the plan at the next piece": {
+   "pieces dropped while a plan of 2 or more pieces was on screen": 49,
+   "one piece fewer, slower": 21,
+   "another length": 5
+  }
+ },
+ "September sessions": {
+  "sessions": [
+   {
+    "day": "20260906",
+    "minutes": 6.85,
+    "suggestion %": 39.4,
+    "drops": 96
+   },
+   {
+    "day": "20260906",
+    "minutes": 11.67,
+    "suggestion %": 33.6,
+    "drops": 180
+   },
+   {
+    "day": "20260907",
+    "minutes": 9.51,
+    "suggestion %": 47.9,
+    "drops": 77
+   },
+   {
+    "day": "20260907",
+    "minutes": 4.29,
+    "suggestion %": 38.2,
+    "drops": 57
+   },
+   {
+    "day": "20260907",
+    "minutes": 1.91,
+    "suggestion %": 59.4,
+    "drops": 22
+   },
+   {
+    "day": "20260907",
+    "minutes": 10.36,
+    "suggestion %": 32.2,
+    "drops": 243
+   },
+   {
+    "day": "20260907",
+    "minutes": 2.88,
+    "suggestion %": 56.2,
+    "drops": 24
+   },
+   {
+    "day": "20260907",
+    "minutes": 2.35,
+    "suggestion %": 69.6,
+    "drops": 27
+   },
+   {
+    "day": "20260907",
+    "minutes": 0.91,
+    "suggestion %": 19.5,
+    "drops": 7
+   },
+   {
+    "day": "20260907",
+    "minutes": 1.1,
+    "suggestion %": 70.7,
+    "drops": 10
+   },
+   {
+    "day": "20260907",
+    "minutes": 5.45,
+    "suggestion %": 58.9,
+    "drops": 72
+   },
+   {
+    "day": "20260909",
+    "minutes": 1.39,
+    "suggestion %": 50.4,
+    "drops": 33
+   },
+   {
+    "day": "20260909",
+    "minutes": 1.69,
+    "suggestion %": 48.8,
+    "drops": 29
+   },
+   {
+    "day": "20260909",
+    "minutes": 1.11,
+    "suggestion %": 51.4,
+    "drops": 25
+   },
+   {
+    "day": "20260909",
+    "minutes": 2.01,
+    "suggestion %": 70.9,
+    "drops": 12
+   },
+   {
+    "day": "20260910",
+    "minutes": 2.87,
+    "suggestion %": 39.4,
+    "drops": 14
+   },
+   {
+    "day": "20260910",
+    "minutes": 1.54,
+    "suggestion %": 14.8,
+    "drops": 2
+   },
+   {
+    "day": "20260910",
+    "minutes": 1.48,
+    "suggestion %": 65.7,
+    "drops": 21
+   },
+   {
+    "day": "20260910",
+    "minutes": 2.99,
+    "suggestion %": 40.7,
+    "drops": 38
+   },
+   {
+    "day": "20260913",
+    "minutes": 4.61,
+    "suggestion %": 43.4,
+    "drops": 47
+   },
+   {
+    "day": "20260913",
+    "minutes": 1.12,
+    "suggestion %": 77.4,
+    "drops": 13
+   },
+   {
+    "day": "20260913",
+    "minutes": 1.24,
+    "suggestion %": 64.7,
+    "drops": 12
+   },
+   {
+    "day": "20260914",
+    "minutes": 1.87,
+    "suggestion %": 55.3,
+    "drops": 20
+   },
+   {
+    "day": "20260914",
+    "minutes": 3.36,
+    "suggestion %": 61.0,
+    "drops": 51
+   },
+   {
+    "day": "20260916",
+    "minutes": 3.0,
+    "suggestion %": 39.6,
+    "drops": 33
+   },
+   {
+    "day": "20260916",
+    "minutes": 0.77,
+    "suggestion %": 61.0,
+    "drops": 10
+   },
+   {
+    "day": "20260918",
+    "minutes": 2.01,
+    "suggestion %": 78.5,
+    "drops": 12
+   },
+   {
+    "day": "20260918",
+    "minutes": 2.6,
+    "suggestion %": 62.3,
+    "drops": 12
+   },
+   {
+    "day": "20260918",
+    "minutes": 2.0,
+    "suggestion %": 89.0,
+    "drops": 16
+   },
+   {
+    "day": "20260918",
+    "minutes": 1.44,
+    "suggestion %": 94.0,
+    "drops": 9
+   },
+   {
+    "day": "20260918",
+    "minutes": 3.22,
+    "suggestion %": 66.0,
+    "drops": 30
+   },
+   {
+    "day": "20260918",
+    "minutes": 1.47,
+    "suggestion %": 66.2,
+    "drops": 13
+   },
+   {
+    "day": "20260918",
+    "minutes": 2.07,
+    "suggestion %": 56.9,
+    "drops": 17
+   },
+   {
+    "day": "20260918",
+    "minutes": 2.15,
+    "suggestion %": 53.9,
+    "drops": 25
+   },
+   {
+    "day": "20260918",
+    "minutes": 2.15,
+    "suggestion %": 81.2,
+    "drops": 14
+   },
+   {
+    "day": "20260918",
+    "minutes": 1.61,
+    "suggestion %": 91.0,
+    "drops": 6
+   },
+   {
+    "day": "20260918",
+    "minutes": 3.3,
+    "suggestion %": 65.1,
+    "drops": 48
+   },
+   {
+    "day": "20260918",
+    "minutes": 4.34,
+    "suggestion %": 61.9,
+    "drops": 49
+   },
+   {
+    "day": "20260919",
+    "minutes": 2.38,
+    "suggestion %": 79.7,
+    "drops": 26
+   },
+   {
+    "day": "20260919",
+    "minutes": 4.36,
+    "suggestion %": 73.4,
+    "drops": 32
+   },
+   {
+    "day": "20260919",
+    "minutes": 2.52,
+    "suggestion %": 80.0,
+    "drops": 18
+   }
+  ],
+  "play minutes": 126.0,
+  "share of play time %": {
+   "suggestion": 53.3,
+   "searching, no candidate yet": 13.3,
+   "finished: no candidate": 12.5,
+   "waiting: piece flow, NEXT or CURRENT not confirmed": 8.8,
+   "waiting: piece flow, HOLD not confirmed": 3.2,
+   "game start": 3.2,
+   "waiting: history lost, new board": 3.2,
+   "waiting: board after the lock": 1.3,
+   "waiting: next piece already dropped (play faster than recognition)": 0.7,
+   "waiting: board sync, 確定ロックに対応する盤面更新待ち": 0.5
+  },
+  "pieces": {
+   "suggestion before the next drop": 1072,
+   "no suggestion: searching, no candidate yet": 143,
+   "no suggestion: finished: no candidate": 100,
+   "no suggestion: waiting: piece flow, HOLD not confirmed": 44,
+   "no suggestion: waiting: piece flow, NEXT or CURRENT not confirmed": 26,
+   "no suggestion: waiting: history lost, new board": 5,
+   "no suggestion: game start": 3,
+   "no suggestion: waiting: next piece already dropped (play faster than recognition)": 2
+  },
+  "drop to drop": {
+   "n": 1395,
+   "median ms": 2434,
+   "10%-90% ms": [
+    596,
+    9096
+   ]
+  },
+  "drops within ms %": {
+   "200": 1.2,
+   "300": 5.5,
+   "400": 8.0,
+   "600": 10.0,
+   "1000": 12.7
+  },
+  "delays of the pieces that got a suggestion": {
+   "1 lock to board accepted": {
+    "n": 1125,
+    "median ms": 55,
+    "10%-90% ms": [
+     37,
+     89
+    ]
+   },
+   "2 board accepted to search queued": {
+    "n": 1125,
+    "median ms": -1,
+    "10%-90% ms": [
+     -3,
+     -1
+    ]
+   },
+   "3 search queued to first candidate, search itself": {
+    "n": 1125,
+    "median ms": 101,
+    "10%-90% ms": [
+     33,
+     360
+    ]
+   },
+   "4 first candidate to screen": {
+    "n": 1125,
+    "median ms": 0,
+    "10%-90% ms": [
+     0,
+     0
+    ]
+   },
+   "all: lock to first suggestion": {
+    "n": 1125,
+    "median ms": 155,
+    "10%-90% ms": [
+     85,
+     503
+    ]
+   },
+   "suggestion visible until the drop": {
+    "n": 928,
+    "median ms": 2201,
+    "10%-90% ms": [
+     917,
+     8588
+    ]
+   }
+  },
+  "length of the waits: total s, median ms, share of the time in waits over 1 s": {
+   "waiting: history lost, new board": [
+    232,
+    950,
+    91
+   ],
+   "waiting: board after the lock": [
+    80,
+    35,
+    26
+   ],
+   "waiting: next piece already dropped (play faster than recognition)": [
+    32,
+    4,
+    47
+   ],
+   "game start": [
+    98,
+    285,
+    76
+   ],
+   "waiting: piece flow, NEXT or CURRENT not confirmed": [
+    526,
+    85,
+    89
+   ],
+   "waiting: piece flow, HOLD not confirmed": [
+    195,
+    61,
+    56
+   ],
+   "searching, no candidate yet": [
+    721,
+    100,
+    66
+   ],
+   "suggestion": [
+    1817,
+    642,
+    80
+   ],
+   "finished: no candidate": [
+    943,
+    1768,
+    96
+   ],
+   "waiting: board sync, 確定ロックに対応する盤面更新待ち": [
+    36,
+    40,
+    82
+   ]
+  },
+  "share of the time left after a fixed delay from every drop % (upper limit for a suggestion on screen)": {
+   "0": 100.0,
+   "80": 97.8,
+   "155": 95.7,
+   "250": 93.1,
+   "400": 89.2,
+   "550": 85.4
+  },
+  "share of the pieces that last longer than a delay %": {
+   "80": 100.0,
+   "155": 99.6,
+   "250": 96.9,
+   "400": 92.0,
+   "550": 90.6
+  },
+  "first candidate, search time": {
+   "n": 1140,
+   "median ms": 101,
+   "10%-90% ms": [
+    33,
+    383
+   ]
+  },
+  "silent blankings": {
+   "waiting: next piece already dropped (play faster than recognition)": 1186,
+   "waiting: piece flow, NEXT or CURRENT not confirmed": 770,
+   "waiting: piece flow, HOLD not confirmed": 117
+  },
+  "blocked lines": {
+   "配置後の盤面確定待ち": 326,
+   "確定ロックに対応する盤面更新待ち": 117
+  },
+  "completion of publications": {
+   "TimeLimitReached": 10184,
+   "UnknownQueueSuffix": 337,
+   "MemoryLimitReached": 30,
+   "UnknownHold": 23,
+   "NodeLimitReached": 7,
+   "none": 1
+  },
+  "history lost": 163,
+  "length of the plan at the next piece": {
+   "pieces dropped while a plan of 2 or more pieces was on screen": 862,
+   "one piece fewer, slower": 430,
+   "another length": 161,
+   "one piece fewer at the next piece, first result under 90 ms": 242
+  }
+ },
+ "today, slow pictures": {
+  "sessions": [
+   {
+    "day": "20261224",
+    "minutes": 1.86,
+    "suggestion %": 28.8,
+    "drops": 129
+   },
+   {
+    "day": "20261224",
+    "minutes": 2.16,
+    "suggestion %": 26.0,
+    "drops": 88
+   },
+   {
+    "day": "20261224",
+    "minutes": 1.18,
+    "suggestion %": 33.5,
+    "drops": 39
+   },
+   {
+    "day": "20261224",
+    "minutes": 1.02,
+    "suggestion %": 12.5,
+    "drops": 109
+   },
+   {
+    "day": "20261224",
+    "minutes": 1.23,
+    "suggestion %": 31.3,
+    "drops": 82
+   },
+   {
+    "day": "20261224",
+    "minutes": 1.71,
+    "suggestion %": 7.6,
+    "drops": 153
+   },
+   {
+    "day": "20261224",
+    "minutes": 0.65,
+    "suggestion %": 0.7,
+    "drops": 7
+   }
+  ],
+  "play minutes": 9.8,
+  "share of play time %": {
+   "suggestion": 21.8,
+   "waiting: board after the lock": 19.5,
+   "searching, no candidate yet": 12.6,
+   "waiting: next piece already dropped (play faster than recognition)": 12.6,
+   "waiting: piece flow, NEXT or CURRENT not confirmed": 10.2,
+   "waiting: piece flow, HOLD not confirmed": 9.2,
+   "game start": 5.5,
+   "finished: no candidate": 4.1,
+   "waiting: board sync, 確定ロックに対応する盤面更新待ち": 2.6,
+   "waiting: history lost, new board": 1.8
+  },
+  "pieces": {
+   "no suggestion: waiting: next piece already dropped (play faster than recognition)": 192,
+   "no suggestion: waiting: piece flow, HOLD not confirmed": 126,
+   "no suggestion: waiting: board after the lock": 104,
+   "suggestion before the next drop": 74,
+   "no suggestion: searching, no candidate yet": 55,
+   "no suggestion: waiting: piece flow, NEXT or CURRENT not confirmed": 25,
+   "no suggestion: finished: no candidate": 11,
+   "no suggestion: waiting: history lost, new board": 4,
+   "no suggestion: waiting: board sync, 確定ロックに対応する盤面更新待ち": 1
+  },
+  "drop to drop": {
+   "n": 592,
+   "median ms": 346,
+   "10%-90% ms": [
+    172,
+    1986
+   ]
+  },
+  "drops within ms %": {
+   "200": 15.9,
+   "300": 44.4,
+   "400": 55.9,
+   "600": 69.4,
+   "1000": 78.7
+  },
+  "delays of the pieces that got a suggestion": {
+   "1 lock to board accepted": {
+    "n": 76,
+    "median ms": 387,
+    "10%-90% ms": [
+     288,
+     521
+    ]
+   },
+   "2 board accepted to search queued": {
+    "n": 76,
+    "median ms": -1,
+    "10%-90% ms": [
+     -2,
+     -1
+    ]
+   },
+   "3 search queued to first candidate, search itself": {
+    "n": 76,
+    "median ms": 105,
+    "10%-90% ms": [
+     101,
+     496
+    ]
+   },
+   "4 first candidate to screen": {
+    "n": 76,
+    "median ms": 1,
+    "10%-90% ms": [
+     0,
+     5
+    ]
+   },
+   "all: lock to first suggestion": {
+    "n": 76,
+    "median ms": 560,
+    "10%-90% ms": [
+     417,
+     977
+    ]
+   },
+   "suggestion visible until the drop": {
+    "n": 58,
+    "median ms": 1219,
+    "10%-90% ms": [
+     103,
+     4461
+    ]
+   }
+  },
+  "first candidate, search time": {
+   "n": 77,
+   "median ms": 105,
+   "10%-90% ms": [
+    101,
+    557
+   ]
+  },
+  "silent blankings": {
+   "waiting: next piece already dropped (play faster than recognition)": 662,
+   "waiting: piece flow, NEXT or CURRENT not confirmed": 74,
+   "waiting: piece flow, HOLD not confirmed": 49
+  },
+  "blocked lines": {
+   "配置後の盤面確定待ち": 198,
+   "確定ロックに対応する盤面更新待ち": 12
+  },
+  "completion of publications": {
+   "TimeLimitReached": 493,
+   "UnknownQueueSuffix": 27,
+   "UnknownHold": 2
+  },
+  "history lost": 11,
+  "length of the plan at the next piece": {}
+ },
+ "today, with a manual board region": {
+  "sessions": [
+   {
+    "day": "20261224",
+    "minutes": 1.11,
+    "suggestion %": 31.6,
+    "drops": 43
+   }
+  ],
+  "play minutes": 1.1,
+  "share of play time %": {
+   "searching, no candidate yet": 44.7,
+   "suggestion": 31.6,
+   "finished: no candidate": 7.8,
+   "waiting: board after the lock": 6.0,
+   "waiting: board sync, 確定ロックに対応する盤面更新待ち": 5.3,
+   "waiting: piece flow, HOLD not confirmed": 2.7,
+   "waiting: piece flow, NEXT or CURRENT not confirmed": 1.8,
+   "game start": 0.2,
+   "waiting: next piece already dropped (play faster than recognition)": 0.0
+  },
+  "pieces": {
+   "no suggestion: searching, no candidate yet": 23,
+   "suggestion before the next drop": 15,
+   "no suggestion: finished: no candidate": 4
+  },
+  "drop to drop": {
+   "n": 42,
+   "median ms": 1235,
+   "10%-90% ms": [
+    257,
+    2754
+   ]
+  },
+  "drops within ms %": {
+   "200": 2.4,
+   "300": 19.0,
+   "400": 19.0,
+   "600": 28.6,
+   "1000": 35.7
+  },
+  "delays of the pieces that got a suggestion": {
+   "1 lock to board accepted": {
+    "n": 16,
+    "median ms": 91,
+    "10%-90% ms": [
+     62,
+     140
+    ]
+   },
+   "2 board accepted to search queued": {
+    "n": 16,
+    "median ms": -1,
+    "10%-90% ms": [
+     -2,
+     33
+    ]
+   },
+   "3 search queued to first candidate, search itself": {
+    "n": 16,
+    "median ms": 114,
+    "10%-90% ms": [
+     101,
+     702
+    ]
+   },
+   "4 first candidate to screen": {
+    "n": 16,
+    "median ms": 0,
+    "10%-90% ms": [
+     0,
+     4
+    ]
+   },
+   "all: lock to first suggestion": {
+    "n": 16,
+    "median ms": 250,
+    "10%-90% ms": [
+     185,
+     800
+    ]
+   },
+   "suggestion visible until the drop": {
+    "n": 14,
+    "median ms": 1201,
+    "10%-90% ms": [
+     811,
+     2273
+    ]
+   }
+  },
+  "first candidate, search time": {
+   "n": 16,
+   "median ms": 114,
+   "10%-90% ms": [
+    101,
+    702
+   ]
+  },
+  "silent blankings": {
+   "waiting: piece flow, NEXT or CURRENT not confirmed": 5,
+   "waiting: piece flow, HOLD not confirmed": 3,
+   "waiting: next piece already dropped (play faster than recognition)": 2
+  },
+  "blocked lines": {
+   "配置後の盤面確定待ち": 39,
+   "確定ロックに対応する盤面更新待ち": 3
+  },
+  "completion of publications": {
+   "TimeLimitReached": 140,
+   "UnknownQueueSuffix": 6
+  },
+  "history lost": 0,
+  "length of the plan at the next piece": {}
+ },
+ "Debug against Release": {
+  "automatic layout search ms, plain / busy picture": {
+   "Debug": [
+    224.5,
+    240.7
+   ],
+   "Release": [
+    20.2,
+    23.5
+   ]
+  },
+  "decision search, 40 old positions, candidate within 1.5 s": {
+   "Debug": 15,
+   "Release": 16
+  },
+  "P_n search median ms": {
+   "Debug": 80.2,
+   "Release": 80.2
+  },
+  "model load, warm-up and one position ms": {
+   "Debug": [
+    4420,
+    3596
+   ],
+   "Release": [
+    4100,
+    3539
+   ]
+  }
+ },
+ "next step after the plan was followed, 8 positions, ms to the first candidate, median": {
+  "carried over, 100 ms first slice (now)": 105.5,
+  "carried over, 20 ms first slices (patch)": 22,
+  "fresh search, now": 125,
+  "fresh search, patch": 67
+ }
+}
