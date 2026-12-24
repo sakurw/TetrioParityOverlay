@@ -1,0 +1,241 @@
+diff --git a/tools/ContinuationRuntime.Tests/Program.cs b/tools/ContinuationRuntime.Tests/Program.cs
+index 0b5c951..b4c2e57 100644
+--- a/tools/ContinuationRuntime.Tests/Program.cs
++++ b/tools/ContinuationRuntime.Tests/Program.cs
+@@ -93,6 +93,7 @@ internal static class Program
+         Run("queue V5 shift of the shown value vs Python", () => ValueShiftTests.Function(Path.Combine(fixtures, "queue", "value-shift.json")));
+         Run("queue V6 shift: entries that are refused, same numbers", () => ValueShiftTests.Entries());
+         Run("queue V6b shift of refined values by the number of moves", ValueShiftTests.Refined);
++        Run("queue R9 routes to the first T-spin, replayed", () => RouteTests.Replayed(look, Path.Combine(fixtures, "e1-states.bin")));
+         Run("queue V7a shift: bounds and order", () => ValueShiftTests.Bounds(look, Path.Combine(fixtures, "e1-states.bin")));
+         Run("queue V7 shift with search and proof", () => ValueShiftTests.InTheSearch(look, Path.Combine(fixtures, "e1-states.bin")));
+         Run("queue V4 wider last step for undecided positions", () => ShownValueTests.WideStep(look, Path.Combine(fixtures, "e1-states.bin")));
+diff --git a/tools/ContinuationRuntime.Tests/RouteTests.cs b/tools/ContinuationRuntime.Tests/RouteTests.cs
+new file mode 100644
+index 0000000..5d67ee3
+--- /dev/null
++++ b/tools/ContinuationRuntime.Tests/RouteTests.cs
+@@ -0,0 +1,57 @@
++using TetrioParity.ContinuationRuntime;
++
++namespace TetrioParity.ContinuationRuntime.Tests;
++
++/// <summary>ContinuationRootResult.Routes: replayed move by move with the ordinary move generator; the values do not depend on them.</summary>
++internal static class RouteTests
++{
++    public static void Replayed(string model, string starts)
++    {
++        var search = ContinuationQueueRootSearch.Load(model);
++        var o = search.DisplayFor(1) with { Threads = 2, BudgetMilliseconds = 60_000 };
++        var moves = new ContinuationMoveGenerator(ContinuationRulesTable.TetrioCorrected);
++        var (routes, found, holds, positions) = (0, 0, 0, 0);
++        foreach (var s in GoldenTests.ReadStarts(starts))
++        {
++            var r = GoldenTests.ToRequest(s);
++            var result = search.Evaluate(r, o, CancellationToken.None);
++            positions++;
++            if (result.Routes.Count > 0) found++;
++            Assert.True(result.Mean.P1 < 1 || result.Routes.Count > 0, "P_1 = 1 from the visible pieces without a route");
++            Assert.True(result.Routes.Count <= 3 && result.Routes.Zip(result.Routes.Skip(1)).All(p => p.First.Pieces <= p.Second.Pieces), "order");
++            foreach (var route in result.Routes)
++            {
++                routes++;
++                var (rows, hold, drawn, locked) = ((ushort[])r.Rows.Clone(), r.Hold, 0, r.HoldUsed);
++                int Draw() => drawn++ == 0 ? r.Current : r.Next[drawn - 2];
++                for (var k = 0; k < route.Steps.Count; k++)
++                {
++                    var step = route.Steps[k];
++                    var piece = Draw();
++                    if (step.UsesHold)
++                    {
++                        Assert.True(!locked, "HOLD was used already");
++                        holds++;
++                        (piece, hold) = hold == 7 ? (Draw(), piece) : (hold, piece);
++                    }
++                    Assert.True(piece == step.Piece, $"piece {piece}, step {step.Piece}");
++                    var list = new List<ContinuationMove>();
++                    moves.Generate(rows, piece, list);
++                    Assert.True(step.Cells.Count == 4 && step.Cells.All(c => (rows[c.Y] >> c.X & 1) == 0), "cells are free");
++                    foreach (var (x, y) in step.Cells) rows[y] |= (ushort)(1 << x);
++                    var left = rows.Where(v => v != 0x3FF).ToArray();
++                    var lines = 40 - left.Length;
++                    rows = [.. left, .. new ushort[lines]];
++                    var after = ContinuationStateKey.Make(rows, 0, 0);
++                    var last = k == route.Steps.Count - 1;
++                    Assert.True(list.Any(m => m.After.Equals(after) && m.Kind == (last ? route.Kind : 0)), $"step {k} is no legal move with this kind");
++                    Assert.True(lines == (last ? route.Lines : 0), "lines");
++                    locked = false;
++                }
++                Assert.True(drawn == route.Pieces && route.Kind > 0 && drawn <= 6, "pieces");
++            }
++        }
++        Program.Info($"{positions} positions, {found} with a route, {routes} routes, {holds} uses of HOLD");
++        Assert.True(routes > 300 && holds > 30, "enough cases");
++    }
++}
+diff --git a/tools/ContinuationRuntime/ContinuationQueueBeam.cs b/tools/ContinuationRuntime/ContinuationQueueBeam.cs
+index cd761a7..d7901c2 100644
+--- a/tools/ContinuationRuntime/ContinuationQueueBeam.cs
++++ b/tools/ContinuationRuntime/ContinuationQueueBeam.cs
+@@ -186,7 +186,7 @@ public sealed partial class ContinuationQueueRootSearch
+     /// first move of the best line for P_n; when that beam died, of its last live piece (as m6_common.pick_beam).
+     /// </summary>
+     private long SearchBeam(Session s, ContinuationRootRequest request, int[] known, List<Child> rootChildren, int depth,
+-        ContinuationSearchOptions options, float[][] total, int[][] choice)
++        ContinuationSearchOptions options, float[][] total, int[][] choice, RouteBook book)
+     {
+         var bags = request.RemainingBagHypotheses;
+         var heads = new List<(ContinuationHead Head, int At)>(); // of every output
+@@ -238,6 +238,7 @@ public sealed partial class ContinuationQueueRootSearch
+             var v = Net(s, states, s.Small);
+             var final = s.Small is not null && last.Contains(k) ? Leaves(states, rows, v, k) : null; // null: v is the value
+ 
++            if (!book.Full) book.Spins(k, from, children, i => rows[0][i] is >= 0 and var r ? v[r * _outputs + Math.Min(3, _outputs - 1)] : 0);
+             var open = false;
+             for (var h = 0; h < bags.Count; h++)
+                 for (var o = 0; o < _outputs; o++)
+@@ -284,6 +285,7 @@ public sealed partial class ContinuationQueueRootSearch
+             var piece = known[k];
+             var kept = new HashSet<(int Board, int Hold)>();
+             foreach (var beam in beams.SelectMany(b => b)) if (beam is not null) foreach (var x in beam) kept.Add((x.Board, x.Hold));
++            if (!book.Full) book.Next(k, from, children, kept);
+             var need = new HashSet<(int, int)>();
+             foreach (var x in kept)
+             {
+diff --git a/tools/ContinuationRuntime/ContinuationQueueRootSearch.cs b/tools/ContinuationRuntime/ContinuationQueueRootSearch.cs
+index 5970157..068e1a2 100644
+--- a/tools/ContinuationRuntime/ContinuationQueueRootSearch.cs
++++ b/tools/ContinuationRuntime/ContinuationQueueRootSearch.cs
+@@ -408,9 +408,10 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
+             var values = Zero();
+             var choice = new int[bags.Count][]; // [bag hypothesis][n - 1] = child chosen for P_n, -1 = none
+             for (var h = 0; h < bags.Count; h++) Array.Fill(choice[h] = new int[MaxN], -1);
+-            var dead = SearchBeam(s, request, known, children, levels, options with { Beam = width }, values, choice);
++            var book = new RouteBook();
++            var dead = SearchBeam(s, request, known, children, levels, options with { Beam = width }, values, choice, book);
+             if (options.Mix && ShownValue is { } mix && mix.Depth == levels && (mix.Beam == width || mix.Wide?.Beam == width)) MixIn(s, mix, request, known, children, values, choice, mix.Beam != width);
+-            return Result(values, choice, levels, width, dead, cut);
++            return Result(values, choice, levels, width, dead, cut) with { Routes = book.Read(s, request.Current, request.Hold, known) };
+         }
+ 
+         ContinuationRootResult Result(float[][] total, int[][]? choice, int levels, int width, long deadEnds, bool cut)
+diff --git a/tools/ContinuationRuntime/ContinuationRootSearch.cs b/tools/ContinuationRuntime/ContinuationRootSearch.cs
+index 915bdea..db49926 100644
+--- a/tools/ContinuationRuntime/ContinuationRootSearch.cs
++++ b/tools/ContinuationRuntime/ContinuationRootSearch.cs
+@@ -265,6 +265,9 @@ public sealed record ContinuationRootResult(
+     /// <summary>The time was up before the last step of a search with BudgetMilliseconds: a rougher value (Beam, DepthUsed) that another run may refine.</summary>
+     public bool IsCut { get; init; }
+ 
++    /// <summary>Ways of the last step to its first T-spin inside the visible pieces: fewest pieces first, then by value; at most 3, empty when it met none. Beam method, one bag hypothesis or several.</summary>
++    public IReadOnlyList<ContinuationRoute> Routes { get; init; } = [];
++
+     /// <summary>Mean values of the finished steps of a search with BudgetMilliseconds, in their order (the last one = Mean before any proof); else empty.</summary>
+     public IReadOnlyList<ContinuationSearchStep> Steps { get; init; } = [];
+ }
+diff --git a/tools/ContinuationRuntime/ContinuationRoutes.cs b/tools/ContinuationRuntime/ContinuationRoutes.cs
+new file mode 100644
+index 0000000..22bbdf9
+--- /dev/null
++++ b/tools/ContinuationRuntime/ContinuationRoutes.cs
+@@ -0,0 +1,100 @@
++// The way of the search to its first T-spin inside the visible pieces. Read from the positions the beam has kept anyway: no value changes.
++namespace TetrioParity.ContinuationRuntime;
++
++/// <summary>One placed piece. X, Y: origin of the 3 x 3 (I: 4 x 4) box as in ContinuationMoveGenerator.LocalCells; Cells: rows from the bottom, before lines are cleared.</summary>
++public sealed record ContinuationRouteStep(int Piece, int Rotation, int X, int Y, bool UsesHold, IReadOnlyList<(int X, int Y)> Cells);
++
++/// <summary>Steps up to and including the T-spin. Kind: 1 mini, 2 / 3 / 4 full single / double / triple. Pieces: drawn until then, the current one included.</summary>
++public sealed record ContinuationRoute(IReadOnlyList<ContinuationRouteStep> Steps, byte Kind, int Lines, int Pieces);
++
++public sealed partial class ContinuationQueueRootSearch
++{
++    private const int MostRoutes = 3;
++
++    /// <summary>Positions reached without a T-spin, with the one before; and the first T-spins found from them.</summary>
++    private sealed class RouteBook
++    {
++        private readonly Dictionary<(int Level, int Board, int Hold), (int Board, int Hold)> _before = new() { [(0, -1, 0)] = (-1, 0) };
++        private readonly Dictionary<int, (int Level, int Board, int Hold, Child End, float Score)> _ends = []; // by the board after the T-spin
++
++        /// <summary>Enough with fewer pieces than any later level could offer.</summary>
++        public bool Full { get; private set; }
++
++        public void Spins(int level, Dictionary<(int, int), (int First, int Count)> from, List<Child> children, Func<int, float> score)
++        {
++            foreach (var ((board, hold), (first, count)) in from)
++            {
++                if (!_before.ContainsKey((level, board, hold))) continue;
++                for (var i = first; i < first + count; i++)
++                {
++                    if (children[i].Kind == 0) continue;
++                    var s = score(i);
++                    if (!_ends.TryGetValue(children[i].Board, out var old) || level < old.Level || level == old.Level && s > old.Score) _ends[children[i].Board] = (level, board, hold, children[i], s);
++                }
++            }
++            Full = _ends.Values.Count(e => e.Level <= level) >= MostRoutes;
++        }
++
++        public void Next(int level, Dictionary<(int, int), (int First, int Count)> from, List<Child> children, HashSet<(int, int)> kept)
++        {
++            foreach (var ((board, hold), (first, count)) in from)
++            {
++                if (!_before.ContainsKey((level, board, hold))) continue;
++                for (var i = first; i < first + count; i++)
++                    if (children[i].Kind == 0 && kept.Contains((children[i].Board, children[i].Hold))) _before.TryAdd((level + 1, children[i].Board, children[i].Hold), (board, hold));
++            }
++        }
++
++        public IReadOnlyList<ContinuationRoute> Read(Session s, int current, int hold, int[] known)
++        {
++            var routes = new List<ContinuationRoute>();
++            foreach (var end in _ends.Values.OrderBy(e => e.Level).ThenByDescending(e => e.Score).Take(MostRoutes))
++            {
++                var nodes = new List<(int Board, int Hold)> { (end.End.Board, end.End.Hold) };
++                for (var (level, at) = (end.Level, (end.Board, end.Hold)); level >= 0; at = _before[(level, at.Board, at.Hold)], level--) nodes.Add(at);
++                nodes.Reverse();
++                var steps = new List<ContinuationRouteStep>();
++                var (lines, stored) = (0, false);
++                for (var k = 0; k + 1 < nodes.Count; k++)
++                {
++                    var piece = k == 0 ? current : known[k - 1];
++                    var (from, to) = (Math.Max(nodes[k].Board, 0), nodes[k + 1]);
++                    var held = k == 0 ? hold : nodes[k].Hold > Empty ? nodes[k].Hold - ContinuationQueueModel.HoldLocked : nodes[k].Hold;
++                    if (held == Empty && to.Hold != Empty) { stored = true; continue; } // stored into an empty HOLD: no placement
++                    var swapped = to.Hold != held;
++                    if (Placement(s, from, to.Board, swapped ? held : piece, out lines) is not { } step) { steps.Clear(); break; }
++                    steps.Add(step with { UsesHold = swapped || stored });
++                    stored = false;
++                }
++                if (steps.Count > 0) routes.Add(new(steps, end.End.Kind, lines, end.Level + 1));
++            }
++            return routes;
++        }
++
++        /// <summary>Which placement of the piece turns one board into the other.</summary>
++        private static ContinuationRouteStep? Placement(Session s, int from, int to, int piece, out int lines)
++        {
++            var (a, b, c) = (new ushort[ContinuationValueConstants.RowCount], new ushort[ContinuationValueConstants.RowCount], new ushort[ContinuationValueConstants.RowCount]);
++            s.Boards[from].Rows(a);
++            s.Boards[to].Rows(b);
++            lines = 0;
++            for (var r = 0; r < 4; r++)
++            {
++                var local = ContinuationMoveGenerator.LocalCells(piece, r);
++                for (var y = -2; y < ContinuationValueConstants.Ceiling; y++)
++                    for (var x = -2; x < 10; x++)
++                    {
++                        if (local.Any(p => p.X + x is < 0 or > 9 || p.Y + y is < 0 or >= ContinuationValueConstants.Ceiling || (a[p.Y + y] >> (p.X + x) & 1) != 0)) continue;
++                        a.CopyTo(c, 0);
++                        foreach (var p in local) c[p.Y + y] |= (ushort)(1 << (p.X + x));
++                        var n = 0;
++                        for (var i = 0; i < c.Length; i++) if (c[i] != 0x3FF) c[n++] = c[i];
++                        lines = c.Length - n;
++                        Array.Clear(c, n, lines);
++                        if (c.AsSpan().SequenceEqual(b)) return new(piece, r, x, y, false, local.Select(p => (p.X + x, p.Y + y)).ToArray());
++                    }
++            }
++            return null;
++        }
++    }
++}
