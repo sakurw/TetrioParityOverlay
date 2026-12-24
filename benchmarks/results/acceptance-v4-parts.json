@@ -1,0 +1,872 @@
+{
+ "what": "where every part of the games of v4 was played; part numbers as in job_v4.parts",
+ "counts": {
+  "RTX 4080 SUPER (this PC) / x 4": 84,
+  "RTX 4080 SUPER (this PC) / x 1": 60,
+  "NVIDIA A100-SXM4-40GB / x 4": 68,
+  "Tesla T4 / x 4": 2
+ },
+ "made twice, the first written kept": {
+  "part-run15-064": "rented",
+  "part-run15-065": "rented",
+  "part-run15-066": "rented"
+ },
+ "parts": {
+  "part-B-000": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-B-001": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-B-002": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-B-003": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-B-004": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-B-005": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-B-006": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-B-007": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-B-008": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-B-009": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-B-010": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-B-011": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-B-012": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-B-013": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-000": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-001": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-002": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-003": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-004": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-005": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-006": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-007": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-008": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-009": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-010": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-011": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-012": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-013": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-014": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-015": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-016": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-017": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-018": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-019": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-020": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-021": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-022": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-023": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-024": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-025": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-026": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-027": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-028": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-029": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-030": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-031": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-032": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-033": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-034": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-035": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-036": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-037": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-038": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-039": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-040": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-041": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-042": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-043": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-044": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-045": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-046": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-047": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-048": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-049": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-050": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-051": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-052": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-053": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-054": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-055": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-056": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-057": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-058": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-059": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-060": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-061": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-062": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-063": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-064": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-065": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-066": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-067": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-068": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-069": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-070": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-071": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-072": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-073": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-074": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-075": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-076": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-077": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-078": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-079": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-080": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-081": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-082": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-083": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-084": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-085": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-086": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-087": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-088": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-089": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-090": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-091": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-092": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-093": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-094": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-095": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-096": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-097": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-098": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-099": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-100": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-101": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-102": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-103": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-104": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-105": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-106": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-107": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-108": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-109": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-110": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-111": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-112": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-113": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-114": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-115": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-116": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-117": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-118": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-119": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-120": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-121": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-122": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-123": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-124": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-125": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-126": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-127": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-128": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-129": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-130": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-131": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-132": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-133": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-134": {
+   "GPU": "NVIDIA A100-SXM4-40GB",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-135": {
+   "GPU": "Tesla T4",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-136": {
+   "GPU": "Tesla T4",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-137": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-138": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-139": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 4"
+  },
+  "part-run15-140": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-141": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-142": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-143": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-144": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-145": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-146": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-147": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-148": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-149": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-150": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-151": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-152": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-153": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-154": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-155": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-156": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-157": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-158": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-159": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-160": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-161": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-162": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-163": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-164": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-165": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-166": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-167": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-168": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-169": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-170": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-171": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-172": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-173": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-174": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-175": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-176": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-177": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-178": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-179": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-180": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-181": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-182": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-183": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-184": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-185": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-186": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-187": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-188": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-189": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-190": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-191": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-192": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-193": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-194": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-195": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-196": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-197": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-198": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  },
+  "part-run15-199": {
+   "GPU": "RTX 4080 SUPER (this PC)",
+   "look-ahead room": "x 1"
+  }
+ }
+}
