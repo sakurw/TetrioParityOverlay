@@ -1,0 +1,10 @@
+# Test cases of the rules of TSpinCompleteCoreA1 (check program, command rules): name, switch bit (TestOff), most, then the position
+# (number, rows from the bottom, current, hold, hold used, next, bag, -). Each case must lose units with its rule switched off.
+rule 1: a witness must show the same kind (mini / full)	1	5	741	1019,1019,1019,1019,1019,1019,1015,1015,999,1015,995,967,967,771,768,768,0,0,0,0	5	0	0	2,2,3,5,0	4	-
+rule 2: a slot that is full only by the upgrade kick - every placement is made	2	4	631	911,1019,897,515,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0	5	7	0	2,4,6,1,5	127	-
+hole 1: two placements - the last setup is the first placement, no witnesses there	4	2	1425	1015,1015,1015,1015,1015,1015,1007,995,995,577,0,0,0,0,0,0,0,0,0,0	3	0	0	5,0,3,4,1	127	-
+hole 2: a piece on the second front corner makes a waiting slot full	64	4	658	767,1015,1015,1015,1015,995,999,967,864,512,0,0,0,0,0,0,0,0,0,0	4	5	0	2,0,3,0,1	13	-
+hole 2: a place becomes a slot by losing its ways out	128	4	1445	1019,1019,1019,1019,1019,1015,1015,1015,1015,1015,1015,1007,1015,1015,1017,767,247,167,131,0	5	1	1	5,4,3,6,0	125	-
+hole 2: places with a complete row (support, corner, no way out) as a whole	8	5	730	1021,1021,1021,959,959,959,959,959,959,959,895,895,895,895,895,895,991,975,967,518	4	2	0	5,3,2,1,0	111	-
+hole 3: further witnesses when the first try does not keep the T-spin	16	5	1040	511,511,959,959,959,1021,1021,1021,1021,959,959,959,959,1021,1021,1015,992,752,528,0	5	6	0	2,0,1,4,6	127	-
+hole 4: a slot the T reaches by a move but by no turn	32	5	1040	511,511,959,959,959,1021,1021,1021,1021,959,959,959,959,1021,1021,1015,992,752,528,0	5	6	0	2,0,1,4,6	127	-

@@ -284,6 +284,8 @@ internal sealed class TSpinPlanesNext
     private static readonly (int From, (int X, int Y)[] Tests)[][] TurnsInto = Enumerable.Range(0, 4).Select(to => Enumerable.Range(0, 4).SelectMany(from =>
         Kicks[T][from].Where(k => k.To == to).Select(k => (from, k.Offsets))).ToArray()).ToArray();
 
+    internal static (int From, (int X, int Y)[] Tests)[][] TurnsIntoTable => TurnsInto;
+
     /// <summary>
     /// Could a turn end at (r, lane, bit)? Some test of some turn must lead there from a free place, with every earlier test of
     /// that turn blocked from the same place. No = the T never arrives there by a rotation, whatever it can reach (after Prepare).
@@ -333,7 +335,8 @@ internal sealed class TSpinPlanesNext
     /// <summary>Boards that left TSlots at once because no row misses just 1 to 3 adjacent cells (the T's planes are then not made).</summary>
     public long NoRow;
 
-    public bool TSlots(ReadOnlySpan<uint> cols)
+    /// <param name="always">Make the T's planes (and no candidates) also when no row is ready.</param>
+    public bool TSlots(ReadOnlySpan<uint> cols, bool always = false)
     {
         Span<uint> pre = stackalloc uint[11], suf = stackalloc uint[11];
         var m = _m.AsSpan();
@@ -354,7 +357,7 @@ internal sealed class TSpinPlanesNext
         }
         uint rowsAny = 0;
         for (var x = 2; x < 12; x++) rowsAny |= m[x] | m[16 + x] | m[32 + x];
-        if (rowsAny == 0) { NoRow++; return false; }
+        if (rowsAny == 0 && !always) { NoRow++; return false; }
         Prepare(cols, T);
         // three of the four corners of the T's centre filled (the same for every rotation): lane x + 2, bit y + 3, centre (x + 1, y + 1);
         // outside the board and below it counts as filled

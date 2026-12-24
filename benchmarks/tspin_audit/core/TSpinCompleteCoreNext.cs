@@ -25,7 +25,7 @@ using System.Runtime.Intrinsics.X86;
 
 namespace TetrioParity.ContinuationRuntime;
 
-public sealed class TSpinCompleteCoreNext : ITSpinCore
+public sealed partial class TSpinCompleteCoreNext : ITSpinCore
 {
     private const int T = TSpinPlanesNext.T, O = TSpinPlanesNext.O;
     private const int PieceSize = 64, Parts = 64;
@@ -98,7 +98,7 @@ public sealed class TSpinCompleteCoreNext : ITSpinCore
         public override int GetHashCode() => (int)(Hash() >> 20);
     }
 
-    private readonly record struct Node(Board Board, Flow Flow, TSpinFacts Facts, ushort First, TSpinWay Way)
+    private readonly record struct Node(Board Board, Flow Flow, TSpinFacts Facts, ushort First, TSpinWay Way, int Tag = 0)
     {
         public NodeKey Key => new(Board, Flow.Code | (uint)Facts << 13 | (uint)First << 17);
     }
@@ -145,6 +145,8 @@ public sealed class TSpinCompleteCoreNext : ITSpinCore
         public readonly List<Piece> Made = [];
         public readonly List<(ulong Hash, Node Node)> Order = [];
         public Deferred[] Later = new Deferred[1024];
+        public long NewUnits;
+        public DiagState? D;
         public int LaterCount;
         public long Children, SlotTests, TSearches, Skipped, Passes, Early, LastFlush, LastAsk;
         public long TicksSetup, TicksSlot, TicksTold, TicksT, TicksTell, TicksWork, TNone, TNoSource, TNoNew;
@@ -248,6 +250,7 @@ public sealed class TSpinCompleteCoreNext : ITSpinCore
         most = Math.Clamp(most, 1, TSpinWay.Most);
         (_sink, _budget, _token, _most, _holdKnown, _nextPieces, _failure) = (sink, budget, token, most, root.HoldKnown, root.Next, null);
         Array.Clear(_passTicks);
+        if (Diag is not null) ResetDiag();
         foreach (var w in _workers)
         {
             w.Setup.Searches = w.Spin.Searches = 0;
@@ -318,6 +321,7 @@ public sealed class TSpinCompleteCoreNext : ITSpinCore
         LastRun = (_workers.Sum(w => w.Setup.Searches + w.Spin.Searches), _workers.Sum(w => w.Children), _workers.Sum(w => w.SlotTests), _workers.Sum(w => w.TSearches),
             _workers.Sum(w => w.Skipped), _told.Sum(s => (long)s.Count), Volatile.Read(ref _pieces));
         LastSearches = (_workers.Sum(w => w.Passes), _workers.Sum(w => w.Early));
+        if (Diag is not null) CollectDiag();
         LastOutcome = (_workers.Sum(w => w.TNone), _workers.Sum(w => w.Spin.NoRow), _workers.Sum(w => w.TNoNew));
         foreach (var w in _workers) w.Spin.NoRow = 0;
         double Ms(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
@@ -567,6 +571,7 @@ public sealed class TSpinCompleteCoreNext : ITSpinCore
                         bool isNew;
                         lock (set) isNew = set.Add(unit);
                         if (!isNew) continue;
+                        w.NewUnits++;
                         var slotBit = SlotBit(r, xi, bit, lines, kind);
                         Interlocked.Or(ref _slots[slotBit >> 6], 1L << (slotBit & 63));
                         var way = node.Way;
@@ -639,10 +644,13 @@ public sealed class TSpinCompleteCoreNext : ITSpinCore
             j = end;
             node.Board.Unpack(cols);
             var n = node.Flow.Options(next, holdKnown, options);
+            var unitsBefore = w.NewUnits;
+            var tag = Diag == "a3" ? A3Group(w, cols, node, k, most) : 0;
             for (var i = 0; i < n; i++)
             {
                 var (p, flowAfter, heldNow) = options[i];
                 if (flowAfter.UntilT(next, holdKnown) > most - k) continue;
+                if (Diag == "a2") A2Setup(w, node.Board, p);
                 var t0 = Profile ? Stopwatch.GetTimestamp() : 0;
                 w.Setup.Prepare(cols, p);
                 var ok = w.Setup.Flood(cols, p);
@@ -651,6 +659,8 @@ public sealed class TSpinCompleteCoreNext : ITSpinCore
                 if (!ok) continue;
                 var tNext = TPlayable(flowAfter, out var heldT);
                 var nr = p == O ? 1 : 4;
+                var a1 = Diag == "a1" && _streamed && tNext && k >= 2;
+                if (a1) A1Parent(w, cols);
                 for (var r = 0; r < nr; r++)
                     for (var xi = 0; xi < 13; xi++)
                     {
@@ -675,7 +685,17 @@ public sealed class TSpinCompleteCoreNext : ITSpinCore
                             if (_streamed || Volatile.Read(ref _overflow))
                             {
                                 if (!tNext) continue;
-                                var putOff = PutOff && _streamed && w.LaterCount < MostDeferred;
+                                if (Diag == "a2") A2Child(w, child);
+                                if (a1)
+                                {
+                                    var tuck = !w.Setup.Straight(r, xi, bit);
+                                    if (!A1Pass(w, cols, child, p, r, xi - 2, bit - 3, lines, tuck)) continue;
+                                    var searches = w.TSearches;
+                                    FinalsOrPutOff(w, child, group, (p, nameR, nameX, nameY, heldNow, lines > 0), facts, newFirst, heldT, k + 1, scratch, false);
+                                    A1After(w, child, tuck, w.TSearches != searches);
+                                    continue;
+                                }
+                                var putOff = PutOff && Diag is null && _streamed && w.LaterCount < MostDeferred;
                                 if (FinalsOrPutOff(w, child, group, (p, nameR, nameX, nameY, heldNow, lines > 0), facts, newFirst, heldT, k + 1, scratch, putOff))
                                 {
                                     if (w.LaterCount == w.Later.Length) Array.Resize(ref w.Later, w.Later.Length * 2);
@@ -694,11 +714,12 @@ public sealed class TSpinCompleteCoreNext : ITSpinCore
                                     if (StoredBytes > MaxBytes) Volatile.Write(ref _overflow, true); // the rest of this layer is tested at once
                                 }
                                 var last = part[^1];
-                                last.Items[last.Count++] = new Node(board, flowAfter, facts, k == 1 ? newFirst : member.First, member.Way.With(k - 1, p, nameR, nameX, nameY, heldNow, lines > 0));
+                                last.Items[last.Count++] = new Node(board, flowAfter, facts, k == 1 ? newFirst : member.First, member.Way.With(k - 1, p, nameR, nameX, nameY, heldNow, lines > 0), tag != 0 ? tag : member.Tag);
                             }
                         }
                     }
             }
+            if (Diag == "a3") A3After(w, node, k, most, w.NewUnits != unitsBefore);
         }
     }
 

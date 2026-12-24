@@ -5,7 +5,9 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using TetrioParity.ContinuationRuntime;
-#if NEXT
+#if A1
+using Core = TetrioParity.ContinuationRuntime.TSpinCompleteCoreA1; // A1: the last setup piece only where it can matter (-p:DefineConstants=A1)
+#elif NEXT
 using Core = TetrioParity.ContinuationRuntime.TSpinCompleteCoreNext; // the version after the frozen hand-over (build with -p:DefineConstants=NEXT)
 #else
 using Core = TetrioParity.ContinuationRuntime.TSpinCompleteCore;
@@ -16,8 +18,105 @@ var most = int.Parse(args[4]);
 var holdKnown = args.Length <= 5 || args[5] != "0";
 using var output = new StreamWriter(args[2]);
 using var plans = new StreamWriter(args[3]);
+#if A1
+static string Diag(Core core) => $"\"placements\":{core.LastA1.Placements},\"made\":{core.LastA1.Made},\"witness_made\":{core.LastA1.WitnessMade},\"parent_floods\":{core.LastA1.ParentFloods},\"derive_ms\":{core.LastA1.DeriveMs:F2}";
+#elif NEXT
+static string Diag(Core core) => string.Join(',', core.LastDiag.Select(e => $"\"{e.Key}\":{e.Value}"));
+#else
+static string Diag(Core core) => "";
+#endif
 // threads of the core: environment variable TSPIN_CORE_THREADS (default 1)
 using var core = new Core(int.Parse(Environment.GetEnvironmentVariable("TSPIN_CORE_THREADS") ?? "1"));
+#if A1
+if (args[0] is "rules" or "rules-find")
+{
+    // rules <cases.tsv> <out (a line per case)> <unused> <unused>: the tests of A1's rules. A case = name, switch bit, most, then a position as
+    // in the states file. With every rule on, A1 must tell the units of the run that makes every placement; with the case's rule
+    // switched off (TSpinCompleteCoreA1.TestOff) it must lose some - else the case does not test its rule.
+    // rules-find <states.tsv> <out> <unused> <most> <switch bit>: positions on which switching the rule off loses units (to choose cases from)
+    static HashSet<(((int, int, int, int, bool), (int, int, int), int, int, int), int)> Units(Core core, TSpinRoot root, int most, bool a1, int off)
+    {
+        (Core.UseA1, Core.TestOff) = (a1, off);
+        var sink = new Sink();
+        core.Run(root, most, sink, new Free(), CancellationToken.None);
+        (Core.UseA1, Core.TestOff) = (true, 0);
+        // the unit: first placement with its HOLD, the T's place, kind, lines, facts - with the fewest placements told for it
+        var units = new Dictionary<((int, int, int, int, bool), (int, int, int), int, int, int), int>();
+        foreach (var x in sink.Finds)
+        {
+            var (a, t) = (x.Way[0], x.Way[x.Placements - 1]);
+            var key = ((a.Piece, a.Rotation, a.X, a.Y, a.UsesHold), (t.Rotation, t.X, t.Y), (int)x.Kind, (int)x.Lines, (int)x.Facts);
+            units[key] = Math.Min(units.GetValueOrDefault(key, 99), x.Placements);
+        }
+        return units.Select(u => (u.Key, u.Value)).ToHashSet();
+    }
+    static TSpinRoot Root(string[] f, int at)
+    {
+        var rows = new ushort[40];
+        var r = f[at + 1].Split(',');
+        for (var y = 0; y < r.Length; y++) rows[y] = ushort.Parse(r[y]);
+        return new TSpinRoot(rows, byte.Parse(f[at + 2]), byte.Parse(f[at + 3]), f[at + 4] != "0", true, f[at + 5].Split(',').Select(byte.Parse).ToArray());
+    }
+    // the tests run on one thread: which units a switched-off rule loses depends on the order of the work
+    using var one = new Core(1);
+    var failed = 0;
+    foreach (var line in File.ReadLines(args[1]).Where(l => l.Length > 0 && l[0] != '#'))
+    {
+        var f = line.Split('\t');
+        if (args[0] == "rules-find")
+        {
+            var bit = int.Parse(args[5]);
+            var root = Root(f, 0);
+            var (all, on, off) = (Units(core, root, most, false, 0), Units(core, root, most, true, 0), Units(core, root, most, true, bit));
+            if (!off.SetEquals(all)) output.WriteLine($"{f[0]}\tunits {all.Count}\tlost {all.Except(off).Count()}\textra {off.Except(all).Count()}\trules on equal {on.SetEquals(all)}\t{line}");
+            continue;
+        }
+        var (name, sw, caseMost) = (f[0], int.Parse(f[1]), int.Parse(f[2]));
+        var position = Root(f, 3);
+        var (reference, withRules, without) = (Units(one, position, caseMost, false, 0), Units(one, position, caseMost, true, 0), Units(one, position, caseMost, true, sw));
+        var ok = withRules.SetEquals(reference) && !without.SetEquals(reference);
+        if (!ok) failed++;
+        var text = $"{(ok ? "passed" : "FAILED")}\t{name}\tunits {reference.Count}, with all rules: {(withRules.SetEquals(reference) ? "equal" : "DIFFERENT")}, with the rule off: lost {reference.Except(without).Count()}, extra {without.Except(reference).Count()}";
+        output.WriteLine(text);
+        Console.WriteLine(text);
+    }
+    if (args[0] == "rules") Console.WriteLine(failed == 0 ? "all rule tests passed" : $"{failed} rule tests FAILED");
+    Environment.ExitCode = failed == 0 ? 0 : 1;
+    return;
+}
+if (args[0] == "ab")
+{
+    // ab <states.tsv> <out.jsonl> <plans (not written)> <most> <rounds>: the same core with and without A1 in turn on every position (old, new,
+    // new, old, ...), so that both see the same load of the machine; out: the fastest ms of each and the numbers of finds
+    var rounds = int.Parse(args[5]);
+    foreach (var line in File.ReadLines(args[1]).Where(l => l.Length > 0))
+    {
+        var f = line.Split('\t');
+        var rows = new ushort[40];
+        var r = f[1].Split(',');
+        for (var y = 0; y < r.Length; y++) rows[y] = ushort.Parse(r[y]);
+        var root = new TSpinRoot(rows, byte.Parse(f[2]), byte.Parse(f[3]), f[4] != "0", true, f[5].Split(',').Select(byte.Parse).ToArray());
+        var best = new[] { double.MaxValue, double.MaxValue };
+        var sum = new double[2];
+        var finds = new int[2];
+        for (var round = 0; round < rounds; round++)
+            for (var half = 0; half < 2; half++)
+            {
+                var which = (round + half) % 2;
+                Core.UseA1 = which == 1;
+                var sink = new Sink();
+                var clock = Stopwatch.StartNew();
+                core.Run(root, most, sink, new Free(), CancellationToken.None);
+                var ms = clock.Elapsed.TotalMilliseconds;
+                best[which] = Math.Min(best[which], ms);
+                sum[which] += ms;
+                finds[which] = sink.Finds.Count;
+            }
+        output.WriteLine($"{{\"i\":{f[0]},\"old_ms\":{best[0]:F2},\"new_ms\":{best[1]:F2},\"old_mean\":{sum[0] / rounds:F2},\"new_mean\":{sum[1] / rounds:F2},\"old_finds\":{finds[0]},\"new_finds\":{finds[1]}}}");
+    }
+    return;
+}
+#endif
 if (args[0] == "describe")
 {
     // describe <states.tsv> <out.jsonl> <plans (not written)> <most> <essential pieces of stage 1>: every find of the complete core gets its
@@ -184,7 +283,7 @@ foreach (var line in File.ReadLines(args[1]).Where(l => l.Length > 0))
         return first.Count == 0 ? 0 : first.Values.Max();
     }
     var slotMs = $"[{LastNew(_ => true):F2},{LastNew(x => x.Kind == 2):F2},{LastNew(x => x.Kind == 2 && x.Lines >= 2):F2}]";
-    output.WriteLine($"{{\"i\":{f[0]},\"done\":{done},\"ms\":{ms:F2},\"completes\":[{string.Join(',', sink.Completes)}],\"order_ok\":{(sink.OrderOk ? "true" : "false")},\"work\":[{w.Searches},{w.Children},{w.SlotTests},{w.TSearches},{w.Pieces * 64},{w.Told},{w.Skipped},{core.LastSearches.Passes},{core.LastSearches.Early}],\"k\":[{string.Join(',', perK)}],\"facts\":[{string.Join(',', Enumerable.Range(0, 16).Select(b => sink.Finds.Count(x => (int)x.Facts == b)))}],\"profile\":[{core.LastProfile.Finals:F2},{core.LastProfile.Expand:F2},{core.LastProfile.Merge:F2},{core.LastProfile.SetupSearch:F2},{core.LastProfile.SlotTest:F2},{core.LastProfile.ToldCheck:F2},{core.LastProfile.TSearch:F2},{core.LastProfile.Tell:F2},{core.LastProfile.Work:F2}],\"outcome\":[{core.LastOutcome.None},{core.LastOutcome.NoSource},{core.LastOutcome.NoNew}],\"slot_ms\":{slotMs},\"complete_ms\":[{string.Join(',', sink.CompleteAt.Select(v => v.ToString("F2")))}]}}");
+    output.WriteLine($"{{\"i\":{f[0]},\"done\":{done},\"ms\":{ms:F2},\"completes\":[{string.Join(',', sink.Completes)}],\"order_ok\":{(sink.OrderOk ? "true" : "false")},\"work\":[{w.Searches},{w.Children},{w.SlotTests},{w.TSearches},{w.Pieces * 64},{w.Told},{w.Skipped},{core.LastSearches.Passes},{core.LastSearches.Early}],\"k\":[{string.Join(',', perK)}],\"facts\":[{string.Join(',', Enumerable.Range(0, 16).Select(b => sink.Finds.Count(x => (int)x.Facts == b)))}],\"profile\":[{core.LastProfile.Finals:F2},{core.LastProfile.Expand:F2},{core.LastProfile.Merge:F2},{core.LastProfile.SetupSearch:F2},{core.LastProfile.SlotTest:F2},{core.LastProfile.ToldCheck:F2},{core.LastProfile.TSearch:F2},{core.LastProfile.Tell:F2},{core.LastProfile.Work:F2}],\"outcome\":[{core.LastOutcome.None},{core.LastOutcome.NoSource},{core.LastOutcome.NoNew}],\"diag\":{{{Diag(core)}}},\"slot_ms\":{slotMs},\"complete_ms\":[{string.Join(',', sink.CompleteAt.Select(v => v.ToString("F2")))}]}}");
     var text = new StringBuilder($"{{\"i\":{f[0]},\"plans\":[");
     for (var j = 0; j < sink.Finds.Count; j++)
     {
@@ -200,6 +299,13 @@ foreach (var line in File.ReadLines(args[1]).Where(l => l.Length > 0))
         text.Append($"],\"lines\":{find.Lines},\"mini\":{(find.Kind == 1 ? "true" : "false")},\"facts\":{(int)find.Facts}}}");
     }
     plans.WriteLine(text.Append("]}").ToString());
+}
+#if A1
+if (Environment.GetEnvironmentVariable("TSPIN_CORE_PROFILE") == "1") Console.WriteLine("derivation ms (parent, rows, near places, candidates): " + core.DeriveProfile);
+#endif
+
+static partial class Extra
+{
 }
 
 sealed class Sink : ITSpinSink

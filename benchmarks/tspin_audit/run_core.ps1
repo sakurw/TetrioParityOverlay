@@ -11,6 +11,7 @@ $list = @($Rest[0]) + ($Rest[1..3] | ForEach-Object { Join-Path $dir $_ }) + $Re
 $sw = [Diagnostics.Stopwatch]::StartNew()
 $p = Start-Process $exe -ArgumentList $list -NoNewWindow -PassThru
 $p.PriorityClass = 'BelowNormal'
-$p.ProcessorAffinity = [IntPtr]::new(((([long]1 -shl $Cpus) - 1) -shl $FirstCpu))
+# TSPIN_CORE_MASK (a number) replaces the range of CPUs, e.g. 85 = logical CPUs 0, 2, 4, 6
+$p.ProcessorAffinity = if ($env:TSPIN_CORE_MASK) { [IntPtr]::new([long]$env:TSPIN_CORE_MASK) } else { [IntPtr]::new(((([long]1 -shl $Cpus) - 1) -shl $FirstCpu)) }
 $p.WaitForExit()
 "$($Rest[2]) threads $Threads exit $($p.ExitCode) $([int]$sw.Elapsed.TotalSeconds) s"
