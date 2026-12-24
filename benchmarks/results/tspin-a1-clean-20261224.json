@@ -1,0 +1,111 @@
+{
+ "date": "2026-12-24",
+ "what": "frozen a1-2, clean times",
+ "conditions": "TETR.IO closed, v4 finished, the other agent idle; below normal; 7-11% of all CPUs busy from other programs before and after; P = logical CPUs 0,2,4,6, E = 16-23; best of 2 runs in turn at most 5, one run at most 6",
+ "times": {
+  "most 5, 4 threads on P-cores": {
+   "positions": 300,
+   "complete": 300,
+   "median_ms": 13.655000000000001,
+   "p90_ms": 115.51700000000001,
+   "p99_ms": 406.54479999999967,
+   "max_ms": 591.07,
+   "within_100ms": 0.8666666666666667,
+   "within_300ms": 0.98,
+   "within_1s": 1.0,
+   "complete_within_1s": 300,
+   "sum_ms": 12591.93,
+   "runs": 2,
+   "within_100ms_each_run": [
+    0.8666666666666667,
+    0.86
+   ]
+  },
+  "most 5, 8 threads on E-cores": {
+   "positions": 300,
+   "complete": 300,
+   "median_ms": 12.08,
+   "p90_ms": 89.27,
+   "p99_ms": 322.1442999999998,
+   "max_ms": 762.13,
+   "within_100ms": 0.9166666666666666,
+   "within_300ms": 0.9866666666666667,
+   "within_1s": 1.0,
+   "complete_within_1s": 300,
+   "sum_ms": 10520.91,
+   "runs": 2,
+   "within_100ms_each_run": [
+    0.91,
+    0.9133333333333333
+   ]
+  },
+  "most 6, 4 threads on P-cores": {
+   "positions": 100,
+   "complete": 87,
+   "median_ms": 346.995,
+   "p90_ms": 2289.689000000001,
+   "p99_ms": 5448.30120000002,
+   "max_ms": 9282.69,
+   "within_100ms": 0.27,
+   "within_300ms": 0.44,
+   "within_1s": 0.77,
+   "complete_within_1s": 64,
+   "sum_ms": 85197.92,
+   "runs": 1
+  },
+  "most 6, 8 threads on E-cores": {
+   "positions": 100,
+   "complete": 87,
+   "median_ms": 272.45500000000004,
+   "p90_ms": 1826.3230000000017,
+   "p99_ms": 4263.0266000000165,
+   "max_ms": 7345.55,
+   "within_100ms": 0.31,
+   "within_300ms": 0.52,
+   "within_1s": 0.81,
+   "complete_within_1s": 68,
+   "sum_ms": 68250.74999999999,
+   "runs": 1
+  }
+ },
+ "cancel": {
+  "p4_after_5ms": {
+   "cancelled": 214,
+   "median_ms": 0.051,
+   "max_ms": 31.848,
+   "over_2ms": 16
+  },
+  "e8_after_5ms": {
+   "cancelled": 216,
+   "median_ms": 0.099,
+   "max_ms": 5.944,
+   "over_2ms": 1,
+   "note": "a collection of 5.7 ms"
+  },
+  "p4_after_40ms": {
+   "cancelled": 97,
+   "median_ms": 0.058,
+   "max_ms": 27.662,
+   "over_2ms": 6
+  },
+  "e8_after_40ms": {
+   "cancelled": 80,
+   "median_ms": 0.095,
+   "max_ms": 18.606,
+   "over_2ms": 12
+  },
+  "p4_after_300ms": {
+   "cancelled": 35,
+   "median_ms": 0.191,
+   "max_ms": 0.404,
+   "over_2ms": 0
+  },
+  "e8_after_300ms": {
+   "cancelled": 5,
+   "median_ms": 0.116,
+   "max_ms": 0.457,
+   "over_2ms": 0
+  },
+  "cause": "not established"
+ }
+}
