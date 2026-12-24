@@ -1,0 +1,39 @@
+{
+ "rule": {
+  "undecided value": "the proof of the app does not certify P_n, and .005 < shown < .995",
+  "positions": "ranges only in positions with at least one undecided value; everywhere else two decimals, as before",
+  "1 range": "low = min(Low, shown), high = max(High, shown) of ContinuationReliability; inside the proven bounds already",
+  "2 unproven 0.00": "in such a position a P_n that is not certified and shown <= .005 gets a range too, by the same Low and High; at least 0.00 - 0.05 after rounding",
+  "3 two decimals": "certified values, and values shown >= .995",
+  "4 order": "from P_4 down to P_1: low_n = max(low_n, min(low_(n+1), shown_n)), high_n = max(high_n, high_(n+1)); a value with two decimals counts as low = high = shown. Then from P_2 to P_5: high_n = max(min(high_n, high_(n-1)), shown_n)",
+  "5 narrow": "if high - low < .02: two decimals (only for undecided values, not for an unproven 0.00)",
+  "6 rounding": "low down, high up to a multiple of .05 (a value within 1e-9 of a multiple stays there)"
+ },
+ "step": 0.05,
+ "least width": 0.02,
+ "source of Low and High": "reliability.json of W5",
+ "sha256 of it": "1d9983a3de540f1ce4dbdc384cafef1d33da1c5d077ab82c5089d398786e601d",
+ "rounding compared on 60% of the real games": {
+  "outward": {
+   "values": 563,
+   "inside %": 91.5,
+   "se over games": 1.2,
+   "inside % without game noise": 91.9,
+   "above the range %": 3.7,
+   "below %": 4.8,
+   "mean width": 0.279,
+   "two decimals kept": 61
+  },
+  "nearest": {
+   "values": 563,
+   "inside %": 87.6,
+   "se over games": 1.5,
+   "inside % without game noise": 87.8,
+   "above the range %": 4.3,
+   "below %": 8.2,
+   "mean width": 0.253,
+   "two decimals kept": 61
+  }
+ },
+ "taken": "outward: the promise is 9 of 10, nearest may cut below it"
+}

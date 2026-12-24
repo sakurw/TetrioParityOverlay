@@ -1,0 +1,452 @@
+{
+ "rule": "docs/SHOWN_RANGES_20261224.md; interval() and display() of shown_ranges.py",
+ "chosen on": "60% of the real games of v3 and v4, by 5 parts of whole games: the narrowest with 90% inside (without game noise) in all and at least 87% at 10+ and under 10",
+ "chosen": {
+  "form": "height",
+  "outside per end": 0.07,
+  "inside % without game noise": 92.2,
+  "10+ / under 10": [
+   92.6,
+   90.3
+  ],
+  "raw %": 91.7,
+  "mean width": 0.2916
+ },
+ "parameters": {
+  "low": {
+   "slope": 1.1247,
+   "base": -1.0918,
+   "tall": -0.2311,
+   "n": [
+    0,
+    0,
+    0.0
+   ]
+  },
+  "high": {
+   "slope": 1.1531,
+   "base": 1.8942,
+   "tall": -0.5844,
+   "n": [
+    0,
+    0,
+    0.0
+   ]
+  },
+  "zero_high": 0.05
+ },
+ "step": 0.05,
+ "two decimals under a width of": 0.02,
+ "tries": [
+  {
+   "form": "one line",
+   "outside per end": 0.05,
+   "inside % without game noise": 93.7,
+   "10+ / under 10": [
+    94.1,
+    91.3
+   ],
+   "raw %": 93.8,
+   "mean width": 0.3337
+  },
+  {
+   "form": "one line",
+   "outside per end": 0.07,
+   "inside % without game noise": 92.4,
+   "10+ / under 10": [
+    93.0,
+    89.1
+   ],
+   "raw %": 92.2,
+   "mean width": 0.2967
+  },
+  {
+   "form": "one line",
+   "outside per end": 0.09,
+   "inside % without game noise": 89.2,
+   "10+ / under 10": [
+    89.8,
+    85.8
+   ],
+   "raw %": 89.0,
+   "mean width": 0.2615
+  },
+  {
+   "form": "one line",
+   "outside per end": 0.11,
+   "inside % without game noise": 86.3,
+   "10+ / under 10": [
+    86.9,
+    82.9
+   ],
+   "raw %": 86.3,
+   "mean width": 0.2361
+  },
+  {
+   "form": "one line",
+   "outside per end": 0.13,
+   "inside % without game noise": 86.2,
+   "10+ / under 10": [
+    86.4,
+    83.8
+   ],
+   "raw %": 85.3,
+   "mean width": 0.2168
+  },
+  {
+   "form": "height",
+   "outside per end": 0.05,
+   "inside % without game noise": 94.1,
+   "10+ / under 10": [
+    94.9,
+    88.8
+   ],
+   "raw %": 94.0,
+   "mean width": 0.338
+  },
+  {
+   "form": "height",
+   "outside per end": 0.07,
+   "inside % without game noise": 92.2,
+   "10+ / under 10": [
+    92.6,
+    90.3
+   ],
+   "raw %": 91.7,
+   "mean width": 0.2916
+  },
+  {
+   "form": "height",
+   "outside per end": 0.09,
+   "inside % without game noise": 87.8,
+   "10+ / under 10": [
+    87.9,
+    87.8
+   ],
+   "raw %": 87.7,
+   "mean width": 0.2536
+  },
+  {
+   "form": "height",
+   "outside per end": 0.11,
+   "inside % without game noise": 87.5,
+   "10+ / under 10": [
+    87.3,
+    89.4
+   ],
+   "raw %": 87.2,
+   "mean width": 0.2352
+  },
+  {
+   "form": "height",
+   "outside per end": 0.13,
+   "inside % without game noise": 86.0,
+   "10+ / under 10": [
+    86.1,
+    85.5
+   ],
+   "raw %": 85.3,
+   "mean width": 0.2169
+  },
+  {
+   "form": "height and P_n",
+   "outside per end": 0.05,
+   "inside % without game noise": 92.5,
+   "10+ / under 10": [
+    94.0,
+    81.6
+   ],
+   "raw %": 92.4,
+   "mean width": 0.3262
+  },
+  {
+   "form": "height and P_n",
+   "outside per end": 0.07,
+   "inside % without game noise": 90.1,
+   "10+ / under 10": [
+    91.3,
+    83.4
+   ],
+   "raw %": 89.9,
+   "mean width": 0.2847
+  },
+  {
+   "form": "height and P_n",
+   "outside per end": 0.09,
+   "inside % without game noise": 88.8,
+   "10+ / under 10": [
+    89.9,
+    82.4
+   ],
+   "raw %": 88.3,
+   "mean width": 0.2582
+  },
+  {
+   "form": "height and P_n",
+   "outside per end": 0.11,
+   "inside % without game noise": 87.0,
+   "10+ / under 10": [
+    88.0,
+    80.7
+   ],
+   "raw %": 86.7,
+   "mean width": 0.2378
+  },
+  {
+   "form": "height and P_n",
+   "outside per end": 0.13,
+   "inside % without game noise": 83.8,
+   "10+ / under 10": [
+    84.7,
+    77.1
+   ],
+   "raw %": 83.3,
+   "mean width": 0.2186
+  }
+ ],
+ "values": 563,
+ "real games with an undecided value": 210,
+ "on the fitted games themselves": {
+  "all": {
+   "values": 563,
+   "inside %": 91.5,
+   "se over games": 1.3,
+   "inside % without game noise": 91.7,
+   "above the range %": 4.4,
+   "below %": 4.1,
+   "mean width": 0.283,
+   "two decimals kept": 58
+  },
+  "0-5": {
+   "values": 3,
+   "inside %": 100.0,
+   "se over games": 20.8,
+   "inside % without game noise": 100.0,
+   "above the range %": 0.0,
+   "below %": 0.0,
+   "mean width": 0.03,
+   "two decimals kept": 2
+  },
+  "6-9": {
+   "values": 63,
+   "inside %": 87.3,
+   "se over games": 5.2,
+   "inside % without game noise": 89.9,
+   "above the range %": 9.5,
+   "below %": 3.2,
+   "mean width": 0.209,
+   "two decimals kept": 12
+  },
+  "10+": {
+   "values": 497,
+   "inside %": 92.0,
+   "se over games": 1.4,
+   "inside % without game noise": 92.0,
+   "above the range %": 3.8,
+   "below %": 4.2,
+   "mean width": 0.294,
+   "two decimals kept": 44
+  },
+  "P_1": {
+   "values": 20,
+   "inside %": 95.0,
+   "se over games": 5.0,
+   "inside % without game noise": 95.1,
+   "above the range %": 0.0,
+   "below %": 5.0,
+   "mean width": 0.476,
+   "two decimals kept": 1
+  },
+  "P_2": {
+   "values": 78,
+   "inside %": 93.6,
+   "se over games": 2.7,
+   "inside % without game noise": 95.0,
+   "above the range %": 1.3,
+   "below %": 5.1,
+   "mean width": 0.348,
+   "two decimals kept": 3
+  },
+  "P_3": {
+   "values": 117,
+   "inside %": 95.7,
+   "se over games": 1.9,
+   "inside % without game noise": 96.6,
+   "above the range %": 2.6,
+   "below %": 1.7,
+   "mean width": 0.33,
+   "two decimals kept": 9
+  },
+  "P_4": {
+   "values": 154,
+   "inside %": 92.2,
+   "se over games": 2.3,
+   "inside % without game noise": 92.1,
+   "above the range %": 4.5,
+   "below %": 3.2,
+   "mean width": 0.26,
+   "two decimals kept": 11
+  },
+  "P_5": {
+   "values": 194,
+   "inside %": 87.1,
+   "se over games": 2.4,
+   "inside % without game noise": 87.3,
+   "above the range %": 7.2,
+   "below %": 5.7,
+   "mean width": 0.229,
+   "two decimals kept": 34
+  },
+  "10+ P_1": {
+   "values": 20,
+   "inside %": 95.0,
+   "se over games": 5.0,
+   "inside % without game noise": 95.1,
+   "above the range %": 0.0,
+   "below %": 5.0,
+   "mean width": 0.476,
+   "two decimals kept": 1
+  },
+  "10+ P_2": {
+   "values": 70,
+   "inside %": 95.7,
+   "se over games": 2.5,
+   "inside % without game noise": 96.4,
+   "above the range %": 1.4,
+   "below %": 2.9,
+   "mean width": 0.355,
+   "two decimals kept": 3
+  },
+  "10+ P_3": {
+   "values": 108,
+   "inside %": 96.3,
+   "se over games": 1.8,
+   "inside % without game noise": 97.1,
+   "above the range %": 1.9,
+   "below %": 1.9,
+   "mean width": 0.32,
+   "two decimals kept": 8
+  },
+  "10+ P_4": {
+   "values": 137,
+   "inside %": 92.7,
+   "se over games": 2.4,
+   "inside % without game noise": 92.3,
+   "above the range %": 3.6,
+   "below %": 3.6,
+   "mean width": 0.266,
+   "two decimals kept": 10
+  },
+  "10+ P_5": {
+   "values": 162,
+   "inside %": 86.4,
+   "se over games": 2.6,
+   "inside % without game noise": 86.2,
+   "above the range %": 6.8,
+   "below %": 6.8,
+   "mean width": 0.252,
+   "two decimals kept": 22
+  },
+  "v3": {
+   "values": 251,
+   "inside %": 91.6,
+   "se over games": 1.9,
+   "inside % without game noise": 91.8,
+   "above the range %": 4.4,
+   "below %": 4.0,
+   "mean width": 0.276,
+   "two decimals kept": 25
+  },
+  "v4": {
+   "values": 312,
+   "inside %": 91.3,
+   "se over games": 1.8,
+   "inside % without game noise": 92.1,
+   "above the range %": 4.5,
+   "below %": 4.2,
+   "mean width": 0.289,
+   "two decimals kept": 33
+  },
+  "shown 0-0.05": {
+   "values": 49,
+   "inside %": 83.7,
+   "se over games": 5.4,
+   "inside % without game noise": 86.8,
+   "above the range %": 16.3,
+   "below %": 0.0,
+   "mean width": 0.061,
+   "two decimals kept": 9
+  },
+  "shown 0.05-0.25": {
+   "values": 70,
+   "inside %": 91.4,
+   "se over games": 3.3,
+   "inside % without game noise": 92.3,
+   "above the range %": 4.3,
+   "below %": 4.3,
+   "mean width": 0.331,
+   "two decimals kept": 0
+  },
+  "shown 0.25-0.75": {
+   "values": 144,
+   "inside %": 87.5,
+   "se over games": 3.2,
+   "inside % without game noise": 87.6,
+   "above the range %": 5.6,
+   "below %": 6.9,
+   "mean width": 0.582,
+   "two decimals kept": 0
+  },
+  "shown 0.75-0.95": {
+   "values": 120,
+   "inside %": 93.3,
+   "se over games": 2.3,
+   "inside % without game noise": 93.6,
+   "above the range %": 2.5,
+   "below %": 4.2,
+   "mean width": 0.312,
+   "two decimals kept": 0
+  },
+  "shown 0.95-1": {
+   "values": 180,
+   "inside %": 95.6,
+   "se over games": 1.6,
+   "inside % without game noise": 95.4,
+   "above the range %": 1.7,
+   "below %": 2.8,
+   "mean width": 0.067,
+   "two decimals kept": 49
+  },
+  "cut by the time limit": {
+   "values": 11,
+   "inside %": 90.9,
+   "se over games": 12.2,
+   "inside % without game noise": 89.9,
+   "above the range %": 9.1,
+   "below %": 0.0,
+   "mean width": 0.176,
+   "two decimals kept": 2
+  },
+  "exact value known": {
+   "values": 16,
+   "inside %": 100.0,
+   "se over games": 0.0,
+   "inside % without game noise": 100.0,
+   "above the range %": 0.0,
+   "below %": 0.0,
+   "mean width": 0.298,
+   "two decimals kept": 1
+  },
+  "unproven 0.00 beside undecided values": {
+   "values": 93,
+   "inside %": 98.9,
+   "se over games": 1.1,
+   "inside % without game noise": 99.0,
+   "above the range %": 1.1,
+   "below %": 0.0,
+   "mean width": 0.05,
+   "two decimals kept": 0
+  }
+ },
+ "check, fixed before the other 40% are looked at": "holds if inside (without game noise) is 85 to 95% in all; heights and P_n are reported"
+}

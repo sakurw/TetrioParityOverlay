@@ -1,0 +1,525 @@
+{
+ "rule sha256": "34c0040444cb53f39fa1ffe02970241efa5fdb1a9f9509ec637895a077db9fdd",
+ "other 40% of the real games": {
+  "all": {
+   "values": 350,
+   "inside %": 90.9,
+   "se over games": 1.7,
+   "inside % without game noise": 90.9,
+   "above the range %": 5.1,
+   "below %": 4.0,
+   "mean width": 0.29,
+   "two decimals kept": 43
+  },
+  "0-5": {
+   "values": 12,
+   "inside %": 83.3,
+   "se over games": 12.3,
+   "inside % without game noise": 67.9,
+   "above the range %": 16.7,
+   "below %": 0.0,
+   "mean width": 0.242,
+   "two decimals kept": 3
+  },
+  "6-9": {
+   "values": 38,
+   "inside %": 86.8,
+   "se over games": 5.6,
+   "inside % without game noise": 86.1,
+   "above the range %": 7.9,
+   "below %": 5.3,
+   "mean width": 0.133,
+   "two decimals kept": 12
+  },
+  "10+": {
+   "values": 300,
+   "inside %": 91.7,
+   "se over games": 1.8,
+   "inside % without game noise": 92.1,
+   "above the range %": 4.3,
+   "below %": 4.0,
+   "mean width": 0.312,
+   "two decimals kept": 28
+  },
+  "P_1": {
+   "values": 6,
+   "inside %": 100.0,
+   "se over games": 5.5,
+   "inside % without game noise": 99.9,
+   "above the range %": 0.0,
+   "below %": 0.0,
+   "mean width": 0.258,
+   "two decimals kept": 0
+  },
+  "P_2": {
+   "values": 42,
+   "inside %": 83.3,
+   "se over games": 5.3,
+   "inside % without game noise": 82.7,
+   "above the range %": 4.8,
+   "below %": 11.9,
+   "mean width": 0.269,
+   "two decimals kept": 0
+  },
+  "P_3": {
+   "values": 79,
+   "inside %": 96.2,
+   "se over games": 2.1,
+   "inside % without game noise": 96.4,
+   "above the range %": 1.3,
+   "below %": 2.5,
+   "mean width": 0.347,
+   "two decimals kept": 5
+  },
+  "P_4": {
+   "values": 99,
+   "inside %": 89.9,
+   "se over games": 2.9,
+   "inside % without game noise": 89.0,
+   "above the range %": 7.1,
+   "below %": 3.0,
+   "mean width": 0.307,
+   "two decimals kept": 18
+  },
+  "P_5": {
+   "values": 124,
+   "inside %": 90.3,
+   "se over games": 2.8,
+   "inside % without game noise": 91.2,
+   "above the range %": 6.5,
+   "below %": 3.2,
+   "mean width": 0.249,
+   "two decimals kept": 20
+  },
+  "10+ P_1": {
+   "values": 5,
+   "inside %": 100.0,
+   "se over games": 7.4,
+   "inside % without game noise": 99.2,
+   "above the range %": 0.0,
+   "below %": 0.0,
+   "mean width": 0.24,
+   "two decimals kept": 0
+  },
+  "10+ P_2": {
+   "values": 38,
+   "inside %": 81.6,
+   "se over games": 5.7,
+   "inside % without game noise": 81.0,
+   "above the range %": 5.3,
+   "below %": 13.2,
+   "mean width": 0.266,
+   "two decimals kept": 0
+  },
+  "10+ P_3": {
+   "values": 69,
+   "inside %": 95.7,
+   "se over games": 2.4,
+   "inside % without game noise": 96.4,
+   "above the range %": 1.4,
+   "below %": 2.9,
+   "mean width": 0.377,
+   "two decimals kept": 2
+  },
+  "10+ P_4": {
+   "values": 84,
+   "inside %": 91.7,
+   "se over games": 2.9,
+   "inside % without game noise": 91.6,
+   "above the range %": 4.8,
+   "below %": 3.6,
+   "mean width": 0.341,
+   "two decimals kept": 11
+  },
+  "10+ P_5": {
+   "values": 104,
+   "inside %": 92.3,
+   "se over games": 2.9,
+   "inside % without game noise": 93.8,
+   "above the range %": 5.8,
+   "below %": 1.9,
+   "mean width": 0.266,
+   "two decimals kept": 15
+  },
+  "v3": {
+   "values": 192,
+   "inside %": 91.1,
+   "se over games": 2.0,
+   "inside % without game noise": 91.2,
+   "above the range %": 3.6,
+   "below %": 5.2,
+   "mean width": 0.301,
+   "two decimals kept": 25
+  },
+  "v4": {
+   "values": 158,
+   "inside %": 90.5,
+   "se over games": 2.8,
+   "inside % without game noise": 90.1,
+   "above the range %": 7.0,
+   "below %": 2.5,
+   "mean width": 0.276,
+   "two decimals kept": 18
+  },
+  "shown 0-0.05": {
+   "values": 21,
+   "inside %": 85.7,
+   "se over games": 9.4,
+   "inside % without game noise": 89.8,
+   "above the range %": 14.3,
+   "below %": 0.0,
+   "mean width": 0.102,
+   "two decimals kept": 5
+  },
+  "shown 0.05-0.25": {
+   "values": 36,
+   "inside %": 97.2,
+   "se over games": 2.7,
+   "inside % without game noise": 96.4,
+   "above the range %": 2.8,
+   "below %": 0.0,
+   "mean width": 0.417,
+   "two decimals kept": 0
+  },
+  "shown 0.25-0.75": {
+   "values": 102,
+   "inside %": 92.2,
+   "se over games": 3.1,
+   "inside % without game noise": 92.1,
+   "above the range %": 3.9,
+   "below %": 3.9,
+   "mean width": 0.565,
+   "two decimals kept": 0
+  },
+  "shown 0.75-0.95": {
+   "values": 70,
+   "inside %": 91.4,
+   "se over games": 3.3,
+   "inside % without game noise": 91.5,
+   "above the range %": 1.4,
+   "below %": 7.1,
+   "mean width": 0.264,
+   "two decimals kept": 0
+  },
+  "shown 0.95-1": {
+   "values": 121,
+   "inside %": 88.4,
+   "se over games": 3.0,
+   "inside % without game noise": 87.3,
+   "above the range %": 7.4,
+   "below %": 4.1,
+   "mean width": 0.068,
+   "two decimals kept": 38
+  },
+  "cut by the time limit": {
+   "values": 8,
+   "inside %": 62.5,
+   "se over games": 21.2,
+   "inside % without game noise": 55.0,
+   "above the range %": 37.5,
+   "below %": 0.0,
+   "mean width": 0.242,
+   "two decimals kept": 2
+  },
+  "exact value known": {
+   "values": 12,
+   "inside %": 100.0,
+   "se over games": 0.0,
+   "inside % without game noise": 100.0,
+   "above the range %": 0.0,
+   "below %": 0.0,
+   "mean width": 0.181,
+   "two decimals kept": 1
+  },
+  "unproven 0.00 beside undecided values": {
+   "values": 43,
+   "inside %": 100.0,
+   "se over games": 0.0,
+   "inside % without game noise": 100.0,
+   "above the range %": 0.0,
+   "below %": 0.0,
+   "mean width": 0.05,
+   "two decimals kept": 0
+  }
+ },
+ "all of v3 and v4": {
+  "all": {
+   "values": 913,
+   "inside %": 91.2,
+   "se over games": 1.0,
+   "inside % without game noise": 91.5,
+   "above the range %": 4.3,
+   "below %": 4.5,
+   "mean width": 0.283,
+   "two decimals kept": 104
+  },
+  "0-5": {
+   "values": 15,
+   "inside %": 86.7,
+   "se over games": 8.4,
+   "inside % without game noise": 78.3,
+   "above the range %": 13.3,
+   "below %": 0.0,
+   "mean width": 0.2,
+   "two decimals kept": 5
+  },
+  "6-9": {
+   "values": 101,
+   "inside %": 84.2,
+   "se over games": 3.8,
+   "inside % without game noise": 84.9,
+   "above the range %": 10.9,
+   "below %": 5.0,
+   "mean width": 0.178,
+   "two decimals kept": 27
+  },
+  "10+": {
+   "values": 797,
+   "inside %": 92.2,
+   "se over games": 1.0,
+   "inside % without game noise": 92.7,
+   "above the range %": 3.3,
+   "below %": 4.5,
+   "mean width": 0.298,
+   "two decimals kept": 72
+  },
+  "P_1": {
+   "values": 26,
+   "inside %": 80.8,
+   "se over games": 7.9,
+   "inside % without game noise": 90.0,
+   "above the range %": 3.8,
+   "below %": 15.4,
+   "mean width": 0.265,
+   "two decimals kept": 0
+  },
+  "P_2": {
+   "values": 120,
+   "inside %": 87.5,
+   "se over games": 2.9,
+   "inside % without game noise": 88.7,
+   "above the range %": 4.2,
+   "below %": 8.3,
+   "mean width": 0.287,
+   "two decimals kept": 0
+  },
+  "P_3": {
+   "values": 196,
+   "inside %": 97.4,
+   "se over games": 1.1,
+   "inside % without game noise": 97.6,
+   "above the range %": 0.5,
+   "below %": 2.0,
+   "mean width": 0.381,
+   "two decimals kept": 16
+  },
+  "P_4": {
+   "values": 253,
+   "inside %": 91.3,
+   "se over games": 1.7,
+   "inside % without game noise": 90.7,
+   "above the range %": 5.1,
+   "below %": 3.6,
+   "mean width": 0.278,
+   "two decimals kept": 35
+  },
+  "P_5": {
+   "values": 318,
+   "inside %": 89.6,
+   "se over games": 1.8,
+   "inside % without game noise": 89.6,
+   "above the range %": 6.0,
+   "below %": 4.4,
+   "mean width": 0.228,
+   "two decimals kept": 53
+  },
+  "10+ P_1": {
+   "values": 25,
+   "inside %": 80.0,
+   "se over games": 8.2,
+   "inside % without game noise": 88.9,
+   "above the range %": 4.0,
+   "below %": 16.0,
+   "mean width": 0.262,
+   "two decimals kept": 0
+  },
+  "10+ P_2": {
+   "values": 108,
+   "inside %": 89.8,
+   "se over games": 2.8,
+   "inside % without game noise": 90.6,
+   "above the range %": 2.8,
+   "below %": 7.4,
+   "mean width": 0.289,
+   "two decimals kept": 0
+  },
+  "10+ P_3": {
+   "values": 177,
+   "inside %": 97.2,
+   "se over games": 1.2,
+   "inside % without game noise": 97.1,
+   "above the range %": 0.6,
+   "below %": 2.3,
+   "mean width": 0.388,
+   "two decimals kept": 12
+  },
+  "10+ P_4": {
+   "values": 221,
+   "inside %": 92.8,
+   "se over games": 1.7,
+   "inside % without game noise": 92.5,
+   "above the range %": 3.2,
+   "below %": 4.1,
+   "mean width": 0.296,
+   "two decimals kept": 25
+  },
+  "10+ P_5": {
+   "values": 266,
+   "inside %": 90.6,
+   "se over games": 1.8,
+   "inside % without game noise": 90.7,
+   "above the range %": 5.3,
+   "below %": 4.1,
+   "mean width": 0.248,
+   "two decimals kept": 35
+  },
+  "v3": {
+   "values": 443,
+   "inside %": 92.8,
+   "se over games": 1.2,
+   "inside % without game noise": 93.6,
+   "above the range %": 3.6,
+   "below %": 3.6,
+   "mean width": 0.286,
+   "two decimals kept": 52
+  },
+  "v4": {
+   "values": 470,
+   "inside %": 89.8,
+   "se over games": 1.6,
+   "inside % without game noise": 89.6,
+   "above the range %": 4.9,
+   "below %": 5.3,
+   "mean width": 0.281,
+   "two decimals kept": 52
+  },
+  "shown 0-0.05": {
+   "values": 70,
+   "inside %": 87.1,
+   "se over games": 4.4,
+   "inside % without game noise": 88.7,
+   "above the range %": 12.9,
+   "below %": 0.0,
+   "mean width": 0.088,
+   "two decimals kept": 11
+  },
+  "shown 0.05-0.25": {
+   "values": 106,
+   "inside %": 98.1,
+   "se over games": 1.3,
+   "inside % without game noise": 97.9,
+   "above the range %": 1.9,
+   "below %": 0.0,
+   "mean width": 0.401,
+   "two decimals kept": 0
+  },
+  "shown 0.25-0.75": {
+   "values": 246,
+   "inside %": 90.7,
+   "se over games": 2.0,
+   "inside % without game noise": 91.7,
+   "above the range %": 3.7,
+   "below %": 5.7,
+   "mean width": 0.571,
+   "two decimals kept": 0
+  },
+  "shown 0.75-0.95": {
+   "values": 190,
+   "inside %": 91.1,
+   "se over games": 2.0,
+   "inside % without game noise": 92.2,
+   "above the range %": 1.1,
+   "below %": 7.9,
+   "mean width": 0.262,
+   "two decimals kept": 0
+  },
+  "shown 0.95-1": {
+   "values": 301,
+   "inside %": 90.4,
+   "se over games": 1.8,
+   "inside % without game noise": 89.6,
+   "above the range %": 5.6,
+   "below %": 4.0,
+   "mean width": 0.066,
+   "two decimals kept": 93
+  },
+  "cut by the time limit": {
+   "values": 19,
+   "inside %": 73.7,
+   "se over games": 11.4,
+   "inside % without game noise": 69.3,
+   "above the range %": 21.1,
+   "below %": 5.3,
+   "mean width": 0.178,
+   "two decimals kept": 4
+  },
+  "exact value known": {
+   "values": 28,
+   "inside %": 92.9,
+   "se over games": 5.0,
+   "inside % without game noise": 92.9,
+   "above the range %": 7.1,
+   "below %": 0.0,
+   "mean width": 0.201,
+   "two decimals kept": 2
+  },
+  "unproven 0.00 beside undecided values": {
+   "values": 136,
+   "inside %": 99.3,
+   "se over games": 0.7,
+   "inside % without game noise": 99.7,
+   "above the range %": 0.7,
+   "below %": 0.0,
+   "mean width": 0.051,
+   "two decimals kept": 0
+  }
+ },
+ "decided values inside undecided positions": {
+  "certified": {
+   "values": 503,
+   "reference rounds to the shown 2 decimals %": 100.0,
+   "off by more than .02 %": 0.0
+  },
+  "not certified, shown >= .995, all": {
+   "values": 373,
+   "reference rounds to the shown 2 decimals %": 97.3,
+   "off by more than .02 %": 0.5
+  },
+  "not certified, shown >= .995, P_1": {
+   "values": 3,
+   "reference rounds to the shown 2 decimals %": 100.0,
+   "off by more than .02 %": 0.0
+  },
+  "not certified, shown >= .995, P_2": {
+   "values": 120,
+   "reference rounds to the shown 2 decimals %": 97.5,
+   "off by more than .02 %": 0.8
+  },
+  "not certified, shown >= .995, P_3": {
+   "values": 164,
+   "reference rounds to the shown 2 decimals %": 98.2,
+   "off by more than .02 %": 0.6
+  },
+  "not certified, shown >= .995, P_4": {
+   "values": 86,
+   "reference rounds to the shown 2 decimals %": 95.3,
+   "off by more than .02 %": 0.0
+  },
+  "not certified, shown >= .995, P_5": null,
+  "not certified, shown <= .005": {
+   "values": 136,
+   "reference rounds to the shown 2 decimals %": 91.9,
+   "off by more than .02 %": 3.7
+  }
+ }
+}
