@@ -147,7 +147,7 @@ public sealed class Engine
         new[] { 1, -1, 2 }.Select(d => { var to = (r + d + 4) % 4; return (to, new[] { (0, 0) }.Concat(ContinuationMoveGenerator.KickOffsets(p, r, to, ContinuationRulesTable.TetrioCorrected)).ToArray()); }).ToArray()).ToArray()).ToArray();
     private readonly int[] _stamp = new int[4 * XSpan * YSpan], _queue = new int[4 * XSpan * YSpan];
     private readonly byte[] _spin = new byte[4 * XSpan * YSpan];
-    private readonly HashSet<(K, byte)> _seen = [];
+    private readonly HashSet<(K, K, byte)> _seen = [];
     private int _generation;
     public long Searches;
 
@@ -181,7 +181,7 @@ public sealed class Engine
         return !Legal(rows, cells, x - 1, y) && !Legal(rows, cells, x + 1, y) && !Legal(rows, cells, x, y + 1) ? (byte)1 : (byte)0;
     }
 
-    /// <summary>All grounded placements of the piece below the ceiling, one per (board after, spin kind of a T that clears).</summary>
+    /// <summary>All grounded placements of the piece below the ceiling, one per (cells, spin kind of a T that clears).</summary>
     public void Enumerate(ushort[] rows, int p, List<Placement> destination)
     {
         Searches++;
@@ -249,9 +249,10 @@ public sealed class Engine
                 for (var row = 0; row < Ceiling; row++) if (after[row] != 0x3FF) kept[k++] = after[row];
                 result = kept;
             }
-            var key = K.Make(result);
-            if (_seen.Add((key, full > 0 ? kind : (byte)0)))
-                destination.Add(new Placement((byte)p, (byte)r, (sbyte)x, (sbyte)y, (byte)full, kind, simple, key, K.Make(own)));
+            // one per cell set: two T placements that clear different rows can leave the same board, and both are kept
+            var (key, cellsKey) = (K.Make(result), K.Make(own));
+            if (_seen.Add((key, cellsKey, full > 0 ? kind : (byte)0)))
+                destination.Add(new Placement((byte)p, (byte)r, (sbyte)x, (sbyte)y, (byte)full, kind, simple, key, cellsKey));
         }
 
         void Visit(int r, int x, int y)

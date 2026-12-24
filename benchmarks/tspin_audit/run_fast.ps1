@@ -3,7 +3,7 @@
 # e.g. run_fast.ps1 time-t8 20 8 time states-300.tsv 8 5 20000000 1 1 0 1   (the output file name is put in after the state file)
 param([string]$Name, [int]$FirstCpu, [int]$Cpus, [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest)
 $dir = Join-Path $PSScriptRoot '..\results\m2\tspin-audit'
-$exe = Join-Path $dir 'fast-target2\release\tspin_all.exe'
+$exe = Join-Path $dir 'fast-target3\release\tspin_all.exe'
 $list = @($Rest[0], (Join-Path $dir $Rest[1]), (Join-Path $dir "$Name.jsonl")) + $Rest[2..($Rest.Length - 1)]
 $sw = [Diagnostics.Stopwatch]::StartNew()
 $p = Start-Process $exe -ArgumentList $list -NoNewWindow -PassThru -RedirectStandardError (Join-Path $dir "$Name.err") -RedirectStandardOutput (Join-Path $dir "$Name.out")

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The complete T-spin core (ITSpinCore) with a console check. -p:SnapRoot=<copy of the tree with tools/ContinuationRuntime>.
+       For the app: TSpinPlanes.cs and TSpinCompleteCore.cs go to tools/ContinuationRuntime beside the contract file. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <Optimize>true</Optimize>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../contract/TSpinCore.cs" Link="TSpinCore.cs" />
+    <ProjectReference Include="$(SnapRoot)/tools/ContinuationRuntime/ContinuationRuntime.csproj" />
+  </ItemGroup>
+</Project>

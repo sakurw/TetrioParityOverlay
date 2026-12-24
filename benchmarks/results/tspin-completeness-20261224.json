@@ -1,0 +1,2746 @@
+{
+ "1 counts, setup clears and T as a setup piece allowed": {
+  "as in play (500)": {
+   "positions": 500,
+   "complete up to k = 5 (cap 4 M boards per layer)": 495,
+   "k = 1": {
+    "boards (with hold / queue state) before placement k": {
+     "n": 500,
+     "mean": 1.0,
+     "median": 1.0,
+     "90%": 1.0,
+     "99%": 1.0,
+     "max": 1.0
+    },
+    "distinct boards on which the T is placement k": {
+     "n": 500,
+     "mean": 0.3,
+     "median": 0.0,
+     "90%": 1.0,
+     "99%": 1.0,
+     "max": 1.0
+    },
+    "full T-spins of exactly k: distinct (board before the T, T placement)": {
+     "n": 500,
+     "mean": 0.2,
+     "median": 0.0,
+     "90%": 1.1000000000000227,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "mini T-spins of exactly k: distinct pairs": {
+     "n": 500,
+     "mean": 0.2,
+     "median": 0.0,
+     "90%": 1.0,
+     "99%": 2.0,
+     "max": 4.0
+    },
+    "distinct boards after a full T-spin of exactly k": {
+     "n": 500,
+     "mean": 0.2,
+     "median": 0.0,
+     "90%": 1.1000000000000227,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct slots (T cells + lines) of full T-spins of exactly k": {
+     "n": 500,
+     "mean": 0.2,
+     "median": 0.0,
+     "90%": 1.1000000000000227,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct (slot, first placement) of full T-spins of exactly k": {
+     "n": 500,
+     "mean": 0.2,
+     "median": 0.0,
+     "90%": 1.1000000000000227,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct first placements with a full T-spin of exactly k": {
+     "n": 500,
+     "mean": 0.2,
+     "median": 0.0,
+     "90%": 1.1000000000000227,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct slots of full T-spins within k": {
+     "n": 500,
+     "mean": 0.2,
+     "median": 0.0,
+     "90%": 1.1000000000000227,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct slots of all T-spins (with minis) within k": {
+     "n": 500,
+     "mean": 0.5,
+     "median": 0.0,
+     "90%": 3.0,
+     "99%": 4.0,
+     "max": 6.0
+    },
+    "distinct first placements with a full T-spin within k": {
+     "n": 500,
+     "mean": 0.2,
+     "median": 0.0,
+     "90%": 1.1000000000000227,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct boards after a full T-spin within k": {
+     "n": 500,
+     "mean": 0.2,
+     "median": 0.0,
+     "90%": 1.1000000000000227,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "ms of the counting run (one thread, with every counting set; several positions at once)": {
+     "n": 500,
+     "mean": 0.0,
+     "median": 0.0,
+     "90%": 0.02,
+     "99%": 0.02009999999999991,
+     "max": 0.05
+    },
+    "positions with a full T-spin within k, %": 11.0,
+    "full T-spins of exactly k by lines 1 / 2 / 3, mean": [
+     0.1,
+     0.1,
+     0.0
+    ]
+   },
+   "k = 2": {
+    "boards (with hold / queue state) before placement k": {
+     "n": 500,
+     "mean": 26.1,
+     "median": 26.0,
+     "90%": 51.0,
+     "99%": 70.0,
+     "max": 73.0
+    },
+    "distinct boards on which the T is placement k": {
+     "n": 500,
+     "mean": 12.4,
+     "median": 0.0,
+     "90%": 35.0,
+     "99%": 55.00999999999999,
+     "max": 70.0
+    },
+    "full T-spins of exactly k: distinct (board before the T, T placement)": {
+     "n": 500,
+     "mean": 4.5,
+     "median": 0.0,
+     "90%": 12.100000000000023,
+     "99%": 66.05999999999995,
+     "max": 104.0
+    },
+    "mini T-spins of exactly k: distinct pairs": {
+     "n": 500,
+     "mean": 5.7,
+     "median": 0.0,
+     "90%": 23.100000000000023,
+     "99%": 70.01999999999998,
+     "max": 148.0
+    },
+    "distinct boards after a full T-spin of exactly k": {
+     "n": 500,
+     "mean": 4.5,
+     "median": 0.0,
+     "90%": 12.100000000000023,
+     "99%": 66.05999999999995,
+     "max": 104.0
+    },
+    "distinct slots (T cells + lines) of full T-spins of exactly k": {
+     "n": 500,
+     "mean": 0.5,
+     "median": 0.0,
+     "90%": 2.0,
+     "99%": 4.0,
+     "max": 6.0
+    },
+    "distinct (slot, first placement) of full T-spins of exactly k": {
+     "n": 500,
+     "mean": 4.5,
+     "median": 0.0,
+     "90%": 12.100000000000023,
+     "99%": 66.05999999999995,
+     "max": 104.0
+    },
+    "distinct first placements with a full T-spin of exactly k": {
+     "n": 500,
+     "mean": 2.3,
+     "median": 0.0,
+     "90%": 6.100000000000023,
+     "99%": 36.00999999999999,
+     "max": 52.0
+    },
+    "distinct slots of full T-spins within k": {
+     "n": 500,
+     "mean": 0.5,
+     "median": 0.0,
+     "90%": 2.0,
+     "99%": 4.0,
+     "max": 6.0
+    },
+    "distinct slots of all T-spins (with minis) within k": {
+     "n": 500,
+     "mean": 1.2,
+     "median": 0.0,
+     "90%": 4.0,
+     "99%": 8.009999999999991,
+     "max": 12.0
+    },
+    "distinct first placements with a full T-spin within k": {
+     "n": 500,
+     "mean": 2.5,
+     "median": 0.0,
+     "90%": 8.100000000000023,
+     "99%": 36.00999999999999,
+     "max": 52.0
+    },
+    "distinct boards after a full T-spin within k": {
+     "n": 500,
+     "mean": 4.7,
+     "median": 0.0,
+     "90%": 14.0,
+     "99%": 68.03999999999996,
+     "max": 104.0
+    },
+    "ms of the counting run (one thread, with every counting set; several positions at once)": {
+     "n": 500,
+     "mean": 0.1,
+     "median": 0.05,
+     "90%": 0.2,
+     "99%": 0.51,
+     "max": 0.74
+    },
+    "positions with a full T-spin within k, %": 23.2,
+    "full T-spins of exactly k by lines 1 / 2 / 3, mean": [
+     2.8,
+     1.4,
+     0.2
+    ]
+   },
+   "k = 3": {
+    "boards (with hold / queue state) before placement k": {
+     "n": 500,
+     "mean": 813.5,
+     "median": 597.0,
+     "90%": 1895.9,
+     "99%": 3195.639999999995,
+     "max": 4533.0
+    },
+    "distinct boards on which the T is placement k": {
+     "n": 500,
+     "mean": 415.4,
+     "median": 263.5,
+     "90%": 1183.6000000000001,
+     "99%": 2338.6099999999988,
+     "max": 2986.0
+    },
+    "full T-spins of exactly k: distinct (board before the T, T placement)": {
+     "n": 500,
+     "mean": 115.0,
+     "median": 0.0,
+     "90%": 286.8000000000002,
+     "99%": 1769.6399999999976,
+     "max": 3424.0
+    },
+    "mini T-spins of exactly k: distinct pairs": {
+     "n": 500,
+     "mean": 149.0,
+     "median": 3.0,
+     "90%": 450.50000000000057,
+     "99%": 1883.2699999999998,
+     "max": 3653.0
+    },
+    "distinct boards after a full T-spin of exactly k": {
+     "n": 500,
+     "mean": 115.0,
+     "median": 0.0,
+     "90%": 286.8000000000002,
+     "99%": 1769.6399999999976,
+     "max": 3424.0
+    },
+    "distinct slots (T cells + lines) of full T-spins of exactly k": {
+     "n": 500,
+     "mean": 1.5,
+     "median": 0.0,
+     "90%": 5.0,
+     "99%": 10.0,
+     "max": 15.0
+    },
+    "distinct (slot, first placement) of full T-spins of exactly k": {
+     "n": 500,
+     "mean": 12.1,
+     "median": 0.0,
+     "90%": 44.10000000000002,
+     "99%": 108.14999999999986,
+     "max": 196.0
+    },
+    "distinct first placements with a full T-spin of exactly k": {
+     "n": 500,
+     "mean": 5.5,
+     "median": 0.0,
+     "90%": 21.100000000000023,
+     "99%": 49.00999999999999,
+     "max": 58.0
+    },
+    "distinct slots of full T-spins within k": {
+     "n": 500,
+     "mean": 1.6,
+     "median": 0.0,
+     "90%": 5.0,
+     "99%": 10.0,
+     "max": 15.0
+    },
+    "distinct slots of all T-spins (with minis) within k": {
+     "n": 500,
+     "mean": 4.3,
+     "median": 3.0,
+     "90%": 12.0,
+     "99%": 23.059999999999945,
+     "max": 32.0
+    },
+    "distinct first placements with a full T-spin within k": {
+     "n": 500,
+     "mean": 5.6,
+     "median": 0.0,
+     "90%": 22.100000000000023,
+     "99%": 49.00999999999999,
+     "max": 58.0
+    },
+    "distinct boards after a full T-spin within k": {
+     "n": 500,
+     "mean": 119.7,
+     "median": 0.0,
+     "90%": 300.8000000000002,
+     "99%": 1862.6599999999976,
+     "max": 3424.0
+    },
+    "ms of the counting run (one thread, with every counting set; several positions at once)": {
+     "n": 500,
+     "mean": 2.5,
+     "median": 1.4049999999999998,
+     "90%": 6.790000000000003,
+     "99%": 15.57439999999998,
+     "max": 22.33
+    },
+    "positions with a full T-spin within k, %": 42.8,
+    "full T-spins of exactly k by lines 1 / 2 / 3, mean": [
+     79.7,
+     31.9,
+     3.5
+    ]
+   },
+   "k = 4": {
+    "boards (with hold / queue state) before placement k": {
+     "n": 500,
+     "mean": 21873.4,
+     "median": 10796.0,
+     "90%": 63716.10000000002,
+     "99%": 141651.18999999994,
+     "max": 169682.0
+    },
+    "distinct boards on which the T is placement k": {
+     "n": 500,
+     "mean": 13561.0,
+     "median": 6176.5,
+     "90%": 31488.000000000007,
+     "99%": 106890.84999999979,
+     "max": 169242.0
+    },
+    "full T-spins of exactly k: distinct (board before the T, T placement)": {
+     "n": 500,
+     "mean": 3216.9,
+     "median": 26.0,
+     "90%": 7270.200000000007,
+     "99%": 55865.289999999935,
+     "max": 149878.0
+    },
+    "mini T-spins of exactly k: distinct pairs": {
+     "n": 500,
+     "mean": 4536.0,
+     "median": 288.5,
+     "90%": 10980.700000000004,
+     "99%": 71544.38999999997,
+     "max": 151038.0
+    },
+    "distinct boards after a full T-spin of exactly k": {
+     "n": 500,
+     "mean": 3216.3,
+     "median": 26.0,
+     "90%": 7270.200000000007,
+     "99%": 55864.29999999994,
+     "max": 149876.0
+    },
+    "distinct slots (T cells + lines) of full T-spins of exactly k": {
+     "n": 500,
+     "mean": 6.3,
+     "median": 3.5,
+     "90%": 17.100000000000023,
+     "99%": 36.0,
+     "max": 46.0
+    },
+    "distinct (slot, first placement) of full T-spins of exactly k": {
+     "n": 500,
+     "mean": 38.9,
+     "median": 12.5,
+     "90%": 109.30000000000007,
+     "99%": 268.2999999999997,
+     "max": 547.0
+    },
+    "distinct first placements with a full T-spin of exactly k": {
+     "n": 500,
+     "mean": 11.6,
+     "median": 6.0,
+     "90%": 32.0,
+     "99%": 56.0,
+     "max": 70.0
+    },
+    "distinct slots of full T-spins within k": {
+     "n": 500,
+     "mean": 6.4,
+     "median": 3.5,
+     "90%": 17.100000000000023,
+     "99%": 36.0,
+     "max": 46.0
+    },
+    "distinct slots of all T-spins (with minis) within k": {
+     "n": 500,
+     "mean": 17.5,
+     "median": 14.0,
+     "90%": 41.10000000000002,
+     "99%": 75.03999999999996,
+     "max": 106.0
+    },
+    "distinct first placements with a full T-spin within k": {
+     "n": 500,
+     "mean": 11.7,
+     "median": 6.0,
+     "90%": 32.0,
+     "99%": 57.0,
+     "max": 70.0
+    },
+    "distinct boards after a full T-spin within k": {
+     "n": 500,
+     "mean": 3335.9,
+     "median": 26.5,
+     "90%": 7966.400000000001,
+     "99%": 55872.33999999993,
+     "max": 151368.0
+    },
+    "ms of the counting run (one thread, with every counting set; several positions at once)": {
+     "n": 500,
+     "mean": 84.6,
+     "median": 39.595,
+     "90%": 191.56700000000004,
+     "99%": 824.390799999999,
+     "max": 1497.12
+    },
+    "positions with a full T-spin within k, %": 63.4,
+    "full T-spins of exactly k by lines 1 / 2 / 3, mean": [
+     1945.8,
+     1040.1,
+     231.0
+    ]
+   },
+   "k = 5": {
+    "boards (with hold / queue state) before placement k": {
+     "n": 495,
+     "mean": 439742.2,
+     "median": 183435.0,
+     "90%": 1424325.4000000022,
+     "99%": 3071467.98,
+     "max": 3969275.0
+    },
+    "distinct boards on which the T is placement k": {
+     "n": 495,
+     "mean": 436009.9,
+     "median": 183435.0,
+     "90%": 1360051.4000000004,
+     "99%": 3018296.8800000004,
+     "max": 3913432.0
+    },
+    "full T-spins of exactly k: distinct (board before the T, T placement)": {
+     "n": 495,
+     "mean": 68611.3,
+     "median": 1393.0,
+     "90%": 142368.60000000006,
+     "99%": 1164797.48,
+     "max": 2675064.0
+    },
+    "mini T-spins of exactly k: distinct pairs": {
+     "n": 495,
+     "mean": 98390.9,
+     "median": 10497.0,
+     "90%": 252394.40000000002,
+     "99%": 1293991.1,
+     "max": 2700008.0
+    },
+    "distinct boards after a full T-spin of exactly k": {
+     "n": 495,
+     "mean": 68584.1,
+     "median": 1393.0,
+     "90%": 142338.60000000006,
+     "99%": 1164288.5,
+     "max": 2675036.0
+    },
+    "distinct slots (T cells + lines) of full T-spins of exactly k": {
+     "n": 495,
+     "mean": 24.7,
+     "median": 20.0,
+     "90%": 58.0,
+     "99%": 98.12,
+     "max": 137.0
+    },
+    "distinct (slot, first placement) of full T-spins of exactly k": {
+     "n": 495,
+     "mean": 156.2,
+     "median": 79.0,
+     "90%": 430.60000000000014,
+     "99%": 1035.14,
+     "max": 2172.0
+    },
+    "distinct first placements with a full T-spin of exactly k": {
+     "n": 495,
+     "mean": 20.2,
+     "median": 17.0,
+     "90%": 47.60000000000002,
+     "99%": 68.0,
+     "max": 73.0
+    },
+    "distinct slots of full T-spins within k": {
+     "n": 495,
+     "mean": 24.8,
+     "median": 20.0,
+     "90%": 58.0,
+     "99%": 98.12,
+     "max": 137.0
+    },
+    "distinct slots of all T-spins (with minis) within k": {
+     "n": 495,
+     "mean": 61.3,
+     "median": 62.0,
+     "90%": 117.0,
+     "99%": 176.12,
+     "max": 213.0
+    },
+    "distinct first placements with a full T-spin within k": {
+     "n": 495,
+     "mean": 20.3,
+     "median": 17.0,
+     "90%": 48.0,
+     "99%": 68.0,
+     "max": 73.0
+    },
+    "distinct boards after a full T-spin within k": {
+     "n": 495,
+     "mean": 71859.6,
+     "median": 1445.0,
+     "90%": 148851.6,
+     "99%": 1233412.46,
+     "max": 2826404.0
+    },
+    "ms of the counting run (one thread, with every counting set; several positions at once)": {
+     "n": 495,
+     "mean": 2494.3,
+     "median": 751.83,
+     "90%": 7442.548,
+     "99%": 20904.1048,
+     "max": 34039.17
+    },
+    "positions with a full T-spin within k, %": 77.8,
+    "full T-spins of exactly k by lines 1 / 2 / 3, mean": [
+     43243.1,
+     22478.0,
+     2890.1
+    ]
+   }
+  },
+  "lowest column 6+ (470)": {
+   "positions": 470,
+   "complete up to k = 5 (cap 4 M boards per layer)": 467,
+   "k = 1": {
+    "boards (with hold / queue state) before placement k": {
+     "n": 470,
+     "mean": 1.0,
+     "median": 1.0,
+     "90%": 1.0,
+     "99%": 1.0,
+     "max": 1.0
+    },
+    "distinct boards on which the T is placement k": {
+     "n": 470,
+     "mean": 0.3,
+     "median": 0.0,
+     "90%": 1.0,
+     "99%": 1.0,
+     "max": 1.0
+    },
+    "full T-spins of exactly k: distinct (board before the T, T placement)": {
+     "n": 470,
+     "mean": 0.1,
+     "median": 0.0,
+     "90%": 0.0,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "mini T-spins of exactly k: distinct pairs": {
+     "n": 470,
+     "mean": 0.2,
+     "median": 0.0,
+     "90%": 1.0,
+     "99%": 2.0,
+     "max": 4.0
+    },
+    "distinct boards after a full T-spin of exactly k": {
+     "n": 470,
+     "mean": 0.1,
+     "median": 0.0,
+     "90%": 0.0,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct slots (T cells + lines) of full T-spins of exactly k": {
+     "n": 470,
+     "mean": 0.1,
+     "median": 0.0,
+     "90%": 0.0,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct (slot, first placement) of full T-spins of exactly k": {
+     "n": 470,
+     "mean": 0.1,
+     "median": 0.0,
+     "90%": 0.0,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct first placements with a full T-spin of exactly k": {
+     "n": 470,
+     "mean": 0.1,
+     "median": 0.0,
+     "90%": 0.0,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct slots of full T-spins within k": {
+     "n": 470,
+     "mean": 0.1,
+     "median": 0.0,
+     "90%": 0.0,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct slots of all T-spins (with minis) within k": {
+     "n": 470,
+     "mean": 0.3,
+     "median": 0.0,
+     "90%": 1.0,
+     "99%": 4.0,
+     "max": 6.0
+    },
+    "distinct first placements with a full T-spin within k": {
+     "n": 470,
+     "mean": 0.1,
+     "median": 0.0,
+     "90%": 0.0,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct boards after a full T-spin within k": {
+     "n": 470,
+     "mean": 0.1,
+     "median": 0.0,
+     "90%": 0.0,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "ms of the counting run (one thread, with every counting set; several positions at once)": {
+     "n": 470,
+     "mean": 0.0,
+     "median": 0.0,
+     "90%": 0.01,
+     "99%": 0.02,
+     "max": 0.03
+    },
+    "positions with a full T-spin within k, %": 8.3,
+    "full T-spins of exactly k by lines 1 / 2 / 3, mean": [
+     0.1,
+     0.1,
+     0.0
+    ]
+   },
+   "k = 2": {
+    "boards (with hold / queue state) before placement k": {
+     "n": 470,
+     "mean": 25.7,
+     "median": 26.0,
+     "90%": 51.0,
+     "99%": 68.0,
+     "max": 71.0
+    },
+    "distinct boards on which the T is placement k": {
+     "n": 470,
+     "mean": 11.2,
+     "median": 0.0,
+     "90%": 35.0,
+     "99%": 68.0,
+     "max": 70.0
+    },
+    "full T-spins of exactly k: distinct (board before the T, T placement)": {
+     "n": 470,
+     "mean": 3.5,
+     "median": 0.0,
+     "90%": 4.0,
+     "99%": 68.48000000000002,
+     "max": 102.0
+    },
+    "mini T-spins of exactly k: distinct pairs": {
+     "n": 470,
+     "mean": 4.7,
+     "median": 0.0,
+     "90%": 12.100000000000023,
+     "99%": 67.24000000000001,
+     "max": 148.0
+    },
+    "distinct boards after a full T-spin of exactly k": {
+     "n": 470,
+     "mean": 3.5,
+     "median": 0.0,
+     "90%": 4.0,
+     "99%": 68.48000000000002,
+     "max": 102.0
+    },
+    "distinct slots (T cells + lines) of full T-spins of exactly k": {
+     "n": 470,
+     "mean": 0.4,
+     "median": 0.0,
+     "90%": 2.0,
+     "99%": 3.0,
+     "max": 6.0
+    },
+    "distinct (slot, first placement) of full T-spins of exactly k": {
+     "n": 470,
+     "mean": 3.5,
+     "median": 0.0,
+     "90%": 4.0,
+     "99%": 68.48000000000002,
+     "max": 102.0
+    },
+    "distinct first placements with a full T-spin of exactly k": {
+     "n": 470,
+     "mean": 1.9,
+     "median": 0.0,
+     "90%": 2.0,
+     "99%": 37.0,
+     "max": 51.0
+    },
+    "distinct slots of full T-spins within k": {
+     "n": 470,
+     "mean": 0.4,
+     "median": 0.0,
+     "90%": 2.0,
+     "99%": 3.0,
+     "max": 6.0
+    },
+    "distinct slots of all T-spins (with minis) within k": {
+     "n": 470,
+     "mean": 1.0,
+     "median": 0.0,
+     "90%": 4.0,
+     "99%": 7.0,
+     "max": 12.0
+    },
+    "distinct first placements with a full T-spin within k": {
+     "n": 470,
+     "mean": 2.0,
+     "median": 0.0,
+     "90%": 2.0,
+     "99%": 37.31,
+     "max": 51.0
+    },
+    "distinct boards after a full T-spin within k": {
+     "n": 470,
+     "mean": 3.7,
+     "median": 0.0,
+     "90%": 4.0,
+     "99%": 69.86000000000001,
+     "max": 102.0
+    },
+    "ms of the counting run (one thread, with every counting set; several positions at once)": {
+     "n": 470,
+     "mean": 0.1,
+     "median": 0.04,
+     "90%": 0.21,
+     "99%": 0.51,
+     "max": 0.63
+    },
+    "positions with a full T-spin within k, %": 19.6,
+    "full T-spins of exactly k by lines 1 / 2 / 3, mean": [
+     2.2,
+     1.1,
+     0.2
+    ]
+   },
+   "k = 3": {
+    "boards (with hold / queue state) before placement k": {
+     "n": 470,
+     "mean": 766.3,
+     "median": 590.0,
+     "90%": 1839.0000000000002,
+     "99%": 2850.77,
+     "max": 4341.0
+    },
+    "distinct boards on which the T is placement k": {
+     "n": 470,
+     "mean": 403.3,
+     "median": 154.5,
+     "90%": 1187.0000000000002,
+     "99%": 2613.78,
+     "max": 2813.0
+    },
+    "full T-spins of exactly k: distinct (board before the T, T placement)": {
+     "n": 470,
+     "mean": 74.9,
+     "median": 0.0,
+     "90%": 144.10000000000002,
+     "99%": 1388.3400000000001,
+     "max": 1923.0
+    },
+    "mini T-spins of exactly k: distinct pairs": {
+     "n": 470,
+     "mean": 115.8,
+     "median": 1.0,
+     "90%": 378.10000000000025,
+     "99%": 1540.080000000001,
+     "max": 2788.0
+    },
+    "distinct boards after a full T-spin of exactly k": {
+     "n": 470,
+     "mean": 74.9,
+     "median": 0.0,
+     "90%": 144.10000000000002,
+     "99%": 1388.3400000000001,
+     "max": 1923.0
+    },
+    "distinct slots (T cells + lines) of full T-spins of exactly k": {
+     "n": 470,
+     "mean": 1.2,
+     "median": 0.0,
+     "90%": 4.0,
+     "99%": 8.310000000000002,
+     "max": 11.0
+    },
+    "distinct (slot, first placement) of full T-spins of exactly k": {
+     "n": 470,
+     "mean": 9.7,
+     "median": 0.0,
+     "90%": 40.10000000000002,
+     "99%": 95.93,
+     "max": 194.0
+    },
+    "distinct first placements with a full T-spin of exactly k": {
+     "n": 470,
+     "mean": 4.5,
+     "median": 0.0,
+     "90%": 20.100000000000023,
+     "99%": 39.31,
+     "max": 57.0
+    },
+    "distinct slots of full T-spins within k": {
+     "n": 470,
+     "mean": 1.3,
+     "median": 0.0,
+     "90%": 4.0,
+     "99%": 8.310000000000002,
+     "max": 11.0
+    },
+    "distinct slots of all T-spins (with minis) within k": {
+     "n": 470,
+     "mean": 3.7,
+     "median": 1.5,
+     "90%": 10.0,
+     "99%": 21.310000000000002,
+     "max": 30.0
+    },
+    "distinct first placements with a full T-spin within k": {
+     "n": 470,
+     "mean": 4.7,
+     "median": 0.0,
+     "90%": 21.0,
+     "99%": 39.31,
+     "max": 57.0
+    },
+    "distinct boards after a full T-spin within k": {
+     "n": 470,
+     "mean": 78.5,
+     "median": 0.0,
+     "90%": 147.20000000000027,
+     "99%": 1428.3400000000001,
+     "max": 2025.0
+    },
+    "ms of the counting run (one thread, with every counting set; several positions at once)": {
+     "n": 470,
+     "mean": 2.5,
+     "median": 1.3,
+     "90%": 7.277000000000001,
+     "99%": 14.071000000000003,
+     "max": 15.65
+    },
+    "positions with a full T-spin within k, %": 38.7,
+    "full T-spins of exactly k by lines 1 / 2 / 3, mean": [
+     50.2,
+     21.4,
+     3.3
+    ]
+   },
+   "k = 4": {
+    "boards (with hold / queue state) before placement k": {
+     "n": 470,
+     "mean": 17948.4,
+     "median": 9187.0,
+     "90%": 52643.50000000001,
+     "99%": 102381.41000000003,
+     "max": 160198.0
+    },
+    "distinct boards on which the T is placement k": {
+     "n": 470,
+     "mean": 11816.2,
+     "median": 5569.5,
+     "90%": 31676.600000000017,
+     "99%": 86385.67,
+     "max": 97923.0
+    },
+    "full T-spins of exactly k: distinct (board before the T, T placement)": {
+     "n": 470,
+     "mean": 1933.1,
+     "median": 15.5,
+     "90%": 4190.000000000002,
+     "99%": 37711.79000000001,
+     "max": 86679.0
+    },
+    "mini T-spins of exactly k: distinct pairs": {
+     "n": 470,
+     "mean": 2761.9,
+     "median": 242.0,
+     "90%": 7302.4000000000015,
+     "99%": 37275.43,
+     "max": 51056.0
+    },
+    "distinct boards after a full T-spin of exactly k": {
+     "n": 470,
+     "mean": 1932.9,
+     "median": 15.5,
+     "90%": 4190.000000000002,
+     "99%": 37711.79000000001,
+     "max": 86679.0
+    },
+    "distinct slots (T cells + lines) of full T-spins of exactly k": {
+     "n": 470,
+     "mean": 5.4,
+     "median": 3.0,
+     "90%": 14.100000000000023,
+     "99%": 31.310000000000002,
+     "max": 46.0
+    },
+    "distinct (slot, first placement) of full T-spins of exactly k": {
+     "n": 470,
+     "mean": 31.3,
+     "median": 8.0,
+     "90%": 98.20000000000005,
+     "99%": 250.06000000000006,
+     "max": 298.0
+    },
+    "distinct first placements with a full T-spin of exactly k": {
+     "n": 470,
+     "mean": 10.2,
+     "median": 4.0,
+     "90%": 30.0,
+     "99%": 47.31,
+     "max": 65.0
+    },
+    "distinct slots of full T-spins within k": {
+     "n": 470,
+     "mean": 5.5,
+     "median": 3.0,
+     "90%": 14.100000000000023,
+     "99%": 31.310000000000002,
+     "max": 46.0
+    },
+    "distinct slots of all T-spins (with minis) within k": {
+     "n": 470,
+     "mean": 16.3,
+     "median": 12.0,
+     "90%": 41.0,
+     "99%": 70.62,
+     "max": 81.0
+    },
+    "distinct first placements with a full T-spin within k": {
+     "n": 470,
+     "mean": 10.4,
+     "median": 4.0,
+     "90%": 30.0,
+     "99%": 47.31,
+     "max": 65.0
+    },
+    "distinct boards after a full T-spin within k": {
+     "n": 470,
+     "mean": 2011.5,
+     "median": 15.5,
+     "90%": 4490.000000000001,
+     "99%": 38154.77000000001,
+     "max": 86679.0
+    },
+    "ms of the counting run (one thread, with every counting set; several positions at once)": {
+     "n": 470,
+     "mean": 75.3,
+     "median": 35.705,
+     "90%": 201.993,
+     "99%": 554.9287,
+     "max": 825.01
+    },
+    "positions with a full T-spin within k, %": 61.7,
+    "full T-spins of exactly k by lines 1 / 2 / 3, mean": [
+     1395.7,
+     497.5,
+     39.9
+    ]
+   },
+   "k = 5": {
+    "boards (with hold / queue state) before placement k": {
+     "n": 467,
+     "mean": 326050.8,
+     "median": 137534.0,
+     "90%": 907188.6000000011,
+     "99%": 2558159.8999999934,
+     "max": 3066666.0
+    },
+    "distinct boards on which the T is placement k": {
+     "n": 467,
+     "mean": 324235.5,
+     "median": 137534.0,
+     "90%": 899499.8000000013,
+     "99%": 2542022.039999993,
+     "max": 3010101.0
+    },
+    "full T-spins of exactly k: distinct (board before the T, T placement)": {
+     "n": 467,
+     "mean": 38609.0,
+     "median": 797.0,
+     "90%": 67094.80000000005,
+     "99%": 675940.5999999992,
+     "max": 1934899.0
+    },
+    "mini T-spins of exactly k: distinct pairs": {
+     "n": 467,
+     "mean": 57786.3,
+     "median": 6556.0,
+     "90%": 141358.60000000012,
+     "99%": 749557.5199999991,
+     "max": 1960986.0
+    },
+    "distinct boards after a full T-spin of exactly k": {
+     "n": 467,
+     "mean": 38598.4,
+     "median": 797.0,
+     "90%": 67091.40000000005,
+     "99%": 675939.5999999992,
+     "max": 1934888.0
+    },
+    "distinct slots (T cells + lines) of full T-spins of exactly k": {
+     "n": 467,
+     "mean": 22.8,
+     "median": 17.0,
+     "90%": 53.0,
+     "99%": 92.7199999999998,
+     "max": 137.0
+    },
+    "distinct (slot, first placement) of full T-spins of exactly k": {
+     "n": 467,
+     "mean": 136.6,
+     "median": 63.0,
+     "90%": 351.6000000000005,
+     "99%": 850.8799999999992,
+     "max": 2172.0
+    },
+    "distinct first placements with a full T-spin of exactly k": {
+     "n": 467,
+     "mean": 19.6,
+     "median": 16.0,
+     "90%": 47.0,
+     "99%": 64.33999999999997,
+     "max": 68.0
+    },
+    "distinct slots of full T-spins within k": {
+     "n": 467,
+     "mean": 22.9,
+     "median": 18.0,
+     "90%": 53.0,
+     "99%": 92.7199999999998,
+     "max": 137.0
+    },
+    "distinct slots of all T-spins (with minis) within k": {
+     "n": 467,
+     "mean": 57.2,
+     "median": 60.0,
+     "90%": 110.0,
+     "99%": 168.7199999999998,
+     "max": 213.0
+    },
+    "distinct first placements with a full T-spin within k": {
+     "n": 467,
+     "mean": 19.8,
+     "median": 16.0,
+     "90%": 47.0,
+     "99%": 64.33999999999997,
+     "max": 68.0
+    },
+    "distinct boards after a full T-spin within k": {
+     "n": 467,
+     "mean": 40609.2,
+     "median": 895.0,
+     "90%": 72660.40000000008,
+     "99%": 692431.9399999988,
+     "max": 1985765.0
+    },
+    "ms of the counting run (one thread, with every counting set; several positions at once)": {
+     "n": 467,
+     "mean": 1984.5,
+     "median": 685.01,
+     "90%": 5068.060000000001,
+     "99%": 16801.80759999996,
+     "max": 28236.84
+    },
+    "positions with a full T-spin within k, %": 76.9,
+    "full T-spins of exactly k by lines 1 / 2 / 3, mean": [
+     26704.6,
+     11516.1,
+     388.3
+    ]
+   }
+  }
+ },
+ "1b counts, no setup clear, no T as a setup piece": {
+  "as in play (500)": {
+   "positions": 500,
+   "complete up to k = 5 (cap 4 M boards per layer)": 500,
+   "k = 1": {
+    "boards (with hold / queue state) before placement k": {
+     "n": 500,
+     "mean": 1.0,
+     "median": 1.0,
+     "90%": 1.0,
+     "99%": 1.0,
+     "max": 1.0
+    },
+    "distinct boards on which the T is placement k": {
+     "n": 500,
+     "mean": 0.3,
+     "median": 0.0,
+     "90%": 1.0,
+     "99%": 1.0,
+     "max": 1.0
+    },
+    "full T-spins of exactly k: distinct (board before the T, T placement)": {
+     "n": 500,
+     "mean": 0.2,
+     "median": 0.0,
+     "90%": 1.1000000000000227,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "mini T-spins of exactly k: distinct pairs": {
+     "n": 500,
+     "mean": 0.2,
+     "median": 0.0,
+     "90%": 1.0,
+     "99%": 2.0,
+     "max": 4.0
+    },
+    "distinct boards after a full T-spin of exactly k": {
+     "n": 500,
+     "mean": 0.2,
+     "median": 0.0,
+     "90%": 1.1000000000000227,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct slots (T cells + lines) of full T-spins of exactly k": {
+     "n": 500,
+     "mean": 0.2,
+     "median": 0.0,
+     "90%": 1.1000000000000227,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct (slot, first placement) of full T-spins of exactly k": {
+     "n": 500,
+     "mean": 0.2,
+     "median": 0.0,
+     "90%": 1.1000000000000227,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct first placements with a full T-spin of exactly k": {
+     "n": 500,
+     "mean": 0.2,
+     "median": 0.0,
+     "90%": 1.1000000000000227,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct slots of full T-spins within k": {
+     "n": 500,
+     "mean": 0.2,
+     "median": 0.0,
+     "90%": 1.1000000000000227,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct slots of all T-spins (with minis) within k": {
+     "n": 500,
+     "mean": 0.5,
+     "median": 0.0,
+     "90%": 3.0,
+     "99%": 4.0,
+     "max": 6.0
+    },
+    "distinct first placements with a full T-spin within k": {
+     "n": 500,
+     "mean": 0.2,
+     "median": 0.0,
+     "90%": 1.1000000000000227,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct boards after a full T-spin within k": {
+     "n": 500,
+     "mean": 0.2,
+     "median": 0.0,
+     "90%": 1.1000000000000227,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "ms of the counting run (one thread, with every counting set; several positions at once)": {
+     "n": 500,
+     "mean": 0.0,
+     "median": 0.0,
+     "90%": 0.01,
+     "99%": 0.02,
+     "max": 0.06
+    },
+    "positions with a full T-spin within k, %": 11.0,
+    "full T-spins of exactly k by lines 1 / 2 / 3, mean": [
+     0.1,
+     0.1,
+     0.0
+    ]
+   },
+   "k = 2": {
+    "boards (with hold / queue state) before placement k": {
+     "n": 500,
+     "mean": 21.3,
+     "median": 17.0,
+     "90%": 49.0,
+     "99%": 67.0,
+     "max": 68.0
+    },
+    "distinct boards on which the T is placement k": {
+     "n": 500,
+     "mean": 11.4,
+     "median": 0.0,
+     "90%": 34.0,
+     "99%": 52.01999999999998,
+     "max": 67.0
+    },
+    "full T-spins of exactly k: distinct (board before the T, T placement)": {
+     "n": 500,
+     "mean": 3.9,
+     "median": 0.0,
+     "90%": 12.0,
+     "99%": 52.13999999999987,
+     "max": 104.0
+    },
+    "mini T-spins of exactly k: distinct pairs": {
+     "n": 500,
+     "mean": 5.1,
+     "median": 0.0,
+     "90%": 20.100000000000023,
+     "99%": 66.05999999999995,
+     "max": 148.0
+    },
+    "distinct boards after a full T-spin of exactly k": {
+     "n": 500,
+     "mean": 3.9,
+     "median": 0.0,
+     "90%": 12.0,
+     "99%": 52.13999999999987,
+     "max": 104.0
+    },
+    "distinct slots (T cells + lines) of full T-spins of exactly k": {
+     "n": 500,
+     "mean": 0.4,
+     "median": 0.0,
+     "90%": 2.0,
+     "99%": 4.0,
+     "max": 6.0
+    },
+    "distinct (slot, first placement) of full T-spins of exactly k": {
+     "n": 500,
+     "mean": 3.9,
+     "median": 0.0,
+     "90%": 12.0,
+     "99%": 52.13999999999987,
+     "max": 104.0
+    },
+    "distinct first placements with a full T-spin of exactly k": {
+     "n": 500,
+     "mean": 2.0,
+     "median": 0.0,
+     "90%": 6.0,
+     "99%": 26.069999999999936,
+     "max": 52.0
+    },
+    "distinct slots of full T-spins within k": {
+     "n": 500,
+     "mean": 0.5,
+     "median": 0.0,
+     "90%": 2.0,
+     "99%": 4.0,
+     "max": 6.0
+    },
+    "distinct slots of all T-spins (with minis) within k": {
+     "n": 500,
+     "mean": 1.1,
+     "median": 0.0,
+     "90%": 4.0,
+     "99%": 7.0,
+     "max": 11.0
+    },
+    "distinct first placements with a full T-spin within k": {
+     "n": 500,
+     "mean": 2.2,
+     "median": 0.0,
+     "90%": 8.0,
+     "99%": 27.059999999999945,
+     "max": 52.0
+    },
+    "distinct boards after a full T-spin within k": {
+     "n": 500,
+     "mean": 4.1,
+     "median": 0.0,
+     "90%": 13.100000000000023,
+     "99%": 54.11999999999989,
+     "max": 104.0
+    },
+    "ms of the counting run (one thread, with every counting set; several positions at once)": {
+     "n": 500,
+     "mean": 0.1,
+     "median": 0.04,
+     "90%": 0.16,
+     "99%": 0.38009999999999994,
+     "max": 0.54
+    },
+    "positions with a full T-spin within k, %": 22.4,
+    "full T-spins of exactly k by lines 1 / 2 / 3, mean": [
+     2.6,
+     1.3,
+     0.1
+    ]
+   },
+   "k = 3": {
+    "boards (with hold / queue state) before placement k": {
+     "n": 500,
+     "mean": 554.9,
+     "median": 373.0,
+     "90%": 1503.6000000000006,
+     "99%": 2500.029999999999,
+     "max": 2767.0
+    },
+    "distinct boards on which the T is placement k": {
+     "n": 500,
+     "mean": 347.4,
+     "median": 165.5,
+     "90%": 1024.1,
+     "99%": 1878.189999999997,
+     "max": 2766.0
+    },
+    "full T-spins of exactly k: distinct (board before the T, T placement)": {
+     "n": 500,
+     "mean": 90.1,
+     "median": 0.0,
+     "90%": 185.0,
+     "99%": 1526.0399999999981,
+     "max": 3339.0
+    },
+    "mini T-spins of exactly k: distinct pairs": {
+     "n": 500,
+     "mean": 117.1,
+     "median": 1.0,
+     "90%": 331.20000000000005,
+     "99%": 1450.5099999999968,
+     "max": 3314.0
+    },
+    "distinct boards after a full T-spin of exactly k": {
+     "n": 500,
+     "mean": 90.1,
+     "median": 0.0,
+     "90%": 185.0,
+     "99%": 1526.0399999999981,
+     "max": 3339.0
+    },
+    "distinct slots (T cells + lines) of full T-spins of exactly k": {
+     "n": 500,
+     "mean": 1.1,
+     "median": 0.0,
+     "90%": 4.0,
+     "99%": 7.009999999999991,
+     "max": 11.0
+    },
+    "distinct (slot, first placement) of full T-spins of exactly k": {
+     "n": 500,
+     "mean": 9.3,
+     "median": 0.0,
+     "90%": 36.0,
+     "99%": 92.01999999999998,
+     "max": 173.0
+    },
+    "distinct first placements with a full T-spin of exactly k": {
+     "n": 500,
+     "mean": 4.3,
+     "median": 0.0,
+     "90%": 15.200000000000045,
+     "99%": 38.01999999999998,
+     "max": 56.0
+    },
+    "distinct slots of full T-spins within k": {
+     "n": 500,
+     "mean": 1.2,
+     "median": 0.0,
+     "90%": 4.0,
+     "99%": 7.009999999999991,
+     "max": 11.0
+    },
+    "distinct slots of all T-spins (with minis) within k": {
+     "n": 500,
+     "mean": 3.3,
+     "median": 2.0,
+     "90%": 9.0,
+     "99%": 16.00999999999999,
+     "max": 23.0
+    },
+    "distinct first placements with a full T-spin within k": {
+     "n": 500,
+     "mean": 4.6,
+     "median": 0.0,
+     "90%": 17.100000000000023,
+     "99%": 38.01999999999998,
+     "max": 56.0
+    },
+    "distinct boards after a full T-spin within k": {
+     "n": 500,
+     "mean": 94.2,
+     "median": 0.0,
+     "90%": 210.20000000000005,
+     "99%": 1526.0399999999981,
+     "max": 3339.0
+    },
+    "ms of the counting run (one thread, with every counting set; several positions at once)": {
+     "n": 500,
+     "mean": 1.6,
+     "median": 0.91,
+     "90%": 3.6910000000000003,
+     "99%": 10.977299999999985,
+     "max": 15.95
+    },
+    "positions with a full T-spin within k, %": 38.6,
+    "full T-spins of exactly k by lines 1 / 2 / 3, mean": [
+     63.6,
+     24.4,
+     2.1
+    ]
+   },
+   "k = 4": {
+    "boards (with hold / queue state) before placement k": {
+     "n": 500,
+     "mean": 12244.3,
+     "median": 6116.0,
+     "90%": 31937.600000000035,
+     "99%": 85567.84999999999,
+     "max": 90039.0
+    },
+    "distinct boards on which the T is placement k": {
+     "n": 500,
+     "mean": 8583.0,
+     "median": 5010.0,
+     "90%": 21880.2,
+     "99%": 59011.14999999987,
+     "max": 89883.0
+    },
+    "full T-spins of exactly k: distinct (board before the T, T placement)": {
+     "n": 500,
+     "mean": 1465.0,
+     "median": 4.0,
+     "90%": 4224.300000000003,
+     "99%": 29079.17999999998,
+     "max": 48147.0
+    },
+    "mini T-spins of exactly k: distinct pairs": {
+     "n": 500,
+     "mean": 2414.8,
+     "median": 133.5,
+     "90%": 6710.200000000003,
+     "99%": 29397.29999999996,
+     "max": 108849.0
+    },
+    "distinct boards after a full T-spin of exactly k": {
+     "n": 500,
+     "mean": 1464.7,
+     "median": 4.0,
+     "90%": 4224.300000000003,
+     "99%": 29079.17999999998,
+     "max": 48147.0
+    },
+    "distinct slots (T cells + lines) of full T-spins of exactly k": {
+     "n": 500,
+     "mean": 3.5,
+     "median": 2.0,
+     "90%": 9.100000000000023,
+     "99%": 19.019999999999982,
+     "max": 27.0
+    },
+    "distinct (slot, first placement) of full T-spins of exactly k": {
+     "n": 500,
+     "mean": 22.4,
+     "median": 3.0,
+     "90%": 64.20000000000005,
+     "99%": 186.02999999999997,
+     "max": 423.0
+    },
+    "distinct first placements with a full T-spin of exactly k": {
+     "n": 500,
+     "mean": 8.0,
+     "median": 2.0,
+     "90%": 25.0,
+     "99%": 49.049999999999955,
+     "max": 66.0
+    },
+    "distinct slots of full T-spins within k": {
+     "n": 500,
+     "mean": 3.6,
+     "median": 2.0,
+     "90%": 9.100000000000023,
+     "99%": 19.019999999999982,
+     "max": 27.0
+    },
+    "distinct slots of all T-spins (with minis) within k": {
+     "n": 500,
+     "mean": 11.3,
+     "median": 9.0,
+     "90%": 26.0,
+     "99%": 45.00999999999999,
+     "max": 61.0
+    },
+    "distinct first placements with a full T-spin within k": {
+     "n": 500,
+     "mean": 8.4,
+     "median": 3.0,
+     "90%": 25.100000000000023,
+     "99%": 49.049999999999955,
+     "max": 66.0
+    },
+    "distinct boards after a full T-spin within k": {
+     "n": 500,
+     "mean": 1559.0,
+     "median": 7.0,
+     "90%": 4552.9000000000015,
+     "99%": 30556.259999999995,
+     "max": 50914.0
+    },
+    "ms of the counting run (one thread, with every counting set; several positions at once)": {
+     "n": 500,
+     "mean": 39.0,
+     "median": 21.515,
+     "90%": 98.81700000000004,
+     "99%": 284.48209999999995,
+     "max": 506.94
+    },
+    "positions with a full T-spin within k, %": 60.2,
+    "full T-spins of exactly k by lines 1 / 2 / 3, mean": [
+     1051.7,
+     382.8,
+     30.4
+    ]
+   },
+   "k = 5": {
+    "boards (with hold / queue state) before placement k": {
+     "n": 500,
+     "mean": 238820.5,
+     "median": 97518.5,
+     "90%": 566109.1000000002,
+     "99%": 2243216.04,
+     "max": 3024087.0
+    },
+    "distinct boards on which the T is placement k": {
+     "n": 500,
+     "mean": 237446.1,
+     "median": 97518.5,
+     "90%": 555006.7000000004,
+     "99%": 2237734.55,
+     "max": 3016175.0
+    },
+    "full T-spins of exactly k: distinct (board before the T, T placement)": {
+     "n": 500,
+     "mean": 22190.6,
+     "median": 198.0,
+     "90%": 51089.700000000004,
+     "99%": 453387.9099999998,
+     "max": 690612.0
+    },
+    "mini T-spins of exactly k: distinct pairs": {
+     "n": 500,
+     "mean": 40571.1,
+     "median": 3690.0,
+     "90%": 105713.7000000001,
+     "99%": 517482.83999999997,
+     "max": 1217556.0
+    },
+    "distinct boards after a full T-spin of exactly k": {
+     "n": 500,
+     "mean": 22184.0,
+     "median": 198.0,
+     "90%": 51089.700000000004,
+     "99%": 453384.9399999998,
+     "max": 690589.0
+    },
+    "distinct slots (T cells + lines) of full T-spins of exactly k": {
+     "n": 500,
+     "mean": 12.7,
+     "median": 10.0,
+     "90%": 31.100000000000023,
+     "99%": 53.00999999999999,
+     "max": 63.0
+    },
+    "distinct (slot, first placement) of full T-spins of exactly k": {
+     "n": 500,
+     "mean": 69.4,
+     "median": 36.0,
+     "90%": 191.20000000000005,
+     "99%": 471.6399999999994,
+     "max": 875.0
+    },
+    "distinct first placements with a full T-spin of exactly k": {
+     "n": 500,
+     "mean": 13.8,
+     "median": 11.0,
+     "90%": 33.0,
+     "99%": 52.11999999999989,
+     "max": 67.0
+    },
+    "distinct slots of full T-spins within k": {
+     "n": 500,
+     "mean": 13.0,
+     "median": 10.0,
+     "90%": 31.100000000000023,
+     "99%": 53.00999999999999,
+     "max": 63.0
+    },
+    "distinct slots of all T-spins (with minis) within k": {
+     "n": 500,
+     "mean": 36.5,
+     "median": 40.5,
+     "90%": 71.0,
+     "99%": 102.00999999999999,
+     "max": 113.0
+    },
+    "distinct first placements with a full T-spin within k": {
+     "n": 500,
+     "mean": 14.9,
+     "median": 13.0,
+     "90%": 33.0,
+     "99%": 62.01999999999998,
+     "max": 67.0
+    },
+    "distinct boards after a full T-spin within k": {
+     "n": 500,
+     "mean": 23742.9,
+     "median": 312.0,
+     "90%": 56306.600000000064,
+     "99%": 487728.5599999998,
+     "max": 741503.0
+    },
+    "ms of the counting run (one thread, with every counting set; several positions at once)": {
+     "n": 500,
+     "mean": 974.8,
+     "median": 368.875,
+     "90%": 2448.120000000001,
+     "99%": 8175.785299999998,
+     "max": 16441.67
+    },
+    "positions with a full T-spin within k, %": 75.6,
+    "full T-spins of exactly k by lines 1 / 2 / 3, mean": [
+     17359.3,
+     4734.9,
+     96.5
+    ]
+   }
+  },
+  "lowest column 6+ (470)": {
+   "positions": 470,
+   "complete up to k = 5 (cap 4 M boards per layer)": 470,
+   "k = 1": {
+    "boards (with hold / queue state) before placement k": {
+     "n": 470,
+     "mean": 1.0,
+     "median": 1.0,
+     "90%": 1.0,
+     "99%": 1.0,
+     "max": 1.0
+    },
+    "distinct boards on which the T is placement k": {
+     "n": 470,
+     "mean": 0.3,
+     "median": 0.0,
+     "90%": 1.0,
+     "99%": 1.0,
+     "max": 1.0
+    },
+    "full T-spins of exactly k: distinct (board before the T, T placement)": {
+     "n": 470,
+     "mean": 0.1,
+     "median": 0.0,
+     "90%": 0.0,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "mini T-spins of exactly k: distinct pairs": {
+     "n": 470,
+     "mean": 0.2,
+     "median": 0.0,
+     "90%": 1.0,
+     "99%": 2.0,
+     "max": 4.0
+    },
+    "distinct boards after a full T-spin of exactly k": {
+     "n": 470,
+     "mean": 0.1,
+     "median": 0.0,
+     "90%": 0.0,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct slots (T cells + lines) of full T-spins of exactly k": {
+     "n": 470,
+     "mean": 0.1,
+     "median": 0.0,
+     "90%": 0.0,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct (slot, first placement) of full T-spins of exactly k": {
+     "n": 470,
+     "mean": 0.1,
+     "median": 0.0,
+     "90%": 0.0,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct first placements with a full T-spin of exactly k": {
+     "n": 470,
+     "mean": 0.1,
+     "median": 0.0,
+     "90%": 0.0,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct slots of full T-spins within k": {
+     "n": 470,
+     "mean": 0.1,
+     "median": 0.0,
+     "90%": 0.0,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct slots of all T-spins (with minis) within k": {
+     "n": 470,
+     "mean": 0.3,
+     "median": 0.0,
+     "90%": 1.0,
+     "99%": 4.0,
+     "max": 6.0
+    },
+    "distinct first placements with a full T-spin within k": {
+     "n": 470,
+     "mean": 0.1,
+     "median": 0.0,
+     "90%": 0.0,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "distinct boards after a full T-spin within k": {
+     "n": 470,
+     "mean": 0.1,
+     "median": 0.0,
+     "90%": 0.0,
+     "99%": 2.0,
+     "max": 2.0
+    },
+    "ms of the counting run (one thread, with every counting set; several positions at once)": {
+     "n": 470,
+     "mean": 0.0,
+     "median": 0.0,
+     "90%": 0.01,
+     "99%": 0.02,
+     "max": 0.06
+    },
+    "positions with a full T-spin within k, %": 8.3,
+    "full T-spins of exactly k by lines 1 / 2 / 3, mean": [
+     0.1,
+     0.1,
+     0.0
+    ]
+   },
+   "k = 2": {
+    "boards (with hold / queue state) before placement k": {
+     "n": 470,
+     "mean": 21.7,
+     "median": 17.0,
+     "90%": 49.0,
+     "99%": 66.31,
+     "max": 68.0
+    },
+    "distinct boards on which the T is placement k": {
+     "n": 470,
+     "mean": 10.1,
+     "median": 0.0,
+     "90%": 34.0,
+     "99%": 65.31,
+     "max": 67.0
+    },
+    "full T-spins of exactly k: distinct (board before the T, T placement)": {
+     "n": 470,
+     "mean": 2.9,
+     "median": 0.0,
+     "90%": 4.0,
+     "99%": 68.48000000000002,
+     "max": 100.0
+    },
+    "mini T-spins of exactly k: distinct pairs": {
+     "n": 470,
+     "mean": 4.0,
+     "median": 0.0,
+     "90%": 11.0,
+     "99%": 60.48000000000002,
+     "max": 148.0
+    },
+    "distinct boards after a full T-spin of exactly k": {
+     "n": 470,
+     "mean": 2.9,
+     "median": 0.0,
+     "90%": 4.0,
+     "99%": 68.48000000000002,
+     "max": 100.0
+    },
+    "distinct slots (T cells + lines) of full T-spins of exactly k": {
+     "n": 470,
+     "mean": 0.3,
+     "median": 0.0,
+     "90%": 2.0,
+     "99%": 3.0,
+     "max": 5.0
+    },
+    "distinct (slot, first placement) of full T-spins of exactly k": {
+     "n": 470,
+     "mean": 2.9,
+     "median": 0.0,
+     "90%": 4.0,
+     "99%": 68.48000000000002,
+     "max": 100.0
+    },
+    "distinct first placements with a full T-spin of exactly k": {
+     "n": 470,
+     "mean": 1.5,
+     "median": 0.0,
+     "90%": 2.0,
+     "99%": 34.24000000000001,
+     "max": 50.0
+    },
+    "distinct slots of full T-spins within k": {
+     "n": 470,
+     "mean": 0.4,
+     "median": 0.0,
+     "90%": 2.0,
+     "99%": 3.0,
+     "max": 5.0
+    },
+    "distinct slots of all T-spins (with minis) within k": {
+     "n": 470,
+     "mean": 0.9,
+     "median": 0.0,
+     "90%": 4.0,
+     "99%": 6.0,
+     "max": 10.0
+    },
+    "distinct first placements with a full T-spin within k": {
+     "n": 470,
+     "mean": 1.7,
+     "median": 0.0,
+     "90%": 2.0,
+     "99%": 34.24000000000001,
+     "max": 50.0
+    },
+    "distinct boards after a full T-spin within k": {
+     "n": 470,
+     "mean": 3.1,
+     "median": 0.0,
+     "90%": 4.0,
+     "99%": 68.48000000000002,
+     "max": 100.0
+    },
+    "ms of the counting run (one thread, with every counting set; several positions at once)": {
+     "n": 470,
+     "mean": 0.1,
+     "median": 0.03,
+     "90%": 0.15100000000000022,
+     "99%": 0.44240000000000007,
+     "max": 0.54
+    },
+    "positions with a full T-spin within k, %": 18.9,
+    "full T-spins of exactly k by lines 1 / 2 / 3, mean": [
+     1.9,
+     0.9,
+     0.1
+    ]
+   },
+   "k = 3": {
+    "boards (with hold / queue state) before placement k": {
+     "n": 470,
+     "mean": 561.9,
+     "median": 373.5,
+     "90%": 1525.4000000000003,
+     "99%": 2589.65,
+     "max": 2796.0
+    },
+    "distinct boards on which the T is placement k": {
+     "n": 470,
+     "mean": 332.2,
+     "median": 30.0,
+     "90%": 1038.0,
+     "99%": 2409.55,
+     "max": 2662.0
+    },
+    "full T-spins of exactly k: distinct (board before the T, T placement)": {
+     "n": 470,
+     "mean": 58.2,
+     "median": 0.0,
+     "90%": 106.20000000000005,
+     "99%": 1106.54,
+     "max": 1878.0
+    },
+    "mini T-spins of exactly k: distinct pairs": {
+     "n": 470,
+     "mean": 87.9,
+     "median": 0.0,
+     "90%": 258.0,
+     "99%": 1344.3200000000002,
+     "max": 2165.0
+    },
+    "distinct boards after a full T-spin of exactly k": {
+     "n": 470,
+     "mean": 58.2,
+     "median": 0.0,
+     "90%": 106.20000000000005,
+     "99%": 1106.54,
+     "max": 1878.0
+    },
+    "distinct slots (T cells + lines) of full T-spins of exactly k": {
+     "n": 470,
+     "mean": 0.9,
+     "median": 0.0,
+     "90%": 3.0,
+     "99%": 7.310000000000002,
+     "max": 10.0
+    },
+    "distinct (slot, first placement) of full T-spins of exactly k": {
+     "n": 470,
+     "mean": 7.6,
+     "median": 0.0,
+     "90%": 27.0,
+     "99%": 89.24000000000001,
+     "max": 172.0
+    },
+    "distinct first placements with a full T-spin of exactly k": {
+     "n": 470,
+     "mean": 3.5,
+     "median": 0.0,
+     "90%": 13.0,
+     "99%": 37.620000000000005,
+     "max": 52.0
+    },
+    "distinct slots of full T-spins within k": {
+     "n": 470,
+     "mean": 1.0,
+     "median": 0.0,
+     "90%": 3.0,
+     "99%": 7.310000000000002,
+     "max": 10.0
+    },
+    "distinct slots of all T-spins (with minis) within k": {
+     "n": 470,
+     "mean": 2.8,
+     "median": 1.0,
+     "90%": 8.0,
+     "99%": 15.310000000000002,
+     "max": 20.0
+    },
+    "distinct first placements with a full T-spin within k": {
+     "n": 470,
+     "mean": 3.7,
+     "median": 0.0,
+     "90%": 14.0,
+     "99%": 37.620000000000005,
+     "max": 52.0
+    },
+    "distinct boards after a full T-spin within k": {
+     "n": 470,
+     "mean": 61.3,
+     "median": 0.0,
+     "90%": 116.10000000000002,
+     "99%": 1163.5600000000002,
+     "max": 1968.0
+    },
+    "ms of the counting run (one thread, with every counting set; several positions at once)": {
+     "n": 470,
+     "mean": 1.7,
+     "median": 0.8,
+     "90%": 4.605,
+     "99%": 11.662200000000004,
+     "max": 14.37
+    },
+    "positions with a full T-spin within k, %": 34.5,
+    "full T-spins of exactly k by lines 1 / 2 / 3, mean": [
+     40.6,
+     15.8,
+     1.8
+    ]
+   },
+   "k = 4": {
+    "boards (with hold / queue state) before placement k": {
+     "n": 470,
+     "mean": 11497.6,
+     "median": 5325.5,
+     "90%": 33759.40000000002,
+     "99%": 75676.69,
+     "max": 90454.0
+    },
+    "distinct boards on which the T is placement k": {
+     "n": 470,
+     "mean": 9017.6,
+     "median": 3293.0,
+     "90%": 24133.9,
+     "99%": 73543.09000000001,
+     "max": 90354.0
+    },
+    "full T-spins of exactly k: distinct (board before the T, T placement)": {
+     "n": 470,
+     "mean": 1278.7,
+     "median": 1.0,
+     "90%": 2289.100000000002,
+     "99%": 22609.33000000001,
+     "max": 86579.0
+    },
+    "mini T-spins of exactly k: distinct pairs": {
+     "n": 470,
+     "mean": 1914.8,
+     "median": 86.0,
+     "90%": 4907.600000000001,
+     "99%": 31859.54000000001,
+     "max": 50985.0
+    },
+    "distinct boards after a full T-spin of exactly k": {
+     "n": 470,
+     "mean": 1278.6,
+     "median": 1.0,
+     "90%": 2289.100000000002,
+     "99%": 22609.33000000001,
+     "max": 86579.0
+    },
+    "distinct slots (T cells + lines) of full T-spins of exactly k": {
+     "n": 470,
+     "mean": 3.2,
+     "median": 1.0,
+     "90%": 9.0,
+     "99%": 17.0,
+     "max": 24.0
+    },
+    "distinct (slot, first placement) of full T-spins of exactly k": {
+     "n": 470,
+     "mean": 19.0,
+     "median": 1.0,
+     "90%": 60.10000000000002,
+     "99%": 150.72000000000003,
+     "max": 223.0
+    },
+    "distinct first placements with a full T-spin of exactly k": {
+     "n": 470,
+     "mean": 7.3,
+     "median": 1.0,
+     "90%": 25.0,
+     "99%": 42.0,
+     "max": 60.0
+    },
+    "distinct slots of full T-spins within k": {
+     "n": 470,
+     "mean": 3.3,
+     "median": 2.0,
+     "90%": 9.0,
+     "99%": 17.0,
+     "max": 24.0
+    },
+    "distinct slots of all T-spins (with minis) within k": {
+     "n": 470,
+     "mean": 10.8,
+     "median": 7.0,
+     "90%": 28.0,
+     "99%": 41.0,
+     "max": 54.0
+    },
+    "distinct first placements with a full T-spin within k": {
+     "n": 470,
+     "mean": 7.6,
+     "median": 2.0,
+     "90%": 25.0,
+     "99%": 42.0,
+     "max": 60.0
+    },
+    "distinct boards after a full T-spin within k": {
+     "n": 470,
+     "mean": 1339.9,
+     "median": 2.0,
+     "90%": 2443.4000000000005,
+     "99%": 24515.23000000001,
+     "max": 86579.0
+    },
+    "ms of the counting run (one thread, with every counting set; several positions at once)": {
+     "n": 470,
+     "mean": 43.2,
+     "median": 19.509999999999998,
+     "90%": 120.471,
+     "99%": 341.6204000000001,
+     "max": 654.82
+    },
+    "positions with a full T-spin within k, %": 57.7,
+    "full T-spins of exactly k by lines 1 / 2 / 3, mean": [
+     949.0,
+     313.2,
+     16.6
+    ]
+   },
+   "k = 5": {
+    "boards (with hold / queue state) before placement k": {
+     "n": 470,
+     "mean": 196334.2,
+     "median": 83363.0,
+     "90%": 566231.6000000002,
+     "99%": 1472204.32,
+     "max": 2591524.0
+    },
+    "distinct boards on which the T is placement k": {
+     "n": 470,
+     "mean": 195694.6,
+     "median": 83363.0,
+     "90%": 559440.2000000004,
+     "99%": 1452332.55,
+     "max": 2587973.0
+    },
+    "full T-spins of exactly k: distinct (board before the T, T placement)": {
+     "n": 470,
+     "mean": 18732.3,
+     "median": 131.5,
+     "90%": 34801.000000000065,
+     "99%": 339525.60000000044,
+     "max": 954912.0
+    },
+    "mini T-spins of exactly k: distinct pairs": {
+     "n": 470,
+     "mean": 30410.0,
+     "median": 2302.0,
+     "90%": 84247.00000000004,
+     "99%": 495008.7300000001,
+     "max": 789078.0
+    },
+    "distinct boards after a full T-spin of exactly k": {
+     "n": 470,
+     "mean": 18730.2,
+     "median": 131.5,
+     "90%": 34801.000000000065,
+     "99%": 339524.22000000044,
+     "max": 954912.0
+    },
+    "distinct slots (T cells + lines) of full T-spins of exactly k": {
+     "n": 470,
+     "mean": 12.2,
+     "median": 9.0,
+     "90%": 31.0,
+     "99%": 49.0,
+     "max": 64.0
+    },
+    "distinct (slot, first placement) of full T-spins of exactly k": {
+     "n": 470,
+     "mean": 69.1,
+     "median": 29.5,
+     "90%": 195.10000000000002,
+     "99%": 448.2300000000001,
+     "max": 1069.0
+    },
+    "distinct first placements with a full T-spin of exactly k": {
+     "n": 470,
+     "mean": 14.3,
+     "median": 11.0,
+     "90%": 37.0,
+     "99%": 54.79000000000002,
+     "max": 65.0
+    },
+    "distinct slots of full T-spins within k": {
+     "n": 470,
+     "mean": 12.4,
+     "median": 9.0,
+     "90%": 31.0,
+     "99%": 49.0,
+     "max": 64.0
+    },
+    "distinct slots of all T-spins (with minis) within k": {
+     "n": 470,
+     "mean": 34.1,
+     "median": 38.0,
+     "90%": 71.0,
+     "99%": 96.31,
+     "max": 109.0
+    },
+    "distinct first placements with a full T-spin within k": {
+     "n": 470,
+     "mean": 14.9,
+     "median": 12.0,
+     "90%": 37.10000000000002,
+     "99%": 54.79000000000002,
+     "max": 65.0
+    },
+    "distinct boards after a full T-spin within k": {
+     "n": 470,
+     "mean": 20070.1,
+     "median": 181.5,
+     "90%": 34965.700000000106,
+     "99%": 376861.2700000005,
+     "max": 1041491.0
+    },
+    "ms of the counting run (one thread, with every counting set; several positions at once)": {
+     "n": 470,
+     "mean": 935.5,
+     "median": 350.62,
+     "90%": 2499.3230000000003,
+     "99%": 7959.2663,
+     "max": 10399.27
+    },
+    "positions with a full T-spin within k, %": 72.6,
+    "full T-spins of exactly k by lines 1 / 2 / 3, mean": [
+     13765.9,
+     4720.1,
+     246.2
+    ]
+   }
+  }
+ },
+ "2 time to be complete up to k (efficiency cores 16-31, below normal priority; every k its own run)": {
+  "1 thread": {
+   "positions": 300,
+   "numbers of full and mini T-spins per k equal to the counting run: cases, equal": [
+    1498,
+    1498
+   ],
+   "k <= 1": {
+    "complete within the limit": 300,
+    "ms": {
+     "n": 300,
+     "mean": 0.4,
+     "median": 0.2795,
+     "90%": 0.4375000000000001,
+     "99%": 2.0614499999999887,
+     "max": 8.813
+    },
+    "children per second, million": 0.0,
+    "share complete within 100 ms / 300 ms / 1 s / 3 s / 10 s (of all positions)": [
+     1.0,
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "k <= 2": {
+    "complete within the limit": 300,
+    "ms": {
+     "n": 300,
+     "mean": 0.3,
+     "median": 0.1995,
+     "90%": 0.32060000000000016,
+     "99%": 1.202799999999993,
+     "max": 5.01
+    },
+    "children per second, million": 0.04,
+    "share complete within 100 ms / 300 ms / 1 s / 3 s / 10 s (of all positions)": [
+     1.0,
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "k <= 3": {
+    "complete within the limit": 300,
+    "ms": {
+     "n": 300,
+     "mean": 1.6,
+     "median": 0.9535,
+     "90%": 3.1261,
+     "99%": 11.096519999999991,
+     "max": 14.167
+    },
+    "children per second, million": 0.28,
+    "share complete within 100 ms / 300 ms / 1 s / 3 s / 10 s (of all positions)": [
+     1.0,
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "k <= 4": {
+    "complete within the limit": 300,
+    "ms": {
+     "n": 300,
+     "mean": 29.4,
+     "median": 10.968,
+     "90%": 71.25700000000005,
+     "99%": 312.2428699999994,
+     "max": 493.399
+    },
+    "children per second, million": 0.54,
+    "share complete within 100 ms / 300 ms / 1 s / 3 s / 10 s (of all positions)": [
+     0.937,
+     0.987,
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "k <= 5": {
+    "complete within the limit": 300,
+    "ms": {
+     "n": 300,
+     "mean": 998.7,
+     "median": 270.2735,
+     "90%": 2721.6827000000017,
+     "99%": 9312.36735999999,
+     "max": 14588.855
+    },
+    "children per second, million": 0.61,
+    "share complete within 100 ms / 300 ms / 1 s / 3 s / 10 s (of all positions)": [
+     0.333,
+     0.527,
+     0.767,
+     0.907,
+     0.99
+    ]
+   }
+  },
+  "4 threads": {
+   "positions": 300,
+   "numbers of full and mini T-spins per k equal to the counting run: cases, equal": [
+    1498,
+    1498
+   ],
+   "k <= 1": {
+    "complete within the limit": 300,
+    "ms": {
+     "n": 300,
+     "mean": 0.6,
+     "median": 0.606,
+     "90%": 0.7312000000000001,
+     "99%": 0.9695299999999886,
+     "max": 2.992
+    },
+    "children per second, million": 0.0,
+    "share complete within 100 ms / 300 ms / 1 s / 3 s / 10 s (of all positions)": [
+     1.0,
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "k <= 2": {
+    "complete within the limit": 300,
+    "ms": {
+     "n": 300,
+     "mean": 0.5,
+     "median": 0.504,
+     "90%": 0.6158000000000001,
+     "99%": 0.7371199999999999,
+     "max": 0.758
+    },
+    "children per second, million": 0.02,
+    "share complete within 100 ms / 300 ms / 1 s / 3 s / 10 s (of all positions)": [
+     1.0,
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "k <= 3": {
+    "complete within the limit": 300,
+    "ms": {
+     "n": 300,
+     "mean": 1.9,
+     "median": 1.5495,
+     "90%": 3.235600000000001,
+     "99%": 5.898509999999996,
+     "max": 8.063
+    },
+    "children per second, million": 0.23,
+    "share complete within 100 ms / 300 ms / 1 s / 3 s / 10 s (of all positions)": [
+     1.0,
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "k <= 4": {
+    "complete within the limit": 300,
+    "ms": {
+     "n": 300,
+     "mean": 11.3,
+     "median": 5.032500000000001,
+     "90%": 22.627000000000002,
+     "99%": 106.29281999999981,
+     "max": 152.303
+    },
+    "children per second, million": 1.39,
+    "share complete within 100 ms / 300 ms / 1 s / 3 s / 10 s (of all positions)": [
+     0.983,
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "k <= 5": {
+    "complete within the limit": 300,
+    "ms": {
+     "n": 300,
+     "mean": 282.4,
+     "median": 75.44,
+     "90%": 725.374600000001,
+     "99%": 3043.2691699999996,
+     "max": 4959.189
+    },
+    "children per second, million": 2.17,
+    "share complete within 100 ms / 300 ms / 1 s / 3 s / 10 s (of all positions)": [
+     0.557,
+     0.777,
+     0.923,
+     0.987,
+     1.0
+    ]
+   }
+  },
+  "8 threads": {
+   "positions": 300,
+   "numbers of full and mini T-spins per k equal to the counting run: cases, equal": [
+    1498,
+    1498
+   ],
+   "k <= 1": {
+    "complete within the limit": 300,
+    "ms": {
+     "n": 300,
+     "mean": 1.3,
+     "median": 1.0635,
+     "90%": 1.2483,
+     "99%": 1.5511599999999863,
+     "max": 59.222
+    },
+    "children per second, million": 0.0,
+    "share complete within 100 ms / 300 ms / 1 s / 3 s / 10 s (of all positions)": [
+     1.0,
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "k <= 2": {
+    "complete within the limit": 300,
+    "ms": {
+     "n": 300,
+     "mean": 1.0,
+     "median": 0.9424999999999999,
+     "90%": 1.1149000000000002,
+     "99%": 1.3993899999999997,
+     "max": 1.919
+    },
+    "children per second, million": 0.01,
+    "share complete within 100 ms / 300 ms / 1 s / 3 s / 10 s (of all positions)": [
+     1.0,
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "k <= 3": {
+    "complete within the limit": 300,
+    "ms": {
+     "n": 300,
+     "mean": 3.1,
+     "median": 2.7765,
+     "90%": 4.1989,
+     "99%": 7.558089999999999,
+     "max": 8.55
+    },
+    "children per second, million": 0.14,
+    "share complete within 100 ms / 300 ms / 1 s / 3 s / 10 s (of all positions)": [
+     1.0,
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "k <= 4": {
+    "complete within the limit": 300,
+    "ms": {
+     "n": 300,
+     "mean": 10.2,
+     "median": 5.936,
+     "90%": 17.297200000000004,
+     "99%": 68.2506199999999,
+     "max": 100.121
+    },
+    "children per second, million": 1.55,
+    "share complete within 100 ms / 300 ms / 1 s / 3 s / 10 s (of all positions)": [
+     0.997,
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "k <= 5": {
+    "complete within the limit": 300,
+    "ms": {
+     "n": 300,
+     "mean": 180.6,
+     "median": 43.588,
+     "90%": 480.8333000000001,
+     "99%": 2079.34534,
+     "max": 3451.153
+    },
+    "children per second, million": 3.39,
+    "share complete within 100 ms / 300 ms / 1 s / 3 s / 10 s (of all positions)": [
+     0.633,
+     0.857,
+     0.963,
+     0.997,
+     1.0
+    ]
+   }
+  },
+  "11 threads, up to k = 6, limit 60 s": {
+   "positions": 130,
+   "numbers of full and mini T-spins per k equal to the counting run: cases, equal": [
+    648,
+    648
+   ],
+   "k <= 1": {
+    "complete within the limit": 130,
+    "ms": {
+     "n": 130,
+     "mean": 1.4,
+     "median": 1.379,
+     "90%": 1.5435,
+     "99%": 1.933859999999999,
+     "max": 2.42
+    },
+    "children per second, million": 0.0,
+    "share complete within 100 ms / 300 ms / 1 s / 3 s / 10 s (of all positions)": [
+     1.0,
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "k <= 2": {
+    "complete within the limit": 130,
+    "ms": {
+     "n": 130,
+     "mean": 1.2,
+     "median": 1.2035,
+     "90%": 1.4703,
+     "99%": 1.687,
+     "max": 1.719
+    },
+    "children per second, million": 0.01,
+    "share complete within 100 ms / 300 ms / 1 s / 3 s / 10 s (of all positions)": [
+     1.0,
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "k <= 3": {
+    "complete within the limit": 130,
+    "ms": {
+     "n": 130,
+     "mean": 3.8,
+     "median": 3.581,
+     "90%": 4.9218,
+     "99%": 7.875339999999993,
+     "max": 9.617
+    },
+    "children per second, million": 0.11,
+    "share complete within 100 ms / 300 ms / 1 s / 3 s / 10 s (of all positions)": [
+     1.0,
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "k <= 4": {
+    "complete within the limit": 130,
+    "ms": {
+     "n": 130,
+     "mean": 10.8,
+     "median": 6.9239999999999995,
+     "90%": 18.760600000000007,
+     "99%": 63.07636999999997,
+     "max": 82.585
+    },
+    "children per second, million": 1.33,
+    "share complete within 100 ms / 300 ms / 1 s / 3 s / 10 s (of all positions)": [
+     1.0,
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "k <= 5": {
+    "complete within the limit": 130,
+    "ms": {
+     "n": 130,
+     "mean": 165.1,
+     "median": 45.75,
+     "90%": 461.2231000000001,
+     "99%": 1649.8143199999959,
+     "max": 1905.616
+    },
+    "children per second, million": 4.39,
+    "share complete within 100 ms / 300 ms / 1 s / 3 s / 10 s (of all positions)": [
+     0.646,
+     0.862,
+     0.962,
+     1.0,
+     1.0
+    ]
+   },
+   "k <= 6": {
+    "complete within the limit": 129,
+    "ms": {
+     "n": 129,
+     "mean": 4430.5,
+     "median": 1456.044,
+     "90%": 12426.6764,
+     "99%": 43471.525599999986,
+     "max": 48079.992
+    },
+    "children per second, million": 5.37,
+    "share complete within 100 ms / 300 ms / 1 s / 3 s / 10 s (of all positions)": [
+     0.215,
+     0.277,
+     0.446,
+     0.654,
+     0.846
+    ]
+   }
+  }
+ },
+ "3 where the time goes (one thread, k = 5, with timers)": {
+  "positions": 12,
+  "children": 14163552,
+  "ms": 14840,
+  "setup-piece searches: number, share of time, microseconds each": [
+   724229,
+   0.053,
+   1.09
+  ],
+  "slot tests: number, share, nanoseconds each": [
+   13840588,
+   0.268,
+   288
+  ],
+  "T searches: number, share, microseconds each, share of slot tests that need one": [
+   4942478,
+   0.451,
+   1.36,
+   0.357
+  ],
+  "the rest (child board, loop, result set): share, nanoseconds per child": [
+   0.227,
+   238
+  ]
+ },
+ "3b boards one setup piece before the last T: how many lead to a T-spin (the most a perfect look-ahead could cut)": {
+  "k = 3": {
+   "(board, last setup piece) pairs": 819,
+   "with a T-spin among the children, %": 52.1,
+   "with a full T-spin among the children, %": 25.9
+  },
+  "k = 4": {
+   "(board, last setup piece) pairs": 33457,
+   "with a T-spin among the children, %": 50.7,
+   "with a full T-spin among the children, %": 28.6
+  },
+  "k = 5": {
+   "(board, last setup piece) pairs": 1605599,
+   "with a T-spin among the children, %": 30.3,
+   "with a full T-spin among the children, %": 10.4
+  }
+ },
+ "4 C# port against the native build (one pinned thread, the same 40 positions)": {
+  "k <= 4: C# ms, native ms, factor": [
+   1709,
+   1460,
+   1.17
+  ],
+  "k <= 5: C# ms, native ms, factor": [
+   66945,
+   51640,
+   1.3
+  ],
+  "same numbers of T-spins in both: cases": 200
+ }
+}

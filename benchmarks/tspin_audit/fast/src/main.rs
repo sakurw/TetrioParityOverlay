@@ -9,9 +9,14 @@
 //       Completeness only: time until every T-spin with <= k placements is found, one position after the other.
 //       prune 1 = drop a board when no row can still be completed by the pieces left (sound; see row_possible).
 //       stream 1 = the boards before the last T are tested as they are made, not stored (T-spins de-duplicated instead).
-//   time2 <states.tsv> <out.jsonl> <threads> <max k> <max nodes per layer> <clears 0|1> <t-setup 0|1> [profile 0|1] [limit ms]   the same with version 2
+//   time2 <states.tsv> <out.jsonl> <threads> <max k> <max nodes per layer> <clears 0|1> <t-setup 0|1> [profile 0|1] [limit ms] [facts 0|1]   the same with version 2
 //       (column boards, reachability on whole planes, the last layer streamed); per k also searches, children, T tests, T searches
-//       and with profile 1 the milliseconds (summed over threads) in setup searches, slot tests and T searches.
+//       and with profile 1 the milliseconds (summed over threads) in setup searches, slot tests and T searches; then the
+//       (board, piece) pairs one placement before the last T: tested, with a T-spin among the children, with a full one.
+//       facts 1 = boards that differ in the facts of their way (HOLD, setup clear, T setup, tuck) are kept apart: the cost of that.
+//   units <states.tsv> <out.jsonl> <threads> <max k> <max nodes per layer> <clears 0|1> <t-setup 0|1> <skip 0|1> [limit ms]
+//       The result in the player's unit: slot (T rotation, origin, lines) x first placement, full or mini, complete up to k.
+//       skip 1 = no T search on a board whose candidate slots are all known for its first placements (same result set).
 //   bench <states.tsv> <out.json>   cost of each stage on boards three placements deep.
 //   res   <states.tsv> <out.jsonl> <max k>      kinds per k as the truth tool writes them (flags as one bit), for the comparison.
 // Input lines: index, rows[20], current, hold (7 = none), hold used, next[5], ...
@@ -903,10 +908,53 @@ struct Gen2 {
     upg: [Plane; 4],
     ground: [Plane; 4],
     cand: [Plane; 4],
+    m: [[u32; 16]; 3], // rows that miss exactly 1 / 2 / 3 adjacent cells from lane x + 2 on (set by t_slots)
     calls: u64,
 }
 
 impl Gen2 {
+    /// Lines the T at (r, lane xi, bit b) clears (after t_slots).
+    #[inline]
+    fn t_lines(&self, tab: &Tab, r: usize, xi: usize, b: u32) -> u8 {
+        let mut n = 0;
+        for &(dy, min, w) in &tab.t_rows[r] {
+            if w != 0 {
+                n += (self.m[w - 1][xi + min] >> (b as i32 - 3 + dy) & 1) as u8;
+            }
+        }
+        n
+    }
+
+    /// What the T at rest there can be at best without knowing how it gets there: 2 full (both front corners),
+    /// 1 mini that the upgrade kick could make full, 0 mini only.
+    #[inline]
+    fn t_static(&self, tab: &Tab, cols: &Cols, r: usize, xi: usize, b: u32) -> u8 {
+        let (px, py) = (xi as i32 - 1, b as i32 - 2);
+        let occ = |cx: i32, cy: i32| -> bool { !(0..10).contains(&cx) || cy < 0 || (cy < 32 && cols[cx as usize] >> cy & 1 != 0) };
+        let (a, bb, c, d) = (occ(px - 1, py + 1), occ(px + 1, py + 1), occ(px - 1, py - 1), occ(px + 1, py - 1));
+        if a as u8 + bb as u8 + c as u8 + d as u8 >= 3 {
+            let (f1, f2) = match r {
+                0 => (a, bb),
+                1 => (bb, d),
+                2 => (c, d),
+                _ => (a, c),
+            };
+            if f1 && f2 {
+                return 2;
+            }
+            // the upgrade kick comes from rotation `from` at the origin moved back by its offset
+            for from in 0..4 {
+                if let Some((ox, oy)) = tab.upgrade[from][r] {
+                    let (sx, sb) = (xi as i32 - ox as i32, b as i32 - oy as i32);
+                    if (0..13).contains(&sx) && (0..31).contains(&sb) && self.free[from][sx as usize] >> sb & 1 != 0 {
+                        return 1;
+                    }
+                }
+            }
+        }
+        0
+    }
+
     /// Fills `ground` (grounded placements below the ceiling, one rotation per cell set) and, for the T, `spin` / `upg`.
     fn run(&mut self, tab: &Tab, k2: &Kicks2, cols: &Cols, p: usize) -> bool {
         self.prepare(tab, cols, p);
@@ -962,6 +1010,7 @@ impl Gen2 {
                 }
             }
         }
+        self.m = m;
         let mut any = 0u32;
         for r in 0..4 {
             let keep = (1u32 << (CEIL + 3 - tab.maxdy[T][r])) - 1;
@@ -1268,10 +1317,14 @@ struct Work {
     t_tests: u64,
     t_gens: u64,
     profile: bool,
+    facts: bool,   // the four facts of the way (HOLD, setup clear, T setup, tuck) are part of a board's identity
     limit_ms: f64, // give up (not complete) after this time; 0 = never
     ns_gen: u64,   // searches of setup pieces
     ns_ready: u64, // slot test
     ns_tgen: u64,  // T search and its T-spins
+    parents: u64,      // boards two placements before the end whose children were tested (streamed layer)
+    parents_any: u64,  // of them with a T-spin among the children
+    parents_full: u64, // of them with a full T-spin among the children
 }
 
 /// Completeness only (version 2). Per k: (ms so far, full pairs, mini pairs, boards before the T). The last layer is streamed.
@@ -1288,7 +1341,7 @@ fn timed2(tab: &Tab, k2: &Kicks2, s: &State, max_k: usize, cap: usize, clears: b
     const SHARDS: usize = 64;
     type Found = Set<(Cols, u8, i8, i8)>;
     // T-spins of one board with the T as the next placement
-    fn finals(tab: &Tab, k2: &Kicks2, gen: &mut Gen2, cols: &Cols, found: &mut Found, w: &mut Work) {
+    fn finals(tab: &Tab, k2: &Kicks2, gen: &mut Gen2, cols: &Cols, found: &mut Found, w: &mut Work) -> u8 {
         w.t_tests += 1;
         let t0 = if w.profile { Some(Instant::now()) } else { None };
         let ready = gen.t_slots(tab, cols);
@@ -1296,7 +1349,7 @@ fn timed2(tab: &Tab, k2: &Kicks2, s: &State, max_k: usize, cap: usize, clears: b
             w.ns_ready += t.elapsed().as_nanos() as u64;
         }
         if !ready {
-            return;
+            return 0;
         }
         w.t_gens += 1;
         let t0 = if w.profile { Some(Instant::now()) } else { None };
@@ -1305,8 +1358,9 @@ fn timed2(tab: &Tab, k2: &Kicks2, s: &State, max_k: usize, cap: usize, clears: b
             w.ns_tgen += t.elapsed().as_nanos() as u64;
         }
         if !ok {
-            return;
+            return 0;
         }
+        let mut best = 0u8;
         for r in 0..4 {
             for xi in 0..13usize {
                 let mut g = gen.cand[r][xi] & gen.reach[r][xi] & gen.spin[r][xi];
@@ -1314,10 +1368,12 @@ fn timed2(tab: &Tab, k2: &Kicks2, s: &State, max_k: usize, cap: usize, clears: b
                     let b = g.trailing_zeros();
                     g &= g - 1;
                     let kind = gen.spin_kind(cols, r, xi, b);
+                    best = best.max(kind);
                     found.insert((*cols, r as u8 | kind << 4, xi as i8 - 2, b as i8 - 3));
                 }
             }
         }
+        best
     }
     for k in 1..=max_k {
         let last = k == max_k;
@@ -1331,7 +1387,7 @@ fn timed2(tab: &Tab, k2: &Kicks2, s: &State, max_k: usize, cap: usize, clears: b
                     let mut gen_t = Gen2::default();
                     let mut found: Found = Set::default();
                     let mut found_next: Found = Set::default();
-                    let mut w = Work { profile: work.profile, ..Default::default() };
+                    let mut w = Work { profile: work.profile, facts: work.facts, ..Default::default() };
                     let mut buckets: Vec<Vec<(Cols, u16)>> = vec![Vec::new(); SHARDS];
                     loop {
                         let start = cursor.fetch_add(chunk, Ordering::Relaxed);
@@ -1344,7 +1400,9 @@ fn timed2(tab: &Tab, k2: &Kicks2, s: &State, max_k: usize, cap: usize, clears: b
                             break;
                         }
                         for (cols, flow) in &layer[start..(start + chunk).min(layer.len())] {
-                            let flow = Flow::from(*flow);
+                            // with facts: bits 12-15 of a stored board are its facts (HOLD is free again after every placement)
+                            let had = if w.facts && k > 1 { *flow >> 12 } else { 0 };
+                            let flow = if w.facts && k > 1 { Flow::from(*flow & 0x0FFF | 0x1000) } else { Flow::from(*flow) };
                             if flow.playable_t(&s.next) {
                                 finals(tab, k2, &mut gen_t, cols, &mut found, &mut w);
                             }
@@ -1368,6 +1426,7 @@ fn timed2(tab: &Tab, k2: &Kicks2, s: &State, max_k: usize, cap: usize, clears: b
                                 }
                                 let t_next = after.playable_t(&s.next);
                                 let nr = if p == O { 1 } else { 4 };
+                                let mut hit = 0u8;
                                 for r in 0..nr {
                                     for xi in 0..13usize {
                                         let mut g = gen.ground[r][xi];
@@ -1381,15 +1440,27 @@ fn timed2(tab: &Tab, k2: &Kicks2, s: &State, max_k: usize, cap: usize, clears: b
                                                 }
                                             }
                                             w.children += 1;
+                                            let code = if w.facts {
+                                                let held = !(flow.cur < 7 && i == 0);
+                                                let straight = (!gen.free[r][xi] >> b) & ((1u32 << (24 - b)) - 1) == 0;
+                                                after.code() & 0x0FFF | (had | held as u16 | ((lines > 0) as u16) << 1 | ((p == T) as u16) << 2 | (!straight as u16) << 3) << 12
+                                            } else {
+                                                after.code()
+                                            };
                                             if streaming {
                                                 if t_next {
-                                                    finals(tab, k2, &mut gen_t, &board, &mut found_next, &mut w);
+                                                    hit = hit.max(finals(tab, k2, &mut gen_t, &board, &mut found_next, &mut w));
                                                 }
                                                 continue;
                                             }
-                                            buckets[(hash2(&board, after.code()) >> 58) as usize].push((board, after.code()));
+                                            buckets[(hash2(&board, code) >> 58) as usize].push((board, code));
                                         }
                                     }
+                                }
+                                if streaming && t_next {
+                                    w.parents += 1;
+                                    w.parents_any += (hit > 0) as u64;
+                                    w.parents_full += (hit == 2) as u64;
                                 }
                             }
                         }
@@ -1412,6 +1483,9 @@ fn timed2(tab: &Tab, k2: &Kicks2, s: &State, max_k: usize, cap: usize, clears: b
             work.ns_gen += r.2.ns_gen;
             work.ns_ready += r.2.ns_ready;
             work.ns_tgen += r.2.ns_tgen;
+            work.parents += r.2.parents;
+            work.parents_any += r.2.parents_any;
+            work.parents_full += r.2.parents_full;
         }
         let full = all.iter().filter(|e| e.1 >> 4 == 2).count() as u64;
         if last {
@@ -1462,6 +1536,224 @@ fn timed2(tab: &Tab, k2: &Kicks2, s: &State, max_k: usize, cap: usize, clears: b
         layer = parts.into_iter().flatten().collect();
     }
     (out, true)
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// The result set in the player's unit: slot (T rotation, origin, lines) -> first placements with a full / with a mini T-spin.
+type UKey = (u8, i8, i8, u8);
+type Units = Map<UKey, (Mask, Mask)>;
+
+#[inline(always)]
+fn inside(a: &Mask, b: &Mask) -> bool {
+    (0..4).all(|i| a[i] & !b[i] == 0)
+}
+
+/// All (slot, first placement) of T-spins with at most max_k placements. skip = no T search on a board whose candidate slots
+/// are all known already for the first placements of the board (the result is the same set).
+/// Returns (units, ms, complete, [children, slot tests, T searches, boards skipped]).
+fn units(tab: &Tab, k2: &Kicks2, s: &State, max_k: usize, cap: usize, clears: bool, tsetup: bool, threads: usize, skip: bool, limit_ms: f64) -> (Units, f64, bool, [u64; 4]) {
+    let clock = Instant::now();
+    let mut root = [0u32; 10];
+    for (y, row) in s.rows.iter().enumerate() {
+        for (c, col) in root.iter_mut().enumerate() {
+            *col |= ((*row as u32 >> c) & 1) << y;
+        }
+    }
+    let mut own = [0u64; 4];
+    own[3] = 1 << 63; // "the T itself is the first placement"
+    let mut layer: Vec<(Cols, u16, Mask)> = vec![(root, s.flow.code(), own)];
+    let mut global: Units = Units::default();
+    let mut total = [0u64; 4];
+    const SHARDS: usize = 64;
+    fn finals(tab: &Tab, k2: &Kicks2, gen: &mut Gen2, cols: &Cols, first: &Mask, global: &Units, local: &mut Units, skip: bool, w: &mut [u64; 4]) {
+        w[1] += 1;
+        if !gen.t_slots(tab, cols) {
+            return;
+        }
+        if skip {
+            let mut known = true;
+            'all: for r in 0..4 {
+                for xi in 0..13usize {
+                    let mut g = gen.cand[r][xi];
+                    while g != 0 {
+                        let b = g.trailing_zeros();
+                        g &= g - 1;
+                        let key = (r as u8, xi as i8 - 2, b as i8 - 3, gen.t_lines(tab, r, xi, b));
+                        let mut have = [[0u64; 4]; 2];
+                        for m in [global.get(&key), local.get(&key)].into_iter().flatten() {
+                            or(&mut have[0], &m.0);
+                            or(&mut have[1], &m.1);
+                        }
+                        let ok = inside(first, &have[0]) || (gen.t_static(tab, cols, r, xi, b) == 0 && {
+                            let mut both = have[0];
+                            or(&mut both, &have[1]);
+                            inside(first, &both)
+                        });
+                        if !ok {
+                            known = false;
+                            break 'all;
+                        }
+                    }
+                }
+            }
+            if known {
+                w[3] += 1;
+                return;
+            }
+        }
+        w[2] += 1;
+        if !gen.flood(tab, k2, cols, T) {
+            return;
+        }
+        for r in 0..4 {
+            for xi in 0..13usize {
+                let mut g = gen.cand[r][xi] & gen.reach[r][xi] & gen.spin[r][xi];
+                while g != 0 {
+                    let b = g.trailing_zeros();
+                    g &= g - 1;
+                    let kind = gen.spin_kind(cols, r, xi, b);
+                    let e = local.entry((r as u8, xi as i8 - 2, b as i8 - 3, gen.t_lines(tab, r, xi, b))).or_insert(([0; 4], [0; 4]));
+                    or(if kind == 2 { &mut e.0 } else { &mut e.1 }, first);
+                }
+            }
+        }
+    }
+    for k in 1..=max_k {
+        let last = k == max_k;
+        let streaming = k + 1 == max_k;
+        let chunk = (layer.len() / (threads * 8)).clamp(32, 512);
+        let cursor = AtomicUsize::new(0);
+        let cut = AtomicUsize::new(0);
+        let global_ref = &global;
+        let results: Vec<(Units, Vec<Vec<(Cols, u16, Mask)>>, [u64; 4])> = std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..threads).map(|_| {
+                scope.spawn(|| {
+                    let mut gen = Gen2::default();
+                    let mut gen_t = Gen2::default();
+                    let mut local = Units::default();
+                    let mut w = [0u64; 4];
+                    let mut buckets: Vec<Vec<(Cols, u16, Mask)>> = vec![Vec::new(); SHARDS];
+                    let mut id = 0usize;
+                    loop {
+                        let start = cursor.fetch_add(chunk, Ordering::Relaxed);
+                        if start >= layer.len() {
+                            break;
+                        }
+                        if limit_ms > 0.0 && clock.elapsed().as_secs_f64() * 1000.0 > limit_ms {
+                            cut.store(1, Ordering::Relaxed);
+                            cursor.store(usize::MAX / 2, Ordering::Relaxed);
+                            break;
+                        }
+                        for (cols, flow, first) in &layer[start..(start + chunk).min(layer.len())] {
+                            let flow = Flow::from(*flow);
+                            if flow.playable_t(&s.next) {
+                                finals(tab, k2, &mut gen_t, cols, first, global_ref, &mut local, skip, &mut w);
+                            }
+                            if last {
+                                continue;
+                            }
+                            let (o, n) = flow.options(&s.next);
+                            for i in 0..n {
+                                let (p, after) = (o[i].0 as usize, o[i].1);
+                                if after.until_t(&s.next) as usize > max_k - k || (p == T && !tsetup) {
+                                    continue;
+                                }
+                                if !gen.run(tab, k2, cols, p) {
+                                    continue;
+                                }
+                                let t_next = after.playable_t(&s.next);
+                                let nr = if p == O { 1 } else { 4 };
+                                for r in 0..nr {
+                                    for xi in 0..13usize {
+                                        let mut g = gen.ground[r][xi];
+                                        while g != 0 {
+                                            let b = g.trailing_zeros();
+                                            g &= g - 1;
+                                            let (board, lines) = apply2(tab, cols, p, r, xi as i32 - 2, b as i32 - 3);
+                                            if lines > 0 && (!clears || (p == T && gen.spin_kind(cols, r, xi, b) != 0)) {
+                                                continue;
+                                            }
+                                            w[0] += 1;
+                                            let mut f = *first;
+                                            if k == 1 {
+                                                f = [0; 4];
+                                                f[id.min(254) / 64] |= 1 << (id.min(254) % 64);
+                                                id += 1;
+                                            }
+                                            if streaming {
+                                                if t_next {
+                                                    finals(tab, k2, &mut gen_t, &board, &f, global_ref, &mut local, skip, &mut w);
+                                                }
+                                                continue;
+                                            }
+                                            buckets[(hash2(&board, after.code()) >> 58) as usize].push((board, after.code(), f));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    (local, buckets, w)
+                })
+            }).collect();
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        if cut.load(Ordering::Relaxed) != 0 {
+            return (global, clock.elapsed().as_secs_f64() * 1000.0, false, total);
+        }
+        for r in &results {
+            for (key, m) in &r.0 {
+                let e = global.entry(*key).or_insert(([0; 4], [0; 4]));
+                or(&mut e.0, &m.0);
+                or(&mut e.1, &m.1);
+            }
+            for i in 0..4 {
+                total[i] += r.2[i];
+            }
+        }
+        if last || streaming {
+            break;
+        }
+        let shard = AtomicUsize::new(0);
+        let merged: Mutex<Vec<Vec<(Cols, u16, Mask)>>> = Mutex::new(Vec::new());
+        std::thread::scope(|scope| {
+            for _ in 0..threads {
+                scope.spawn(|| loop {
+                    let sidx = shard.fetch_add(1, Ordering::Relaxed);
+                    if sidx >= SHARDS {
+                        break;
+                    }
+                    let total: usize = results.iter().map(|r| r.1[sidx].len()).sum();
+                    let mut index: Map<(Cols, u16), u32> = Map::with_capacity_and_hasher(total, Default::default());
+                    let mut v: Vec<(Cols, u16, Mask)> = Vec::with_capacity(total / 2);
+                    for r in &results {
+                        for e in &r.1[sidx] {
+                            match index.get(&(e.0, e.1)) {
+                                Some(&at) => or(&mut v[at as usize].2, &e.2),
+                                None => {
+                                    index.insert((e.0, e.1), v.len() as u32);
+                                    v.push(*e);
+                                }
+                            }
+                        }
+                    }
+                    merged.lock().unwrap().push(v);
+                });
+            }
+        });
+        let parts = merged.into_inner().unwrap();
+        if parts.iter().map(|p| p.len()).sum::<usize>() > cap {
+            return (global, clock.elapsed().as_secs_f64() * 1000.0, false, total);
+        }
+        layer = parts.into_iter().flatten().collect();
+    }
+    // a pair known as full is not also listed as mini
+    for e in global.values_mut() {
+        for i in 0..4 {
+            e.1[i] &= !e.0[i];
+        }
+    }
+    (global, clock.elapsed().as_secs_f64() * 1000.0, true, total)
 }
 
 fn main() {
@@ -1525,14 +1817,42 @@ fn main() {
             for s in &states {
                 let mut parts = Vec::new();
                 for k in 1..=max_k {
-                    let mut w = Work { profile: num(9, 0) != 0, limit_ms: num(10, 0) as f64, ..Default::default() };
+                    let mut w = Work { profile: num(9, 0) != 0, limit_ms: num(10, 0) as f64, facts: num(11, 0) != 0, ..Default::default() };
                     let (v, complete) = timed2(&tab, &k2, s, k, cap, clears, tsetup, threads, &mut w);
                     if !complete {
                         break;
                     }
                     let e = v.last().unwrap();
-                    parts.push(format!("[{:.3},{},{},{},{},{},{},{},{:.3},{:.3},{:.3}]", e.0, e.1, e.2, v.iter().map(|x| x.3).max().unwrap(), w.gens, w.children, w.t_tests, w.t_gens,
-                        w.ns_gen as f64 / 1e6, w.ns_ready as f64 / 1e6, w.ns_tgen as f64 / 1e6));
+                    parts.push(format!("[{:.3},{},{},{},{},{},{},{},{:.3},{:.3},{:.3},{},{},{}]", e.0, e.1, e.2, v.iter().map(|x| x.3).max().unwrap(), w.gens, w.children, w.t_tests, w.t_gens,
+                        w.ns_gen as f64 / 1e6, w.ns_ready as f64 / 1e6, w.ns_tgen as f64 / 1e6, w.parents, w.parents_any, w.parents_full));
+                }
+                let line = format!("{{\"i\":{},\"first_t\":{},\"threads\":{},\"k\":[{}]}}\n", s.index, s.flow.until_t(&s.next), threads, parts.join(","));
+                out.lock().unwrap().write_all(line.as_bytes()).unwrap();
+            }
+        }
+        "units" => {
+            // <threads> <max k> <cap> <clears> <t-setup> <skip 0|1> [limit ms]: the result set in the player's unit, every k its own run;
+            // per k [ms, slots with a full T-spin, slots, (slot, first placement) full, mini, children, slot tests, T searches, boards skipped, digest]
+            let (threads, max_k, cap, clears, tsetup, skip, limit) = (num(4, 1), num(5, 4), num(6, 50_000_000), num(7, 1) != 0, num(8, 1) != 0, num(9, 1) != 0, num(10, 0) as f64);
+            let k2 = kicks2(&tab);
+            for s in &states {
+                let mut parts = Vec::new();
+                for k in 1..=max_k {
+                    let (u, ms, complete, w) = units(&tab, &k2, s, k, cap, clears, tsetup, threads, skip, limit);
+                    if !complete {
+                        break;
+                    }
+                    let mut digest = 0u64;
+                    for (key, m) in &u {
+                        let mut h = Fx::default();
+                        h.write_u64(key.0 as u64 | (key.1 as u8 as u64) << 8 | (key.2 as u8 as u64) << 16 | (key.3 as u64) << 24);
+                        for v in m.0.iter().chain(m.1.iter()) {
+                            h.write_u64(*v);
+                        }
+                        digest = digest.wrapping_add(h.finish());
+                    }
+                    parts.push(format!("[{:.3},{},{},{},{},{},{},{},{},{}]", ms, u.values().filter(|m| ones(&m.0) > 0).count(), u.len(),
+                        u.values().map(|m| ones(&m.0) as u64).sum::<u64>(), u.values().map(|m| ones(&m.1) as u64).sum::<u64>(), w[0], w[1], w[2], w[3], digest % 1_000_000_007));
                 }
                 let line = format!("{{\"i\":{},\"first_t\":{},\"threads\":{},\"k\":[{}]}}\n", s.index, s.flow.until_t(&s.next), threads, parts.join(","));
                 out.lock().unwrap().write_all(line.as_bytes()).unwrap();
