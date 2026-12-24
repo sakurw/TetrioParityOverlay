@@ -1,0 +1,101 @@
+{
+ "positions with fewest = 3 (clean routes), not shown at 1 s": 167,
+ "of them shown in other runs": {
+  "the app's settings, 10 s": 9,
+  "weak-geometry pruning off, 3 s": 5,
+  "construction policy StrictRelevant, 3 s": 4
+ },
+ "of them where the 10 s run ended by itself (scope exhausted)": 142,
+ "what the search did on them (3 s, per-depth metrics)": {
+  "no goal generated for 3 pieces: search ended": 124,
+  "no goal generated for 3 pieces: still running at 3 s": 20,
+  "goals generated for 3 pieces: still running at 3 s": 14,
+  "found within 3 s": 8,
+  "goals generated for 3 pieces: search ended without the plan": 1
+ },
+ "search ended: median ms, median final-rotation checks": [
+  1552,
+  43446
+ ],
+ "shown at 1 s by fewest k and whether an example route has a one-well stack below its cleared rows: positions, shown": {
+  "k = 1, other board below": [
+   78,
+   78
+  ],
+  "k = 1, one-well stack": [
+   34,
+   34
+  ],
+  "k = 2, other board below": [
+   110,
+   109
+  ],
+  "k = 2, one-well stack": [
+   27,
+   24
+  ],
+  "k = 3, other board below": [
+   150,
+   1
+  ],
+  "k = 3, one-well stack": [
+   34,
+   16
+  ],
+  "k = 4, other board below": [
+   92,
+   0
+  ],
+  "k = 4, one-well stack": [
+   17,
+   4
+  ]
+ },
+ "root boards: median rows from the bottom that form a one-well stack, median height of the highest cell": [
+  2.0,
+  11.5
+ ],
+ "shown at 1 s by fewest k and pieces that must be put somewhere (placements before the T minus setups the shape needs): positions, shown": {
+  "k = 1, park 0": [
+   112,
+   112
+  ],
+  "k = 2, park 0": [
+   102,
+   98
+  ],
+  "k = 2, park 1": [
+   35,
+   35
+  ],
+  "k = 3, park 0": [
+   71,
+   8
+  ],
+  "k = 3, park 1": [
+   89,
+   6
+  ],
+  "k = 3, park 2": [
+   24,
+   3
+  ]
+ },
+ "complete enumeration of k <= 3 with the audit's unoptimised tool, one thread, positions with a T within 3: n, ms median / 90% / max": [
+  494,
+  5.0,
+  27.69999999999999,
+  170.0
+ ],
+ "same result as the depth-4 run for k <= 3": true,
+ "first publication, ms: 10% / median / 90%": [
+  1.4,
+  102.0,
+  109.81
+ ],
+ "two-piece layer complete (as seen at a publication), ms: median / 90%; share of positions within 1.1 s": [
+  104.4,
+  825.0600000000001,
+  0.911
+ ]
+}
