@@ -221,6 +221,7 @@ public enum ContinuationQueueMethod
 /// PairDepth (Beam method only; 0 = Depth): NEXT pieces for P_2. Its mean error grows with the depth, because the best of many lines is taken as
 /// if every later piece were known when it is chosen.
 /// Mix (Beam method only): ContinuationShownValue, when the model has one. False: the plain search maximum.
+/// Routes (Beam method only): ContinuationRootResult.Routes. The values are the same without them.
 /// </summary>
 public sealed record ContinuationSearchOptions(
     int Beam = 8,
@@ -236,7 +237,8 @@ public sealed record ContinuationSearchOptions(
     double BudgetMilliseconds = 0,
     int WidestBeam = 0,
     int PairDepth = 0,
-    bool Mix = true);
+    bool Mix = true,
+    bool Routes = true);
 
 /// <summary>Beam and DepthUsed: of the search that gave the values. BeamDeadEndTargets: (hypothesis, n) pairs that were beam dead ends (see ContinuationSearchCounters).</summary>
 public sealed record ContinuationRootResult(
@@ -264,6 +266,12 @@ public sealed record ContinuationRootResult(
 
     /// <summary>The time was up before the last step of a search with BudgetMilliseconds: a rougher value (Beam, DepthUsed) that another run may refine.</summary>
     public bool IsCut { get; init; }
+
+    /// <summary>
+    /// Ways to a first T-spin inside the visible pieces, at most 3 (ContinuationQueueRootSearch.SelectRoutes): from every line of the first pieces and from what the
+    /// beam of the last finished step has met. Empty: none was met.
+    /// </summary>
+    public IReadOnlyList<ContinuationRoute> Routes { get; init; } = [];
 
     /// <summary>Mean values of the finished steps of a search with BudgetMilliseconds, in their order (the last one = Mean before any proof); else empty.</summary>
     public IReadOnlyList<ContinuationSearchStep> Steps { get; init; } = [];

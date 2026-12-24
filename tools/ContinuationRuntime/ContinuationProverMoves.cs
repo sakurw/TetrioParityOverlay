@@ -358,7 +358,8 @@ internal sealed partial class ProverMoves
             for (var d = 1; d < 4; d++) Turn(Kicks[(T * 4 + r) * 3 + d - 1], r, d, ref l0, ref MemoryMarshal.GetArrayDataReference(stops), ref s0, ref t0);
     }
 
-    private void Placements(ref ProverBoard b, int p, ProverBoards to)
+    /// <summary>clears: also those that complete a row (it stays in the board).</summary>
+    private void Placements(ref ProverBoard b, int p, ProverBoards to, bool clears = false)
     {
         // rows complete without the columns lo..hi: pre[lo] & suf[hi + 1] (flipped bits)
         Span<ulong> pre = stackalloc ulong[11], suf = stackalloc ulong[11];
@@ -386,7 +387,7 @@ internal sealed partial class ProverMoves
             {
                 var m = _lock[r * 10 + c] & (~0UL << (B0 - 19 + yhi));
                 if (m == 0) continue;
-                for (var dy = ylo; dy <= yhi; dy++) m &= ~((pre[c + RowMin[s * 4 + dy] - lo] & suf[c + RowMax[s * 4 + dy] - lo + 1]) << dy);
+                if (!clears) for (var dy = ylo; dy <= yhi; dy++) m &= ~((pre[c + RowMin[s * 4 + dy] - lo] & suf[c + RowMax[s * 4 + dy] - lo + 1]) << dy);
                 while (m != 0)
                 {
                     var y = B0 - BitOperations.TrailingZeroCount(m);

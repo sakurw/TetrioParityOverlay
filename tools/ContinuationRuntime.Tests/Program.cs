@@ -93,6 +93,8 @@ internal static class Program
         Run("queue V5 shift of the shown value vs Python", () => ValueShiftTests.Function(Path.Combine(fixtures, "queue", "value-shift.json")));
         Run("queue V6 shift: entries that are refused, same numbers", () => ValueShiftTests.Entries());
         Run("queue V6b shift of refined values by the number of moves", ValueShiftTests.Refined);
+        Run("queue R8 routes: poses with ordinary clears vs both generators", () => RouteTests.Poses(Path.Combine(fixtures, "e1-states.bin")));
+        Run("queue R9 routes to the first T-spin, replayed", () => RouteTests.Replayed(look, Path.Combine(fixtures, "e1-states.bin")));
         Run("queue V7a shift: bounds and order", () => ValueShiftTests.Bounds(look, Path.Combine(fixtures, "e1-states.bin")));
         Run("queue V7 shift with search and proof", () => ValueShiftTests.InTheSearch(look, Path.Combine(fixtures, "e1-states.bin")));
         Run("queue V4 wider last step for undecided positions", () => ShownValueTests.WideStep(look, Path.Combine(fixtures, "e1-states.bin")));

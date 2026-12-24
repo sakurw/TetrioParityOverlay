@@ -186,7 +186,7 @@ public sealed partial class ContinuationQueueRootSearch
     /// first move of the best line for P_n; when that beam died, of its last live piece (as m6_common.pick_beam).
     /// </summary>
     private long SearchBeam(Session s, ContinuationRootRequest request, int[] known, List<Child> rootChildren, int depth,
-        ContinuationSearchOptions options, float[][] total, int[][] choice)
+        ContinuationSearchOptions options, float[][] total, int[][] choice, RouteBook book)
     {
         var bags = request.RemainingBagHypotheses;
         var heads = new List<(ContinuationHead Head, int At)>(); // of every output
@@ -238,6 +238,7 @@ public sealed partial class ContinuationQueueRootSearch
             var v = Net(s, states, s.Small);
             var final = s.Small is not null && last.Contains(k) ? Leaves(states, rows, v, k) : null; // null: v is the value
 
+            book.Spins(k, from, children, i => rows[0][i] is >= 0 and var r ? v[r * _outputs + Math.Min(3, _outputs - 1)] : 0);
             var open = false;
             for (var h = 0; h < bags.Count; h++)
                 for (var o = 0; o < _outputs; o++)
@@ -284,6 +285,7 @@ public sealed partial class ContinuationQueueRootSearch
             var piece = known[k];
             var kept = new HashSet<(int Board, int Hold)>();
             foreach (var beam in beams.SelectMany(b => b)) if (beam is not null) foreach (var x in beam) kept.Add((x.Board, x.Hold));
+            book.Next(k, from, children, kept);
             var need = new HashSet<(int, int)>();
             foreach (var x in kept)
             {

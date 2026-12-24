@@ -408,9 +408,10 @@ public sealed partial class ContinuationQueueRootSearch : IContinuationRootEvalu
             var values = Zero();
             var choice = new int[bags.Count][]; // [bag hypothesis][n - 1] = child chosen for P_n, -1 = none
             for (var h = 0; h < bags.Count; h++) Array.Fill(choice[h] = new int[MaxN], -1);
-            var dead = SearchBeam(s, request, known, children, levels, options with { Beam = width }, values, choice);
+            var book = new RouteBook();
+            var dead = SearchBeam(s, request, known, children, levels, options with { Beam = width }, values, choice, book);
             if (options.Mix && ShownValue is { } mix && mix.Depth == levels && (mix.Beam == width || mix.Wide?.Beam == width)) MixIn(s, mix, request, known, children, values, choice, mix.Beam != width);
-            return Result(values, choice, levels, width, dead, cut);
+            return Result(values, choice, levels, width, dead, cut) with { Routes = !options.Routes ? [] : ContinuationRouteFinder.Select(book.Ends(s, request, known).ToList()) };
         }
 
         ContinuationRootResult Result(float[][] total, int[][]? choice, int levels, int width, long deadEnds, bool cut)

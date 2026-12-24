@@ -1,6 +1,6 @@
 # HOLD の先行探索（hold-ahead-20261224.patch）
 
-HOLD を押した直後、画像の確認を待たずに、結果が確実なときだけ次の状態で探索を始めます。まだ導入していません。導入は `tspin-ways-20261224.patch`（打ち方の表示）が入り、安定してからです。
+HOLD を押した直後、画像の確認を待たずに、結果が確実なときだけ次の状態で探索を始めます。2026-12-24 に、`tspin-ways-20261224.patch`（打ち方の表示）の後に導入しました。控えは `benchmarks/results/m2/worktree-backup-20261224/before-hold-ahead/` にあります。
 
 設計と根拠は `docs/WAITING_GATES_20261224.md` にあります。
 
