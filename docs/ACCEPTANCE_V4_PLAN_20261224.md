@@ -230,9 +230,21 @@ $py = "$env:USERPROFILE\.venvs\tetrio-ml\Scripts\python.exe"
 - 調べたのは、60 個のうち 3 個です。そのうち 0 個で、足りない回数がありました。残りの 57 個は調べていません。
 - この追補がコミットされた後に始める部分は、この PC でも借りた GPU でも、新しい台本で打ちます。
 
+## 12. 追補 3: 2 台が打つ順番だけを変える（2026-12-24 15:15、対局の途中）
+
+**この追補を書いた時点でも、v4 の結果は誰も読んでいません。** 変えるのは順番だけです。局面、打ち手、種、局数、条件、判定は変えません。
+
+- **理由**: 借りられた GPU は T4 でした。検査での速さは、run15 でこの PC の約 1.9 倍、打ち手 B では約 9 倍の時間がかかります。始めの順番では、T4 が B の部分から打っていました。
+- **新しい順番**: この PC は先頭から打ちます（B の 14 個が先）。T4 は末尾から戻ります（run15）。どちらも、固定した `job_v4.py` にある指定です。
+- **T4 に渡すもの**: 終わった部分の名前だけです。結果は渡しません。T4 はその部分を打ちません。
+- **両方が同じ部分を作った場合**: この PC のディスクに先に書かれたほうを使い、もう 1 つは `colab/unused` に移します。借りた GPU の部分では、写した時刻を使います。時刻だけで決め、中身は見ません。7 節の「この PC の分を使う」を、これに変えます。
+- **T4 が打ちかけている B の部分**: この PC のほうが早く終えられるときだけ、途中でやめます。やめた部分は保存されず、数えません。
+- 台本は `benchmarks/colab/v4_order.py` です。10 節と 11 節の台本を通して動かします。
+- **使う前の検査**: 終わった部分の名前を渡して、固定した `job_v4.py` を対局なしで動かしました。終わった部分は 1 つも打たず、残りを全部、末尾から 1 回ずつ打つ順番になりました。先に書かれたほうを残す処理も、作った例で確かめました。
+
 ## ファイル
 
 - `benchmarks/acceptance_v4.py`、`benchmarks/colab/job_v4.py`
 - 見込み: `benchmarks/acceptance_v4_forecast.py` → `benchmarks/results/acceptance-v4-forecast.json`
 - 固定: `benchmarks/results/acceptance-v4-frozen.json`
-- 追補の台本: `benchmarks/colab/v4_any_gpu.py`、`benchmarks/colab/v4_more_room.py`
+- 追補の台本: `benchmarks/colab/v4_any_gpu.py`、`benchmarks/colab/v4_more_room.py`、`benchmarks/colab/v4_order.py`
