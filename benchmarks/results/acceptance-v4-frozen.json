@@ -1,0 +1,144 @@
+{
+ "time": "2026-12-24 10:52:26",
+ "commit": "1d1678b85e389be0a89fc7b65d91b734f4a09e40",
+ "runtime_commit": "28073b431e541bb7c0ec4d2d82400b72ce32bc77",
+ "runtime_tree": "3e525d58493ee63a7b41a3f17c70ff1f098ecf6b",
+ "candidate": "W5, first shown value; refined values are off",
+ "data": {
+  "what": "the reserved files: 75 of other players (rank in the name) and 2 dated 2026-12-24",
+  "files": 77,
+  "sha256 of the sorted names": "dd178c95a70c7e1863997c24d6a3802991e605d7bdfd7d08b8dd4f805df95576",
+  "rules kept": {
+   "spinbonuses": "all-mini+",
+   "kickset": "SRS+"
+  },
+  "missing option": "the default of the game, which is this rule (as the extractor and v3 took it); counted apart"
+ },
+ "code": {
+  "acceptance_v4.py": "4235a417c12af460a4e9639885b6cd12da6e4ec42de20f3480c4a69ac44ac2ca",
+  "acceptance_v3.py": "dcfce3a30d954c292b61beed4c91f3b9ad42f848bfbdc60ee49e5e22d724cb6c",
+  "acceptance.py": "7bef9f0ddcfba97fcde5f8f7031f298a1342fcb411c1467ed2808ae03b912dc8",
+  "acceptance_final.py": "fb33203be2968f49df34b7e38e76e514c38de1b3ed6281bc84cacef806ae588e",
+  "acceptance_final_report.py": "294de793b296c2a18775d818f2081c9b05860125e3318b3bf88e6ce0d3d3bdb5",
+  "replay_real_games.py": "1bc7bdf9838d2f2bb64496a75aba68ef22e0ab9cebfb291843f14e4cff412c1f",
+  "replay_full_state.py": "0e9abc80ea1a34781dc1edf97feafb792b57434b2374223fa1825e81c6061252",
+  "colab/remote.py": "401b91f3ffe9dc3046b482393bfbb44b9fd3072a88067ee474c7e98a8be45b7f",
+  "colab/build_bundle.py": "152f6f66a65e3e4f8b43f0d85da10f1be60988f6a77cd99f87d39756b06ee2a5",
+  "colab/prelude.py": "cbea5e5404f00d326a2dfe61666dfc24dc926161f089f4fb963305957c780f75",
+  "colab/selfcheck.py": "c6f5d2f3cab560bddfd4e81f36b81b06867f5e061e6c5957a5dfcdcdefb0a1c4",
+  "colab/start.py": "224e5750bb2092764052206674cfa63bb6cbdfd502f0992349283a04d31ddd3b",
+  "colab/job_v4.py": "b61b85e836d9ccfee1d0596def1e679fa7a619b07cbe26b40a632431f69b8495",
+  "colab/reference.npz": "d2e7d7b93f9ea8646d9ba6ab31a30f719c0676d14127a10c927371fb154e1eb3",
+  "m6_common.py": "e34edea6c1bb5990202b56b1e6d31319dea92d289db688de0336770ec14feed1",
+  "m6_fast.py": "47ab9575347ca60f42a48ec48b0436c70a1ef2583e27e0b1b976eb54d031ca6c",
+  "m6_evals.py": "d156c5ea1b433ff1dde50d577ece615f84c762dd5f3c249fdbd2c92b45bf514d",
+  "m6_fit.py": "735fc453e060df68a83e7f5441e6163b4360f58f3a149c3fca9b70172465d0d8",
+  "m6_team.py": "436125d941df1e33992fd4d8e5014676e0f6a39a2813166b0c3c24fd10b191c0",
+  "m6_closed_loop.py": "7c824d606de9a95f2897cc65d9641df085d413ebcadd1deb263a4c426370bc0f",
+  "m6_rollout_value.py": "87a4f4999bba927d865feb579f12f85815c0f1d6a8299890385517f70730e8b2",
+  "m6_refine.py": "c96d2495d0e1b020a4f4b324ace060c2cb29a81ee66c92c875790d4b34c002ce",
+  "m6_refine_player.py": "50925d184f86bc556484385fd923dcc8d9e2b517c52332750c36a74ed06f094f",
+  "m6_refine_player2.py": "304d50a5a561297ad25fd5f6b2dd14f5259943b7960061f08be66262cc67ab55",
+  "m6_metrics2.py": "eacf8d8c68baa0371c552439572611893644686c75fc11bde88b84a2a69bc7d3",
+  "gpu_movegen/__init__.py": "b06ebc8cb5912c18b14dc28c6df0b050ba06ccfb1856e90973611ff593d7c7ae",
+  "gpu_movegen/movegen.py": "a30c57cb1e6923a0a23830ac30c2dae31189de9e1832adf2ce1c088fccf924c2",
+  "gpu_movegen/tables.py": "c644b2b27eaa891f28cb1031ba92f0ee7a2883b1a6717274aa06662ed4936cdb",
+  "gpu_movegen/kernel.cu": "c3ab0cb05cf2c223d65dfc8fa95c0b0a193bf140e1ee1ff6ee8e9d0cf1957320",
+  "m6_kernels/__init__.py": "f5a874bda793b8b79b4a808affed6998cc05b5943de7b4c14226c19126f8b199",
+  "m6_kernels/m6_fast.cu": "5695f1ae951f43faae6ab3827626a7656ef36ef2bbc87adfb2a5548f08ab88f3",
+  "m6_refine_kernels/refine.cu": "3742cb3bb95c7d91730ea378478917d17626e994b3afd314ba2a41dc38b3b8d3",
+  "results/m2/m6/exact/run15-best-30min.pt": "79e344e60ec44990673a0727fd848bec7682da9e466cb0516a7a38f78faec76e",
+  "results/m2/app-model/reliability.json": "d216e9c34ec2eee07999e86d93798dcfc44853966fb909964bde8e0d061604d8"
+ },
+ "folders": {
+  "pack/candidate": "60effde2686a25aa288ec2cf6944152b27bd264858b9cde163f4d859237ad5e4",
+  "pack/app": "83855dc288d98338d06f4a23134f4acc88dd8fc91d47fe90ab290e10f77c52a5",
+  "pack/old": "4a55701f2bed5ad0ce107f13f3e706031be04acb268893fa04fe22515cbc3a75",
+  "pack/tools": "e94e05e3fb8ee1d8abe68ad4d52fa9f6293a88ebed592fac317ab237ae462176",
+  "bin": "9970387427e8ef8a6a40fcd69813ad878fa2897038c92feff5b5e04a11fdffc6"
+ },
+ "players": [
+  {
+   "name": "run15",
+   "what": "run15-best-30min at 64:5",
+   "arm": null,
+   "positions": "all"
+  },
+  {
+   "name": "B",
+   "what": "the best of 3 first moves by refined values (m6_refine_player2.py)",
+   "arm": "B",
+   "positions": "every position where the shown P_3, P_4 or P_5 is above .05 and below .95 and the app had no proof for it; from the shown values alone"
+  }
+ ],
+ "limits": {
+  "position with run15 only": {
+   "run15": 0.05
+  },
+  "position with both": {
+   "run15": 0.01,
+   "B": 0.04
+  },
+  "why": "one-sided error of a value in all at most 5%; 600 wins of 600 at .05 and 650 of 650 at .04 both give a lower limit above .995"
+ },
+ "criteria": {
+  "author": "the three criteria of v3, unchanged; proposal of the coordinator, not confirmed by the user",
+  "rules": [
+   [
+    "1a: all five right or within .02, positions with a testable upper side",
+    ">=",
+    95.0
+   ],
+   [
+    "some value wrong, all positions",
+    "<=",
+    2.0
+   ],
+   [
+    "some value wrong, min height 0-5",
+    "<=",
+    0.5
+   ]
+  ],
+  "denominator_1a": "as v3",
+  "not_a_criterion": "the user's goal: all five values right to 2 decimals (own line in the report)"
+ },
+ "v3 height mix": [
+  0.6536,
+  0.2133,
+  0.1331
+ ],
+ "plan": {
+  "uniform": 1250,
+  "extra": [
+   [
+    6,
+    9,
+    150
+   ],
+   [
+    10,
+    20,
+    200
+   ]
+  ],
+  "games": {
+   "run15": 600,
+   "B": 650
+  },
+  "prove_ms": 8000,
+  "rust_secs": 2,
+  "bag_secs": 20,
+  "bag_n": [
+   3,
+   4,
+   5
+  ]
+ },
+ "programs": {
+  "python": "3.14.7",
+  "numpy": "2.5.5",
+  "node": "v25.2.1",
+  "dotnet": "9.0.312"
+ }
+}
