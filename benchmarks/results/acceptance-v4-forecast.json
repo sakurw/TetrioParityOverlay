@@ -1,0 +1,4983 @@
+{
+ "what": "forecast of v4 for W5 from the positions of v3; development data, not a result",
+ "positions for B": {
+  "all": 105,
+  "per height": [
+   3,
+   7,
+   95
+  ]
+ },
+ "criteria": [
+  {
+   "rule": "1a: all five right or within .02, positions with a testable upper side >= 95.0%",
+   "measured": [
+    94.93,
+    0.48
+   ],
+   "met": false
+  },
+  {
+   "rule": "some value wrong, all positions <= 2.0%",
+   "measured": [
+    4.83,
+    0.47
+   ],
+   "met": false
+  },
+  {
+   "rule": "some value wrong, min height 0-5 <= 0.5%",
+   "measured": [
+    0.25,
+    0.17
+   ],
+   "met": true
+  }
+ ],
+ "tables": {
+  "headline": {
+   "all": {
+    "states": 1600,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      92.34,
+      0.58
+     ],
+     "all proven right": [
+      12.95,
+      0.9
+     ],
+     "all right or within .02 (1b, all positions)": [
+      93.34,
+      0.54
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      94.93,
+      0.48
+     ],
+     "left out of 1a": [
+      1.67,
+      0.26
+     ],
+     "some value wrong (a minimum)": [
+      4.83,
+      0.47
+     ],
+     "some value not testable": [
+      4.24,
+      0.42
+     ]
+    },
+    "P1": {
+     "proven right": [
+      99.62,
+      0.12
+     ],
+     "wrong": [
+      0.08,
+      0.05
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.3,
+      0.11
+     ],
+     "counts": [
+      1590,
+      2,
+      0,
+      0,
+      0,
+      8
+     ]
+    },
+    "P2": {
+     "proven right": [
+      96.21,
+      0.39
+     ],
+     "wrong": [
+      0.69,
+      0.17
+     ],
+     "right (95%)": [
+      1.55,
+      0.26
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.09,
+      0.06
+     ],
+     "not testable": [
+      1.46,
+      0.24
+     ],
+     "counts": [
+      1507,
+      18,
+      35,
+      0,
+      2,
+      38
+     ]
+    },
+    "P3": {
+     "proven right": [
+      88.03,
+      0.8
+     ],
+     "wrong": [
+      2.5,
+      0.33
+     ],
+     "right (95%)": [
+      7.85,
+      0.66
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.12,
+      0.09
+     ],
+     "not testable": [
+      1.51,
+      0.25
+     ],
+     "counts": [
+      1347,
+      63,
+      150,
+      0,
+      2,
+      38
+     ]
+    },
+    "P4": {
+     "proven right": [
+      53.01,
+      1.38
+     ],
+     "wrong": [
+      2.48,
+      0.35
+     ],
+     "right (95%)": [
+      41.1,
+      1.34
+     ],
+     "within .01": [
+      0.33,
+      0.11
+     ],
+     "within .02": [
+      0.28,
+      0.1
+     ],
+     "not testable": [
+      2.81,
+      0.34
+     ],
+     "counts": [
+      802,
+      62,
+      651,
+      8,
+      7,
+      70
+     ]
+    },
+    "P5": {
+     "proven right": [
+      13.03,
+      0.9
+     ],
+     "wrong": [
+      2.9,
+      0.38
+     ],
+     "right (95%)": [
+      79.39,
+      1.04
+     ],
+     "within .01": [
+      0.53,
+      0.15
+     ],
+     "within .02": [
+      0.6,
+      0.16
+     ],
+     "not testable": [
+      3.56,
+      0.39
+     ],
+     "counts": [
+      210,
+      71,
+      1201,
+      13,
+      15,
+      90
+     ]
+    }
+   },
+   "min height 0-5": {
+    "states": 815,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      99.63,
+      0.21
+     ],
+     "all proven right": [
+      13.13,
+      1.2
+     ],
+     "all right or within .02 (1b, all positions)": [
+      99.63,
+      0.21
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      99.75,
+      0.17
+     ],
+     "left out of 1a": [
+      0.12,
+      0.12
+     ],
+     "some value wrong (a minimum)": [
+      0.25,
+      0.17
+     ],
+     "some value not testable": [
+      0.25,
+      0.16
+     ]
+    },
+    "P1": {
+     "proven right": [
+      100.0,
+      0.0
+     ],
+     "wrong": [
+      0.0,
+      0.0
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.0,
+      0.0
+     ],
+     "counts": [
+      815,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "P2": {
+     "proven right": [
+      99.75,
+      0.18
+     ],
+     "wrong": [
+      0.0,
+      0.0
+     ],
+     "right (95%)": [
+      0.25,
+      0.18
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.0,
+      0.0
+     ],
+     "counts": [
+      813,
+      0,
+      2,
+      0,
+      0,
+      0
+     ]
+    },
+    "P3": {
+     "proven right": [
+      94.72,
+      0.78
+     ],
+     "wrong": [
+      0.12,
+      0.13
+     ],
+     "right (95%)": [
+      4.91,
+      0.76
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.12,
+      0.12
+     ],
+     "not testable": [
+      0.12,
+      0.12
+     ],
+     "counts": [
+      772,
+      1,
+      40,
+      0,
+      1,
+      1
+     ]
+    },
+    "P4": {
+     "proven right": [
+      57.79,
+      1.8
+     ],
+     "wrong": [
+      0.12,
+      0.13
+     ],
+     "right (95%)": [
+      41.84,
+      1.79
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.25,
+      0.16
+     ],
+     "counts": [
+      471,
+      1,
+      341,
+      0,
+      0,
+      2
+     ]
+    },
+    "P5": {
+     "proven right": [
+      13.13,
+      1.2
+     ],
+     "wrong": [
+      0.25,
+      0.17
+     ],
+     "right (95%)": [
+      86.5,
+      1.2
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.12,
+      0.12
+     ],
+     "counts": [
+      107,
+      2,
+      705,
+      0,
+      0,
+      1
+     ]
+    }
+   },
+   "min height 6-9": {
+    "states": 434,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      94.01,
+      1.16
+     ],
+     "all proven right": [
+      11.06,
+      1.51
+     ],
+     "all right or within .02 (1b, all positions)": [
+      95.16,
+      1.02
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      95.82,
+      0.96
+     ],
+     "left out of 1a": [
+      0.69,
+      0.4
+     ],
+     "some value wrong (a minimum)": [
+      3.92,
+      0.94
+     ],
+     "some value not testable": [
+      2.07,
+      0.68
+     ]
+    },
+    "P1": {
+     "proven right": [
+      100.0,
+      0.0
+     ],
+     "wrong": [
+      0.0,
+      0.0
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.0,
+      0.0
+     ],
+     "counts": [
+      434,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "P2": {
+     "proven right": [
+      96.31,
+      0.92
+     ],
+     "wrong": [
+      0.23,
+      0.24
+     ],
+     "right (95%)": [
+      2.76,
+      0.77
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.23,
+      0.23
+     ],
+     "not testable": [
+      0.46,
+      0.32
+     ],
+     "counts": [
+      418,
+      1,
+      12,
+      0,
+      1,
+      2
+     ]
+    },
+    "P3": {
+     "proven right": [
+      88.48,
+      1.59
+     ],
+     "wrong": [
+      1.38,
+      0.57
+     ],
+     "right (95%)": [
+      9.68,
+      1.4
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.46,
+      0.33
+     ],
+     "counts": [
+      384,
+      6,
+      42,
+      0,
+      0,
+      2
+     ]
+    },
+    "P4": {
+     "proven right": [
+      55.07,
+      2.56
+     ],
+     "wrong": [
+      1.84,
+      0.66
+     ],
+     "right (95%)": [
+      41.01,
+      2.47
+     ],
+     "within .01": [
+      0.46,
+      0.32
+     ],
+     "within .02": [
+      0.23,
+      0.23
+     ],
+     "not testable": [
+      1.38,
+      0.56
+     ],
+     "counts": [
+      239,
+      8,
+      178,
+      2,
+      1,
+      6
+     ]
+    },
+    "P5": {
+     "proven right": [
+      11.06,
+      1.51
+     ],
+     "wrong": [
+      2.53,
+      0.76
+     ],
+     "right (95%)": [
+      82.95,
+      1.78
+     ],
+     "within .01": [
+      0.69,
+      0.39
+     ],
+     "within .02": [
+      0.69,
+      0.38
+     ],
+     "not testable": [
+      2.07,
+      0.68
+     ],
+     "counts": [
+      48,
+      11,
+      360,
+      3,
+      3,
+      9
+     ]
+    }
+   },
+   "min height 10+": {
+    "states": 351,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      53.85,
+      2.67
+     ],
+     "all proven right": [
+      15.1,
+      1.86
+     ],
+     "all right or within .02 (1b, all positions)": [
+      59.54,
+      2.61
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      66.77,
+      2.72
+     ],
+     "left out of 1a": [
+      10.83,
+      1.62
+     ],
+     "some value wrong (a minimum)": [
+      28.77,
+      2.46
+     ],
+     "some value not testable": [
+      27.35,
+      2.32
+     ]
+    },
+    "P1": {
+     "proven right": [
+      97.15,
+      0.89
+     ],
+     "wrong": [
+      0.57,
+      0.39
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      2.28,
+      0.81
+     ],
+     "counts": [
+      341,
+      2,
+      0,
+      0,
+      0,
+      8
+     ]
+    },
+    "P2": {
+     "proven right": [
+      78.63,
+      2.16
+     ],
+     "wrong": [
+      4.84,
+      1.19
+     ],
+     "right (95%)": [
+      5.98,
+      1.26
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.28,
+      0.27
+     ],
+     "not testable": [
+      10.26,
+      1.62
+     ],
+     "counts": [
+      276,
+      17,
+      21,
+      0,
+      1,
+      36
+     ]
+    },
+    "P3": {
+     "proven right": [
+      54.42,
+      2.71
+     ],
+     "wrong": [
+      15.95,
+      2.0
+     ],
+     "right (95%)": [
+      19.37,
+      2.01
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.28,
+      0.27
+     ],
+     "not testable": [
+      9.97,
+      1.52
+     ],
+     "counts": [
+      191,
+      56,
+      68,
+      0,
+      1,
+      35
+     ]
+    },
+    "P4": {
+     "proven right": [
+      26.21,
+      2.31
+     ],
+     "wrong": [
+      15.1,
+      1.98
+     ],
+     "right (95%)": [
+      37.61,
+      2.59
+     ],
+     "within .01": [
+      1.71,
+      0.67
+     ],
+     "within .02": [
+      1.71,
+      0.69
+     ],
+     "not testable": [
+      17.66,
+      1.99
+     ],
+     "counts": [
+      92,
+      53,
+      132,
+      6,
+      6,
+      62
+     ]
+    },
+    "P5": {
+     "proven right": [
+      15.67,
+      1.89
+     ],
+     "wrong": [
+      16.52,
+      2.12
+     ],
+     "right (95%)": [
+      38.75,
+      2.78
+     ],
+     "within .01": [
+      2.85,
+      0.95
+     ],
+     "within .02": [
+      3.42,
+      0.98
+     ],
+     "not testable": [
+      22.79,
+      2.21
+     ],
+     "counts": [
+      55,
+      58,
+      136,
+      10,
+      12,
+      80
+     ]
+    }
+   },
+   "spawn": {
+    "states": 1143,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      91.96,
+      0.7
+     ],
+     "all proven right": [
+      10.73,
+      1.02
+     ],
+     "all right or within .02 (1b, all positions)": [
+      93.01,
+      0.65
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      94.87,
+      0.56
+     ],
+     "left out of 1a": [
+      1.96,
+      0.34
+     ],
+     "some value wrong (a minimum)": [
+      4.87,
+      0.54
+     ],
+     "some value not testable": [
+      4.75,
+      0.53
+     ]
+    },
+    "P1": {
+     "proven right": [
+      99.79,
+      0.11
+     ],
+     "wrong": [
+      0.0,
+      0.0
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.21,
+      0.11
+     ],
+     "counts": [
+      1139,
+      0,
+      0,
+      0,
+      0,
+      4
+     ]
+    },
+    "P2": {
+     "proven right": [
+      96.2,
+      0.46
+     ],
+     "wrong": [
+      0.76,
+      0.22
+     ],
+     "right (95%)": [
+      1.46,
+      0.29
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.12,
+      0.08
+     ],
+     "not testable": [
+      1.46,
+      0.27
+     ],
+     "counts": [
+      1076,
+      14,
+      24,
+      0,
+      2,
+      27
+     ]
+    },
+    "P3": {
+     "proven right": [
+      86.7,
+      0.97
+     ],
+     "wrong": [
+      2.41,
+      0.37
+     ],
+     "right (95%)": [
+      8.89,
+      0.81
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.16,
+      0.12
+     ],
+     "not testable": [
+      1.84,
+      0.32
+     ],
+     "counts": [
+      945,
+      44,
+      119,
+      0,
+      2,
+      33
+     ]
+    },
+    "P4": {
+     "proven right": [
+      50.78,
+      1.6
+     ],
+     "wrong": [
+      2.46,
+      0.37
+     ],
+     "right (95%)": [
+      43.04,
+      1.56
+     ],
+     "within .01": [
+      0.33,
+      0.14
+     ],
+     "within .02": [
+      0.32,
+      0.13
+     ],
+     "not testable": [
+      3.07,
+      0.44
+     ],
+     "counts": [
+      543,
+      45,
+      489,
+      6,
+      6,
+      54
+     ]
+    },
+    "P5": {
+     "proven right": [
+      10.78,
+      1.02
+     ],
+     "wrong": [
+      2.83,
+      0.41
+     ],
+     "right (95%)": [
+      81.23,
+      1.21
+     ],
+     "within .01": [
+      0.61,
+      0.19
+     ],
+     "within .02": [
+      0.49,
+      0.17
+     ],
+     "not testable": [
+      4.05,
+      0.5
+     ],
+     "counts": [
+      120,
+      50,
+      880,
+      11,
+      9,
+      73
+     ]
+    }
+   },
+   "after hold": {
+    "states": 457,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      93.3,
+      0.99
+     ],
+     "all proven right": [
+      18.55,
+      1.8
+     ],
+     "all right or within .02 (1b, all positions)": [
+      94.18,
+      0.93
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      95.07,
+      0.88
+     ],
+     "left out of 1a": [
+      0.93,
+      0.35
+     ],
+     "some value wrong (a minimum)": [
+      4.71,
+      0.86
+     ],
+     "some value not testable": [
+      2.98,
+      0.62
+     ]
+    },
+    "P1": {
+     "proven right": [
+      99.2,
+      0.33
+     ],
+     "wrong": [
+      0.27,
+      0.19
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.53,
+      0.28
+     ],
+     "counts": [
+      451,
+      2,
+      0,
+      0,
+      0,
+      4
+     ]
+    },
+    "P2": {
+     "proven right": [
+      96.22,
+      0.76
+     ],
+     "wrong": [
+      0.53,
+      0.27
+     ],
+     "right (95%)": [
+      1.78,
+      0.54
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      1.47,
+      0.44
+     ],
+     "counts": [
+      431,
+      4,
+      11,
+      0,
+      0,
+      11
+     ]
+    },
+    "P3": {
+     "proven right": [
+      91.37,
+      1.23
+     ],
+     "wrong": [
+      2.72,
+      0.64
+     ],
+     "right (95%)": [
+      5.24,
+      1.05
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.67,
+      0.3
+     ],
+     "counts": [
+      402,
+      19,
+      31,
+      0,
+      0,
+      5
+     ]
+    },
+    "P4": {
+     "proven right": [
+      58.63,
+      2.44
+     ],
+     "wrong": [
+      2.54,
+      0.71
+     ],
+     "right (95%)": [
+      36.22,
+      2.35
+     ],
+     "within .01": [
+      0.31,
+      0.21
+     ],
+     "within .02": [
+      0.17,
+      0.17
+     ],
+     "not testable": [
+      2.14,
+      0.53
+     ],
+     "counts": [
+      259,
+      17,
+      162,
+      2,
+      1,
+      16
+     ]
+    },
+    "P5": {
+     "proven right": [
+      18.69,
+      1.81
+     ],
+     "wrong": [
+      3.07,
+      0.75
+     ],
+     "right (95%)": [
+      74.75,
+      1.93
+     ],
+     "within .01": [
+      0.31,
+      0.22
+     ],
+     "within .02": [
+      0.88,
+      0.37
+     ],
+     "not testable": [
+      2.31,
+      0.55
+     ],
+     "counts": [
+      90,
+      21,
+      321,
+      2,
+      6,
+      17
+     ]
+    }
+   }
+  },
+  "headline at the height mix of v3 (the user's own games)": {
+   "all": {
+    "states": 1600,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      92.34,
+      0.58
+     ],
+     "all proven right": [
+      12.95,
+      0.9
+     ],
+     "all right or within .02 (1b, all positions)": [
+      93.34,
+      0.54
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      94.93,
+      0.48
+     ],
+     "left out of 1a": [
+      1.67,
+      0.26
+     ],
+     "some value wrong (a minimum)": [
+      4.83,
+      0.46
+     ],
+     "some value not testable": [
+      4.24,
+      0.42
+     ]
+    },
+    "P1": {
+     "proven right": [
+      99.62,
+      0.12
+     ],
+     "wrong": [
+      0.08,
+      0.05
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.3,
+      0.11
+     ],
+     "counts": [
+      1590,
+      2,
+      0,
+      0,
+      0,
+      8
+     ]
+    },
+    "P2": {
+     "proven right": [
+      96.21,
+      0.39
+     ],
+     "wrong": [
+      0.69,
+      0.17
+     ],
+     "right (95%)": [
+      1.55,
+      0.26
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.09,
+      0.06
+     ],
+     "not testable": [
+      1.46,
+      0.24
+     ],
+     "counts": [
+      1507,
+      18,
+      35,
+      0,
+      2,
+      38
+     ]
+    },
+    "P3": {
+     "proven right": [
+      88.03,
+      0.8
+     ],
+     "wrong": [
+      2.5,
+      0.33
+     ],
+     "right (95%)": [
+      7.85,
+      0.66
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.12,
+      0.09
+     ],
+     "not testable": [
+      1.51,
+      0.25
+     ],
+     "counts": [
+      1347,
+      63,
+      150,
+      0,
+      2,
+      38
+     ]
+    },
+    "P4": {
+     "proven right": [
+      53.01,
+      1.38
+     ],
+     "wrong": [
+      2.48,
+      0.35
+     ],
+     "right (95%)": [
+      41.1,
+      1.34
+     ],
+     "within .01": [
+      0.33,
+      0.11
+     ],
+     "within .02": [
+      0.28,
+      0.1
+     ],
+     "not testable": [
+      2.81,
+      0.34
+     ],
+     "counts": [
+      802,
+      62,
+      651,
+      8,
+      7,
+      70
+     ]
+    },
+    "P5": {
+     "proven right": [
+      13.03,
+      0.9
+     ],
+     "wrong": [
+      2.9,
+      0.38
+     ],
+     "right (95%)": [
+      79.39,
+      1.04
+     ],
+     "within .01": [
+      0.53,
+      0.15
+     ],
+     "within .02": [
+      0.6,
+      0.16
+     ],
+     "not testable": [
+      3.56,
+      0.39
+     ],
+     "counts": [
+      210,
+      71,
+      1201,
+      13,
+      15,
+      90
+     ]
+    }
+   },
+   "min height 0-5": {
+    "states": 815,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      99.63,
+      0.21
+     ],
+     "all proven right": [
+      13.13,
+      1.2
+     ],
+     "all right or within .02 (1b, all positions)": [
+      99.63,
+      0.21
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      99.75,
+      0.17
+     ],
+     "left out of 1a": [
+      0.12,
+      0.12
+     ],
+     "some value wrong (a minimum)": [
+      0.25,
+      0.17
+     ],
+     "some value not testable": [
+      0.25,
+      0.16
+     ]
+    },
+    "P1": {
+     "proven right": [
+      100.0,
+      0.0
+     ],
+     "wrong": [
+      0.0,
+      0.0
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.0,
+      0.0
+     ],
+     "counts": [
+      815,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "P2": {
+     "proven right": [
+      99.75,
+      0.18
+     ],
+     "wrong": [
+      0.0,
+      0.0
+     ],
+     "right (95%)": [
+      0.25,
+      0.18
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.0,
+      0.0
+     ],
+     "counts": [
+      813,
+      0,
+      2,
+      0,
+      0,
+      0
+     ]
+    },
+    "P3": {
+     "proven right": [
+      94.72,
+      0.78
+     ],
+     "wrong": [
+      0.12,
+      0.13
+     ],
+     "right (95%)": [
+      4.91,
+      0.76
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.12,
+      0.12
+     ],
+     "not testable": [
+      0.12,
+      0.12
+     ],
+     "counts": [
+      772,
+      1,
+      40,
+      0,
+      1,
+      1
+     ]
+    },
+    "P4": {
+     "proven right": [
+      57.79,
+      1.8
+     ],
+     "wrong": [
+      0.12,
+      0.13
+     ],
+     "right (95%)": [
+      41.84,
+      1.79
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.25,
+      0.16
+     ],
+     "counts": [
+      471,
+      1,
+      341,
+      0,
+      0,
+      2
+     ]
+    },
+    "P5": {
+     "proven right": [
+      13.13,
+      1.2
+     ],
+     "wrong": [
+      0.25,
+      0.17
+     ],
+     "right (95%)": [
+      86.5,
+      1.2
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.12,
+      0.12
+     ],
+     "counts": [
+      107,
+      2,
+      705,
+      0,
+      0,
+      1
+     ]
+    }
+   },
+   "min height 6-9": {
+    "states": 434,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      94.01,
+      1.16
+     ],
+     "all proven right": [
+      11.06,
+      1.51
+     ],
+     "all right or within .02 (1b, all positions)": [
+      95.16,
+      1.02
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      95.82,
+      0.96
+     ],
+     "left out of 1a": [
+      0.69,
+      0.4
+     ],
+     "some value wrong (a minimum)": [
+      3.92,
+      0.94
+     ],
+     "some value not testable": [
+      2.07,
+      0.68
+     ]
+    },
+    "P1": {
+     "proven right": [
+      100.0,
+      0.0
+     ],
+     "wrong": [
+      0.0,
+      0.0
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.0,
+      0.0
+     ],
+     "counts": [
+      434,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "P2": {
+     "proven right": [
+      96.31,
+      0.92
+     ],
+     "wrong": [
+      0.23,
+      0.24
+     ],
+     "right (95%)": [
+      2.76,
+      0.77
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.23,
+      0.23
+     ],
+     "not testable": [
+      0.46,
+      0.32
+     ],
+     "counts": [
+      418,
+      1,
+      12,
+      0,
+      1,
+      2
+     ]
+    },
+    "P3": {
+     "proven right": [
+      88.48,
+      1.59
+     ],
+     "wrong": [
+      1.38,
+      0.57
+     ],
+     "right (95%)": [
+      9.68,
+      1.4
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.46,
+      0.33
+     ],
+     "counts": [
+      384,
+      6,
+      42,
+      0,
+      0,
+      2
+     ]
+    },
+    "P4": {
+     "proven right": [
+      55.07,
+      2.56
+     ],
+     "wrong": [
+      1.84,
+      0.66
+     ],
+     "right (95%)": [
+      41.01,
+      2.47
+     ],
+     "within .01": [
+      0.46,
+      0.32
+     ],
+     "within .02": [
+      0.23,
+      0.23
+     ],
+     "not testable": [
+      1.38,
+      0.56
+     ],
+     "counts": [
+      239,
+      8,
+      178,
+      2,
+      1,
+      6
+     ]
+    },
+    "P5": {
+     "proven right": [
+      11.06,
+      1.51
+     ],
+     "wrong": [
+      2.53,
+      0.76
+     ],
+     "right (95%)": [
+      82.95,
+      1.78
+     ],
+     "within .01": [
+      0.69,
+      0.39
+     ],
+     "within .02": [
+      0.69,
+      0.38
+     ],
+     "not testable": [
+      2.07,
+      0.68
+     ],
+     "counts": [
+      48,
+      11,
+      360,
+      3,
+      3,
+      9
+     ]
+    }
+   },
+   "min height 10+": {
+    "states": 351,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      53.85,
+      2.67
+     ],
+     "all proven right": [
+      15.1,
+      1.86
+     ],
+     "all right or within .02 (1b, all positions)": [
+      59.54,
+      2.61
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      66.77,
+      2.72
+     ],
+     "left out of 1a": [
+      10.83,
+      1.62
+     ],
+     "some value wrong (a minimum)": [
+      28.77,
+      2.46
+     ],
+     "some value not testable": [
+      27.35,
+      2.32
+     ]
+    },
+    "P1": {
+     "proven right": [
+      97.15,
+      0.89
+     ],
+     "wrong": [
+      0.57,
+      0.39
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      2.28,
+      0.81
+     ],
+     "counts": [
+      341,
+      2,
+      0,
+      0,
+      0,
+      8
+     ]
+    },
+    "P2": {
+     "proven right": [
+      78.63,
+      2.16
+     ],
+     "wrong": [
+      4.84,
+      1.19
+     ],
+     "right (95%)": [
+      5.98,
+      1.26
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.28,
+      0.27
+     ],
+     "not testable": [
+      10.26,
+      1.62
+     ],
+     "counts": [
+      276,
+      17,
+      21,
+      0,
+      1,
+      36
+     ]
+    },
+    "P3": {
+     "proven right": [
+      54.42,
+      2.71
+     ],
+     "wrong": [
+      15.95,
+      2.0
+     ],
+     "right (95%)": [
+      19.37,
+      2.01
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.28,
+      0.27
+     ],
+     "not testable": [
+      9.97,
+      1.52
+     ],
+     "counts": [
+      191,
+      56,
+      68,
+      0,
+      1,
+      35
+     ]
+    },
+    "P4": {
+     "proven right": [
+      26.21,
+      2.31
+     ],
+     "wrong": [
+      15.1,
+      1.98
+     ],
+     "right (95%)": [
+      37.61,
+      2.59
+     ],
+     "within .01": [
+      1.71,
+      0.67
+     ],
+     "within .02": [
+      1.71,
+      0.69
+     ],
+     "not testable": [
+      17.66,
+      1.99
+     ],
+     "counts": [
+      92,
+      53,
+      132,
+      6,
+      6,
+      62
+     ]
+    },
+    "P5": {
+     "proven right": [
+      15.67,
+      1.89
+     ],
+     "wrong": [
+      16.52,
+      2.12
+     ],
+     "right (95%)": [
+      38.75,
+      2.78
+     ],
+     "within .01": [
+      2.85,
+      0.95
+     ],
+     "within .02": [
+      3.42,
+      0.98
+     ],
+     "not testable": [
+      22.79,
+      2.21
+     ],
+     "counts": [
+      55,
+      58,
+      136,
+      10,
+      12,
+      80
+     ]
+    }
+   },
+   "spawn": {
+    "states": 1143,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      91.96,
+      0.7
+     ],
+     "all proven right": [
+      10.73,
+      1.02
+     ],
+     "all right or within .02 (1b, all positions)": [
+      93.01,
+      0.65
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      94.87,
+      0.56
+     ],
+     "left out of 1a": [
+      1.96,
+      0.34
+     ],
+     "some value wrong (a minimum)": [
+      4.87,
+      0.54
+     ],
+     "some value not testable": [
+      4.75,
+      0.53
+     ]
+    },
+    "P1": {
+     "proven right": [
+      99.79,
+      0.11
+     ],
+     "wrong": [
+      0.0,
+      0.0
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.21,
+      0.11
+     ],
+     "counts": [
+      1139,
+      0,
+      0,
+      0,
+      0,
+      4
+     ]
+    },
+    "P2": {
+     "proven right": [
+      96.2,
+      0.46
+     ],
+     "wrong": [
+      0.76,
+      0.22
+     ],
+     "right (95%)": [
+      1.46,
+      0.29
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.12,
+      0.08
+     ],
+     "not testable": [
+      1.46,
+      0.27
+     ],
+     "counts": [
+      1076,
+      14,
+      24,
+      0,
+      2,
+      27
+     ]
+    },
+    "P3": {
+     "proven right": [
+      86.7,
+      0.97
+     ],
+     "wrong": [
+      2.41,
+      0.37
+     ],
+     "right (95%)": [
+      8.89,
+      0.81
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.16,
+      0.12
+     ],
+     "not testable": [
+      1.84,
+      0.32
+     ],
+     "counts": [
+      945,
+      44,
+      119,
+      0,
+      2,
+      33
+     ]
+    },
+    "P4": {
+     "proven right": [
+      50.78,
+      1.6
+     ],
+     "wrong": [
+      2.46,
+      0.37
+     ],
+     "right (95%)": [
+      43.04,
+      1.56
+     ],
+     "within .01": [
+      0.33,
+      0.14
+     ],
+     "within .02": [
+      0.32,
+      0.13
+     ],
+     "not testable": [
+      3.07,
+      0.44
+     ],
+     "counts": [
+      543,
+      45,
+      489,
+      6,
+      6,
+      54
+     ]
+    },
+    "P5": {
+     "proven right": [
+      10.78,
+      1.02
+     ],
+     "wrong": [
+      2.83,
+      0.41
+     ],
+     "right (95%)": [
+      81.23,
+      1.21
+     ],
+     "within .01": [
+      0.61,
+      0.19
+     ],
+     "within .02": [
+      0.49,
+      0.17
+     ],
+     "not testable": [
+      4.05,
+      0.5
+     ],
+     "counts": [
+      120,
+      50,
+      880,
+      11,
+      9,
+      73
+     ]
+    }
+   },
+   "after hold": {
+    "states": 457,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      93.3,
+      0.99
+     ],
+     "all proven right": [
+      18.55,
+      1.8
+     ],
+     "all right or within .02 (1b, all positions)": [
+      94.18,
+      0.93
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      95.07,
+      0.88
+     ],
+     "left out of 1a": [
+      0.93,
+      0.35
+     ],
+     "some value wrong (a minimum)": [
+      4.71,
+      0.86
+     ],
+     "some value not testable": [
+      2.98,
+      0.62
+     ]
+    },
+    "P1": {
+     "proven right": [
+      99.2,
+      0.33
+     ],
+     "wrong": [
+      0.27,
+      0.19
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.53,
+      0.28
+     ],
+     "counts": [
+      451,
+      2,
+      0,
+      0,
+      0,
+      4
+     ]
+    },
+    "P2": {
+     "proven right": [
+      96.22,
+      0.76
+     ],
+     "wrong": [
+      0.53,
+      0.27
+     ],
+     "right (95%)": [
+      1.78,
+      0.54
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      1.47,
+      0.44
+     ],
+     "counts": [
+      431,
+      4,
+      11,
+      0,
+      0,
+      11
+     ]
+    },
+    "P3": {
+     "proven right": [
+      91.37,
+      1.23
+     ],
+     "wrong": [
+      2.72,
+      0.64
+     ],
+     "right (95%)": [
+      5.24,
+      1.05
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.67,
+      0.3
+     ],
+     "counts": [
+      402,
+      19,
+      31,
+      0,
+      0,
+      5
+     ]
+    },
+    "P4": {
+     "proven right": [
+      58.63,
+      2.44
+     ],
+     "wrong": [
+      2.54,
+      0.71
+     ],
+     "right (95%)": [
+      36.22,
+      2.35
+     ],
+     "within .01": [
+      0.31,
+      0.21
+     ],
+     "within .02": [
+      0.17,
+      0.17
+     ],
+     "not testable": [
+      2.14,
+      0.53
+     ],
+     "counts": [
+      259,
+      17,
+      162,
+      2,
+      1,
+      16
+     ]
+    },
+    "P5": {
+     "proven right": [
+      18.69,
+      1.81
+     ],
+     "wrong": [
+      3.07,
+      0.75
+     ],
+     "right (95%)": [
+      74.75,
+      1.93
+     ],
+     "within .01": [
+      0.31,
+      0.22
+     ],
+     "within .02": [
+      0.88,
+      0.37
+     ],
+     "not testable": [
+      2.31,
+      0.54
+     ],
+     "counts": [
+      90,
+      21,
+      321,
+      2,
+      6,
+      17
+     ]
+    }
+   }
+  },
+  "joint: a fifth of the error per value (all five together at least 95%)": {
+   "all": {
+    "states": 1600,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      12.95,
+      0.9
+     ],
+     "all proven right": [
+      12.95,
+      0.9
+     ],
+     "all right or within .02 (1b, all positions)": [
+      94.05,
+      0.53
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      95.85,
+      0.44
+     ],
+     "left out of 1a": [
+      1.87,
+      0.29
+     ],
+     "some value wrong (a minimum)": [
+      3.87,
+      0.42
+     ],
+     "some value not testable": [
+      4.4,
+      0.43
+     ]
+    },
+    "P1": {
+     "proven right": [
+      99.62,
+      0.12
+     ],
+     "wrong": [
+      0.08,
+      0.05
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.3,
+      0.11
+     ],
+     "counts": [
+      1590,
+      2,
+      0,
+      0,
+      0,
+      8
+     ]
+    },
+    "P2": {
+     "proven right": [
+      96.21,
+      0.39
+     ],
+     "wrong": [
+      0.54,
+      0.16
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      1.66,
+      0.26
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      1.59,
+      0.25
+     ],
+     "counts": [
+      1507,
+      14,
+      0,
+      38,
+      0,
+      41
+     ]
+    },
+    "P3": {
+     "proven right": [
+      88.03,
+      0.8
+     ],
+     "wrong": [
+      2.09,
+      0.29
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      8.22,
+      0.67
+     ],
+     "within .02": [
+      0.12,
+      0.09
+     ],
+     "not testable": [
+      1.54,
+      0.25
+     ],
+     "counts": [
+      1347,
+      54,
+      0,
+      158,
+      2,
+      39
+     ]
+    },
+    "P4": {
+     "proven right": [
+      53.01,
+      1.38
+     ],
+     "wrong": [
+      1.91,
+      0.29
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      41.6,
+      1.34
+     ],
+     "within .02": [
+      0.41,
+      0.13
+     ],
+     "not testable": [
+      3.07,
+      0.36
+     ],
+     "counts": [
+      802,
+      48,
+      0,
+      663,
+      10,
+      77
+     ]
+    },
+    "P5": {
+     "proven right": [
+      13.03,
+      0.9
+     ],
+     "wrong": [
+      2.04,
+      0.33
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      80.46,
+      1.02
+     ],
+     "within .02": [
+      0.64,
+      0.16
+     ],
+     "not testable": [
+      3.83,
+      0.4
+     ],
+     "counts": [
+      210,
+      51,
+      0,
+      1227,
+      16,
+      96
+     ]
+    }
+   },
+   "min height 0-5": {
+    "states": 815,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      13.13,
+      1.2
+     ],
+     "all proven right": [
+      13.13,
+      1.2
+     ],
+     "all right or within .02 (1b, all positions)": [
+      99.63,
+      0.21
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      99.88,
+      0.13
+     ],
+     "left out of 1a": [
+      0.25,
+      0.16
+     ],
+     "some value wrong (a minimum)": [
+      0.12,
+      0.13
+     ],
+     "some value not testable": [
+      0.25,
+      0.16
+     ]
+    },
+    "P1": {
+     "proven right": [
+      100.0,
+      0.0
+     ],
+     "wrong": [
+      0.0,
+      0.0
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.0,
+      0.0
+     ],
+     "counts": [
+      815,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "P2": {
+     "proven right": [
+      99.75,
+      0.18
+     ],
+     "wrong": [
+      0.0,
+      0.0
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.25,
+      0.18
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.0,
+      0.0
+     ],
+     "counts": [
+      813,
+      0,
+      0,
+      2,
+      0,
+      0
+     ]
+    },
+    "P3": {
+     "proven right": [
+      94.72,
+      0.78
+     ],
+     "wrong": [
+      0.0,
+      0.0
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      5.03,
+      0.76
+     ],
+     "within .02": [
+      0.12,
+      0.12
+     ],
+     "not testable": [
+      0.12,
+      0.12
+     ],
+     "counts": [
+      772,
+      0,
+      0,
+      41,
+      1,
+      1
+     ]
+    },
+    "P4": {
+     "proven right": [
+      57.79,
+      1.8
+     ],
+     "wrong": [
+      0.12,
+      0.13
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      41.84,
+      1.79
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.25,
+      0.16
+     ],
+     "counts": [
+      471,
+      1,
+      0,
+      341,
+      0,
+      2
+     ]
+    },
+    "P5": {
+     "proven right": [
+      13.13,
+      1.2
+     ],
+     "wrong": [
+      0.12,
+      0.13
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      86.5,
+      1.2
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.25,
+      0.16
+     ],
+     "counts": [
+      107,
+      1,
+      0,
+      705,
+      0,
+      2
+     ]
+    }
+   },
+   "min height 6-9": {
+    "states": 434,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      11.06,
+      1.51
+     ],
+     "all proven right": [
+      11.06,
+      1.51
+     ],
+     "all right or within .02 (1b, all positions)": [
+      96.54,
+      0.87
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      97.44,
+      0.76
+     ],
+     "left out of 1a": [
+      0.92,
+      0.47
+     ],
+     "some value wrong (a minimum)": [
+      2.3,
+      0.72
+     ],
+     "some value not testable": [
+      2.07,
+      0.68
+     ]
+    },
+    "P1": {
+     "proven right": [
+      100.0,
+      0.0
+     ],
+     "wrong": [
+      0.0,
+      0.0
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.0,
+      0.0
+     ],
+     "counts": [
+      434,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "P2": {
+     "proven right": [
+      96.31,
+      0.92
+     ],
+     "wrong": [
+      0.23,
+      0.24
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      2.76,
+      0.77
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.69,
+      0.4
+     ],
+     "counts": [
+      418,
+      1,
+      0,
+      12,
+      0,
+      3
+     ]
+    },
+    "P3": {
+     "proven right": [
+      88.48,
+      1.59
+     ],
+     "wrong": [
+      0.92,
+      0.47
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      10.14,
+      1.46
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.46,
+      0.33
+     ],
+     "counts": [
+      384,
+      4,
+      0,
+      44,
+      0,
+      2
+     ]
+    },
+    "P4": {
+     "proven right": [
+      55.07,
+      2.56
+     ],
+     "wrong": [
+      0.92,
+      0.46
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      41.94,
+      2.48
+     ],
+     "within .02": [
+      0.69,
+      0.39
+     ],
+     "not testable": [
+      1.38,
+      0.56
+     ],
+     "counts": [
+      239,
+      4,
+      0,
+      182,
+      3,
+      6
+     ]
+    },
+    "P5": {
+     "proven right": [
+      11.06,
+      1.51
+     ],
+     "wrong": [
+      1.38,
+      0.56
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      84.79,
+      1.69
+     ],
+     "within .02": [
+      0.69,
+      0.38
+     ],
+     "not testable": [
+      2.07,
+      0.68
+     ],
+     "counts": [
+      48,
+      6,
+      0,
+      368,
+      3,
+      9
+     ]
+    }
+   },
+   "min height 10+": {
+    "states": 351,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      15.1,
+      1.86
+     ],
+     "all proven right": [
+      15.1,
+      1.86
+     ],
+     "all right or within .02 (1b, all positions)": [
+      62.68,
+      2.64
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      70.74,
+      2.71
+     ],
+     "left out of 1a": [
+      11.4,
+      1.65
+     ],
+     "some value wrong (a minimum)": [
+      24.79,
+      2.42
+     ],
+     "some value not testable": [
+      28.49,
+      2.38
+     ]
+    },
+    "P1": {
+     "proven right": [
+      97.15,
+      0.89
+     ],
+     "wrong": [
+      0.57,
+      0.39
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      2.28,
+      0.81
+     ],
+     "counts": [
+      341,
+      2,
+      0,
+      0,
+      0,
+      8
+     ]
+    },
+    "P2": {
+     "proven right": [
+      78.63,
+      2.16
+     ],
+     "wrong": [
+      3.7,
+      1.07
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      6.84,
+      1.35
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      10.83,
+      1.66
+     ],
+     "counts": [
+      276,
+      13,
+      0,
+      24,
+      0,
+      38
+     ]
+    },
+    "P3": {
+     "proven right": [
+      54.42,
+      2.71
+     ],
+     "wrong": [
+      14.25,
+      1.88
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      20.8,
+      2.07
+     ],
+     "within .02": [
+      0.28,
+      0.27
+     ],
+     "not testable": [
+      10.26,
+      1.54
+     ],
+     "counts": [
+      191,
+      50,
+      0,
+      73,
+      1,
+      36
+     ]
+    },
+    "P4": {
+     "proven right": [
+      26.21,
+      2.31
+     ],
+     "wrong": [
+      12.25,
+      1.78
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      39.89,
+      2.61
+     ],
+     "within .02": [
+      1.99,
+      0.74
+     ],
+     "not testable": [
+      19.66,
+      2.09
+     ],
+     "counts": [
+      92,
+      43,
+      0,
+      140,
+      7,
+      69
+     ]
+    },
+    "P5": {
+     "proven right": [
+      15.67,
+      1.89
+     ],
+     "wrong": [
+      12.54,
+      1.92
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      43.87,
+      2.79
+     ],
+     "within .02": [
+      3.7,
+      1.02
+     ],
+     "not testable": [
+      24.22,
+      2.22
+     ],
+     "counts": [
+      55,
+      44,
+      0,
+      154,
+      13,
+      85
+     ]
+    }
+   },
+   "spawn": {
+    "states": 1143,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      10.73,
+      1.02
+     ],
+     "all proven right": [
+      10.73,
+      1.02
+     ],
+     "all right or within .02 (1b, all positions)": [
+      93.65,
+      0.63
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      95.81,
+      0.5
+     ],
+     "left out of 1a": [
+      2.25,
+      0.38
+     ],
+     "some value wrong (a minimum)": [
+      3.89,
+      0.47
+     ],
+     "some value not testable": [
+      4.8,
+      0.53
+     ]
+    },
+    "P1": {
+     "proven right": [
+      99.79,
+      0.11
+     ],
+     "wrong": [
+      0.0,
+      0.0
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.21,
+      0.11
+     ],
+     "counts": [
+      1139,
+      0,
+      0,
+      0,
+      0,
+      4
+     ]
+    },
+    "P2": {
+     "proven right": [
+      96.2,
+      0.46
+     ],
+     "wrong": [
+      0.6,
+      0.19
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      1.61,
+      0.31
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      1.58,
+      0.28
+     ],
+     "counts": [
+      1076,
+      11,
+      0,
+      27,
+      0,
+      29
+     ]
+    },
+    "P3": {
+     "proven right": [
+      86.7,
+      0.97
+     ],
+     "wrong": [
+      2.13,
+      0.36
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      9.17,
+      0.82
+     ],
+     "within .02": [
+      0.16,
+      0.12
+     ],
+     "not testable": [
+      1.84,
+      0.32
+     ],
+     "counts": [
+      945,
+      39,
+      0,
+      124,
+      2,
+      33
+     ]
+    },
+    "P4": {
+     "proven right": [
+      50.78,
+      1.6
+     ],
+     "wrong": [
+      2.11,
+      0.34
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      43.39,
+      1.56
+     ],
+     "within .02": [
+      0.44,
+      0.15
+     ],
+     "not testable": [
+      3.28,
+      0.45
+     ],
+     "counts": [
+      543,
+      39,
+      0,
+      495,
+      8,
+      58
+     ]
+    },
+    "P5": {
+     "proven right": [
+      10.78,
+      1.02
+     ],
+     "wrong": [
+      1.97,
+      0.35
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      82.38,
+      1.17
+     ],
+     "within .02": [
+      0.55,
+      0.17
+     ],
+     "not testable": [
+      4.32,
+      0.52
+     ],
+     "counts": [
+      120,
+      36,
+      0,
+      900,
+      10,
+      77
+     ]
+    }
+   },
+   "after hold": {
+    "states": 457,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      18.55,
+      1.8
+     ],
+     "all proven right": [
+      18.55,
+      1.8
+     ],
+     "all right or within .02 (1b, all positions)": [
+      95.06,
+      0.87
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      95.96,
+      0.82
+     ],
+     "left out of 1a": [
+      0.93,
+      0.35
+     ],
+     "some value wrong (a minimum)": [
+      3.83,
+      0.8
+     ],
+     "some value not testable": [
+      3.38,
+      0.65
+     ]
+    },
+    "P1": {
+     "proven right": [
+      99.2,
+      0.33
+     ],
+     "wrong": [
+      0.27,
+      0.19
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.53,
+      0.28
+     ],
+     "counts": [
+      451,
+      2,
+      0,
+      0,
+      0,
+      4
+     ]
+    },
+    "P2": {
+     "proven right": [
+      96.22,
+      0.76
+     ],
+     "wrong": [
+      0.4,
+      0.24
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      1.78,
+      0.54
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      1.6,
+      0.47
+     ],
+     "counts": [
+      431,
+      3,
+      0,
+      11,
+      0,
+      12
+     ]
+    },
+    "P3": {
+     "proven right": [
+      91.37,
+      1.23
+     ],
+     "wrong": [
+      2.0,
+      0.51
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      5.83,
+      1.09
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.8,
+      0.33
+     ],
+     "counts": [
+      402,
+      15,
+      0,
+      34,
+      0,
+      6
+     ]
+    },
+    "P4": {
+     "proven right": [
+      58.63,
+      2.44
+     ],
+     "wrong": [
+      1.39,
+      0.5
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      37.1,
+      2.35
+     ],
+     "within .02": [
+      0.35,
+      0.24
+     ],
+     "not testable": [
+      2.54,
+      0.57
+     ],
+     "counts": [
+      259,
+      9,
+      0,
+      168,
+      2,
+      19
+     ]
+    },
+    "P5": {
+     "proven right": [
+      18.69,
+      1.81
+     ],
+     "wrong": [
+      2.23,
+      0.67
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      75.63,
+      1.92
+     ],
+     "within .02": [
+      0.88,
+      0.37
+     ],
+     "not testable": [
+      2.58,
+      0.57
+     ],
+     "counts": [
+      90,
+      15,
+      0,
+      327,
+      6,
+      19
+     ]
+    }
+   }
+  },
+  "run15 alone": {
+   "all": {
+    "states": 1600,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      92.34,
+      0.58
+     ],
+     "all proven right": [
+      12.95,
+      0.9
+     ],
+     "all right or within .02 (1b, all positions)": [
+      93.34,
+      0.54
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      95.68,
+      0.44
+     ],
+     "left out of 1a": [
+      2.44,
+      0.31
+     ],
+     "some value wrong (a minimum)": [
+      4.06,
+      0.42
+     ],
+     "some value not testable": [
+      4.95,
+      0.46
+     ]
+    },
+    "P1": {
+     "proven right": [
+      99.62,
+      0.12
+     ],
+     "wrong": [
+      0.08,
+      0.05
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.3,
+      0.11
+     ],
+     "counts": [
+      1590,
+      2,
+      0,
+      0,
+      0,
+      8
+     ]
+    },
+    "P2": {
+     "proven right": [
+      96.21,
+      0.39
+     ],
+     "wrong": [
+      0.62,
+      0.16
+     ],
+     "right (95%)": [
+      1.51,
+      0.26
+     ],
+     "within .01": [
+      0.04,
+      0.04
+     ],
+     "within .02": [
+      0.09,
+      0.06
+     ],
+     "not testable": [
+      1.54,
+      0.24
+     ],
+     "counts": [
+      1507,
+      16,
+      34,
+      1,
+      2,
+      40
+     ]
+    },
+    "P3": {
+     "proven right": [
+      88.03,
+      0.8
+     ],
+     "wrong": [
+      2.15,
+      0.3
+     ],
+     "right (95%)": [
+      7.74,
+      0.65
+     ],
+     "within .01": [
+      0.2,
+      0.09
+     ],
+     "within .02": [
+      0.04,
+      0.04
+     ],
+     "not testable": [
+      1.85,
+      0.28
+     ],
+     "counts": [
+      1347,
+      53,
+      147,
+      5,
+      1,
+      47
+     ]
+    },
+    "P4": {
+     "proven right": [
+      53.01,
+      1.38
+     ],
+     "wrong": [
+      1.78,
+      0.3
+     ],
+     "right (95%)": [
+      41.1,
+      1.34
+     ],
+     "within .01": [
+      0.29,
+      0.11
+     ],
+     "within .02": [
+      0.31,
+      0.11
+     ],
+     "not testable": [
+      3.51,
+      0.38
+     ],
+     "counts": [
+      802,
+      44,
+      651,
+      7,
+      8,
+      88
+     ]
+    },
+    "P5": {
+     "proven right": [
+      13.03,
+      0.9
+     ],
+     "wrong": [
+      1.74,
+      0.29
+     ],
+     "right (95%)": [
+      79.39,
+      1.04
+     ],
+     "within .01": [
+      0.53,
+      0.15
+     ],
+     "within .02": [
+      0.6,
+      0.16
+     ],
+     "not testable": [
+      4.72,
+      0.46
+     ],
+     "counts": [
+      210,
+      42,
+      1201,
+      13,
+      15,
+      119
+     ]
+    }
+   },
+   "min height 0-5": {
+    "states": 815,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      99.63,
+      0.21
+     ],
+     "all proven right": [
+      13.13,
+      1.2
+     ],
+     "all right or within .02 (1b, all positions)": [
+      99.63,
+      0.21
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      99.75,
+      0.17
+     ],
+     "left out of 1a": [
+      0.12,
+      0.12
+     ],
+     "some value wrong (a minimum)": [
+      0.25,
+      0.17
+     ],
+     "some value not testable": [
+      0.25,
+      0.16
+     ]
+    },
+    "P1": {
+     "proven right": [
+      100.0,
+      0.0
+     ],
+     "wrong": [
+      0.0,
+      0.0
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.0,
+      0.0
+     ],
+     "counts": [
+      815,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "P2": {
+     "proven right": [
+      99.75,
+      0.18
+     ],
+     "wrong": [
+      0.0,
+      0.0
+     ],
+     "right (95%)": [
+      0.25,
+      0.18
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.0,
+      0.0
+     ],
+     "counts": [
+      813,
+      0,
+      2,
+      0,
+      0,
+      0
+     ]
+    },
+    "P3": {
+     "proven right": [
+      94.72,
+      0.78
+     ],
+     "wrong": [
+      0.25,
+      0.17
+     ],
+     "right (95%)": [
+      4.91,
+      0.76
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.12,
+      0.12
+     ],
+     "counts": [
+      772,
+      2,
+      40,
+      0,
+      0,
+      1
+     ]
+    },
+    "P4": {
+     "proven right": [
+      57.79,
+      1.8
+     ],
+     "wrong": [
+      0.12,
+      0.13
+     ],
+     "right (95%)": [
+      41.84,
+      1.79
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.25,
+      0.16
+     ],
+     "counts": [
+      471,
+      1,
+      341,
+      0,
+      0,
+      2
+     ]
+    },
+    "P5": {
+     "proven right": [
+      13.13,
+      1.2
+     ],
+     "wrong": [
+      0.12,
+      0.13
+     ],
+     "right (95%)": [
+      86.5,
+      1.2
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.25,
+      0.16
+     ],
+     "counts": [
+      107,
+      1,
+      705,
+      0,
+      0,
+      2
+     ]
+    }
+   },
+   "min height 6-9": {
+    "states": 434,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      94.01,
+      1.16
+     ],
+     "all proven right": [
+      11.06,
+      1.51
+     ],
+     "all right or within .02 (1b, all positions)": [
+      95.16,
+      1.02
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      96.05,
+      0.93
+     ],
+     "left out of 1a": [
+      0.92,
+      0.46
+     ],
+     "some value wrong (a minimum)": [
+      3.69,
+      0.91
+     ],
+     "some value not testable": [
+      2.53,
+      0.76
+     ]
+    },
+    "P1": {
+     "proven right": [
+      100.0,
+      0.0
+     ],
+     "wrong": [
+      0.0,
+      0.0
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.0,
+      0.0
+     ],
+     "counts": [
+      434,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "P2": {
+     "proven right": [
+      96.31,
+      0.92
+     ],
+     "wrong": [
+      0.23,
+      0.24
+     ],
+     "right (95%)": [
+      2.76,
+      0.77
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.23,
+      0.23
+     ],
+     "not testable": [
+      0.46,
+      0.32
+     ],
+     "counts": [
+      418,
+      1,
+      12,
+      0,
+      1,
+      2
+     ]
+    },
+    "P3": {
+     "proven right": [
+      88.48,
+      1.59
+     ],
+     "wrong": [
+      1.15,
+      0.52
+     ],
+     "right (95%)": [
+      9.68,
+      1.4
+     ],
+     "within .01": [
+      0.23,
+      0.22
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.46,
+      0.33
+     ],
+     "counts": [
+      384,
+      5,
+      42,
+      1,
+      0,
+      2
+     ]
+    },
+    "P4": {
+     "proven right": [
+      55.07,
+      2.56
+     ],
+     "wrong": [
+      1.38,
+      0.56
+     ],
+     "right (95%)": [
+      41.01,
+      2.47
+     ],
+     "within .01": [
+      0.46,
+      0.32
+     ],
+     "within .02": [
+      0.23,
+      0.23
+     ],
+     "not testable": [
+      1.84,
+      0.64
+     ],
+     "counts": [
+      239,
+      6,
+      178,
+      2,
+      1,
+      8
+     ]
+    },
+    "P5": {
+     "proven right": [
+      11.06,
+      1.51
+     ],
+     "wrong": [
+      2.07,
+      0.68
+     ],
+     "right (95%)": [
+      82.95,
+      1.78
+     ],
+     "within .01": [
+      0.69,
+      0.39
+     ],
+     "within .02": [
+      0.69,
+      0.38
+     ],
+     "not testable": [
+      2.53,
+      0.76
+     ],
+     "counts": [
+      48,
+      9,
+      360,
+      3,
+      3,
+      11
+     ]
+    }
+   },
+   "min height 10+": {
+    "states": 351,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      53.85,
+      2.67
+     ],
+     "all proven right": [
+      15.1,
+      1.86
+     ],
+     "all right or within .02 (1b, all positions)": [
+      59.54,
+      2.61
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      71.09,
+      2.63
+     ],
+     "left out of 1a": [
+      16.24,
+      1.9
+     ],
+     "some value wrong (a minimum)": [
+      23.36,
+      2.2
+     ],
+     "some value not testable": [
+      31.91,
+      2.52
+     ]
+    },
+    "P1": {
+     "proven right": [
+      97.15,
+      0.89
+     ],
+     "wrong": [
+      0.57,
+      0.39
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      2.28,
+      0.81
+     ],
+     "counts": [
+      341,
+      2,
+      0,
+      0,
+      0,
+      8
+     ]
+    },
+    "P2": {
+     "proven right": [
+      78.63,
+      2.16
+     ],
+     "wrong": [
+      4.27,
+      1.08
+     ],
+     "right (95%)": [
+      5.7,
+      1.22
+     ],
+     "within .01": [
+      0.28,
+      0.29
+     ],
+     "within .02": [
+      0.28,
+      0.28
+     ],
+     "not testable": [
+      10.83,
+      1.66
+     ],
+     "counts": [
+      276,
+      15,
+      20,
+      1,
+      1,
+      38
+     ]
+    },
+    "P3": {
+     "proven right": [
+      54.42,
+      2.71
+     ],
+     "wrong": [
+      13.11,
+      1.74
+     ],
+     "right (95%)": [
+      18.52,
+      1.95
+     ],
+     "within .01": [
+      1.14,
+      0.55
+     ],
+     "within .02": [
+      0.28,
+      0.27
+     ],
+     "not testable": [
+      12.54,
+      1.73
+     ],
+     "counts": [
+      191,
+      46,
+      65,
+      4,
+      1,
+      44
+     ]
+    },
+    "P4": {
+     "proven right": [
+      26.21,
+      2.31
+     ],
+     "wrong": [
+      10.54,
+      1.72
+     ],
+     "right (95%)": [
+      37.61,
+      2.59
+     ],
+     "within .01": [
+      1.42,
+      0.61
+     ],
+     "within .02": [
+      1.99,
+      0.74
+     ],
+     "not testable": [
+      22.22,
+      2.21
+     ],
+     "counts": [
+      92,
+      37,
+      132,
+      5,
+      7,
+      78
+     ]
+    },
+    "P5": {
+     "proven right": [
+      15.67,
+      1.89
+     ],
+     "wrong": [
+      9.12,
+      1.57
+     ],
+     "right (95%)": [
+      38.75,
+      2.78
+     ],
+     "within .01": [
+      2.85,
+      0.95
+     ],
+     "within .02": [
+      3.42,
+      0.98
+     ],
+     "not testable": [
+      30.2,
+      2.49
+     ],
+     "counts": [
+      55,
+      32,
+      136,
+      10,
+      12,
+      106
+     ]
+    }
+   },
+   "spawn": {
+    "states": 1143,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      91.96,
+      0.7
+     ],
+     "all proven right": [
+      10.73,
+      1.02
+     ],
+     "all right or within .02 (1b, all positions)": [
+      93.01,
+      0.65
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      95.56,
+      0.51
+     ],
+     "left out of 1a": [
+      2.66,
+      0.38
+     ],
+     "some value wrong (a minimum)": [
+      4.17,
+      0.49
+     ],
+     "some value not testable": [
+      5.4,
+      0.57
+     ]
+    },
+    "P1": {
+     "proven right": [
+      99.79,
+      0.11
+     ],
+     "wrong": [
+      0.0,
+      0.0
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.21,
+      0.11
+     ],
+     "counts": [
+      1139,
+      0,
+      0,
+      0,
+      0,
+      4
+     ]
+    },
+    "P2": {
+     "proven right": [
+      96.2,
+      0.46
+     ],
+     "wrong": [
+      0.7,
+      0.2
+     ],
+     "right (95%)": [
+      1.4,
+      0.29
+     ],
+     "within .01": [
+      0.05,
+      0.05
+     ],
+     "within .02": [
+      0.12,
+      0.09
+     ],
+     "not testable": [
+      1.51,
+      0.28
+     ],
+     "counts": [
+      1076,
+      13,
+      23,
+      1,
+      2,
+      28
+     ]
+    },
+    "P3": {
+     "proven right": [
+      86.7,
+      0.97
+     ],
+     "wrong": [
+      2.13,
+      0.35
+     ],
+     "right (95%)": [
+      8.78,
+      0.81
+     ],
+     "within .01": [
+      0.17,
+      0.1
+     ],
+     "within .02": [
+      0.05,
+      0.05
+     ],
+     "not testable": [
+      2.16,
+      0.34
+     ],
+     "counts": [
+      945,
+      38,
+      117,
+      3,
+      1,
+      39
+     ]
+    },
+    "P4": {
+     "proven right": [
+      50.78,
+      1.6
+     ],
+     "wrong": [
+      1.64,
+      0.31
+     ],
+     "right (95%)": [
+      43.04,
+      1.56
+     ],
+     "within .01": [
+      0.28,
+      0.13
+     ],
+     "within .02": [
+      0.37,
+      0.14
+     ],
+     "not testable": [
+      3.9,
+      0.48
+     ],
+     "counts": [
+      543,
+      30,
+      489,
+      5,
+      7,
+      69
+     ]
+    },
+    "P5": {
+     "proven right": [
+      10.78,
+      1.02
+     ],
+     "wrong": [
+      1.65,
+      0.31
+     ],
+     "right (95%)": [
+      81.23,
+      1.21
+     ],
+     "within .01": [
+      0.61,
+      0.19
+     ],
+     "within .02": [
+      0.49,
+      0.17
+     ],
+     "not testable": [
+      5.24,
+      0.56
+     ],
+     "counts": [
+      120,
+      29,
+      880,
+      11,
+      9,
+      94
+     ]
+    }
+   },
+   "after hold": {
+    "states": 457,
+    "all five": {
+     "GOAL: all right to 2 decimals (proven or 95% per value)": [
+      93.3,
+      0.99
+     ],
+     "all proven right": [
+      18.55,
+      1.8
+     ],
+     "all right or within .02 (1b, all positions)": [
+      94.18,
+      0.93
+     ],
+     "all right or within .02 (1a, testable upper side)": [
+      95.97,
+      0.82
+     ],
+     "left out of 1a": [
+      1.87,
+      0.5
+     ],
+     "some value wrong (a minimum)": [
+      3.78,
+      0.79
+     ],
+     "some value not testable": [
+      3.82,
+      0.7
+     ]
+    },
+    "P1": {
+     "proven right": [
+      99.2,
+      0.33
+     ],
+     "wrong": [
+      0.27,
+      0.19
+     ],
+     "right (95%)": [
+      0.0,
+      0.0
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      0.53,
+      0.28
+     ],
+     "counts": [
+      451,
+      2,
+      0,
+      0,
+      0,
+      4
+     ]
+    },
+    "P2": {
+     "proven right": [
+      96.22,
+      0.76
+     ],
+     "wrong": [
+      0.4,
+      0.24
+     ],
+     "right (95%)": [
+      1.78,
+      0.54
+     ],
+     "within .01": [
+      0.0,
+      0.0
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      1.6,
+      0.47
+     ],
+     "counts": [
+      431,
+      3,
+      11,
+      0,
+      0,
+      12
+     ]
+    },
+    "P3": {
+     "proven right": [
+      91.37,
+      1.23
+     ],
+     "wrong": [
+      2.19,
+      0.58
+     ],
+     "right (95%)": [
+      5.1,
+      1.04
+     ],
+     "within .01": [
+      0.27,
+      0.19
+     ],
+     "within .02": [
+      0.0,
+      0.0
+     ],
+     "not testable": [
+      1.07,
+      0.39
+     ],
+     "counts": [
+      402,
+      15,
+      30,
+      2,
+      0,
+      8
+     ]
+    },
+    "P4": {
+     "proven right": [
+      58.63,
+      2.44
+     ],
+     "wrong": [
+      2.14,
+      0.66
+     ],
+     "right (95%)": [
+      36.22,
+      2.35
+     ],
+     "within .01": [
+      0.31,
+      0.21
+     ],
+     "within .02": [
+      0.17,
+      0.17
+     ],
+     "not testable": [
+      2.54,
+      0.57
+     ],
+     "counts": [
+      259,
+      14,
+      162,
+      2,
+      1,
+      19
+     ]
+    },
+    "P5": {
+     "proven right": [
+      18.69,
+      1.81
+     ],
+     "wrong": [
+      1.96,
+      0.63
+     ],
+     "right (95%)": [
+      74.75,
+      1.93
+     ],
+     "within .01": [
+      0.31,
+      0.22
+     ],
+     "within .02": [
+      0.88,
+      0.37
+     ],
+     "not testable": [
+      3.42,
+      0.66
+     ],
+     "counts": [
+      90,
+      13,
+      321,
+      2,
+      6,
+      25
+     ]
+    }
+   }
+  }
+ },
+ "0-5: positions with a lost game although no proof excludes 1.00": {
+  "positions": [
+   26,
+   100
+  ],
+  "v2: where it lost or a value was open, random others": [
+   24,
+   0
+  ],
+  "run15 on the same": [
+   3,
+   0
+  ]
+ },
+ "0-5: win rate of P_5 where v2 was below .95: shown, v2, run15, B": [
+  [
+   0.59,
+   0.087,
+   0.803,
+   0.852
+  ],
+  [
+   1.0,
+   0.662,
+   1.0,
+   null
+  ],
+  [
+   0.999,
+   0.743,
+   1.0,
+   null
+  ],
+  [
+   0.488,
+   0.1,
+   0.442,
+   0.531
+  ],
+  [
+   0.998,
+   0.743,
+   1.0,
+   null
+  ],
+  [
+   0.486,
+   0.0,
+   0.43,
+   0.431
+  ],
+  [
+   0.997,
+   0.547,
+   1.0,
+   null
+  ],
+  [
+   1.0,
+   0.94,
+   1.0,
+   null
+  ]
+ ]
+}
