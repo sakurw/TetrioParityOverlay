@@ -183,6 +183,7 @@ public sealed partial class TSpinCompleteCoreA1 : ITSpinCore
     public TSpinCompleteCoreA1(int threads = 1)
     {
         if (!IsSupported) throw new PlatformNotSupportedException("AVX2 and BMI2 are needed");
+        if (long.TryParse(Environment.GetEnvironmentVariable("TSPIN_CORE_MAXMB"), out var mb)) MaxBytes = mb << 20; // for measurements
         _workers = new Worker[Math.Clamp(threads, 1, 64)];
         for (var i = 0; i < _workers.Length; i++)
         {
@@ -193,6 +194,10 @@ public sealed partial class TSpinCompleteCoreA1 : ITSpinCore
     }
 
     public long MaxBytes { get; set; } = 256L << 20;
+
+    /// <summary>Last run, per placement that was expanded: boards of the layer before it, whether it was streamed for lack of memory, bytes stored then.</summary>
+    public List<(int K, long Boards, bool StreamedEarly, long Bytes)> LastLayers { get; } = [];
+    public bool LastOverflow { get; private set; }
 
     /// <summary>Counters of the last run: placements searched, boards made, slot tests, T searches, boards not searched (all known), finds told, pieces of 64 boards alive.</summary>
     public (long Searches, long Children, long SlotTests, long TSearches, long Skipped, long Told, long Pieces) LastRun { get; private set; }
@@ -220,9 +225,13 @@ public sealed partial class TSpinCompleteCoreA1 : ITSpinCore
         foreach (var w in _workers) w.Thread.Join(200); // a worker that waits in the budget of an old run is a background thread
     }
 
+    private long _peak; // most pieces in use at once in the last run (not exact between threads; for measurements)
+    public long LastPeakBytes => _peak * PieceSize * NodeBytes;
+
     private Piece Take()
     {
-        Interlocked.Increment(ref _used);
+        var used = Interlocked.Increment(ref _used);
+        if (used > _peak) _peak = used;
         lock (_pool)
         {
             if (_pool.TryPop(out var piece)) { piece.Count = 0; return piece; }
@@ -261,6 +270,9 @@ public sealed partial class TSpinCompleteCoreA1 : ITSpinCore
             w.Told.Clear(); w.Finds.Clear();
         }
         foreach (var s in _told) s.Clear();
+        LastLayers.Clear();
+        _peak = 0;
+        LastOverflow = false;
         _known.Clear();
         Array.Clear(_slots);
         foreach (var w in _workers) w.LaterCount = 0;
@@ -289,6 +301,7 @@ public sealed partial class TSpinCompleteCoreA1 : ITSpinCore
             long boards = 0;
             foreach (var p in _layer) boards += p.Count;
             _streamed = k + 1 == most || boards * 30 * NodeBytes > MaxBytes;
+            LastLayers.Add((k, boards, _streamed && k + 1 != most, StoredBytes));
             _overflow = false;
             if (!Do(Pass.Expand)) break;
             // the boards whose T search was put off (they hold their parents' pieces, so the layer is given back after them)
@@ -312,6 +325,7 @@ public sealed partial class TSpinCompleteCoreA1 : ITSpinCore
             (_layer, _next) = (_next, _layer);
             if (_overflow)
             {
+                LastOverflow = true;
                 // the stored part of the layer still has to be tested; then k + 1 is complete and the run ends
                 _k = k + 1;
                 if (Do(Pass.Finals)) { complete = k + 1; sink.Complete(k + 1); }

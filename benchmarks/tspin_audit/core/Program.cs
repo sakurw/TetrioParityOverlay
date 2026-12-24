@@ -19,7 +19,7 @@ var holdKnown = args.Length <= 5 || args[5] != "0";
 using var output = new StreamWriter(args[2]);
 using var plans = new StreamWriter(args[3]);
 #if A1
-static string Diag(Core core) => $"\"placements\":{core.LastA1.Placements},\"made\":{core.LastA1.Made},\"witness_made\":{core.LastA1.WitnessMade},\"parent_floods\":{core.LastA1.ParentFloods},\"derive_ms\":{core.LastA1.DeriveMs:F2}";
+static string Diag(Core core) => $"\"layers\":[{string.Join(',', core.LastLayers.Select(l => $"[{l.K},{l.Boards},{(l.StreamedEarly ? 1 : 0)},{l.Bytes >> 20}]"))}],\"overflow\":{(core.LastOverflow ? 1 : 0)},\"peak_mb\":{core.LastPeakBytes >> 20},\"placements\":{core.LastA1.Placements},\"made\":{core.LastA1.Made},\"witness_made\":{core.LastA1.WitnessMade},\"parent_floods\":{core.LastA1.ParentFloods},\"derive_ms\":{core.LastA1.DeriveMs:F2}";
 #elif NEXT
 static string Diag(Core core) => string.Join(',', core.LastDiag.Select(e => $"\"{e.Key}\":{e.Value}"));
 #else
@@ -28,6 +28,84 @@ static string Diag(Core core) => "";
 // threads of the core: environment variable TSPIN_CORE_THREADS (default 1)
 using var core = new Core(int.Parse(Environment.GetEnvironmentVariable("TSPIN_CORE_THREADS") ?? "1"));
 #if A1
+if (args[0] == "presearch")
+{
+    // presearch <pairs.tsv> <out.jsonl> <unused> <most> <top N>: the prototype of searching the next positions while the piece falls.
+    // pairs: line 2j = a position, 2j + 1 = the position the player really made of it. Per pair: the search of the position (ms, finds),
+    // its distinct first placements in the order of the view without the net (ways within 3 placements first, then the better kind,
+    // then fewer placements, then more lines, then no line clear on the way); for the first N of them the search of the position after
+    // them (one NEXT piece fewer is known there); which of them is the position the player made; and the search of that real next
+    // position with all its pieces (ms, finds, and how many of its units the search with one piece fewer has).
+    var top = int.Parse(args[5]);
+    static TSpinRoot Read(string line)
+    {
+        var f = line.Split('\t');
+        var rows = new ushort[40];
+        var r = f[1].Split(',');
+        for (var y = 0; y < r.Length; y++) rows[y] = ushort.Parse(r[y]);
+        return new TSpinRoot(rows, byte.Parse(f[2]), byte.Parse(f[3]), f[4] != "0", true, f[5].Split(',').Select(byte.Parse).ToArray());
+    }
+    static HashSet<(int, int, int, int, bool, int, int, int, int, int, int)> UnitsOf(Sink sink) => sink.Finds.Select(x =>
+    {
+        var (a, t) = (x.Way[0], x.Way[x.Placements - 1]);
+        return (a.Piece, a.Rotation, a.X, a.Y, a.UsesHold, t.Rotation, t.X, t.Y, (int)x.Kind, (int)x.Lines, (int)x.Facts);
+    }).ToHashSet();
+    var all = File.ReadLines(args[1]).Where(l => l.Length > 0).ToArray();
+    for (var j = 0; j + 1 < all.Length; j += 2)
+    {
+        var (root, real) = (Read(all[j]), Read(all[j + 1]));
+        var sink = new Sink();
+        var clock = Stopwatch.StartNew();
+        core.Run(root, most, sink, new Free(), CancellationToken.None);
+        var nowMs = clock.Elapsed.TotalMilliseconds;
+        // the best way per first placement, in the order of the view
+        var firsts = new Dictionary<(int Piece, int Rotation, int X, int Y, bool Hold), (int Far, int Rank, int Placements, int Lines, int Clears)>();
+        foreach (var x in sink.Finds)
+        {
+            var a = x.Way[0];
+            var rank = x.Kind < 2 ? 1 : x.Lines >= 2 ? 3 : 2;
+            var key = (x.Placements <= 3 ? 0 : 1, -rank, (int)x.Placements, -(int)x.Lines, (x.Facts & TSpinFacts.SetupClear) != 0 ? 1 : 0);
+            var id = (a.Piece, a.Rotation, a.X, a.Y, a.UsesHold);
+            if (!firsts.TryGetValue(id, out var old) || key.CompareTo(old) < 0) firsts[id] = key;
+        }
+        var order = firsts.OrderBy(e => e.Value).ThenBy(e => e.Key).Select(e => e.Key).ToList();
+        var text = new StringBuilder($"{{\"j\":{j / 2},\"now_ms\":{nowMs:F2},\"finds\":{sink.Finds.Count},\"firsts\":{order.Count},\"t_now\":{(sink.Finds.Any(x => x.Placements == 1) ? "true" : "false")}");
+        var (hit, at) = (-1, 0);
+        var pre = new List<string>();
+        HashSet<(int, int, int, int, bool, int, int, int, int, int, int)>? preUnits = null;
+        foreach (var id in order)
+        {
+            // the position after this placement: the board, and what is in hand, in HOLD and in the queue then
+            var rows = (ushort[])root.Rows.Clone();
+            foreach (var (dx, dy) in ContinuationMoveGenerator.LocalCells(id.Piece, id.Rotation)) rows[id.Y + dy] |= (ushort)(1 << (id.X + dx));
+            var kept = rows.Where(r => r != 1023).ToArray();
+            var after = new ushort[40];
+            kept.CopyTo(after, 0);
+            var next = root.Next.ToArray();
+            var (cur, hold, skip) = !id.Hold ? (next[0], root.Hold, 1) : root.Hold < 7 ? (next[0], root.Current, 1) : (next[1], root.Current, 2);
+            var same = after.AsSpan(0, 20).SequenceEqual(real.Rows.AsSpan(0, 20)) && cur == real.Current && hold == real.Hold;
+            if (same) hit = at;
+            if (at < top)
+            {
+                var child = new TSpinRoot(after, cur, hold, false, true, next[skip..]);
+                var s2 = new Sink();
+                clock.Restart();
+                core.Run(child, most, s2, new Free(), CancellationToken.None);
+                pre.Add($"[{clock.Elapsed.TotalMilliseconds:F2},{s2.Finds.Count},{next.Length - skip}]");
+                if (same) preUnits = UnitsOf(s2);
+            }
+            at++;
+        }
+        var s3 = new Sink();
+        clock.Restart();
+        core.Run(real, most, s3, new Free(), CancellationToken.None);
+        var realMs = clock.Elapsed.TotalMilliseconds;
+        var realUnits = UnitsOf(s3);
+        text.Append($",\"hit\":{hit},\"pre\":[{string.Join(',', pre)}],\"real_ms\":{realMs:F2},\"real_units\":{realUnits.Count},\"real_units_k4\":{s3.Finds.Count(x => x.Placements <= 4)},\"pre_units\":{(preUnits is null ? -1 : preUnits.Count)},\"pre_units_in_real\":{(preUnits is null ? -1 : preUnits.Count(realUnits.Contains))}}}");
+        output.WriteLine(text.ToString());
+    }
+    return;
+}
 if (args[0] is "rules" or "rules-find")
 {
     // rules <cases.tsv> <out (a line per case)> <unused> <unused>: the tests of A1's rules. A case = name, switch bit, most, then a position as

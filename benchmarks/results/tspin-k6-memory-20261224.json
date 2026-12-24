@@ -1,0 +1,89 @@
+{
+ "date": "2026-12-24",
+ "most": 6,
+ "positions": 100,
+ "limit_mb": 256,
+ "not_complete": 13,
+ "streamed_early_by_estimate": 5,
+ "overflow_while_expanding": 8,
+ "the_13_with_4GB": [
+  {
+   "merged_layer5": 2512099,
+   "peak_mb_at_72": 273,
+   "ms_16_P_threads": 2535
+  },
+  {
+   "merged_layer5": 2823941,
+   "peak_mb_at_72": 284,
+   "ms_16_P_threads": 1081
+  },
+  {
+   "merged_layer5": 2927598,
+   "peak_mb_at_72": 296,
+   "ms_16_P_threads": 4746
+  },
+  {
+   "merged_layer5": 2995841,
+   "peak_mb_at_72": 298,
+   "ms_16_P_threads": 829
+  },
+  {
+   "merged_layer5": 3075340,
+   "peak_mb_at_72": 302,
+   "ms_16_P_threads": 983
+  },
+  {
+   "merged_layer5": 3484067,
+   "peak_mb_at_72": 321,
+   "ms_16_P_threads": 987
+  },
+  {
+   "merged_layer5": 3151025,
+   "peak_mb_at_72": 331,
+   "ms_16_P_threads": 1567
+  },
+  {
+   "merged_layer5": 3644053,
+   "peak_mb_at_72": 343,
+   "ms_16_P_threads": 1675
+  },
+  {
+   "merged_layer5": 4219641,
+   "peak_mb_at_72": 373,
+   "ms_16_P_threads": 1827
+  },
+  {
+   "merged_layer5": 4320653,
+   "peak_mb_at_72": 398,
+   "ms_16_P_threads": 3860
+  },
+  {
+   "merged_layer5": 5055608,
+   "peak_mb_at_72": 526,
+   "ms_16_P_threads": 2858
+  },
+  {
+   "merged_layer5": 6509477,
+   "peak_mb_at_72": 699,
+   "ms_16_P_threads": 1620
+  },
+  {
+   "merged_layer5": 8334430,
+   "peak_mb_at_72": 819,
+   "ms_16_P_threads": 15370
+  }
+ ],
+ "would_fit_of_13": {
+  "honest count of 56 B per board (peak <= 329)": 6,
+  "node of 48 B (peak <= 384)": 9,
+  "node of 40 B, way by parent (peak <= 461)": 10,
+  "512 MB with 56 B (peak <= 658)": 11,
+  "merge while expanding, 56 B (merged + 10% <= 329)": 10,
+  "merge while expanding, 48 B": 11
+ },
+ "complete_to_6_within_1s": {
+  "256MB_12_P_threads": 76,
+  "4GB_16_P_threads": 81,
+  "of_the_13_with_4GB_16_P_threads": 3
+ }
+}
