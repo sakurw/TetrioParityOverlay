@@ -1,0 +1,44 @@
+{
+ "vis_states": 1200,
+ "leaf_states": 1200,
+ "bound_states": 1059,
+ "total_updates_planned": 120,
+ "best_update": 0,
+ "base_dev_p25_mse": 0.00386,
+ "best_dev_p25_mse": 0.00386,
+ "base_dev_proxy_regret": 0.03944,
+ "checks": [
+  {
+   "update": 0,
+   "dev_p25_mse": 0.00386,
+   "dev_proxy_regret": 0.03944,
+   "regret_states": 219
+  },
+  {
+   "update": 40,
+   "dev_p25_mse": 0.005786,
+   "dev_proxy_regret": 0.03035,
+   "net_loss": [
+    0.3275,
+    0.3221
+   ],
+   "proxy_loss": [
+    0.3395,
+    0.3571
+   ]
+  },
+  {
+   "update": 80,
+   "dev_p25_mse": 0.007348,
+   "dev_proxy_regret": 0.03387,
+   "net_loss": [
+    0.2979,
+    0.2465
+   ],
+   "proxy_loss": [
+    0.3068,
+    0.2995
+   ]
+  }
+ ]
+}

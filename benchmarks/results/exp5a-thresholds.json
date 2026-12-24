@@ -1,0 +1,11 @@
+{
+ "max_stage_gpu_hours": 2.0,
+ "S_v4_m0_mse_cut_over_run15_min": 0.12,
+ "v4_m0_mse_cut_paired_se_min": 2.0,
+ "proxy_top32_btree_regret_increase_max": 0.002,
+ "proxy_top32_btree_regret_relative_cut_min": 0.1,
+ "truth_audit_P2_abs_signed_bias_max": 0.02,
+ "truth_audit_P3_abs_signed_bias_max": 0.02,
+ "truth_audit_mae_increase_paired_se_max": 1.0,
+ "new_proof_upper_violations_max": 0
+}
