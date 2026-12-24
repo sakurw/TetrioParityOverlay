@@ -3,7 +3,9 @@
 # e.g. run_core.ps1 8 16 8 check states.tsv core-t8-k4.jsonl core-t8-k4-plans.jsonl 4      (file names are taken inside results/m2/tspin-audit)
 param([int]$Threads, [int]$FirstCpu, [int]$Cpus, [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest)
 $dir = Join-Path $PSScriptRoot '..\results\m2\tspin-audit'
-$exe = Join-Path $dir 'build-core\bin\TSpinCoreCheck\release\TSpinCoreCheck.exe'
+# TSPIN_CORE_BUILD=build-next takes the build of the next version (TSpinCompleteCoreNext) instead of the handed-over one
+$build = if ($env:TSPIN_CORE_BUILD) { $env:TSPIN_CORE_BUILD } else { 'build-core' }
+$exe = Join-Path $dir "$build\bin\TSpinCoreCheck\release\TSpinCoreCheck.exe"
 $env:TSPIN_CORE_THREADS = "$Threads"
 $list = @($Rest[0]) + ($Rest[1..3] | ForEach-Object { Join-Path $dir $_ }) + $Rest[4..($Rest.Length - 1)]
 $sw = [Diagnostics.Stopwatch]::StartNew()

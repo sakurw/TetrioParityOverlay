@@ -5,6 +5,11 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using TetrioParity.ContinuationRuntime;
+#if NEXT
+using Core = TetrioParity.ContinuationRuntime.TSpinCompleteCoreNext; // the version after the frozen hand-over (build with -p:DefineConstants=NEXT)
+#else
+using Core = TetrioParity.ContinuationRuntime.TSpinCompleteCore;
+#endif
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var most = int.Parse(args[4]);
@@ -12,7 +17,46 @@ var holdKnown = args.Length <= 5 || args[5] != "0";
 using var output = new StreamWriter(args[2]);
 using var plans = new StreamWriter(args[3]);
 // threads of the core: environment variable TSPIN_CORE_THREADS (default 1)
-using var core = new TSpinCompleteCore(int.Parse(Environment.GetEnvironmentVariable("TSPIN_CORE_THREADS") ?? "1"));
+using var core = new Core(int.Parse(Environment.GetEnvironmentVariable("TSPIN_CORE_THREADS") ?? "1"));
+if (args[0] == "describe")
+{
+    // describe <states.tsv> <out.jsonl> <plans (not written)> <most> <essential pieces of stage 1>: every find of the complete core gets its
+    // essential placements and group from TSpinPatternSearch.Describe; out: finds, microseconds per find, groups, finds by number of
+    // essential setup pieces, and how the groups meet those of stage 1 on the same position
+    var essential = int.Parse(args[5]);
+    var search = new TSpinPatternSearch();
+    foreach (var line in File.ReadLines(args[1]).Where(l => l.Length > 0))
+    {
+        var f = line.Split('\t');
+        var rows = new ushort[40];
+        var r = f[1].Split(',');
+        for (var y = 0; y < r.Length; y++) rows[y] = ushort.Parse(r[y]);
+        var root = new TSpinRoot(rows, byte.Parse(f[2]), byte.Parse(f[3]), f[4] != "0", true, f[5].Split(',').Select(byte.Parse).ToArray());
+        var sink = new Sink();
+        core.Run(root, most, sink, new Free(), CancellationToken.None);
+        var clock = Stopwatch.StartNew();
+        var groups = new Dictionary<uint, int>();            // group -> fewest essential setup pieces among its finds
+        var fullGroups = new HashSet<uint>();
+        var byCount = new int[8];
+        var bad = 0;
+        foreach (var x in sink.Finds)
+        {
+            var (bits, group) = search.Describe(root, x);
+            var setups = System.Numerics.BitOperations.PopCount(bits) - 1;
+            if ((bits >> (x.Placements - 1) & 1) == 0 || bits >> x.Placements != 0) bad++;
+            byCount[setups]++;
+            groups[group] = Math.Min(groups.GetValueOrDefault(group, 99), setups);
+            if (x.Kind == 2) fullGroups.Add(group);
+        }
+        var us = sink.Finds.Count == 0 ? 0 : clock.Elapsed.TotalMilliseconds * 1000 / sink.Finds.Count;
+        var patterns = new PatternSink();
+        search.Run(root, most, essential, patterns, CancellationToken.None);
+        var stage = patterns.Patterns.Select(x => x.Group).ToHashSet();
+        var small = groups.Where(g => g.Value <= essential).Select(g => g.Key).ToHashSet();
+        output.WriteLine($"{{\"i\":{f[0]},\"finds\":{sink.Finds.Count},\"us_per_find\":{us:F1},\"groups\":{groups.Count},\"full_groups\":{fullGroups.Count},\"units_full\":{sink.Finds.Count(x => x.Kind == 2)},\"bad\":{bad},\"by_setups\":[{string.Join(',', byCount)}],\"groups_small\":{small.Count},\"stage_groups\":{stage.Count},\"both\":{small.Count(stage.Contains)}}}");
+    }
+    return;
+}
 if (args[0] == "patterns")
 {
     // patterns <states.tsv> <out.jsonl> <plans.jsonl> <most> <essential pieces>: stage 1 (TSpinPatternSearch). out: ms, counters, the patterns as
@@ -126,7 +170,21 @@ foreach (var line in File.ReadLines(args[1]).Where(l => l.Length > 0))
         perK.Add($"[{within.Length},{Slots(x => x.Kind == 2)},{Slots(_ => true)},{within.Select(x => x.Way[0]).Distinct().Count()}]");
     }
     var w = core.LastRun;
-    output.WriteLine($"{{\"i\":{f[0]},\"done\":{done},\"ms\":{ms:F2},\"completes\":[{string.Join(',', sink.Completes)}],\"order_ok\":{(sink.OrderOk ? "true" : "false")},\"work\":[{w.Searches},{w.Children},{w.SlotTests},{w.TSearches},{w.Pieces * 64},{w.Told},{w.Skipped},{core.LastSearches.Passes},{core.LastSearches.Early}],\"k\":[{string.Join(',', perK)}],\"facts\":[{string.Join(',', Enumerable.Range(0, 16).Select(b => sink.Finds.Count(x => (int)x.Facts == b)))}],\"profile\":[{core.LastProfile.Finals:F2},{core.LastProfile.Expand:F2},{core.LastProfile.Merge:F2},{core.LastProfile.SetupSearch:F2},{core.LastProfile.SlotTest:F2},{core.LastProfile.ToldCheck:F2},{core.LastProfile.TSearch:F2},{core.LastProfile.Tell:F2},{core.LastProfile.Work:F2}],\"outcome\":[{core.LastOutcome.None},{core.LastOutcome.NoSource},{core.LastOutcome.NoNew}]}}");
+    // when the last new slot was told: every slot (T placement, lines, kind), the full ones, the doubles and triples; 0 = there is none
+    double LastNew(Func<TSpinFind, bool> pick)
+    {
+        var first = new Dictionary<(int, int, int, int, int), double>();
+        for (var j = 0; j < sink.Finds.Count; j++)
+        {
+            var x = sink.Finds[j];
+            if (!pick(x)) continue;
+            var t = x.Way[x.Placements - 1];
+            first.TryAdd((t.Rotation, t.X, t.Y, x.Lines, x.Kind), sink.At[j]);
+        }
+        return first.Count == 0 ? 0 : first.Values.Max();
+    }
+    var slotMs = $"[{LastNew(_ => true):F2},{LastNew(x => x.Kind == 2):F2},{LastNew(x => x.Kind == 2 && x.Lines >= 2):F2}]";
+    output.WriteLine($"{{\"i\":{f[0]},\"done\":{done},\"ms\":{ms:F2},\"completes\":[{string.Join(',', sink.Completes)}],\"order_ok\":{(sink.OrderOk ? "true" : "false")},\"work\":[{w.Searches},{w.Children},{w.SlotTests},{w.TSearches},{w.Pieces * 64},{w.Told},{w.Skipped},{core.LastSearches.Passes},{core.LastSearches.Early}],\"k\":[{string.Join(',', perK)}],\"facts\":[{string.Join(',', Enumerable.Range(0, 16).Select(b => sink.Finds.Count(x => (int)x.Facts == b)))}],\"profile\":[{core.LastProfile.Finals:F2},{core.LastProfile.Expand:F2},{core.LastProfile.Merge:F2},{core.LastProfile.SetupSearch:F2},{core.LastProfile.SlotTest:F2},{core.LastProfile.ToldCheck:F2},{core.LastProfile.TSearch:F2},{core.LastProfile.Tell:F2},{core.LastProfile.Work:F2}],\"outcome\":[{core.LastOutcome.None},{core.LastOutcome.NoSource},{core.LastOutcome.NoNew}],\"slot_ms\":{slotMs},\"complete_ms\":[{string.Join(',', sink.CompleteAt.Select(v => v.ToString("F2")))}]}}");
     var text = new StringBuilder($"{{\"i\":{f[0]},\"plans\":[");
     for (var j = 0; j < sink.Finds.Count; j++)
     {
@@ -147,6 +205,9 @@ foreach (var line in File.ReadLines(args[1]).Where(l => l.Length > 0))
 sealed class Sink : ITSpinSink
 {
     public readonly List<TSpinFind> Finds = [];
+    public readonly List<double> At = [];          // ms since the start of the run, per find
+    public readonly List<double> CompleteAt = [];  // ms of each Complete
+    public readonly Stopwatch Clock = Stopwatch.StartNew();
     public readonly List<int> Completes = [];
     public bool OrderOk = true;
     public void Found(ReadOnlySpan<TSpinFind> finds)
@@ -157,13 +218,14 @@ sealed class Sink : ITSpinSink
             // nothing may come for a number of placements that was already called complete
             if (Completes.Count > 0 && f.Placements <= Completes[^1]) OrderOk = false;
             Finds.Add(f);
+            At.Add(Clock.Elapsed.TotalMilliseconds);
         }
     }
     public void Complete(int placements)
     {
         lock (Finds)
         { if (placements != (Completes.Count == 0 ? 1 : Completes[^1] + 1)) OrderOk = false; }
-        lock (Finds) Completes.Add(placements);
+        lock (Finds) { Completes.Add(placements); CompleteAt.Add(Clock.Elapsed.TotalMilliseconds); }
     }
 }
 
