@@ -107,6 +107,8 @@ public sealed partial class TSpinCompleteCoreA1
         public bool Some, Flooded, Reached, OppsMade;
         public readonly List<(int R, int Lane, int Bit, int Lines, int Can, int Status)> Cands = [];
         public readonly List<(int R, int Lane, int Bit, int Y, int Start, int Len)> Near = [];
+        public readonly List<(int R, int Lane, int Bit, int Around, int Before)> Done = []; // T places with a complete row, and what is around them
+        public readonly uint[] NearRows = new uint[64];
         public readonly List<(int R, int Lane, int Bit)[]> Opps = [];
         public readonly List<int>[] Need = [[], []];
         public long TicksParent, TicksRows, TicksNear, TicksCands, NearCount, NearDone, CandCount, OppCount;       // per straight / tuck: candidates of the parent whose unit is not told yet
@@ -129,7 +131,7 @@ public sealed partial class TSpinCompleteCoreA1
         }
         var par = a.Parent;
         a.Some = par.TSlots(cols, always: true);
-        a.Cands.Clear(); a.Near.Clear(); a.Opps.Clear();
+        a.Cands.Clear(); a.Near.Clear(); a.Done.Clear(); a.Opps.Clear();
         (a.Flooded, a.Reached, a.OppsMade) = (false, false, false);
         if (a.Some)
         {
@@ -146,18 +148,44 @@ public sealed partial class TSpinCompleteCoreA1
                     }
                 }
         }
+        // per T row (start, width): the rows of the board that it completes, alone or with one more run of at most 4 cells
+        var nm = a.NearRows;
+        Array.Clear(nm);
         for (var y = 0; y < a.Top; y++)
-            foreach (var e in NearT[a.Rows[y]])
+            foreach (var e in NearT[a.Rows[y]]) nm[16 * ((e >> 4 & 15) - 1) + (e & 15) + 2] |= 1u << y;
+        // the T places that are free and have such a row, per rotation on whole planes
+        for (var r = 0; r < 4; r++)
+        {
+            var shape = PieceShape[T][r];
+            var keep = (1u << (TSpinPlanesNext.Ceil + 3 - TTop[r])) - 1;
+            for (var lane = 0; lane < 13; lane++)
             {
-                var (x0, width, run) = (e & 15, e >> 4 & 15, e >> 8);
-                foreach (var (r, dy, min) in TRowsByWidth[width])
+                var free = TSpinPlanesNext.At(par._free, r, lane) & keep;
+                if (free == 0) continue;
+                uint g = 0;
+                foreach (var (dy, min, width) in shape) g |= nm[16 * (width - 1) + lane + min] << 3 >> dy;
+                g &= free;
+                while (g != 0)
                 {
-                    var (lane, bit) = (x0 - min + 2, y - dy + 3);
-                    if ((uint)lane >= 13 || bit < 0 || bit - 3 + TTop[r] >= TSpinPlanesNext.Ceil || (TSpinPlanesNext.At(par._free, r, lane) >> bit & 1) == 0) continue;
-                    a.Near.Add((r, lane, bit, y, run & 15, run >> 4));
+                    var bit = BitOperations.TrailingZeroCount(g);
+                    g &= g - 1;
+                    var complete = false;
+                    foreach (var (dy, min, width) in shape)
+                    {
+                        var y = bit - 3 + dy;
+                        if ((uint)y >= (uint)a.Top) continue;
+                        var rest = a.Rows[y] & ~(((1 << width) - 1) << (lane - 2 + min));
+                        if (rest == 0) complete = true;
+                        else if (OneRun[rest] != 0) a.Near.Add((r, lane, bit, y, OneRun[rest] & 15, OneRun[rest] >> 4));
+                    }
+                    if (!complete) continue;
+                    var around = Around(cols, lane, bit);
+                    var before = a.Some && (TSpinPlanesNext.At(a.Static, r, lane) >> bit & 1) != 0 ? SlotClass(around, r) : -1;
+                    if (before != 2) a.Done.Add((r, lane, bit, around, before)); // a slot with both front corners: nothing can change it
                 }
             }
-        if (Profile) { a.TicksParent += System.Diagnostics.Stopwatch.GetTimestamp() - t0; a.NearCount += a.Near.Count; a.CandCount += a.Cands.Count; }
+        }
+        if (Profile) { a.TicksParent += System.Diagnostics.Stopwatch.GetTimestamp() - t0; a.NearCount += a.Near.Count + a.Done.Count; a.CandCount += a.Cands.Count; }
     }
 
     // The surroundings of a T place as bits of a 5 x 5 box (bit = (y - oy + 1) * 5 + (x - ox + 1), origin of the T at (ox, oy)):
@@ -245,45 +273,12 @@ public sealed partial class TSpinCompleteCoreA1
         a.Need[0].Clear(); a.Need[1].Clear();
         Span<(int X, int Y)> u = stackalloc (int, int)[4];
         var rows = PieceRows[p];
-        // which runs of a row some placement fills with one of its rows: bit start + 10 * (length - 1) per row
-        Span<ulong> cover = stackalloc ulong[24];
-        cover.Clear();
-        Span<uint> covered = stackalloc uint[10]; // cells that some placement fills
-        covered.Clear();
-        Span<(int R, int Lane, int Bit)> list = stackalloc (int, int, int)[160];
-        var count = 0;
-        foreach (var r in CanonRotations[p])
-        {
-            var shape = PieceShape[p][r];
-            for (var lane = 0; lane < 13; lane++)
-            {
-                var g = TSpinPlanesNext.At(ground, r, lane);
-                while (g != 0)
-                {
-                    var bit = BitOperations.TrailingZeroCount(g);
-                    g &= g - 1;
-                    if (count == list.Length) { Array.Copy(ground, mask, mask.Length); return; } // never seen; then every placement is made
-                    list[count++] = (r, lane, bit);
-                    foreach (var (dy, min, width) in shape)
-                    {
-                        var y = bit - 3 + dy;
-                        if ((uint)y >= 24) continue;
-                        cover[y] |= 1UL << (lane - 2 + min + 10 * (width - 1));
-                        var x = lane - 2 + min;
-                        covered[x] |= 1u << y;
-                        if (width > 1) covered[x + 1] |= 1u << y;
-                        if (width > 2) covered[x + 2] |= 1u << y;
-                        if (width > 3) covered[x + 3] |= 1u << y;
-                    }
-                }
-            }
-        }
         var t0 = Profile ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         // 1. a row whose missing cells are one run that a row of the piece fills
         for (var y = 0; y < a.Top; y++)
         {
             int run = OneRun[a.Rows[y]];
-            if (run == 0 || (cover[y] >> ((run & 15) + 10 * ((run >> 4) - 1)) & 1) == 0) continue;
+            if (run == 0) continue;
             foreach (var (r, dy, min, _) in rows[run >> 4])
             {
                 var (lane, bit) = ((run & 15) - min + 2, y - dy + 3);
@@ -291,44 +286,67 @@ public sealed partial class TSpinCompleteCoreA1
             }
         }
         if (Profile) { var t1 = System.Diagnostics.Stopwatch.GetTimestamp(); a.TicksRows += t1 - t0; t0 = t1; }
-        // 2. T places with a row that the piece completes, or that is complete and lacks something else
-        var (lastR, lastLane, lastBit) = (-1, 0, 0);
+        // 2. T places with a row that the piece completes: the placements with a row that is exactly the missing run
         foreach (var s in a.Near)
-        {
-            if (s.Len > 0)
+            foreach (var (r, dy, min, _) in rows[s.Len])
             {
-                if ((cover[s.Y] >> (s.Start + 10 * (s.Len - 1)) & 1) == 0) continue;
-                foreach (var (r, dy, min, _) in rows[s.Len])
-                {
-                    var (lane, bit) = (s.Start - min + 2, s.Y - dy + 3);
-                    if ((uint)lane >= 13 || bit < 0 || (TSpinPlanesNext.At(ground, r, lane) >> bit & 1) == 0 || (TSpinPlanesNext.At(mask, r, lane) >> bit & 1) != 0) continue;
-                    Cells(p, r, lane, bit, u);
-                    if (SlotClass(Around(cols, s.Lane, s.Bit) | InBox(u, s.Lane, s.Bit), s.R) >= ((TestOff & 128) != 0 ? 1 : 0)) TSpinPlanesNext.At(mask, r, lane) |= 1u << bit;
-                }
-                continue;
-            }
-            if ((TestOff & 8) != 0) continue;
-            if (s.R == lastR && s.Lane == lastLane && s.Bit == lastBit) continue; // the same place by its next complete row
-            (lastR, lastLane, lastBit) = (s.R, s.Lane, s.Bit);
-            if (Profile) a.NearDone++;
-            var around = Around(cols, s.Lane, s.Bit);
-            var before = a.Some && (TSpinPlanesNext.At(a.Static, s.R, s.Lane) >> s.Bit & 1) != 0 ? SlotClass(around, s.R) : -1;
-            if (before == 2 || (before >= 0 && (TestOff & 64) != 0)) continue; // nothing can change it
-            // with every cell filled that any placement could fill (but not the place itself): still the same? Then no single placement changes it
-            if (SlotClass(around | Around(covered, s.Lane, s.Bit, false) & ~BoxSelf[s.R], s.R) == before) continue;
-            // the placements with a cell beside the place (its 3 x 3 box and one cell around it): only they can give it support, a corner or a wall
-            var (ox, oy) = (s.Lane - 2, s.Bit - 3);
-            for (var i = 0; i < count; i++)
-            {
-                var (r, lane, bit) = list[i];
-                // the piece's cells lie within 4 x 4 from its origin
-                if (lane - 2 > ox + 3 || lane - 2 + 3 < ox - 1 || bit - 3 > oy + 3 || bit - 3 + 3 < oy - 1) continue;
-                if ((TSpinPlanesNext.At(mask, r, lane) >> bit & 1) != 0) continue;
+                var (lane, bit) = (s.Start - min + 2, s.Y - dy + 3);
+                if ((uint)lane >= 13 || bit < 0 || (TSpinPlanesNext.At(ground, r, lane) >> bit & 1) == 0 || (TSpinPlanesNext.At(mask, r, lane) >> bit & 1) != 0) continue;
                 Cells(p, r, lane, bit, u);
-                var inBox = InBox(u, s.Lane, s.Bit);
-                if (inBox == 0) continue;
-                var after = SlotClass(around | inBox, s.R);
-                if (after >= 0 && after != before && (after != 0 || (TestOff & 128) == 0)) TSpinPlanesNext.At(mask, r, lane) |= 1u << bit;
+                if (SlotClass(Around(cols, s.Lane, s.Bit) | InBox(u, s.Lane, s.Bit), s.R) >= ((TestOff & 128) != 0 ? 1 : 0)) TSpinPlanesNext.At(mask, r, lane) |= 1u << bit;
+            }
+        // ... and T places with a complete row that lack something else (support, a corner, a wall), or whose corners can change
+        if (a.Done.Count > 0 && (TestOff & 8) == 0)
+        {
+            // the cells that some placement fills, from the ground planes
+            Span<uint> covered = stackalloc uint[20];
+            covered.Clear();
+            foreach (var r in CanonRotations[p])
+                for (var lane = 0; lane < 13; lane++)
+                {
+                    var g = TSpinPlanesNext.At(ground, r, lane);
+                    if (g == 0) continue;
+                    // column x at x + 3; bit y + 3 of the plane is the origin, which may lie below the floor when the piece's box is empty at the bottom
+                    foreach (var (dx, dy) in PieceCells[p][r]) covered[lane + 1 + dx] |= dy >= 3 ? g << (dy - 3) : g >> (3 - dy);
+                }
+            Span<(int R, int Lane, int Bit)> list = stackalloc (int, int, int)[160];
+            var count = -1;
+            foreach (var s in a.Done)
+            {
+                if (Profile) a.NearDone++;
+                if (s.Before >= 0 && (TestOff & 64) != 0) continue;
+                // with every cell filled that any placement could fill (but not the place itself): still the same? Then no single placement changes it
+                if (SlotClass(s.Around | Around(covered[3..13], s.Lane, s.Bit, false) & ~BoxSelf[s.R], s.R) == s.Before) continue;
+                if (count < 0)
+                {
+                    count = 0;
+                    foreach (var r in CanonRotations[p])
+                        for (var lane = 0; lane < 13; lane++)
+                        {
+                            var g = TSpinPlanesNext.At(ground, r, lane);
+                            while (g != 0)
+                            {
+                                var bit = BitOperations.TrailingZeroCount(g);
+                                g &= g - 1;
+                                if (count == list.Length) { Array.Copy(ground, mask, mask.Length); return; } // never seen; then every placement is made
+                                list[count++] = (r, lane, bit);
+                            }
+                        }
+                }
+                // the placements with a cell beside the place (its 3 x 3 box and one cell around it): only they can give it support, a corner or a wall
+                var (ox, oy) = (s.Lane - 2, s.Bit - 3);
+                for (var i = 0; i < count; i++)
+                {
+                    var (r, lane, bit) = list[i];
+                    // the piece's cells lie within 4 x 4 from its origin
+                    if (lane - 2 > ox + 3 || lane - 2 + 3 < ox - 1 || bit - 3 > oy + 3 || bit - 3 + 3 < oy - 1) continue;
+                    if ((TSpinPlanesNext.At(mask, r, lane) >> bit & 1) != 0) continue;
+                    Cells(p, r, lane, bit, u);
+                    var inBox = InBox(u, s.Lane, s.Bit);
+                    if (inBox == 0) continue;
+                    var after = SlotClass(s.Around | inBox, s.R);
+                    if (after >= 0 && after != s.Before && (after != 0 || (TestOff & 128) == 0)) TSpinPlanesNext.At(mask, r, lane) |= 1u << bit;
+                }
             }
         }
         if (Profile) { var t1 = System.Diagnostics.Stopwatch.GetTimestamp(); a.TicksNear += t1 - t0; t0 = t1; }

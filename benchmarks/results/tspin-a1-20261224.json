@@ -1,0 +1,189 @@
+{
+ "date": "2026-12-24",
+ "what": "A1 (last setup piece only where it can matter), with the diagnostics A1-A3 before it",
+ "conditions": "TETR.IO closed; v4 proofs (8 threads, not pinned) and another measurement (CPUs 16-31) were running; below normal priority",
+ "diagnostics_most5_8_E_threads": {
+  "A1": {
+   "positions": 100,
+   "children_last_layer": 67174805,
+   "pass": 5302709,
+   "share": 0.079,
+   "by_reason": {
+    "line": 1179372,
+    "new_or_changed_slot": 2334722,
+    "blocked_kick": 913982,
+    "witness": 754939,
+    "upgrade_fall": 119694
+   },
+   "finds": 108300,
+   "lost": 0
+  },
+  "A2": {
+   "positions": 50,
+   "slot_tests": 39231544,
+   "distinct_boards": 26994826,
+   "per_board": 1.45,
+   "setup_searches": 1921487,
+   "distinct_board_piece": 1793928,
+   "per_pair": 1.07
+  },
+  "A3": {
+   "most5_100_positions": {
+    "two_setups_before_T": 76253,
+    "pass_bound": 76253,
+    "first_to_new_unit": 26831,
+    "one_setup_before_T": 2175796,
+    "pass_bound_1": 2159840,
+    "first_to_new_unit_1": 49077
+   },
+   "most6_50_positions": {
+    "two_setups_before_T": 1583962,
+    "pass_bound": 1583961,
+    "first_to_new_unit": 70725,
+    "one_setup_before_T": 25147938,
+    "pass_bound_1": 25026793,
+    "first_to_new_unit_1": 89743,
+    "complete_to_6": 44
+   }
+  }
+ },
+ "a1_build": {
+  "most5_100_positions": {
+   "placements": 69996471,
+   "boards_made": 6253665,
+   "witness_made": 53402,
+   "T_searches_children": 2055025,
+   "T_searches_parents": 778937,
+   "T_searches_old": 8465926
+  },
+  "old_new_in_turn_8_E_threads_100_positions": {
+   "rounds": 3,
+   "sum_best_ms": [
+    27635,
+    11782
+   ],
+   "sum_mean_ms": [
+    40033,
+    19744
+   ],
+   "median_of_ratios": 1.56,
+   "within_100ms_best": [
+    64,
+    76
+   ]
+  },
+  "old_new_in_turn_12_P_threads_300_positions": {
+   "rounds": 3,
+   "median_best_ms": [
+    14.9,
+    10.1
+   ],
+   "p90_best_ms": [
+    126.2,
+    60.9
+   ],
+   "sum_best_ms": [
+    13915,
+    6799
+   ],
+   "sum_mean_ms": [
+    14501,
+    7272
+   ],
+   "median_of_ratios": 1.43,
+   "within_100ms_best": [
+    260,
+    288
+   ],
+   "within_100ms_mean": [
+    258,
+    284
+   ]
+  },
+  "a1_only_12_P_threads": {
+   "most4_800": {
+    "median_ms": 1.8,
+    "p90_ms": 7,
+    "within_100ms": 0.998
+   },
+   "most5_300": {
+    "median_ms": 10.4,
+    "p90_ms": 64,
+    "within_100ms": 0.947
+   },
+   "most6_100": {
+    "median_ms": 171.8,
+    "p90_ms": 1170,
+    "within_1s": 0.89,
+    "complete": 87
+   }
+  },
+  "most6_100_positions_8_E_threads_not_in_turn_sum_ms": [
+   411089,
+   189649
+  ],
+  "derivation_share_of_old_slot_test": {
+   "E_cores": 0.34,
+   "P_cores": 0.4
+  },
+  "ratio_by_size_E": {
+   "no_T_in_sight": [
+    26,
+    1.0
+   ],
+   "5-60ms": 1.6,
+   "60-1000ms": 2.0,
+   "above_1s": 2.7
+  }
+ },
+ "checks_on_handover_a1_2": {
+  "same_units_as_frozen_core": {
+   "most4_800": 155655,
+   "most5_300": 275521,
+   "most6_87_complete_in_both": 320681,
+   "missing": 0,
+   "extra": 0
+  },
+  "replay": {
+   "most4": 155655,
+   "most5": 275521,
+   "most6": 358983,
+   "not_ok": 0
+  },
+  "same_units_reference": {
+   "every3_most3": [
+    546,
+    15981
+   ],
+   "every7_most3": [
+    234,
+    6269
+   ],
+   "every61_most4": [
+    27,
+    3076
+   ],
+   "differ": 0
+  },
+  "rule_tests": {
+   "cases": 8,
+   "passed": 8,
+   "one_thread": true
+  },
+  "budget_toggle_100_at_5": "same units (on a1-1)",
+  "cancel_on_a1_1": {
+   "median_ms": 0.13,
+   "late_without_collection": "4 of 90 between 3 and 19 ms"
+  }
+ },
+ "sha256": {
+  "a1-2": {
+   "TSpinCompleteCoreA1.cs": "d1cfdfa50758fc5ee1d02ebecbf640df6f0d145e57729b1f949960da6e8f6690",
+   "TSpinPlanesNext.cs": "1a993cfa20bd583070c8f66be1a9213ea51a650fb65c24cdf199f25ee8cea599",
+   "TSpinCompleteCoreA1.Derive.cs": "9e27f435f7147fb2bc66afe407d8459f0f3fc1c57d637d7d65005ef57083ca98"
+  },
+  "a1-1": {
+   "TSpinCompleteCoreA1.Derive.cs": "bb18b8eb70f9d8ebd37ce4589dd20fed26ee5803ce118863da3e22d39a79d399"
+  }
+ }
+}
