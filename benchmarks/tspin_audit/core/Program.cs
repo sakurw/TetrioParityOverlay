@@ -13,6 +13,53 @@ using var output = new StreamWriter(args[2]);
 using var plans = new StreamWriter(args[3]);
 // threads of the core: environment variable TSPIN_CORE_THREADS (default 1)
 using var core = new TSpinCompleteCore(int.Parse(Environment.GetEnvironmentVariable("TSPIN_CORE_THREADS") ?? "1"));
+if (args[0] == "patterns")
+{
+    // patterns <states.tsv> <out.jsonl> <plans.jsonl> <most> <essential pieces>: stage 1 (TSpinPatternSearch). out: ms, counters, the patterns as
+    // [rotation, x, y, lines, kind, placements, essential pieces, group]; plans: every way as cells for the replay by the truth tool
+    var essential = int.Parse(args[5]);
+    var search = new TSpinPatternSearch();
+    var (describeAll, describeSame, describeSmaller) = (0, 0, 0);
+    foreach (var line in File.ReadLines(args[1]).Where(l => l.Length > 0))
+    {
+        var f = line.Split('\t');
+        var rows = new ushort[40];
+        var r = f[1].Split(',');
+        for (var y = 0; y < r.Length; y++) rows[y] = ushort.Parse(r[y]);
+        var root = new TSpinRoot(rows, byte.Parse(f[2]), byte.Parse(f[3]), f[4] != "0", true, f[5].Split(',').Select(byte.Parse).ToArray());
+        var sink = new PatternSink();
+        var clock = Stopwatch.StartNew();
+        var done = search.Run(root, most, essential, sink, CancellationToken.None);
+        var ms = clock.Elapsed.TotalMilliseconds;
+        var w = search.LastRun;
+        // Describe (made for the finds of the complete core) must give a pattern's own essential placements and group back
+        foreach (var x in sink.Patterns)
+        {
+            var (bits, group) = search.Describe(root, new TSpinFind(x.Way, x.Placements, x.Kind, x.Lines, x.Facts));
+            describeAll++;
+            if (bits == x.Essential && group == x.Group) describeSame++;
+            else if ((bits & ~x.Essential) == 0) describeSmaller++;
+        }
+        output.WriteLine($"{{\"i\":{f[0]},\"complete\":{(done >= most ? "true" : "false")},\"ms\":{ms:F2},\"work\":[{w.Boards},{w.Found},{w.Minimal},{w.Real},{w.Replays}],\"groups\":{sink.Patterns.Select(x => x.Group).Distinct().Count()},\"real\":[{string.Join(',', sink.Patterns.Select(x => { var t = x.Way[x.Placements - 1]; return $"[{t.Rotation},{t.X},{t.Y},{x.Lines},{x.Kind},{x.Placements},{System.Numerics.BitOperations.PopCount(x.Essential) - 1},{x.Group}]"; }))}]}}");
+        var text = new StringBuilder($"{{\"i\":{f[0]},\"plans\":[");
+        for (var j = 0; j < sink.Patterns.Count; j++)
+        {
+            var find = sink.Patterns[j];
+            if (j > 0) text.Append(',');
+            text.Append("{\"steps\":[");
+            for (var s = 0; s < find.Placements; s++)
+            {
+                var (piece, rot, x, y, hold, _) = find.Way[s];
+                var cells = ContinuationMoveGenerator.LocalCells(piece, rot);
+                text.Append($"{(s > 0 ? "," : "")}{{\"p\":{piece},\"hold\":{(hold ? "true" : "false")},\"cells\":[{string.Join(',', cells.Select(c => $"[{x + c.X},{y + c.Y}]"))}]}}");
+            }
+            text.Append($"],\"lines\":{find.Lines},\"mini\":{(find.Kind == 1 ? "true" : "false")},\"facts\":{(int)find.Facts}}}");
+        }
+        plans.WriteLine(text.Append("]}").ToString());
+    }
+    Console.WriteLine($"Describe on the patterns' own ways: {describeAll}, same essential placements and group {describeSame}, a part of them {describeSmaller}");
+    return;
+}
 if (args[0] == "cancel")
 {
     // cancel <states.tsv> <out.jsonl> <plans (not written)> <most> <cancel after ms>: how long Run takes to return after the cancellation
@@ -79,7 +126,7 @@ foreach (var line in File.ReadLines(args[1]).Where(l => l.Length > 0))
         perK.Add($"[{within.Length},{Slots(x => x.Kind == 2)},{Slots(_ => true)},{within.Select(x => x.Way[0]).Distinct().Count()}]");
     }
     var w = core.LastRun;
-    output.WriteLine($"{{\"i\":{f[0]},\"done\":{done},\"ms\":{ms:F2},\"completes\":[{string.Join(',', sink.Completes)}],\"order_ok\":{(sink.OrderOk ? "true" : "false")},\"work\":[{w.Searches},{w.Children},{w.SlotTests},{w.TSearches},{w.Pieces * 64},{w.Told},{w.Skipped},{core.LastSearches.Passes},{core.LastSearches.Early}],\"k\":[{string.Join(',', perK)}],\"facts\":[{string.Join(',', Enumerable.Range(0, 16).Select(b => sink.Finds.Count(x => (int)x.Facts == b)))}]}}");
+    output.WriteLine($"{{\"i\":{f[0]},\"done\":{done},\"ms\":{ms:F2},\"completes\":[{string.Join(',', sink.Completes)}],\"order_ok\":{(sink.OrderOk ? "true" : "false")},\"work\":[{w.Searches},{w.Children},{w.SlotTests},{w.TSearches},{w.Pieces * 64},{w.Told},{w.Skipped},{core.LastSearches.Passes},{core.LastSearches.Early}],\"k\":[{string.Join(',', perK)}],\"facts\":[{string.Join(',', Enumerable.Range(0, 16).Select(b => sink.Finds.Count(x => (int)x.Facts == b)))}],\"profile\":[{core.LastProfile.Finals:F2},{core.LastProfile.Expand:F2},{core.LastProfile.Merge:F2},{core.LastProfile.SetupSearch:F2},{core.LastProfile.SlotTest:F2},{core.LastProfile.ToldCheck:F2},{core.LastProfile.TSearch:F2},{core.LastProfile.Tell:F2},{core.LastProfile.Work:F2}],\"outcome\":[{core.LastOutcome.None},{core.LastOutcome.NoSource},{core.LastOutcome.NoNew}]}}");
     var text = new StringBuilder($"{{\"i\":{f[0]},\"plans\":[");
     for (var j = 0; j < sink.Finds.Count; j++)
     {
@@ -118,6 +165,13 @@ sealed class Sink : ITSpinSink
         { if (placements != (Completes.Count == 0 ? 1 : Completes[^1] + 1)) OrderOk = false; }
         lock (Finds) Completes.Add(placements);
     }
+}
+
+sealed class PatternSink : ITSpinPatternSink
+{
+    public readonly List<TSpinPattern> Patterns = [];
+    public void Found(ReadOnlySpan<TSpinPattern> patterns) => Patterns.AddRange(patterns);
+    public void Complete(int placements) { }
 }
 
 sealed class Free : ITSpinBudget

@@ -32,6 +32,14 @@ public sealed class TSpinCompleteCore : ITSpinCore
 
     public static bool IsSupported => Avx2.IsSupported && Bmi2.IsSupported;
 
+    /// <summary>TSPIN_CORE_PROFILE=1: time per stage (LastProfile). Off, the timers cost nothing.</summary>
+    private static readonly bool Profile = Environment.GetEnvironmentVariable("TSPIN_CORE_PROFILE") == "1";
+
+    /// <summary>Milliseconds of the last run when the profile is on: the three passes by the clock, then summed over the workers:
+    /// setup-piece searches, slot tests, the check for told units, T searches, telling the finds, and all work.</summary>
+    public (double Finals, double Expand, double Merge, double SetupSearch, double SlotTest, double ToldCheck, double TSearch, double Tell, double Work) LastProfile { get; private set; }
+    private readonly long[] _passTicks = new long[3];
+
     private readonly record struct Flow(byte Cur, byte Hold, byte Qi, bool Can)
     {
         public int Options(byte[] next, bool holdKnown, Span<(byte Piece, Flow After, bool Held)> o)
@@ -115,6 +123,7 @@ public sealed class TSpinCompleteCore : ITSpinCore
         public readonly List<Piece> Made = [];
         public readonly List<(ulong Hash, Node Node)> Order = [];
         public long Children, SlotTests, TSearches, Skipped, Passes, Early, LastFlush, LastAsk;
+        public long TicksSetup, TicksSlot, TicksTold, TicksT, TicksTell, TicksWork, TNone, TNoSource, TNoNew;
         public int FirstIds;
     }
 
@@ -162,6 +171,9 @@ public sealed class TSpinCompleteCore : ITSpinCore
 
     /// <summary>T searches of the last run: passes in all, and searches that stopped early because every candidate was settled.</summary>
     public (long Passes, long Early) LastSearches { get; private set; }
+
+    /// <summary>With the profile on: T searches that found no T-spin, of them without any free place to turn in from, and T searches that told nothing new.</summary>
+    public (long None, long NoSource, long NoNew) LastOutcome { get; private set; }
 
     public void Trim(long bytes)
     {
@@ -211,10 +223,12 @@ public sealed class TSpinCompleteCore : ITSpinCore
         if (root.Rows.Length < 20 || root.Rows.Skip(20).Any(r => r != 0)) throw new ArgumentException("rows 20 and above must be empty", nameof(root));
         most = Math.Clamp(most, 1, TSpinWay.Most);
         (_sink, _budget, _token, _most, _holdKnown, _nextPieces, _failure) = (sink, budget, token, most, root.HoldKnown, root.Next, null);
+        Array.Clear(_passTicks);
         foreach (var w in _workers)
         {
             w.Setup.Searches = w.Spin.Searches = 0;
             (w.Children, w.SlotTests, w.TSearches, w.Skipped, w.FirstIds, w.Passes, w.Early) = (0, 0, 0, 0, 0, 0, 0);
+            (w.TicksSetup, w.TicksSlot, w.TicksTold, w.TicksT, w.TicksTell, w.TicksWork, w.TNone, w.TNoSource, w.TNoNew) = (0, 0, 0, 0, 0, 0, 0, 0, 0);
             w.Told.Clear(); w.Finds.Clear();
         }
         foreach (var s in _told) s.Clear();
@@ -268,6 +282,10 @@ public sealed class TSpinCompleteCore : ITSpinCore
         LastRun = (_workers.Sum(w => w.Setup.Searches + w.Spin.Searches), _workers.Sum(w => w.Children), _workers.Sum(w => w.SlotTests), _workers.Sum(w => w.TSearches),
             _workers.Sum(w => w.Skipped), _told.Sum(s => (long)s.Count), Volatile.Read(ref _pieces));
         LastSearches = (_workers.Sum(w => w.Passes), _workers.Sum(w => w.Early));
+        LastOutcome = (_workers.Sum(w => w.TNone), _workers.Sum(w => w.TNoSource), _workers.Sum(w => w.TNoNew));
+        double Ms(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
+        LastProfile = (Ms(_passTicks[0]), Ms(_passTicks[1]), Ms(_passTicks[2]), Ms(_workers.Sum(w => w.TicksSetup)), Ms(_workers.Sum(w => w.TicksSlot)), Ms(_workers.Sum(w => w.TicksTold)),
+            Ms(_workers.Sum(w => w.TicksT)), Ms(_workers.Sum(w => w.TicksTell)), Ms(_workers.Sum(w => w.TicksWork)));
         if (_failure is not null) throw new InvalidOperationException("a worker of the T-spin core failed", _failure);
         return complete;
     }
@@ -275,6 +293,7 @@ public sealed class TSpinCompleteCore : ITSpinCore
     /// <summary>One pass by the workers that are allowed to run. False = cancelled (or a worker failed).</summary>
     private bool Do(Pass pass)
     {
+        var began = Stopwatch.GetTimestamp();
         _pass = pass;
         _cursor = -1;
         _left.Clear();
@@ -289,6 +308,7 @@ public sealed class TSpinCompleteCore : ITSpinCore
         _go.Reset();
         var spin = new SpinWait();
         while (Volatile.Read(ref _busy) != 0) spin.SpinOnce();
+        _passTicks[(int)pass] += Stopwatch.GetTimestamp() - began;
         if (_token.IsCancellationRequested || _failure is not null) return false;
         // what was told in this pass can be read without a lock from now on
         foreach (var w in _workers) { foreach (var u in w.Told) _known.Add(u); w.Told.Clear(); }
@@ -316,6 +336,7 @@ public sealed class TSpinCompleteCore : ITSpinCore
             Interlocked.Increment(ref _busy);
             var worked = false;
             var number = Volatile.Read(ref _passNumber);
+            var t0 = Profile ? Stopwatch.GetTimestamp() : 0;
             try
             {
                 if (_go.IsSet && !_exit && _failure is null) worked = Work(w);
@@ -324,6 +345,7 @@ public sealed class TSpinCompleteCore : ITSpinCore
             finally
             {
                 try { Flush(w); } catch (Exception e) { _failure ??= e; }
+                if (Profile && worked) w.TicksWork += Stopwatch.GetTimestamp() - t0;
                 Interlocked.Decrement(ref _busy);
             }
             if (worked) { idle.Reset(); continue; }
@@ -404,10 +426,15 @@ public sealed class TSpinCompleteCore : ITSpinCore
     {
         w.SlotTests++;
         var planes = w.Spin;
-        if (!planes.TSlots(b)) return;
+        var t0 = Profile ? Stopwatch.GetTimestamp() : 0;
+        // a place where the T could rest as a clearing T-spin, and where some turn could end: only these can be T-spins
+        var any = planes.TSlots(b) && planes.KeepArrivable();
+        if (Profile) w.TicksSlot += Stopwatch.GetTimestamp() - t0;
+        if (!any) return;
         facts |= held ? TSpinFacts.Hold : TSpinFacts.None;
         if (k > 1)
         {
+            t0 = Profile ? Stopwatch.GetTimestamp() : 0;
             // nothing new can come from this board when every unit its T could make is told already, for every first placement
             var all = true;
             for (var r = 0; r < 4 && all; r++)
@@ -429,12 +456,26 @@ public sealed class TSpinCompleteCore : ITSpinCore
                         }
                     }
                 }
+            if (Profile) w.TicksTold += Stopwatch.GetTimestamp() - t0;
             if (all) { w.Skipped++; return; }
         }
         w.TSearches++;
+        t0 = Profile ? Stopwatch.GetTimestamp() : 0;
         var reached = planes.Flood(b, T);
+        if (Profile) w.TicksT += Stopwatch.GetTimestamp() - t0;
         w.Passes += planes.Passes;
         if (!reached) return;
+        t0 = Profile ? Stopwatch.GetTimestamp() : 0;
+        var findsBefore = w.Finds.Count;
+        if (Profile)
+        {
+            // what the search was for: no T-spin at all?
+            var spins = false;
+            for (var r = 0; r < 4; r++)
+                for (var xi = 0; xi < 13; xi++)
+                    if ((TSpinPlanes.At(planes._cand, r, xi) & TSpinPlanes.At(planes._reach, r, xi) & TSpinPlanes.At(planes._spin, r, xi)) != 0) spins = true;
+            if (!spins) w.TNone++;
+        }
         for (var r = 0; r < 4; r++)
             for (var xi = 0; xi < 13; xi++)
             {
@@ -463,6 +504,7 @@ public sealed class TSpinCompleteCore : ITSpinCore
                     }
                 }
             }
+        if (Profile) { w.TicksTell += Stopwatch.GetTimestamp() - t0; if (w.Finds.Count == findsBefore) w.TNoNew++; }
     }
 
     /// <summary>The boards of a piece from `from` on that share cells, hold / queue state and facts with the one at `from`.</summary>
@@ -513,9 +555,12 @@ public sealed class TSpinCompleteCore : ITSpinCore
             {
                 var (p, flowAfter, heldNow) = options[i];
                 if (flowAfter.UntilT(next, holdKnown) > most - k) continue;
+                var t0 = Profile ? Stopwatch.GetTimestamp() : 0;
                 w.Setup.Prepare(cols, p);
-                if (!w.Setup.Flood(cols, p)) continue;
-                w.Setup.Ground(p);
+                var ok = w.Setup.Flood(cols, p);
+                if (ok) w.Setup.Ground(p);
+                if (Profile) w.TicksSetup += Stopwatch.GetTimestamp() - t0;
+                if (!ok) continue;
                 var tNext = TPlayable(flowAfter, out var heldT);
                 var nr = p == O ? 1 : 4;
                 for (var r = 0; r < nr; r++)

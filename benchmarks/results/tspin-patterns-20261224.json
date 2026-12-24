@@ -1,0 +1,429 @@
+{
+ "note": "prototype: one thread on an efficiency core, below normal; complete enumeration: 8 threads on efficiency cores; other measurements ran beside it",
+ "k <= 5, at most 2 essential pieces": {
+  "positions": 300,
+  "slots of full T-spins: in the complete enumeration, found by the prototype, %": [
+   7106,
+   842,
+   11.8
+  ],
+  "by lines 1 / 2 / 3: found %": [
+   11.1,
+   16.8,
+   16.2
+  ],
+  "by lines: slots": [
+   6159,
+   910,
+   37
+  ],
+  "slots of any T-spin: all, found, %": [
+   17618,
+   2296,
+   13.0
+  ],
+  "positions where every full slot is found, %": 26.7,
+  "full slots of the prototype that the complete enumeration does not have (must be 0)": 0,
+  "prototype ms (relaxed search + making real), one thread": {
+   "n": 300,
+   "median": 6.8,
+   "90%": 25.8,
+   "99%": 60.8,
+   "max": 105.5
+  },
+  "of that: making real, ms": {
+   "n": 300,
+   "median": 0.3,
+   "90%": 4.3,
+   "99%": 13.1,
+   "max": 27.2
+  },
+  "patterns that replay / minimal patterns found, %": 99.0,
+  "boards of the relaxed search": {
+   "n": 300,
+   "median": 3668.5,
+   "90%": 12518.6,
+   "99%": 25812.5,
+   "max": 30366.0
+  },
+  "patterns with a full T-spin per position": {
+   "n": 300,
+   "median": 2.0,
+   "90%": 30.0,
+   "99%": 59.0,
+   "max": 115.0
+  }
+ },
+ "k <= 5, at most 3 essential pieces": {
+  "positions": 300,
+  "slots of full T-spins: in the complete enumeration, found by the prototype, %": [
+   7106,
+   2499,
+   35.2
+  ],
+  "by lines 1 / 2 / 3: found %": [
+   34.8,
+   37.1,
+   40.5
+  ],
+  "by lines: slots": [
+   6159,
+   910,
+   37
+  ],
+  "slots of any T-spin: all, found, %": [
+   17618,
+   6635,
+   37.7
+  ],
+  "positions where every full slot is found, %": 27.3,
+  "full slots of the prototype that the complete enumeration does not have (must be 0)": 0,
+  "prototype ms (relaxed search + making real), one thread": {
+   "n": 300,
+   "median": 77.7,
+   "90%": 622.2,
+   "99%": 4229.6,
+   "max": 7923.9
+  },
+  "of that: making real, ms": {
+   "n": 300,
+   "median": 2.3,
+   "90%": 327.2,
+   "99%": 3352.7,
+   "max": 7335.4
+  },
+  "patterns that replay / minimal patterns found, %": 96.5,
+  "boards of the relaxed search": {
+   "n": 300,
+   "median": 34532.5,
+   "90%": 154415.1,
+   "99%": 394806.0,
+   "max": 486483.0
+  },
+  "patterns with a full T-spin per position": {
+   "n": 300,
+   "median": 16.0,
+   "90%": 124.3,
+   "99%": 416.0,
+   "max": 548.0
+  }
+ },
+ "k <= 6, at most 2 essential pieces": {
+  "positions": 148,
+  "slots of full T-spins: in the complete enumeration, found by the prototype, %": [
+   11406,
+   506,
+   4.4
+  ],
+  "by lines 1 / 2 / 3: found %": [
+   4.3,
+   5.3,
+   5.0
+  ],
+  "by lines: slots": [
+   9682,
+   1664,
+   60
+  ],
+  "slots of any T-spin: all, found, %": [
+   21497,
+   1439,
+   6.7
+  ],
+  "positions where every full slot is found, %": 18.2,
+  "full slots of the prototype that the complete enumeration does not have (must be 0)": 0,
+  "prototype ms (relaxed search + making real), one thread": {
+   "n": 148,
+   "median": 14.7,
+   "90%": 55.2,
+   "99%": 85.0,
+   "max": 113.8
+  },
+  "of that: making real, ms": {
+   "n": 148,
+   "median": 1.4,
+   "90%": 15.0,
+   "99%": 30.5,
+   "max": 46.6
+  },
+  "patterns that replay / minimal patterns found, %": 97.9,
+  "boards of the relaxed search": {
+   "n": 148,
+   "median": 7565.0,
+   "90%": 29310.5,
+   "99%": 56779.9,
+   "max": 59867.0
+  },
+  "patterns with a full T-spin per position": {
+   "n": 148,
+   "median": 6.0,
+   "90%": 49.3,
+   "99%": 77.4,
+   "max": 87.0
+  }
+ },
+ "k <= 6, at most 3 essential pieces": {
+  "positions": 148,
+  "slots of full T-spins: in the complete enumeration, found by the prototype, %": [
+   11406,
+   1712,
+   15.0
+  ],
+  "by lines 1 / 2 / 3: found %": [
+   15.3,
+   13.5,
+   16.7
+  ],
+  "by lines: slots": [
+   9682,
+   1664,
+   60
+  ],
+  "slots of any T-spin: all, found, %": [
+   21497,
+   4529,
+   21.1
+  ],
+  "positions where every full slot is found, %": 18.2,
+  "full slots of the prototype that the complete enumeration does not have (must be 0)": 0,
+  "prototype ms (relaxed search + making real), one thread": {
+   "n": 148,
+   "median": 238.6,
+   "90%": 2952.0,
+   "99%": 6963.7,
+   "max": 21210.6
+  },
+  "of that: making real, ms": {
+   "n": 148,
+   "median": 13.7,
+   "90%": 1655.7,
+   "99%": 6271.6,
+   "max": 19697.6
+  },
+  "patterns that replay / minimal patterns found, %": 94.2,
+  "boards of the relaxed search": {
+   "n": 148,
+   "median": 112498.5,
+   "90%": 524598.3,
+   "99%": 1163588.4,
+   "max": 1504903.0
+  },
+  "patterns with a full T-spin per position": {
+   "n": 148,
+   "median": 46.0,
+   "90%": 307.1,
+   "99%": 577.5,
+   "max": 668.0
+  }
+ },
+ "k <= 7, at most 2 essential pieces (no complete enumeration to compare with)": {
+  "positions": 300,
+  "finished within 30 s": 300,
+  "prototype ms, one thread": {
+   "n": 300,
+   "median": 21.2,
+   "90%": 87.4,
+   "99%": 155.6,
+   "max": 250.9
+  },
+  "boards of the relaxed search": {
+   "n": 300,
+   "median": 11070.0,
+   "90%": 32465.4,
+   "99%": 63729.1,
+   "max": 68387.0
+  },
+  "slots of full T-spins per position": {
+   "n": 300,
+   "median": 2.0,
+   "90%": 9.0,
+   "99%": 17.0,
+   "max": 20.0
+  },
+  "patterns with a full T-spin per position": {
+   "n": 300,
+   "median": 5.0,
+   "90%": 54.2,
+   "99%": 96.0,
+   "max": 140.0
+  }
+ },
+ "k <= 7, at most 3 essential pieces (no complete enumeration to compare with)": {
+  "positions": 300,
+  "finished within 30 s": 300,
+  "prototype ms, one thread": {
+   "n": 300,
+   "median": 412.6,
+   "90%": 5376.1,
+   "99%": 34932.4,
+   "max": 105327.0
+  },
+  "boards of the relaxed search": {
+   "n": 300,
+   "median": 195924.0,
+   "90%": 689400.0,
+   "99%": 1578806.7,
+   "max": 1937052.0
+  },
+  "slots of full T-spins per position": {
+   "n": 300,
+   "median": 9.0,
+   "90%": 32.0,
+   "99%": 59.0,
+   "max": 65.0
+  },
+  "patterns with a full T-spin per position": {
+   "n": 300,
+   "median": 59.0,
+   "90%": 385.7,
+   "99%": 982.0,
+   "max": 1465.0
+  }
+ },
+ "k <= 7, at most 4 essential pieces (no complete enumeration to compare with)": {
+  "positions": 3,
+  "finished within 30 s": 3,
+  "prototype ms, one thread": {
+   "n": 3,
+   "median": 373.8,
+   "90%": 6600.4,
+   "99%": 8001.4,
+   "max": 8157.0
+  },
+  "boards of the relaxed search": {
+   "n": 3,
+   "median": 143690.0,
+   "90%": 1413867.6,
+   "99%": 1699657.6,
+   "max": 1731412.0
+  },
+  "slots of full T-spins per position": {
+   "n": 3,
+   "median": 9.0,
+   "90%": 38.6,
+   "99%": 45.3,
+   "max": 46.0
+  },
+  "patterns with a full T-spin per position": {
+   "n": 3,
+   "median": 17.0,
+   "90%": 353.8,
+   "99%": 429.6,
+   "max": 438.0
+  }
+ },
+ "full slots by the first k at which they are possible: number with 0 / 1 / 2 / 3 / 4 essential pieces": {
+  "k = 1": [
+   2,
+   0,
+   0,
+   0,
+   0
+  ],
+  "k = 2": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "k = 3": [
+   0,
+   0,
+   1,
+   0,
+   0
+  ],
+  "k = 4": [
+   0,
+   0,
+   3,
+   3,
+   0
+  ],
+  "k = 5": [
+   0,
+   0,
+   0,
+   6,
+   23
+  ],
+  "k = 6": [
+   0,
+   0,
+   0,
+   2,
+   17
+  ],
+  "k = 7": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "per position: does the first stage show what becomes possible at k": {
+  "k = 5 (against the complete enumeration)": {
+   "positions where a full T-spin is first possible at k = 5": 42,
+   "a full T-spin: at most 2 essential pieces shows one, %": 38.1,
+   "a full T-spin: at most 3 essential pieces shows one, % (of 42)": 64.3,
+   "positions where a double or triple is first possible at k = 5": 66,
+   "a double or triple: at most 2 essential pieces shows one, %": 15.2,
+   "a double or triple: at most 3 essential pieces shows one, % (of 66)": 45.5,
+   "positions where k = 5 brings a better kind than anything with fewer placements": 104,
+   "better kind: at most 2 essential pieces shows one, %": 26.9,
+   "better kind: at most 3 essential pieces shows one, % (of 104)": 53.8,
+   "positions compared": 300
+  },
+  "k = 6 (against the complete enumeration)": {
+   "positions where a full T-spin is first possible at k = 6": 11,
+   "a full T-spin: at most 2 essential pieces shows one, %": 72.7,
+   "a full T-spin: at most 3 essential pieces shows one, % (of 11)": 90.9,
+   "positions where a double or triple is first possible at k = 6": 22,
+   "a double or triple: at most 2 essential pieces shows one, %": 18.2,
+   "a double or triple: at most 3 essential pieces shows one, % (of 22)": 45.5,
+   "positions where k = 6 brings a better kind than anything with fewer placements": 44,
+   "better kind: at most 2 essential pieces shows one, %": 22.7,
+   "better kind: at most 3 essential pieces shows one, % (of 44)": 29.5,
+   "positions compared": 148
+  },
+  "k = 7 (no complete enumeration: relative to what is known)": {
+   "positions compared": 148,
+   "positions where a full T-spin is not possible within 6 and at most 3 essential pieces finds one at 7": 0,
+   "a full T-spin: of these, at most 2 essential pieces shows one, %": null,
+   "positions where a double or triple is not possible within 6 and at most 3 essential pieces finds one at 7": 0,
+   "a double or triple: of these, at most 2 essential pieces shows one, %": null
+  }
+ },
+ "k <= 5: units (slot x first placement, full) against patterns (slot + essential placements, full), per position": {
+  "units": {
+   "n": 300,
+   "median": 72.0,
+   "90%": 391.3,
+   "99%": 867.4,
+   "max": 1559.0
+  },
+  "patterns": {
+   "n": 300,
+   "median": 16.0,
+   "90%": 124.3,
+   "99%": 416.0,
+   "max": 548.0
+  }
+ },
+ "k <= 5, complete enumeration ms: 8 threads (unit form)": {
+  "n": 300,
+  "median": 30.6,
+  "90%": 228.0,
+  "99%": 731.1,
+  "max": 950.3
+ },
+ "k <= 5, complete enumeration ms: 1 thread": {
+  "n": 300,
+  "median": 270.3,
+  "90%": 2721.7,
+  "99%": 9312.4,
+  "max": 14588.9
+ }
+}

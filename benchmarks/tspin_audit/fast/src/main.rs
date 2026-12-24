@@ -17,6 +17,8 @@
 //   units <states.tsv> <out.jsonl> <threads> <max k> <max nodes per layer> <clears 0|1> <t-setup 0|1> <skip 0|1> [limit ms]
 //       The result in the player's unit: slot (T rotation, origin, lines) x first placement, full or mini, complete up to k.
 //       skip 1 = no T search on a board whose candidate slots are all known for its first placements (same result set).
+//   patterns <states.tsv> <out.jsonl> <max k> <max essential pieces> [limit ms]   the target-driven prototype (one thread)
+//   slots <states.tsv> <out.jsonl> <threads> <max k> [limit ms]   the slots of the complete enumeration, to compare with
 //   bench <states.tsv> <out.json>   cost of each stage on boards three placements deep.
 //   res   <states.tsv> <out.jsonl> <max k>      kinds per k as the truth tool writes them (flags as one bit), for the comparison.
 // Input lines: index, rows[20], current, hold (7 = none), hold used, next[5], ...
@@ -1756,6 +1758,258 @@ fn units(tab: &Tab, k2: &Kicks2, s: &State, max_k: usize, cap: usize, clears: bo
     (global, clock.elapsed().as_secs_f64() * 1000.0, true, total)
 }
 
+// ------------------------------------------------------------------------------------------------------------------
+// Target-driven prototype ("patterns"): a T-spin needs only a few of the pieces before it (the essential ones); the others just
+// have to be put somewhere. The relaxed search places at most `max_m` pieces and lets every other piece pass without touching
+// the board (HOLD order kept), so its size grows with the essential pieces, not with the number of placements. What it finds
+// is a pattern: slot + essential placements. Each pattern is then made real: the passed pieces get a concrete harmless place
+// and the whole way is replayed with full reachability; only patterns that replay are reported.
+// Not covered by design: a T as a setup piece, a parked piece that clears a line, more than max_m essential pieces.
+type Steps = [u16; 8];
+const NO_STEP: u16 = 0xFFFF;
+#[inline]
+fn step(p: usize, r: usize, x: i32, y: i32, park: bool, held: bool) -> u16 {
+    p as u16 | (r as u16) << 3 | ((x + 3) as u16) << 5 | ((y + 3) as u16) << 9 | (park as u16) << 14 | (held as u16) << 15
+}
+#[inline]
+fn unstep(v: u16) -> (usize, usize, i32, i32, bool, bool) {
+    ((v & 7) as usize, (v >> 3 & 3) as usize, (v >> 5 & 15) as i32 - 3, (v >> 9 & 31) as i32 - 3, v >> 14 & 1 != 0, v >> 15 != 0)
+}
+
+#[derive(Clone)]
+struct Found3 {
+    slot: (u8, i8, i8, u8, u8), // rotation, x, y, lines, kind (1 mini, 2 full)
+    steps: Steps,               // the way of the relaxed search: placed and passed pieces, then the T
+    k: u8,
+    essential: Vec<u16>,        // the placed steps without their order (piece, rotation, origin)
+}
+
+struct PatternRun {
+    relaxed_ms: f64,
+    real_ms: f64,
+    boards: usize,
+    found: usize,   // (slot, essential set) pairs of the relaxed search
+    minimal: usize, // of them with no smaller essential set for the same slot
+    real: Vec<(Found3, Steps)>, // patterns that replay, with the concrete way
+    replays: u64,
+}
+
+fn patterns(tab: &Tab, k2: &Kicks2, s: &State, max_k: usize, max_m: usize, limit_ms: f64) -> (PatternRun, bool) {
+    let clock = Instant::now();
+    let mut root = [0u32; 10];
+    for (y, row) in s.rows.iter().enumerate() {
+        for (c, col) in root.iter_mut().enumerate() {
+            *col |= ((*row as u32 >> c) & 1) << y;
+        }
+    }
+    let mut gen = Gen2::default();
+    let mut gen_t = Gen2::default();
+    let mut layer: Vec<(Cols, u16, u8, Steps)> = vec![(root, s.flow.code(), 0, [NO_STEP; 8])];
+    let mut found: Map<((u8, i8, i8, u8, u8), Vec<u16>), Found3> = Map::default();
+    let mut boards = 0usize;
+    for d in 0..max_k {
+        let mut next: Vec<(Cols, u16, u8, Steps)> = Vec::new();
+        let mut seen: Set<(Cols, u16, u8)> = Set::default();
+        for (cols, flow, placed, steps) in &layer {
+            if limit_ms > 0.0 && clock.elapsed().as_secs_f64() * 1000.0 > limit_ms {
+                return (PatternRun { relaxed_ms: 0.0, real_ms: 0.0, boards, found: 0, minimal: 0, real: Vec::new(), replays: 0 }, false);
+            }
+            boards += 1;
+            let flow = Flow::from(*flow);
+            let (o, n) = flow.options(&s.next);
+            for i in 0..n {
+                let (p, after) = (o[i].0 as usize, o[i].1);
+                let held = !(flow.cur < 7 && i == 0);
+                if p == T {
+                    // the T ends the way here
+                    if gen_t.t_slots(tab, cols) && gen_t.flood(tab, k2, cols, T) {
+                        for r in 0..4 {
+                            for xi in 0..13usize {
+                                let mut g = gen_t.cand[r][xi] & gen_t.reach[r][xi] & gen_t.spin[r][xi];
+                                while g != 0 {
+                                    let b = g.trailing_zeros();
+                                    g &= g - 1;
+                                    let kind = gen_t.spin_kind(cols, r, xi, b);
+                                    let slot = (r as u8, xi as i8 - 2, b as i8 - 3, gen_t.t_lines(tab, r, xi, b), kind);
+                                    let mut essential: Vec<u16> = steps.iter().filter(|v| **v != NO_STEP && **v >> 14 & 1 == 0).map(|v| v & 0x3FFF).collect();
+                                    essential.sort();
+                                    let mut way = *steps;
+                                    way[d] = step(T, r, xi as i32 - 2, b as i32 - 3, false, held);
+                                    found.entry((slot, essential.clone())).or_insert(Found3 { slot, steps: way, k: d as u8 + 1, essential });
+                                }
+                            }
+                        }
+                    }
+                    continue;
+                }
+                if d + 1 >= max_k || after.until_t(&s.next) as usize > max_k - (d + 1) {
+                    continue;
+                }
+                // the piece passes: the board stays
+                let mut st = *steps;
+                st[d] = step(p, 0, 0, 0, true, held);
+                if seen.insert((*cols, after.code(), *placed)) {
+                    next.push((*cols, after.code(), *placed, st));
+                }
+                // or it is one of the essential ones
+                if (*placed as usize) < max_m && gen.run(tab, k2, cols, p) {
+                    let nr = if p == O { 1 } else { 4 };
+                    for r in 0..nr {
+                        for xi in 0..13usize {
+                            let mut g = gen.ground[r][xi];
+                            while g != 0 {
+                                let b = g.trailing_zeros();
+                                g &= g - 1;
+                                let (board, _) = apply2(tab, cols, p, r, xi as i32 - 2, b as i32 - 3);
+                                if seen.insert((board, after.code(), *placed + 1)) {
+                                    let mut st = *steps;
+                                    st[d] = step(p, r, xi as i32 - 2, b as i32 - 3, false, held);
+                                    next.push((board, after.code(), *placed + 1, st));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        layer = next;
+    }
+    let relaxed_ms = clock.elapsed().as_secs_f64() * 1000.0;
+    // a pattern is minimal when no other pattern of the same slot uses a part of its placements only
+    let mut by_slot: Map<(u8, i8, i8, u8, u8), Vec<&Found3>> = Map::default();
+    for f in found.values() {
+        by_slot.entry(f.slot).or_default().push(f);
+    }
+    let mut minimal: Vec<&Found3> = Vec::new();
+    for list in by_slot.values() {
+        for f in list {
+            let smaller = list.iter().any(|g| g.essential.len() < f.essential.len() && g.essential.iter().all(|e| f.essential.contains(e)));
+            if !smaller {
+                minimal.push(f);
+            }
+        }
+    }
+    minimal.sort_by_key(|f| (f.k, f.essential.len()));
+    // make every minimal pattern real
+    let mut real = Vec::new();
+    let mut replays = 0u64;
+    for f in &minimal {
+        let mut way = [NO_STEP; 8];
+        let mut budget = 400u32;
+        if realise(tab, k2, &mut gen, f, 0, &root, &mut way, &mut budget, &mut replays) {
+            real.push(((*f).clone(), way));
+        }
+    }
+    let total = clock.elapsed().as_secs_f64() * 1000.0;
+    (PatternRun { relaxed_ms, real_ms: total - relaxed_ms, boards, found: found.len(), minimal: minimal.len(), real, replays }, true)
+}
+
+fn cells_of(tab: &Tab, p: usize, r: usize, x: i32, y: i32) -> [(i32, i32); 4] {
+    let c = &tab.cells[p][r];
+    [(x + c[0].0 as i32, y + c[0].1 as i32), (x + c[1].0 as i32, y + c[1].1 as i32), (x + c[2].0 as i32, y + c[2].1 as i32), (x + c[3].0 as i32, y + c[3].1 as i32)]
+}
+
+/// The way of the pattern from step `at` on the real board: essential placements as they are, passed pieces at a concrete place
+/// that keeps away from what is still to come. True = the T-spin is there at the end, by the full rules.
+#[allow(clippy::too_many_arguments)]
+fn realise(tab: &Tab, k2: &Kicks2, gen: &mut Gen2, f: &Found3, at: usize, cols: &Cols, way: &mut Steps, budget: &mut u32, replays: &mut u64) -> bool {
+    if *budget == 0 {
+        return false;
+    }
+    *budget -= 1;
+    *replays += 1;
+    let (p, r, x, y, park, held) = unstep(f.steps[at]);
+    let last = at + 1 == f.k as usize;
+    if last {
+        if !(gen.t_slots(tab, cols) && gen.flood(tab, k2, cols, T)) {
+            return false;
+        }
+        let (xi, b) = ((x + 2) as usize, (y + 3) as u32);
+        if (gen.cand[r][xi] & gen.reach[r][xi] & gen.spin[r][xi]) >> b & 1 == 0 {
+            return false;
+        }
+        if gen.spin_kind(cols, r, xi, b) != f.slot.4 || gen.t_lines(tab, r, xi, b) != f.slot.3 {
+            return false;
+        }
+        way[at] = f.steps[at];
+        return true;
+    }
+    if !gen.run(tab, k2, cols, p) {
+        return false;
+    }
+    if !park {
+        let (xi, b) = ((x + 2) as usize, (y + 3) as u32);
+        if gen.ground[r][xi] >> b & 1 == 0 {
+            return false;
+        }
+        let (board, _) = apply2(tab, cols, p, r, x, y);
+        way[at] = f.steps[at];
+        return realise(tab, k2, gen, f, at + 1, &board, way, budget, replays);
+    }
+    // cells that are still needed: of the essential placements to come and of the T
+    let mut need = [0u32; 10];
+    for later in at + 1..f.k as usize {
+        let (lp, lr, lx, ly, lpark, _) = unstep(f.steps[later]);
+        if lpark {
+            continue;
+        }
+        for (cx, cy) in cells_of(tab, lp, lr, lx, ly) {
+            if (0..10).contains(&cx) && (0..32).contains(&cy) {
+                need[cx as usize] |= 1 << cy;
+            }
+        }
+    }
+    // around them one more cell is kept free too, as far as there is a choice
+    let mut near = need;
+    for c in 0..10 {
+        near[c] |= need[c] << 1 | need[c] >> 1;
+        if c > 0 {
+            near[c] |= need[c - 1];
+        }
+        if c < 9 {
+            near[c] |= need[c + 1];
+        }
+    }
+    let mut options: Vec<(u32, usize, usize, u32)> = Vec::new();
+    let nr = if p == O { 1 } else { 4 };
+    for rr in 0..nr {
+        for xi in 0..13usize {
+            let mut g = gen.ground[rr][xi];
+            while g != 0 {
+                let b = g.trailing_zeros();
+                g &= g - 1;
+                let cells = cells_of(tab, p, rr, xi as i32 - 2, b as i32 - 3);
+                if cells.iter().any(|&(cx, cy)| need[cx as usize] >> cy & 1 != 0) {
+                    continue;
+                }
+                let mut full = 0x000F_FFFFu32;
+                let mut after = *cols;
+                for &(cx, cy) in &cells {
+                    after[cx as usize] |= 1 << cy;
+                }
+                for v in &after {
+                    full &= *v;
+                }
+                if full != 0 {
+                    continue; // a passed piece does not clear a line
+                }
+                let close = cells.iter().filter(|&&(cx, cy)| near[cx as usize] >> cy & 1 != 0).count() as u32;
+                let top = cells.iter().map(|c| c.1).max().unwrap() as u32;
+                options.push((close * 100 + top, rr, xi, b));
+            }
+        }
+    }
+    options.sort();
+    for &(_, rr, xi, b) in options.iter().take(8) {
+        let (board, _) = apply2(tab, cols, p, rr, xi as i32 - 2, b as i32 - 3);
+        way[at] = step(p, rr, xi as i32 - 2, b as i32 - 3, true, held);
+        if realise(tab, k2, gen, f, at + 1, &board, way, budget, replays) {
+            return true;
+        }
+    }
+    false
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let tab = tables();
@@ -1855,6 +2109,30 @@ fn main() {
                         u.values().map(|m| ones(&m.0) as u64).sum::<u64>(), u.values().map(|m| ones(&m.1) as u64).sum::<u64>(), w[0], w[1], w[2], w[3], digest % 1_000_000_007));
                 }
                 let line = format!("{{\"i\":{},\"first_t\":{},\"threads\":{},\"k\":[{}]}}\n", s.index, s.flow.until_t(&s.next), threads, parts.join(","));
+                out.lock().unwrap().write_all(line.as_bytes()).unwrap();
+            }
+        }
+        "patterns" => {
+            // <max k> <max essential pieces> [limit ms]: per position [ms relaxed, ms making real, boards, found, minimal, real, replays] and the
+            // real patterns as [rotation, x, y, lines, kind, k, essential pieces]
+            let (max_k, max_m, limit) = (num(4, 5), num(5, 3), num(6, 0) as f64);
+            let k2 = kicks2(&tab);
+            for s in &states {
+                let (run, complete) = patterns(&tab, &k2, s, max_k, max_m, limit);
+                let list: Vec<String> = run.real.iter().map(|(f, _)| format!("[{},{},{},{},{},{},{}]", f.slot.0, f.slot.1, f.slot.2, f.slot.3, f.slot.4, f.k, f.essential.len())).collect();
+                let line = format!("{{\"i\":{},\"complete\":{},\"max_k\":{},\"max_m\":{},\"ms\":[{:.3},{:.3}],\"boards\":{},\"found\":{},\"minimal\":{},\"replays\":{},\"real\":[{}]}}\n",
+                    s.index, complete, max_k, max_m, run.relaxed_ms, run.real_ms, run.boards, run.found, run.minimal, run.replays, list.join(","));
+                out.lock().unwrap().write_all(line.as_bytes()).unwrap();
+            }
+        }
+        "slots" => {
+            // <threads> <max k> [limit ms]: the slots of the complete enumeration within max k: [rotation, x, y, lines, full units, mini units]
+            let (threads, max_k, limit) = (num(4, 8), num(5, 5), num(6, 0) as f64);
+            let k2 = kicks2(&tab);
+            for s in &states {
+                let (u, ms, complete, _) = units(&tab, &k2, s, max_k, 50_000_000, true, true, threads, true, limit);
+                let list: Vec<String> = u.iter().map(|(k, m)| format!("[{},{},{},{},{},{}]", k.0, k.1, k.2, k.3, ones(&m.0), ones(&m.1))).collect();
+                let line = format!("{{\"i\":{},\"complete\":{},\"max_k\":{},\"ms\":{:.3},\"slots\":[{}]}}\n", s.index, complete, max_k, ms, list.join(","));
                 out.lock().unwrap().write_all(line.as_bytes()).unwrap();
             }
         }

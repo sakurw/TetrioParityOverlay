@@ -84,22 +84,27 @@ internal sealed class TSpinPlanes
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector256<uint> Shift(Vector256<uint> v, int s) => s >= 0 ? Vector256.ShiftLeft(v, s) : Vector256.ShiftRightLogical(v, -s);
 
+    private static readonly Vector256<uint> HighLanes = Vector256.Create(~0u, ~0u, ~0u, ~0u, ~0u, 0u, 0u, 0u); // lanes 8 .. 12 of 13
+
     public void Prepare(ReadOnlySpan<uint> cols, int p)
     {
         Searches++;
+        // empty cells per column, three lanes of nothing on the left and enough on the right: lane x + 2 of cell (dx, .) reads pad[4 + dx + lane]
         Span<uint> pad = stackalloc uint[24];
         pad.Clear();
         for (var c = 0; c < 10; c++) pad[c + 6] = ~cols[c] & 0x0FFFFFFF;
+        ref var first = ref MemoryMarshal.GetReference(pad);
         var nr = p == O ? 1 : 4;
         for (var r = 0; r < nr; r++)
         {
-            var cells = Cells[p][r];
-            for (var xi = 0; xi < 13; xi++)
+            var lo = Vector256.Create(0x7FFFFFFFu);
+            var hi = lo;
+            foreach (var (dx, dy) in Cells[p][r])
             {
-                var f = 0x7FFFFFFFu;
-                foreach (var (dx, dy) in cells) f &= pad[4 + dx + xi] << (3 - dy);
-                At(_free, r, xi) = f;
+                lo &= Vector256.ShiftLeft(Vector256.LoadUnsafe(ref first, (nuint)(4 + dx)), 3 - dy);
+                hi &= Vector256.ShiftLeft(Vector256.LoadUnsafe(ref first, (nuint)(12 + dx)), 3 - dy);
             }
+            Store(_free, r, lo, hi & HighLanes);
         }
     }
 
@@ -243,7 +248,7 @@ internal sealed class TSpinPlanes
         }
     }
 
-    private readonly uint[] _m = new uint[48]; // rows that miss exactly 1 / 2 / 3 adjacent cells from lane x + 2 on (set by TSlots)
+    private readonly uint[] _m = new uint[64]; // rows that miss exactly 1 / 2 / 3 adjacent cells from lane x + 2 on (set by TSlots)
     private static readonly (int From, int X, int Y)[][] UpgradeInto = Enumerable.Range(0, 4).Select(to => Enumerable.Range(0, 4)
         .Where(from => ContinuationMoveGenerator.UpgradeOffset(from, to) is not null)
         .Select(from => (from, ContinuationMoveGenerator.UpgradeOffset(from, to)!.Value.X, ContinuationMoveGenerator.UpgradeOffset(from, to)!.Value.Y)).ToArray()).ToArray();
@@ -274,6 +279,56 @@ internal sealed class TSpinPlanes
         return 0;
     }
 
+    // the turns of a T that end in rotation r: from which rotation, and the tests of that turn in their order
+    private static readonly (int From, (int X, int Y)[] Tests)[][] TurnsInto = Enumerable.Range(0, 4).Select(to => Enumerable.Range(0, 4).SelectMany(from =>
+        Kicks[T][from].Where(k => k.To == to).Select(k => (from, k.Offsets))).ToArray()).ToArray();
+
+    /// <summary>
+    /// Could a turn end at (r, lane, bit)? Some test of some turn must lead there from a free place, with every earlier test of
+    /// that turn blocked from the same place. No = the T never arrives there by a rotation, whatever it can reach (after Prepare).
+    /// </summary>
+    public bool CanArrive(int r, int xi, int b)
+    {
+        foreach (var (from, tests) in TurnsInto[r])
+            for (var a = 0; a < tests.Length; a++)
+            {
+                var (lane, bit) = (xi - tests[a].X, b - tests[a].Y);
+                if ((uint)lane >= 13 || (uint)bit >= 31 || (At(_free, from, lane) >> bit & 1) == 0) continue;
+                var first = true;
+                for (var e = 0; e < a && first; e++)
+                {
+                    var (l2, b2) = (lane + tests[e].X, bit + tests[e].Y);
+                    if ((uint)l2 < 13 && (uint)b2 < 31 && (At(_free, r, l2) >> b2 & 1) != 0) first = false;
+                }
+                if (first) return true;
+            }
+        return false;
+    }
+
+    /// <summary>Drops the candidates of TSlots at which no turn can end. False = none is left.</summary>
+    public bool KeepArrivable()
+    {
+        uint any = 0;
+        for (var r = 0; r < 4; r++)
+            for (var xi = 0; xi < 13; xi++)
+            {
+                var c = At(_cand, r, xi);
+                if (c == 0) continue;
+                var g = c;
+                while (g != 0)
+                {
+                    var b = BitOperations.TrailingZeroCount(g);
+                    g &= g - 1;
+                    if (!CanArrive(r, xi, b)) c &= ~(1u << b);
+                }
+                At(_cand, r, xi) = c;
+                any |= c;
+            }
+        return any != 0;
+    }
+
+    private static readonly uint[] TKeep = Enumerable.Range(0, 4).Select(r => (1u << (Ceil + 3 - MaxDy[T][r])) - 1).ToArray();
+
     public bool TSlots(ReadOnlySpan<uint> cols)
     {
         Prepare(cols, T);
@@ -294,30 +349,45 @@ internal sealed class TSpinPlanes
                 if (x < 8) m[32 + x + 2] = pre[x] & e1 & ~cols[x + 2] & suf[x + 3];
             }
         }
-        uint any = 0;
+        // three of the four corners of the T's centre filled (the same for every rotation): lane x + 2, bit y + 3, centre (x + 1, y + 1);
+        // outside the board and below it counts as filled
+        Span<uint> occ = stackalloc uint[24];
+        occ.Fill(~0u);
+        for (var c = 0; c < 10; c++) occ[c + 6] = cols[c];
+        ref var o0 = ref MemoryMarshal.GetReference(occ);
+        var low = Vector256.Create(7u);
+        var (three0, three1) = (Vector256<uint>.Zero, Vector256<uint>.Zero);
+        for (var half = 0; half < 2; half++)
+        {
+            var left = Vector256.LoadUnsafe(ref o0, (nuint)(4 + 8 * half));
+            var right = Vector256.LoadUnsafe(ref o0, (nuint)(6 + 8 * half));
+            var (tl, tr, bl, br) = (Vector256.ShiftLeft(left, 1), Vector256.ShiftLeft(right, 1), Vector256.ShiftLeft(left, 3) | low, Vector256.ShiftLeft(right, 3) | low);
+            var three = (tl & tr & (bl | br)) | (bl & br & (tl | tr));
+            if (half == 0) three0 = three; else three1 = three;
+        }
+        // per rotation: the T rests there (free, not free one lower, below the ceiling), one of its rows fills a row of the board,
+        // and it has three corners or cannot move left, right or up
+        ref var m0 = ref MemoryMarshal.GetArrayDataReference(_m);
+        var some = Vector256<uint>.Zero;
         for (var r = 0; r < 4; r++)
         {
-            var keep = (1u << (Ceil + 3 - MaxDy[T][r])) - 1;
-            for (var xi = 0; xi < 13; xi++)
+            var (lo, hi) = (Vector256<uint>.Zero, Vector256<uint>.Zero);
+            foreach (var (dy, min, w) in TRows[r])
             {
-                uint c = 0;
-                foreach (var (dy, min, w) in TRows[r]) c |= m[16 * (w - 1) + xi + min] << (3 - dy);
-                var f = At(_free, r, xi);
-                c &= f & ~(f << 1) & keep;
-                var g = c;
-                while (g != 0)
-                {
-                    var b = BitOperations.TrailingZeroCount(g);
-                    g &= g - 1;
-                    var (px, py) = (xi - 1, b - 2);
-                    var corners = Occ(cols, px - 1, py + 1) + Occ(cols, px + 1, py + 1) + Occ(cols, px - 1, py - 1) + Occ(cols, px + 1, py - 1);
-                    if (corners < 3 && ((At(_free, r, xi - 1) >> b & 1) != 0 || (At(_free, r, xi + 1) >> b & 1) != 0 || (f >> (b + 1) & 1) != 0)) c &= ~(1u << b);
-                }
-                At(_cand, r, xi) = c;
-                any |= c;
+                var at = (nuint)(16 * (w - 1) + min);
+                lo |= Vector256.ShiftLeft(Vector256.LoadUnsafe(ref m0, at), 3 - dy);
+                hi |= Vector256.ShiftLeft(Vector256.LoadUnsafe(ref m0, at + 8), 3 - dy);
             }
+            var (fLo, fHi) = (Lo(_free, r), Hi(_free, r));
+            var keep = Vector256.Create(TKeep[r]);
+            var stuckLo = ~(Lo(_free, r, 1) | Lo(_free, r, -1) | Vector256.ShiftRightLogical(fLo, 1));
+            var stuckHi = ~(Hi(_free, r, 1) | Hi(_free, r, -1) | Vector256.ShiftRightLogical(fHi, 1));
+            lo &= fLo & ~Vector256.ShiftLeft(fLo, 1) & keep & (three0 | stuckLo);
+            hi &= fHi & ~Vector256.ShiftLeft(fHi, 1) & keep & (three1 | stuckHi);
+            Store(_cand, r, lo, hi);
+            some |= lo | hi;
         }
-        return any != 0;
+        return some != Vector256<uint>.Zero;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
