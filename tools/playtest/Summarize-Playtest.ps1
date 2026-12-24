@@ -3,8 +3,9 @@
 Start-Playtest.ps1 で起動した回を、アプリの記録から条件ごとに集計します。アプリには触りません。
 #>
 [CmdletBinding()]
-param([string]$Runs = (Join-Path (Split-Path (Split-Path $PSScriptRoot)) 'benchmarks\results\m2\playtest\runs.jsonl'))
+param([string]$Runs)
 $ErrorActionPreference = 'Stop'
+if (-not $Runs) { $Runs = Join-Path (Split-Path (Split-Path $PSScriptRoot)) 'benchmarks\results\m2\playtest\runs.jsonl' }
 if (-not (Test-Path $Runs)) { throw "まだ記録がありません: $Runs" }
 $culture = [System.Globalization.CultureInfo]::InvariantCulture
 function Get-Quantile([double[]]$Values, [double]$Q) { if (-not $Values) { return $null }; $s = @($Values | Sort-Object); [math]::Round($s[[math]::Max(0, [math]::Ceiling($Q * $s.Count) - 1)], 0) }

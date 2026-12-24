@@ -111,4 +111,94 @@ internal static class CoreTests
                 Assert.True(got.Length == want.Count && got.All(f => want.TryGetValue(TSpinFindStore.Unit(f), out var p) && p == f.Placements), $"units {got.Length} against {want.Count}");
             }
     }
+
+    /// <summary>Two fast cores tell the same: the units with their fewest placements, on real boards, deeper than ReferenceCore can go.</summary>
+    public static void SameAs(ITSpinCore core, ITSpinCore known, string starts, int every, int most)
+    {
+        var (units, roots) = (0, 0);
+        foreach (var root in Roots(starts, every))
+        {
+            var want = Run(known, root, most).ToArray().ToDictionary(f => TSpinFindStore.Unit(f), f => f.Placements);
+            var got = Run(core, root, most).ToArray();
+            Assert.True(got.Length == want.Count && got.All(f => want.TryGetValue(TSpinFindStore.Unit(f), out var p) && p == f.Placements), $"position {roots}: units {got.Length} against {want.Count}");
+            foreach (var f in got.Where((_, i) => i % 50 == 0)) Check(root, f);
+            units += got.Length;
+            roots++;
+        }
+        Program.Info($"{roots} positions, {units} units, at most {most} placements");
+        Assert.True(units > 5000, "enough cases");
+    }
+
+    /// <summary>
+    /// Cancelled at any moment: what was told is right and complete as far as it was said to be, the core comes back soon, and the next position is not disturbed.
+    /// </summary>
+    public static void Cancelled(ITSpinCore core, string starts)
+    {
+        var random = new Random(5);
+        var late = new List<double>();
+        var (cut, whole) = (0, 0);
+        foreach (var root in Roots(starts, 11))
+        {
+            var full = Run(core, root, 5).ToArray().ToDictionary(f => TSpinFindStore.Unit(f), f => f.Placements);
+            for (var round = 0; round < 4; round++)
+            {
+                var store = new TSpinFindStore(root);
+                using var stop = new CancellationTokenSource();
+                var wait = random.NextDouble() * 25;
+                var asked = 0L;
+                var stopper = new Thread(() =>
+                {
+                    var t = System.Diagnostics.Stopwatch.GetTimestamp();
+                    while (System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds < wait) Thread.SpinWait(50);
+                    asked = System.Diagnostics.Stopwatch.GetTimestamp();
+                    stop.Cancel();
+                });
+                stopper.Start();
+                var done = core.Run(root, 5, store, new Free(), stop.Token);
+                var back = System.Diagnostics.Stopwatch.GetTimestamp();
+                stopper.Join();
+                if (back > asked) late.Add(System.Diagnostics.Stopwatch.GetElapsedTime(asked, back).TotalMilliseconds);
+                if (done < 5) cut++; else whole++;
+                var told = store.ToArray();
+                Assert.True(done >= store.CompleteTo && told.All(f => full.TryGetValue(TSpinFindStore.Unit(f), out var p) && p <= f.Placements), "a find that is not in the whole result");
+                var units = told.Select(f => TSpinFindStore.Unit(f)).ToHashSet();
+                Assert.True(full.Where(f => f.Value <= store.CompleteTo).All(f => units.Contains(f.Key)), $"not complete up to {store.CompleteTo}");
+            }
+        }
+        late.Sort();
+        Program.Info($"{cut} runs cut, {whole} ended before; back after the cancel: median {late[late.Count / 2]:F2}, 95% {late[(int)(late.Count * .95)]:F1}, longest {late[^1]:F1} ms");
+        Assert.True(cut > 20 && late[late.Count / 2] < 5, "cancel");
+    }
+
+    /// <summary>The number of threads jumps between none and all while it searches: the same result, and it does not hang.</summary>
+    public static void JumpingBudget(ITSpinCore core, string starts, int threads)
+    {
+        var changes = 0;
+        foreach (var root in Roots(starts, 11))
+        {
+            var want = Run(core, root, 4).ToArray().Select(f => (TSpinFindStore.Unit(f), f.Placements)).ToHashSet();
+            var budget = new Jumping { Now = threads };
+            using var end = new CancellationTokenSource();
+            var random = new Random(3);
+            var changer = Task.Run(() =>
+            {
+                while (!end.IsCancellationRequested) { budget.Now = random.Next(4) switch { 0 => 0, 1 => 1, _ => threads }; changes++; Thread.Sleep(random.Next(3)); }
+                budget.Now = threads;
+            });
+            var store = new TSpinFindStore(root);
+            var run = Task.Run(() => core.Run(root, 4, store, budget, CancellationToken.None));
+            Assert.True(run.Wait(30000) && run.Result >= 4, "it hangs");
+            end.Cancel();
+            changer.Wait();
+            Assert.True(store.ToArray().Select(f => (TSpinFindStore.Unit(f), f.Placements)).ToHashSet().SetEquals(want), "another result");
+        }
+        Program.Info($"{changes} changes of the number of threads");
+    }
+
+    private sealed class Jumping : ITSpinBudget
+    {
+        public volatile int Now;
+        public int Workers => Now;
+        public void WaitForChange(CancellationToken token) => token.WaitHandle.WaitOne(1);
+    }
 }

@@ -12,12 +12,23 @@ public sealed class TSpinBudget : ITSpinBudget, IDisposable
     private readonly Timer _timer;
     private int _urgent, _workers;
     private bool _long;
+    private long _began;
 
     /// <summary>lasting: null = like full.</summary>
     public TSpinBudget(int full, int reduced, int? lasting = null, TimeSpan burst = default)
     {
         (_full, _workers, _reduced, _lasting, _burst) = (full, full, Math.Min(full, reduced), Math.Min(full, lasting ?? full), burst);
-        _timer = new Timer(_ => { lock (_gate) { _long = true; Update(); } });
+        _timer = new Timer(_ =>
+        {
+            lock (_gate)
+            {
+                // a call that was on its way when a new position began is not about that one
+                var left = _burst - System.Diagnostics.Stopwatch.GetElapsedTime(_began);
+                if (left > TimeSpan.FromMilliseconds(2)) return;
+                _long = true;
+                Update();
+            }
+        });
     }
 
     public int Workers => Volatile.Read(ref _workers);
@@ -28,6 +39,7 @@ public sealed class TSpinBudget : ITSpinBudget, IDisposable
         lock (_gate)
         {
             _long = false;
+            _began = System.Diagnostics.Stopwatch.GetTimestamp();
             if (_lasting < _full) _timer.Change(_burst, Timeout.InfiniteTimeSpan);
             Update();
         }

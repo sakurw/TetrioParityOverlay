@@ -51,14 +51,13 @@ public sealed class TSpinFindStore(TSpinRoot root) : ITSpinSink
         Changed?.Invoke(true);
     }
 
-    /// <summary>What was told since the last call with the same counter (0 at first). A unit told again with fewer placements comes again.</summary>
-    public TSpinFind[] Since(ref int read)
+    /// <summary>Adds what was told since the last call with the same counter (0 at first). A unit told again with fewer placements comes again.</summary>
+    public void Since(ref int read, List<TSpinFind> to)
     {
         lock (_gate)
         {
-            var news = _told.Count == read ? [] : _told.GetRange(read, _told.Count - read).ToArray();
-            read = _told.Count;
-            return news;
+            to.EnsureCapacity(to.Count + _told.Count - read);
+            for (; read < _told.Count; read++) to.Add(_told[read]);
         }
     }
 

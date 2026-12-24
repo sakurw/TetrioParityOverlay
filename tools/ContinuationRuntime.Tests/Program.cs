@@ -101,6 +101,27 @@ internal static class Program
             using var core = new TSpinCompleteCore(8);
             CoreTests.SameUnits(core, Path.Combine(fixtures, "e1-states.bin"), 13, 3);
         });
+        Run("core C5 TSpinCompleteCoreA1 against the slow core, unit by unit", () =>
+        {
+            using var core = new TSpinCompleteCoreA1(8);
+            CoreTests.SameUnits(core, Path.Combine(fixtures, "e1-states.bin"), 13, 3);
+        });
+        Run("core C6 TSpinCompleteCoreA1 against TSpinCompleteCore, 5 placements", () =>
+        {
+            using var core = new TSpinCompleteCoreA1(8);
+            using var known = new TSpinCompleteCore(8);
+            CoreTests.SameAs(core, known, Path.Combine(fixtures, "e1-states.bin"), 5, 5);
+        });
+        Run("core C7 TSpinCompleteCoreA1 cancelled at any moment", () =>
+        {
+            using var core = new TSpinCompleteCoreA1(4);
+            CoreTests.Cancelled(core, Path.Combine(fixtures, "e1-states.bin"));
+        });
+        Run("core C8 TSpinCompleteCoreA1 with a jumping number of threads", () =>
+        {
+            using var core = new TSpinCompleteCoreA1(4);
+            CoreTests.JumpingBudget(core, Path.Combine(fixtures, "e1-states.bin"), 4);
+        });
         Run("queue R8 routes: poses with ordinary clears vs both generators", () => RouteTests.Poses(Path.Combine(fixtures, "e1-states.bin")));
         Run("queue R8b routes with a least number of lines", () => RouteTests.LeastLines(Path.Combine(fixtures, "e1-states.bin")));
         Run("queue R9 routes to the first T-spin, replayed", () => RouteTests.Replayed(look, Path.Combine(fixtures, "e1-states.bin")));
